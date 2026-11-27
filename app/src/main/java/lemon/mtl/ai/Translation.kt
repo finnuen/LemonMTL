@@ -1,0 +1,106 @@
+package lemon.mtl.ai
+
+import android.graphics.Bitmap
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+
+/** What every translation backend has to provide. */
+interface Translator {
+    val label: String
+
+    suspend fun translate(
+        texts: List<String>,
+        sourceLanguage: String,
+        targetLanguage: String,
+        instructions: String,
+        page: Bitmap? = null,
+        reasoning: String = Reasoning.OFF,
+    ): List<String>
+
+    /** Empty when the provider has no model list (DeepL). */
+    suspend fun listModels(): List<String>
+
+    /** A one-line answer for the Test button. */
+    suspend fun test(): String
+}
+
+/** Builds the backend for the provider the user picked. */
+object Translation {
+
+    fun create(provider: Provider, key: String, model: String, baseUrl: String): Translator =
+        when (provider.kind) {
+            Provider.Kind.GEMINI ->
+                GeminiTranslator(key, model.ifBlank { provider.defaultModel })
+
+            Provider.Kind.OPENAI ->
+                ChatTranslator(
+                    baseUrl = baseUrl.ifBlank { provider.baseUrl },
+                    apiKey = key,
+                    model = model.ifBlank { provider.defaultModel },
+                )
+
+            Provider.Kind.DEEPL -> DeepLTranslator(key, baseUrl)
+        }
+}
+
+/**
+ * The prompt shared by every prompt-based provider. It mirrors koharu's
+ * translator: one request per page, reading order preserved, and a JSON array
+ * back so the segments cannot be merged or reordered.
+ */
+object TranslationPrompt {
+
+    fun build(
+        texts: List<String>,
+        sourceLanguage: String,
+        targetLanguage: String,
+        instructions: String,
+        withImage: Boolean = false,
+    ): String = buildString {
+        append("You are a professional manga translator.\n\n")
+        append("Translation requirements:\n")
+        append("- Translate every input segment from ").append(sourceLanguage)
+        append(" into natural ").append(targetLanguage).append(".\n")
+        append("- Preserve meaning, character voice, emotional tone, relationship nuance, emphasis, and sound effects.\n")
+        append("- Localize idioms and sound effects naturally while keeping wording concise enough for speech bubbles.\n")
+        append("- Use surrounding segments only for disambiguation and continuity; never merge or split segments.\n")
+        append("- Write every translated value only in ").append(targetLanguage)
+        append("; do not include source text, notes, explanations, or alternatives.\n")
+        append("- Never preserve or repeat original-language text; translate names, terms, and sound effects.\n\n")
+        if (withImage) {
+            append("An image of the page is attached. Use the artwork, speakers, and balloons to disambiguate the segments, ")
+            append("but return a translation for every numbered segment only.\n\n")
+        }
+        if (instructions.isNotBlank()) {
+            append("Additional instructions:\n").append(instructions.trim()).append("\n\n")
+        }
+        append("Output requirements:\n")
+        append("- Each input segment has a numeric id.\n")
+        append("- Return only a JSON array of strings, one translated string per segment, in the same order.\n")
+        append("- Never merge, split, omit, duplicate, or add segments.\n\n")
+        append("Segments:\n")
+        texts.forEachIndexed { index, text ->
+            append(index).append(": ").append(text.replace("\n", " ")).append('\n')
+        }
+    }
+}
+
+/** Reads the JSON array a provider sent back; falls back to one line per result. */
+fun parseTranslations(content: String, expected: Int): List<String> {
+    val start = content.indexOf('[')
+    val end = content.lastIndexOf(']')
+    if (start >= 0 && end > start) {
+        val parsed = runCatching {
+            Json { isLenient = true }
+                .parseToJsonElement(content.substring(start, end + 1))
+                .jsonArray
+                .map { it.jsonPrimitive.content }
+        }.getOrNull()
+        if (parsed != null) return parsed
+    }
+    val lines = content.lines()
+        .map { it.trim().removePrefix("- ").trim('"') }
+        .filter { it.isNotEmpty() }
+    return if (expected > 0) lines.take(expected) else lines
+}

@@ -1,0 +1,298 @@
+package lemon.mtl.render
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import lemon.mtl.domain.Frames
+import lemon.mtl.model.Align
+import lemon.mtl.model.Box
+import lemon.mtl.model.Page
+import lemon.mtl.model.Project
+import lemon.mtl.model.TextDefaults
+import lemon.mtl.model.TextLayer
+import lemon.mtl.model.Typography
+
+/**
+ * Draws a page the way koharu composes it: artwork, then the cleanup overlay,
+ * then each text layer fitted into its balloon or its own frame.
+ *
+ * [TextDefaults] carries the readability floor for auto-fit; the colour and
+ * border in it seed new layers and never override an existing one.
+ */
+object PageRenderer {
+
+    data class Result(val bitmap: Bitmap, val overflow: Set<String>)
+
+    fun render(
+        context: Context,
+        project: Project,
+        page: Page,
+        source: Bitmap?,
+        cleanup: Bitmap?,
+        fontStack: List<String>,
+        defaults: TextDefaults,
+    ): Result {
+        val width = page.width.coerceAtLeast(1)
+        val height = page.height.coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.WHITE)
+        val overflow = HashSet<String>()
+        draw(canvas, context, page, source, cleanup, fontStack, null, overflow, defaults)
+        return Result(bitmap, overflow)
+    }
+
+    fun draw(
+        canvas: Canvas,
+        context: Context,
+        page: Page,
+        source: Bitmap?,
+        cleanup: Bitmap?,
+        fontStack: List<String>,
+        hiddenTextId: String? = null,
+        overflow: MutableSet<String>? = null,
+        defaults: TextDefaults = TextDefaults(),
+        hits: MutableMap<String, TextHit>? = null,
+    ) {
+        if (source != null) {
+            canvas.drawBitmap(source, null, RectF(0f, 0f, page.width.toFloat(), page.height.toFloat()), null)
+        }
+        if (cleanup != null) {
+            canvas.drawBitmap(cleanup, null, RectF(0f, 0f, page.width.toFloat(), page.height.toFloat()), null)
+        }
+        for (layer in page.text) {
+            if (!layer.visible || layer.id == hiddenTextId) continue
+            val text = layer.text
+            if (text.isBlank()) continue
+            val frame = frameFor(layer, page)
+            if (frame.width <= 2f || frame.height <= 2f) continue
+            // The hit area is recorded from the same layout that is drawn, so
+            // what a tap selects is exactly what the eye sees.
+            val hitSink: ((TextHit) -> Unit)? = hits?.let { map ->
+                { hit: TextHit -> map[layer.id] = hit }
+            }
+            val fitted = drawTextLayer(canvas, context, layer, frame, fontStack, defaults, hitSink)
+            if (fitted) overflow?.add(layer.id)
+        }
+    }
+
+    /**
+     * Translation usually needs more room than the original lettering, so a
+     * dialogue layer that is the only one in its balloon fills the balloon
+     * instead of the detected text box. Shared balloons keep their own boxes,
+     * and a manually moved or resized layer keeps the box the user chose.
+     */
+    fun frameFor(layer: TextLayer, page: Page): Box = Frames.resolve(layer, page)
+
+    /** Draws one layer; returns true when the text had to overflow its frame. */
+    fun drawTextLayer(
+        canvas: Canvas,
+        context: Context,
+        layer: TextLayer,
+        frame: Box,
+        fontStack: List<String>,
+        defaults: TextDefaults,
+        hitSink: ((TextHit) -> Unit)? = null,
+    ): Boolean {
+        val typography = layer.typography
+        val text = layer.text
+        val vertical = TextLayoutEngine.vertical(typography, text, frame)
+        // Upright columns are right for CJK. Latin in a vertical box reads as a
+        // ladder of single letters, so it is rotated instead: horizontal lines
+        // laid out in a transposed frame, then turned 90 degrees.
+        val rotateLatin = vertical && !TextLayoutEngine.isCjk(text)
+        val layoutFrame = if (rotateLatin) transposed(frame) else frame
+
+        // Colours are per layer; the app defaults only seed new text, so a
+        // layer edited in Properties keeps what the user chose. The readability
+        // floor is the one thing that applies to every layer.
+        val fillColor = typography.color
+        val borderColor = typography.strokeColor
+        val borderWidth = typography.strokeWidth
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = FontProvider.forLayer(context, typography.font, fontStack, text)
+            color = fillColor.toInt()
+        }
+        val layout = TextLayoutEngine.layout(
+            text,
+            layoutFrame,
+            typography,
+            paint,
+            vertical = vertical && !rotateLatin,
+            minFontSizeFloor = defaults.minFontSize,
+        )
+        // The fitting search leaves the paint at the last size it tried, which
+        // may be one that did not fit; draw at the chosen size.
+        paint.textSize = layout.fontSize
+
+        val rects = hitRects(layout, layoutFrame, paint, typography)
+        hitSink?.invoke(TextHit(rects, rotateLatin))
+
+        canvas.save()
+        if (layer.angle != 0f) {
+            canvas.rotate(layer.angle, frame.centerX, frame.centerY)
+        }
+        if (rotateLatin) {
+            canvas.rotate(90f, frame.centerX, frame.centerY)
+        }
+        val layerAlpha = (layer.opacity.coerceIn(0f, 1f) * 255).toInt()
+        // The colour carries its own alpha (a half-transparent fill, or a
+        // transparent outline that hides the border). Paint.alpha replaces the
+        // colour's alpha, so the two have to be multiplied here or a
+        // transparent fill would render as opaque black.
+        val fillAlpha = ((fillColor ushr 24) and 0xFFL).toInt() * layerAlpha / 255
+        paint.alpha = fillAlpha.coerceIn(0, 255)
+
+        if (borderWidth > 0f) {
+            val borderAlpha = ((borderColor ushr 24) and 0xFFL).toInt() * layerAlpha / 255
+            val stroke = Paint(paint).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = borderWidth * 2f
+                strokeJoin = Paint.Join.ROUND
+                strokeCap = Paint.Cap.ROUND
+                color = borderColor.toInt()
+                alpha = borderAlpha.coerceIn(0, 255)
+            }
+            drawLayout(canvas, layout, layoutFrame, paint, stroke, typography)
+        }
+        drawLayout(canvas, layout, layoutFrame, paint, null, typography)
+        canvas.restore()
+        return layout.overflow
+    }
+
+    /** The frame with its axes swapped, for rotated Latin in vertical mode. */
+    private fun transposed(frame: Box): Box {
+        val halfWidth = frame.height / 2f
+        val halfHeight = frame.width / 2f
+        return Box(
+            frame.centerX - halfWidth,
+            frame.centerY - halfHeight,
+            frame.centerX + halfWidth,
+            frame.centerY + halfHeight,
+        )
+    }
+
+    private fun drawLayout(
+        canvas: Canvas,
+        layout: TextLayout,
+        frame: Box,
+        paint: Paint,
+        outline: Paint?,
+        typography: Typography,
+    ) {
+        if (layout.vertical) {
+            val columnWidth = layout.lineHeight
+            val totalWidth = layout.columns.size * columnWidth
+            val startX = verticalStartX(frame, columnWidth, totalWidth, typography.alignment)
+            val step = columnStep(layout)
+            layout.columns.forEachIndexed { columnIndex, column ->
+                val x = startX - columnIndex * columnWidth
+                var y = frame.top + layout.fontSize
+                for (char in column) {
+                    val glyph = char.toString()
+                    val width = paint.measureText(glyph)
+                    val drawX = x - width / 2f
+                    outline?.let { canvas.drawText(glyph, drawX, y, it) }
+                    canvas.drawText(glyph, drawX, y, paint)
+                    y += step
+                }
+            }
+            return
+        }
+
+        var baseline = firstBaseline(frame, layout, paint.fontMetrics)
+        for (line in layout.lines) {
+            val width = paint.measureText(line)
+            val x = horizontalX(frame, width, typography.alignment)
+            outline?.let { canvas.drawText(line, x, baseline, it) }
+            canvas.drawText(line, x, baseline, paint)
+            baseline += layout.lineHeight
+        }
+    }
+
+    /**
+     * The cells each drawn line or column occupies, in [frame]'s space. This
+     * must stay in step with [drawLayout]: a hit area that does not match the
+     * drawing selects something that is not under the finger.
+     */
+    private fun hitRects(
+        layout: TextLayout,
+        frame: Box,
+        paint: Paint,
+        typography: Typography,
+    ): List<Box> {
+        if (layout.vertical) {
+            val columnWidth = layout.lineHeight
+            val totalWidth = layout.columns.size * columnWidth
+            val startX = verticalStartX(frame, columnWidth, totalWidth, typography.alignment)
+            val step = columnStep(layout)
+            return layout.columns.mapIndexedNotNull { index, column ->
+                if (column.isEmpty()) return@mapIndexedNotNull null
+                val x = startX - index * columnWidth
+                Box(
+                    x - columnWidth / 2f,
+                    frame.top,
+                    x + columnWidth / 2f,
+                    frame.top + column.length * step,
+                )
+            }
+        }
+
+        val rects = ArrayList<Box>(layout.lines.size)
+        var baseline = firstBaseline(frame, layout, paint.fontMetrics)
+        for (line in layout.lines) {
+            if (line.isNotEmpty()) {
+                val width = paint.measureText(line)
+                if (width > 0f) {
+                    val x = horizontalX(frame, width, typography.alignment)
+                    rects += Box(
+                        x,
+                        baseline - layout.lineHeight / 2f,
+                        x + width,
+                        baseline + layout.lineHeight / 2f,
+                    )
+                }
+            }
+            baseline += layout.lineHeight
+        }
+        return rects
+    }
+
+    /** Where a horizontal line of this layout starts. */
+    private fun horizontalX(frame: Box, width: Float, alignment: Align): Float = when (alignment) {
+        Align.START -> frame.left
+        Align.CENTER -> frame.centerX - width / 2f
+        Align.END -> frame.right - width
+    }
+
+    /**
+     * The centre of the first vertical column. Columns march leftwards from
+     * the right edge for START; END has to start a whole block's width in from
+     * the left edge or the block is drawn outside the frame.
+     */
+    private fun verticalStartX(
+        frame: Box,
+        columnWidth: Float,
+        totalWidth: Float,
+        alignment: Align,
+    ): Float = when (alignment) {
+        Align.START -> frame.right - columnWidth / 2f
+        Align.CENTER -> frame.centerX + totalWidth / 2f - columnWidth / 2f
+        Align.END -> frame.left + totalWidth - columnWidth / 2f
+    }
+
+    private fun columnStep(layout: TextLayout): Float = layout.fontSize * 1.02f
+
+    /** Baseline of the first horizontal line, with the block centred vertically. */
+    private fun firstBaseline(frame: Box, layout: TextLayout, metrics: Paint.FontMetrics): Float {
+        val blockHeight = layout.lines.size * layout.lineHeight
+        return frame.centerY - blockHeight / 2f + layout.lineHeight / 2f -
+            (metrics.ascent + metrics.descent) / 2f
+    }
+
+    fun colorOf(value: Long): Int = value.toInt()
+}

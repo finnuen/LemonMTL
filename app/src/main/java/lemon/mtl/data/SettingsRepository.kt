@@ -1,0 +1,275 @@
+package lemon.mtl.data
+
+import android.content.Context
+import lemon.mtl.BuildConfig
+import lemon.mtl.ai.Provider
+import lemon.mtl.ai.ThreadMode
+import lemon.mtl.model.Fonts
+import lemon.mtl.model.TextDefaults
+
+/**
+ * Preferences. The Gemini credential is seeded from keys.properties at build
+ * time when one is supplied; otherwise Settings holds the only copy.
+ *
+ * Everything the app remembers between launches is read and written here, and
+ * [SettingsMirror] keeps a copy of it at `Lemon MTL/settings.json` in phone
+ * storage (minus the API keys) so an uninstall does not take it. Resetting the
+ * app is still deleting one shared-preferences file; the copy returns on the
+ * next launch.
+ */
+class SettingsRepository(context: Context) {
+
+    private val prefs = context.getSharedPreferences("lemon_settings", Context.MODE_PRIVATE)
+    private val mirror = SettingsMirror(context.applicationContext, prefs)
+
+    /** Fills in settings a previous install left in phone storage. */
+    fun restoreFromPhoneStorage() = mirror.restoreMissing()
+
+    /** Writes the current settings to phone storage immediately. */
+    fun mirrorToPhoneStorage() = mirror.mirrorNow()
+
+    /** Releases the mirror's listener and writer when the view model goes. */
+    fun close() = mirror.close()
+
+    var theme: String
+        get() = prefs.getString("theme", "system") ?: "system"
+        set(value) = prefs.edit().putString("theme", value).apply()
+
+    /** Colour palette: rose, lemon, ocean, slate or forest. */
+    var palette: String
+        get() = prefs.getString("palette", "rose") ?: "rose"
+        set(value) = prefs.edit().putString("palette", value).apply()
+
+    /** The AI service selected for translation. */
+    var providerId: String
+        get() = prefs.getString("provider", "gemini") ?: "gemini"
+        set(value) = prefs.edit().putString("provider", value).apply()
+
+    /**
+     * Per-provider credentials and choices. Gemini keeps the original prefs
+     * names, so a key entered before other providers existed is still found;
+     * every other provider gets its own `key_<id>` / `model_<id>` pair.
+     */
+    private fun keyName(provider: String) = if (provider == "gemini") "gemini_key" else "key_$provider"
+    private fun modelName(provider: String) = if (provider == "gemini") "gemini_model" else "model_$provider"
+    private fun modelsName(provider: String) = if (provider == "gemini") "gemini_models" else "models_$provider"
+    private fun baseName(provider: String) = "base_$provider"
+    private fun favoritesName(provider: String) = "fav_models_$provider"
+
+    fun key(provider: String): String =
+        prefs.getString(keyName(provider), if (provider == "gemini") BuildConfig.GEMINI_API_KEY else "") ?: ""
+
+    fun setKey(provider: String, value: String) {
+        prefs.edit().putString(keyName(provider), value).apply()
+    }
+
+    fun model(provider: String): String {
+        val fallback = if (provider == "gemini") BuildConfig.GEMINI_MODEL else Provider.from(provider).defaultModel
+        return prefs.getString(modelName(provider), fallback) ?: fallback
+    }
+
+    fun setModel(provider: String, value: String) {
+        prefs.edit().putString(modelName(provider), value).apply()
+    }
+
+    fun models(provider: String): List<String> =
+        (prefs.getString(modelsName(provider), "") ?: "")
+            .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+
+    fun setModels(provider: String, value: List<String>) {
+        prefs.edit().putString(modelsName(provider), value.joinToString("\n")).apply()
+    }
+
+    fun base(provider: String): String = prefs.getString(baseName(provider), "") ?: ""
+
+    fun setBase(provider: String, value: String) {
+        prefs.edit().putString(baseName(provider), value).apply()
+    }
+
+    fun favoriteModels(provider: String): Set<String> =
+        (prefs.getString(favoritesName(provider), "") ?: "")
+            .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    fun setFavoriteModels(provider: String, value: Set<String>) {
+        prefs.edit().putString(favoritesName(provider), value.joinToString(",")).apply()
+    }
+
+    fun reasoning(provider: String): String = prefs.getString("reasoning_$provider", "off") ?: "off"
+
+    fun setReasoning(provider: String, value: String) {
+        prefs.edit().putString("reasoning_$provider", value).apply()
+    }
+
+    /** Completion chime: a system sound URI (or `default`) and 0..1 volume. */
+    var notificationSound: String
+        get() = prefs.getString("notification_sound", "default") ?: "default"
+        set(value) = prefs.edit().putString("notification_sound", value).apply()
+
+    var notificationVolume: Float
+        get() = prefs.getFloat("notification_volume", 0.8f)
+        set(value) = prefs.edit().putFloat("notification_volume", value).apply()
+
+    var sourceLanguage: String
+        get() = prefs.getString("source_language", "Japanese") ?: "Japanese"
+        set(value) = prefs.edit().putString("source_language", value).apply()
+
+    var targetLanguage: String
+        get() = prefs.getString("target_language", "English") ?: "English"
+        set(value) = prefs.edit().putString("target_language", value).apply()
+
+    var instructions: String
+        get() = prefs.getString("instructions", "") ?: ""
+        set(value) = prefs.edit().putString("instructions", value).apply()
+
+    var sendPageImage: Boolean
+        get() = prefs.getBoolean("send_page_image", false)
+        set(value) = prefs.edit().putBoolean("send_page_image", value).apply()
+
+    /**
+     * Recently used custom colours, per role ("fill" or "stroke"), newest
+     * first. The two fixed defaults (black, white) are not stored here.
+     */
+    fun recentColors(role: String): List<Long> =
+        (prefs.getString("recent_colors_$role", "") ?: "")
+            .split(',').mapNotNull { it.trim().toLongOrNull() }
+
+    fun setRecentColors(role: String, colors: List<Long>) {
+        prefs.edit().putString("recent_colors_$role", colors.joinToString(",")).apply()
+    }
+
+    var textThreshold: Float
+        get() = prefs.getFloat("threshold_text", 0.25f)
+        set(value) = prefs.edit().putFloat("threshold_text", value).apply()
+
+    var bubbleThreshold: Float
+        get() = prefs.getFloat("threshold_bubble", 0.5f)
+        set(value) = prefs.edit().putFloat("threshold_bubble", value).apply()
+
+    var panelThreshold: Float
+        get() = prefs.getFloat("threshold_panel", 0.4f)
+        set(value) = prefs.edit().putFloat("threshold_panel", value).apply()
+
+    /** Stored by enum name; HIGH is the old fixed behaviour (up to 6 cores). */
+    var threadModeName: String
+        get() = prefs.getString("thread_mode", ThreadMode.HIGH.name) ?: ThreadMode.HIGH.name
+        set(value) = prefs.edit().putString("thread_mode", value).apply()
+
+    fun threadMode(): ThreadMode =
+        runCatching { ThreadMode.valueOf(threadModeName) }.getOrDefault(ThreadMode.HIGH)
+
+    var fontStack: String
+        get() = prefs.getString("font_stack", Fonts.STACK.joinToString(",")) ?: Fonts.STACK.joinToString(",")
+        set(value) = prefs.edit().putString("font_stack", value).apply()
+
+    var brushSize: Float
+        get() = prefs.getFloat("brush_size", 48f)
+        set(value) = prefs.edit().putFloat("brush_size", value).apply()
+
+    var brushColor: Long
+        get() = prefs.getLong("brush_color", 0xFFFFFFFFL)
+        set(value) = prefs.edit().putLong("brush_color", value).apply()
+
+    /** Persisted SAF tree for exports; blank means `Lemon MTL/Exports/`. */
+    var exportTreeUri: String
+        get() = prefs.getString("export_tree_uri", "") ?: ""
+        set(value) = prefs.edit().putString("export_tree_uri", value).apply()
+
+    /**
+     * How the export sheet reopens: the format, the pixels and the quality of
+     * the last export, so a chapter of JPEGs does not start at PNG again.
+     */
+    var exportFormat: String
+        get() = prefs.getString("export_format", lemon.mtl.export.ExportFormat.IMAGES.name)
+            ?: lemon.mtl.export.ExportFormat.IMAGES.name
+        set(value) = prefs.edit().putString("export_format", value).apply()
+
+    var exportImageFormat: String
+        get() = prefs.getString("export_image_format", lemon.mtl.export.ExportImageFormat.PNG.name)
+            ?: lemon.mtl.export.ExportImageFormat.PNG.name
+        set(value) = prefs.edit().putString("export_image_format", value).apply()
+
+    var exportQuality: Int
+        get() = prefs.getInt("export_quality", 90)
+        set(value) = prefs.edit().putInt("export_quality", value).apply()
+
+    var forceTextStyle: Boolean
+        get() = prefs.getBoolean("force_text_style", true)
+        set(value) = prefs.edit().putBoolean("force_text_style", value).apply()
+
+    /** The face new text starts in; the library's default until changed. */
+    var defaultFont: String
+        get() = prefs.getString("default_font", Fonts.CCWILDWORDS_LOWER) ?: Fonts.CCWILDWORDS_LOWER
+        set(value) = prefs.edit().putString("default_font", value).apply()
+
+    var defaultTextColor: Long
+        get() = prefs.getLong("default_text_color", 0xFF000000L)
+        set(value) = prefs.edit().putLong("default_text_color", value).apply()
+
+    var defaultBorderColor: Long
+        get() = prefs.getLong("default_border_color", 0xFFFFFFFFL)
+        set(value) = prefs.edit().putLong("default_border_color", value).apply()
+
+    var defaultBorderWidth: Float
+        get() = prefs.getFloat("default_border_width", 4f)
+        set(value) = prefs.edit().putFloat("default_border_width", value).apply()
+
+    /** 0 means Auto: the engine's built-in 9 px floor. */
+    var minFontSize: Float
+        get() = prefs.getFloat("min_font_size", 0f)
+        set(value) = prefs.edit().putFloat("min_font_size", value).apply()
+
+    /** Outline every textbox on the canvas, without selecting it first. */
+    var showTextBorders: Boolean
+        get() = prefs.getBoolean("show_text_borders", false)
+        set(value) = prefs.edit().putBoolean("show_text_borders", value).apply()
+
+    /** Font ids the user starred; stored comma separated. */
+    var favoriteFonts: String
+        get() = prefs.getString("favorite_fonts", "") ?: ""
+        set(value) = prefs.edit().putString("favorite_fonts", value).apply()
+
+    fun favoriteFontList(): Set<String> =
+        favoriteFonts.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+
+    /** Imported fonts as `id|label|file` lines. */
+    var localFonts: String
+        get() = prefs.getString("local_fonts", "") ?: ""
+        set(value) = prefs.edit().putString("local_fonts", value).apply()
+
+    fun localFontList(): List<lemon.mtl.model.LocalFont> =
+        localFonts.split('\n').mapNotNull { line ->
+            val parts = line.split('|')
+            if (parts.size != 3 || parts[0].isBlank() || parts[2].isBlank()) {
+                null
+            } else {
+                lemon.mtl.model.LocalFont(parts[0], parts[1], parts[2])
+            }
+        }
+
+    /**
+     * The fallback chain for characters the layer's own face lacks: the
+     * favourites (that is what the star in the library is for), then the
+     * built-in tail, then the system face. Never the whole library — every entry
+     * is a face to try per glyph.
+     */
+    fun fonts(): List<String> {
+        val favourites = favoriteFontList().toList()
+        val stack = fontStack.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        return (favourites + stack).distinct().filter { it != lemon.mtl.model.Fonts.SYSTEM } +
+            lemon.mtl.model.Fonts.SYSTEM
+    }
+
+    /** The forced style, as the renderer and exporter read it. */
+    fun textDefaults(): TextDefaults = TextDefaults(
+        enabled = forceTextStyle,
+        font = defaultFont,
+        color = defaultTextColor,
+        borderColor = defaultBorderColor,
+        borderWidth = defaultBorderWidth,
+        minFontSize = minFontSize,
+    )
+
+    val detectionModel: String get() = "koharu-layout-rfdetr-seg-2xl"
+    val ocrModel: String get() = "hayai-ocr"
+    val inpaintModel: String get() = "lama"
+}

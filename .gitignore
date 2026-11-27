@@ -1,0 +1,35 @@
+﻿*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+.env
+.env.*
+!.env.example
+/app/build/
+/app/release/
+/kotlin-js-store
+__pycache__/
+*.pyc
+/build-shots/
+/keys.properties
+# Models the app downloads at runtime: too big for the APK and past GitHub's
+# per-file limit. tools/build_model_manifest.mjs writes their hashes.
+/app/src/main/assets/models/layout.tflite
+/app/src/main/assets/models/ocr_encoder.tflite
+/app/src/main/assets/models/ocr_textdecoder.tflite
+# The APK copies `dist/` holds are build output, not source; they are also far
+# past GitHub's file size limit.
+/dist/
+# Scratch from converting models.
+/_tmpmodels/
+# JVM crash dumps and Gradle replay logs.
+hs_err_pid*.log
+replay_pid*.log
+*.hprof
+# Local secrets, never committed.
+# Python tooling caches used while converting models.

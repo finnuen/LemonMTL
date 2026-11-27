@@ -1,0 +1,439 @@
+package lemon.mtl.ui.editor
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import lemon.mtl.domain.Frames
+import lemon.mtl.model.Box
+import lemon.mtl.model.Page
+import lemon.mtl.model.TextDefaults
+import lemon.mtl.render.PageRenderer
+import lemon.mtl.render.FontProvider
+import lemon.mtl.render.hitText
+import lemon.mtl.ui.editor.canvas.CanvasComposite
+import lemon.mtl.ui.editor.canvas.CanvasGestureHost
+import lemon.mtl.ui.editor.canvas.CanvasInteraction
+import lemon.mtl.ui.editor.canvas.CanvasViewport
+import lemon.mtl.ui.editor.canvas.ROTATE_GRIP_DP
+import lemon.mtl.ui.editor.canvas.canvasGestures
+import lemon.mtl.ui.editor.canvas.drawBrushCursor
+import lemon.mtl.ui.editor.canvas.drawDashedRect
+import lemon.mtl.ui.editor.canvas.drawDraft
+import lemon.mtl.ui.editor.canvas.drawLoupe
+import lemon.mtl.ui.editor.canvas.LayerMenuOverlay
+import lemon.mtl.ui.editor.canvas.drawRotateGrip
+import lemon.mtl.ui.editor.canvas.drawSelection
+import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.Tool
+import lemon.mtl.vm.UiState
+
+/** The red used for the remove-brush highlighter. */
+private val HIGHLIGHT_RED = Color(0xFFE53935)
+
+/**
+ * The canvas: composited page, selection chrome, and tool gestures.
+ *
+ * Text is rendered into one page-sized bitmap and reused until the scene
+ * changes, so dragging a box does not re-fit every other layer on the page. A
+ * gesture in progress hides its layer from that bitmap and draws it live
+ * instead, which keeps the drag at 60 fps.
+ *
+ * Brush and eraser strokes are previewed while the finger is down: the brush
+ * draws its colour, the eraser clips the original artwork back in, so erasing
+ * looks like erasing before the release writes the overlay. The canvas is
+ * clipped to its own bounds: zoomed-in artwork must not paint over the title
+ * bar above it.
+ */
+@Composable
+fun EditorCanvas(
+    context: android.content.Context,
+    state: UiState,
+    page: Page,
+    source: Bitmap?,
+    cleanup: Bitmap?,
+    fontStack: List<String>,
+    textDefaults: TextDefaults,
+    viewport: CanvasViewport,
+    editingId: String?,
+    onSelect: (String?, Boolean) -> Unit,
+    onStartEdit: (String) -> Unit,
+    onExitEdit: () -> Unit,
+    onSelectMany: (Set<String>) -> Unit,
+    onToggleLayer: (String) -> Unit,
+    onDeleteLayer: (String) -> Unit,
+    onMoveLayer: (String, Float, Float) -> Unit,
+    onResizeLayer: (String, Box) -> Unit,
+    onRotateLayer: (String, Float) -> Unit,
+    onCreateText: (Box) -> Unit,
+    onRemove: (List<Pair<Box, Float>>) -> Unit,
+    onPaint: (List<Pair<Box, Float>>, Boolean) -> Unit,
+    onPickColor: (Long) -> Unit,
+    brushColor: Long,
+    brushSize: Float,
+    showBorders: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalLemon.current
+    val interaction = remember(page.id) { CanvasInteraction() }
+    val composite = remember(page.id) { CanvasComposite(page.width, page.height) }
+    var fitted by remember(page.id) { mutableStateOf(false) }
+    var menu by remember(page.id) { mutableStateOf<LayerMenuState?>(null) }
+    val sourceImage = remember(source) { source?.asImageBitmap() }
+    // A face that finishes downloading redraws the page in it.
+    val fontRevision by FontProvider.revision.collectAsState()
+
+    LaunchedEffect(
+        page,
+        source,
+        cleanup,
+        fontStack,
+        textDefaults,
+        interaction.hiddenLayerId,
+        state.hideAllLayers,
+        page.cleanupVisible,
+        fontRevision,
+    ) {
+        // Hide-all is a peek at the artwork: the composite is built without
+        // text and without the cleanup overlay, so nothing else has to know.
+        val hidden = state.hideAllLayers
+        val renderPage = if (hidden) page.copy(text = emptyList()) else page
+        val renderCleanup = if (hidden || !page.cleanupVisible) null else cleanup
+        val rendered = withContext(Dispatchers.Default) {
+            composite.render(
+                context,
+                renderPage,
+                source,
+                renderCleanup,
+                fontStack,
+                interaction.hiddenLayerId,
+                textDefaults,
+            )
+        }
+        composite.publish(rendered)
+    }
+
+    val host = remember(page.id) {
+        CanvasGestureHost(
+            page = page,
+            tool = state.tool,
+            selectedTexts = state.selectedTexts,
+            brushSize = brushSize,
+            viewport = viewport,
+            interaction = interaction,
+        )
+    }
+    SideEffect {
+        host.page = page
+        host.tool = state.tool
+        host.selectedTexts = state.selectedTexts
+        host.brushSize = brushSize
+        host.onSelect = onSelect
+        host.onSelectMany = onSelectMany
+        host.onEditText = onStartEdit
+        host.onExitEdit = onExitEdit
+        host.onLongPress = { id, at, before ->
+            menu = LayerMenuState(id, at, before)
+        }
+        host.onZoomAt = { at -> viewport.zoomAt(1.75f, at) }
+        host.editing = editingId != null
+        host.onMove = { id, dx, dy -> onMoveLayer(id, dx, dy) }
+        host.onResize = onResizeLayer
+        host.onRotate = onRotateLayer
+        host.onCreateText = onCreateText
+        host.onRemove = onRemove
+        host.onPaint = onPaint
+        host.onPickColor = onPickColor
+        host.sample = { point -> composite.sample(point) }
+        // A tap is aimed at what is drawn; the composite recorded each
+        // layer's line rectangles while it painted them.
+        host.textAt = { x, y, slop -> hitText(page, composite.textHits, x, y, slop)?.id }
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val viewWidth = constraints.maxWidth.toFloat()
+        val viewHeight = constraints.maxHeight.toFloat()
+
+        LaunchedEffect(viewWidth, viewHeight, page.id) {
+            if (viewWidth > 0f && viewHeight > 0f && page.width > 0) {
+                viewport.attachView(Size(viewWidth, viewHeight), page.width, page.height)
+                // Fit once per page. The canvas height changes when the brush
+                // strip appears; re-fitting there would throw away the zoom the
+                // user just set.
+                if (!fitted) {
+                    viewport.fit()
+                    fitted = true
+                }
+            }
+        }
+
+        // The inline editor removes height from the canvas (the card is a row
+        // under it, and the IME shrinks the window). Re-aim at the box whenever
+        // that height changes, so the box ends up in the middle of whatever is
+        // left rather than under the keyboard.
+        LaunchedEffect(viewWidth, viewHeight, editingId, page.id) {
+            val id = editingId ?: return@LaunchedEffect
+            if (viewWidth <= 0f || viewHeight <= 0f) return@LaunchedEffect
+            val layer = page.text.firstOrNull { it.id == id } ?: return@LaunchedEffect
+            val frame = Frames.resolve(layer, page)
+            viewport.focusOn(Rect(frame.left, frame.top, frame.right, frame.bottom))
+        }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .clipToBounds()
+                .background(colors.canvas)
+                .canvasGestures(host),
+        ) {
+            composite.version
+            val scale = viewport.scale
+            val offset = viewport.offset
+            val pageRect = Rect(
+                offset.x,
+                offset.y,
+                offset.x + page.width * scale,
+                offset.y + page.height * scale,
+            )
+
+            drawRect(
+                color = Color.Black.copy(alpha = 0.35f),
+                topLeft = Offset(pageRect.left + 4f, pageRect.top + 4f),
+                size = Size(pageRect.width, pageRect.height),
+            )
+            composite.image?.let { bitmap ->
+                drawImage(
+                    image = bitmap,
+                    srcOffset = IntOffset.Zero,
+                    srcSize = IntSize(bitmap.width, bitmap.height),
+                    dstOffset = IntOffset(pageRect.left.toInt(), pageRect.top.toInt()),
+                    dstSize = IntSize(pageRect.width.toInt(), pageRect.height.toInt()),
+                    filterQuality = FilterQuality.Medium,
+                )
+            }
+            drawRect(
+                color = colors.border.copy(alpha = 0.8f),
+                topLeft = pageRect.topLeft,
+                size = pageRect.size,
+                style = Stroke(1f),
+            )
+
+            // Live brush / eraser / remove stroke: the same shapes StrokePainter
+            // or the inpaint mask will use on release, drawn now instead of
+            // after it. The remove brush paints a translucent red highlighter
+            // so the area about to be inpainted is visible under the finger.
+            val pending = interaction.strokeBoxes
+            if (pending.isNotEmpty()) {
+                val strokePath = Path()
+                for ((box, _) in pending) {
+                    strokePath.addOval(
+                        Rect(
+                            offset.x + box.left * scale,
+                            offset.y + box.top * scale,
+                            offset.x + box.right * scale,
+                            offset.y + box.bottom * scale,
+                        ),
+                    )
+                }
+                when (state.tool) {
+                    Tool.ERASER -> {
+                        val artwork = sourceImage
+                        if (artwork != null) {
+                            // Erasing the cleanup overlay reveals the artwork, so
+                            // the preview puts the artwork back under the stroke.
+                            clipPath(strokePath) {
+                                drawImage(
+                                    image = artwork,
+                                    srcOffset = IntOffset.Zero,
+                                    srcSize = IntSize(artwork.width, artwork.height),
+                                    dstOffset = IntOffset(pageRect.left.toInt(), pageRect.top.toInt()),
+                                    dstSize = IntSize(pageRect.width.toInt(), pageRect.height.toInt()),
+                                    filterQuality = FilterQuality.Medium,
+                                )
+                            }
+                        }
+                    }
+
+                    Tool.REMOVE -> {
+                        // Highlighter mark: the area the release will erase.
+                        drawPath(strokePath, HIGHLIGHT_RED.copy(alpha = 0.35f))
+                        drawPath(strokePath, HIGHLIGHT_RED.copy(alpha = 0.9f), style = Stroke(1.5f))
+                    }
+
+                    else -> drawPath(strokePath, Color(brushColor))
+                }
+            }
+
+            // The layer under the finger is drawn live, in page space, so the
+            // new frame is exactly what the release will store.
+            val preview = interaction.preview(page, scale)
+            preview?.let { (layer, frame) ->
+                val canvas = drawContext.canvas.nativeCanvas
+                canvas.save()
+                canvas.scale(scale, scale)
+                canvas.translate(offset.x / scale, offset.y / scale)
+                PageRenderer.drawTextLayer(canvas, context, layer, frame, fontStack, textDefaults)
+                canvas.restore()
+            }
+
+            // Chrome for the selection, and — when the Border switch is on —
+            // a dashed outline around every other textbox on the page. Hidden
+            // while peeking at the artwork.
+            val grips = state.selectedTexts.size == 1
+            val single = state.selectedTexts.singleOrNull()
+            for (layer in if (state.hideAllLayers) emptyList() else page.text) {
+                // A hidden layer has no chrome either; otherwise selecting a
+                // hidden box leaves grips floating over a blank page.
+                if (!layer.visible) continue
+                val selected = layer.id in state.selectedTexts
+                val live = preview?.takeIf { it.first.id == layer.id }
+                if (!selected && !(showBorders && layer.visible)) continue
+                // The chrome follows the finger: the same live frame and angle
+                // the text is previewed in, not what is still stored. Otherwise
+                // it hugs the drawn text, so a balloon-sized frame no longer
+                // shows a tall empty box around a short line.
+                val frame = live?.second ?: Frames.resolve(layer, page)
+                val angle = live?.first?.angle ?: layer.angle
+                val rect = Rect(
+                    offset.x + frame.left * scale,
+                    offset.y + frame.top * scale,
+                    offset.x + frame.right * scale,
+                    offset.y + frame.bottom * scale,
+                )
+                val pivot = Offset(
+                    offset.x + frame.centerX * scale,
+                    offset.y + frame.centerY * scale,
+                )
+                rotate(angle, pivot = pivot) {
+                    if (!selected) {
+                        // The palette's primary, not a fixed red: a red
+                        // outline read as the rose theme even in blue or
+                        // green. Primary is strong on white and in dark mode.
+                        drawDashedRect(rect, colors.primary, 2.5f)
+                        return@rotate
+                    }
+                    // A wash inside the box: a solid outline on a busy page was
+                    // too easy to miss, which made a selection look like it had
+                    // not happened.
+                    drawRect(
+                        color = colors.primary.copy(alpha = 0.14f),
+                        topLeft = rect.topLeft,
+                        size = rect.size,
+                    )
+                    drawSelection(
+                        rect = rect,
+                        color = colors.primary,
+                        strokeWidth = 1.5f,
+                        grips = grips,
+                    )
+                    if (single == layer.id) {
+                        // Drawn in the box's own space, so it turns with it.
+                        val gripOffset = ROTATE_GRIP_DP.dp.toPx() / scale
+                        val topMiddle = Offset(
+                            offset.x + frame.centerX * scale,
+                            offset.y + (frame.top - gripOffset) * scale,
+                        )
+                        drawLine(
+                            colors.primary,
+                            Offset(offset.x + frame.centerX * scale, offset.y + frame.top * scale),
+                            topMiddle,
+                            strokeWidth = 1.5f,
+                        )
+                        drawRotateGrip(topMiddle, colors.primary)
+                    }
+                }
+            }
+
+            interaction.draft?.let { rect ->
+                drawDraft(
+                    Rect(
+                        offset.x + rect.left * scale,
+                        offset.y + rect.top * scale,
+                        offset.x + rect.right * scale,
+                        offset.y + rect.bottom * scale,
+                    ),
+                    colors.primary,
+                )
+            }
+
+            interaction.brushAt?.let { point ->
+                drawBrushCursor(
+                    center = point,
+                    radius = brushSize * scale / 2f,
+                    color = if (state.tool == Tool.REMOVE) colors.primary else Color(brushColor),
+                )
+            }
+
+            // The eyedropper's loupe sits over everything while the finger is
+            // down; the release samples the same page point.
+            val pickAt = interaction.pickAt
+            if (state.tool == Tool.PICKER && pickAt != null) {
+                val pagePoint = viewport.toPage(pickAt)
+                drawLoupe(
+                    image = composite.image,
+                    pickAt = pickAt,
+                    pagePoint = pagePoint,
+                    pageScale = viewport.scale,
+                    sample = composite.sample(pagePoint),
+                    colors = colors,
+                )
+            }
+        }
+
+        // The long-press menu lives inside the canvas so its point is in the
+        // same coordinates as the gesture that opened it.
+        menu?.let { open ->
+            LayerMenuOverlay(
+                at = open.at,
+                canvasWidth = constraints.maxWidth,
+                canvasHeight = constraints.maxHeight,
+                onSelect = {
+                    // "Select" adds the held box to the selection that was in
+                    // force before the press, so long-pressing a second box
+                    // builds a multi-selection instead of replacing the first.
+                    onSelectMany(open.before + open.id)
+                    menu = null
+                },
+                onHide = {
+                    onToggleLayer(open.id)
+                    menu = null
+                },
+                onDelete = {
+                    onDeleteLayer(open.id)
+                    menu = null
+                },
+                onDismiss = { menu = null },
+            )
+        }
+    }
+}
+
+/** The layer whose long-press menu is open, and where it was pressed. */
+private data class LayerMenuState(val id: String, val at: Offset, val before: Set<String>)

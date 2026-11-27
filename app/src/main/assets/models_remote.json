@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base": "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/",
+  "total": 742566376,
+  "models": [
+    {
+      "file": "layout.tflite",
+      "label": "Detection",
+      "stages": [
+        "detection"
+      ],
+      "bytes": 137355292,
+      "sha256": "97745889d02c92e3b538d16ecefc5ab7db4b5b2afb93048ab0e6fa3a414175d9"
+    },
+    {
+      "file": "ocr_encoder.tflite",
+      "label": "OCR",
+      "stages": [
+        "ocr"
+      ],
+      "bytes": 343482600,
+      "sha256": "91f30264b722a316580ac88de3632ace84722397499fc7793a830e5712219a66"
+    },
+    {
+      "file": "ocr_textdecoder.tflite",
+      "label": "OCR",
+      "stages": [
+        "ocr"
+      ],
+      "bytes": 261728484,
+      "sha256": "34d0279bb5554172ef393747306e0e562f94a554d14508be9e498cbea55b5bb0"
+    }
+  ]
+}

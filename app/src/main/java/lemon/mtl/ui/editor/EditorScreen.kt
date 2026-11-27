@@ -1,0 +1,664 @@
+package lemon.mtl.ui.editor
+
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Redo
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.filled.ViewSidebar
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import lemon.mtl.model.Scope
+import lemon.mtl.model.Stage
+import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.ui.editor.canvas.CanvasViewport
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.LemonViewModel
+import lemon.mtl.vm.SettingsState
+import lemon.mtl.vm.Tool
+import lemon.mtl.vm.UiState
+
+@Composable
+fun EditorScreen(
+    vm: LemonViewModel,
+    state: UiState,
+    settings: SettingsState,
+    version: String,
+    onOpenSettings: () -> Unit,
+    onRequestCloseProject: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    val context = LocalContext.current
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val coroutineScope = rememberCoroutineScope()
+
+    // Back closes the drawer when it is open; with the drawer shut this
+    // handler is disabled and the app root's handler raises the confirmation.
+    BackHandler(enabled = drawerState.isOpen) {
+        coroutineScope.launch { drawerState.close() }
+    }
+
+    var showProperties by remember { mutableStateOf(false) }
+    var showProcessing by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
+
+    val page = state.page
+    val viewport = remember(state.activePageId) { CanvasViewport() }
+    val textDefaults = settings.textDefaults
+
+    // The inline editor's state lives here, not in the canvas: the card is a
+    // row under the canvas (so the keyboard cannot cover the zoomed box), and
+    // Back, Done and a tap outside all commit the same draft.
+    var editingId by remember { mutableStateOf<String?>(null) }
+    var editingPageId by remember { mutableStateOf<String?>(null) }
+    var editingDraft by remember { mutableStateOf("") }
+    var editSnapshot by remember { mutableStateOf<CanvasViewport.Snapshot?>(null) }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    fun commitDraft() {
+        val id = editingId ?: return
+        val pageId = editingPageId ?: return
+        vm.setTranslationOnPage(pageId, id, editingDraft)
+    }
+
+    fun finishEdit() {
+        if (editingId == null) return
+        commitDraft()
+        // Put the viewport back where it was before the zoom-in. The canvas
+        // re-centres itself once the IME closes and it grows again.
+        editSnapshot?.let { viewport.restore(it) }
+        editingId = null
+        editingPageId = null
+        editSnapshot = null
+        keyboard?.hide()
+    }
+
+    BackHandler(enabled = editingId != null) { finishEdit() }
+
+    // Losing the selection (tap outside, page change, Properties) ends the
+    // edit. A tap on the canvas does this on the press, before the tap is
+    // interpreted, so this is the safety net for the other routes.
+    LaunchedEffect(state.selectedTexts, editingId) {
+        val id = editingId ?: return@LaunchedEffect
+        if (id !in state.selectedTexts) finishEdit()
+    }
+
+    // The page bar can change the page while the card is open. Commit to the
+    // page the text was typed on; the new page's viewport is left alone.
+    LaunchedEffect(state.activePageId) {
+        if (editingId != null && editingPageId != state.activePageId) {
+            commitDraft()
+            editingId = null
+            editingPageId = null
+            editSnapshot = null
+        }
+    }
+
+    // Live preview: commit a pause in typing, not every keystroke, so the
+    // canvas redraws once and undo steps stay whole sentences.
+    LaunchedEffect(editingDraft) {
+        val id = editingId ?: return@LaunchedEffect
+        val pageId = editingPageId ?: return@LaunchedEffect
+        delay(320)
+        vm.setTranslationOnPage(pageId, id, editingDraft)
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> vm.importUris(uris) }
+    val pickPictures = {
+        importLauncher.launch(arrayOf("image/*", "application/zip", "application/x-cbz", "*/*"))
+    }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            // Without a persisted grant the folder stops working after the
+            // next launch, and the export would silently fall back.
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+            vm.updateSettings { it.copy(exportTreeUri = uri.toString()) }
+        }
+    }
+
+    // Bitmaps are keyed by page: when the page changes, the state is replaced
+    // with null in the same composition, so the canvas can never composite the
+    // new page with the previous page's artwork or cleanup overlay while the
+    // new bitmap decodes. A new cleanup overlay on the *same* page keeps the
+    // old bitmap until the replacement is ready, which avoids flashing the
+    // original lettering underneath.
+    val sourceState = remember(page?.id) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(page?.id, page?.imageFile) {
+        sourceState.value = withContext(Dispatchers.IO) { page?.let { vm.pageBitmap(it) } }
+    }
+    val cleanupState = remember(page?.id) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(page?.id, page?.cleanupFile) {
+        cleanupState.value = withContext(Dispatchers.IO) { page?.let { vm.cleanupBitmap(it) } }
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = colors.titlebar,
+                modifier = Modifier.width(304.dp),
+            ) {
+                PageRailContent(
+                    vm = vm,
+                    state = state,
+                    onImport = pickPictures,
+                    onExport = {
+                        coroutineScope.launch {
+                            drawerState.close()
+                            showExport = true
+                        }
+                    },
+                    onClose = { coroutineScope.launch { drawerState.close() } },
+                    onRequestCloseProject = onRequestCloseProject,
+                    onSettings = {
+                        coroutineScope.launch { drawerState.close() }
+                        onOpenSettings()
+                    },
+                )
+            }
+        },
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(colors.canvas)
+                // Edge-to-edge (target 36) no longer resizes the window for
+                // the IME, so the editor must lift itself; without this the
+                // inline text card sits under the keyboard.
+                .imePadding(),
+        ) {
+            TitleBar(
+                projectName = state.project?.name ?: "Lemon MTL",
+                subtitle = page?.let { "${it.label} · ${it.width}×${it.height}" } ?: "Lemon MTL $version",
+                canUndo = state.canUndo,
+                canRedo = state.canRedo,
+                onPages = { coroutineScope.launch { drawerState.open() } },
+                onUndo = vm::undo,
+                onRedo = vm::redo,
+                onProperties = { showProperties = true },
+            )
+
+            RunBar(
+                scope = state.scope,
+                stages = state.stages,
+                running = state.running,
+                showBorders = settings.showTextBorders,
+                onToggleBorders = { vm.updateSettings { it.copy(showTextBorders = !it.showTextBorders) } },
+                onOpenProcessing = { showProcessing = true },
+                onRun = vm::run,
+                onStop = vm::stop,
+            )
+
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (page == null) {
+                    EmptyCanvas(onImport = pickPictures, onPages = { coroutineScope.launch { drawerState.open() } })
+                } else {
+                    EditorCanvas(
+                        context = context,
+                        state = state,
+                        page = page,
+                        source = sourceState.value,
+                        cleanup = cleanupState.value,
+                        fontStack = settings.fontStack,
+                        textDefaults = textDefaults,
+                        viewport = viewport,
+                        editingId = editingId,
+                        onSelect = { id, additive -> vm.selectText(id, additive) },
+                        onStartEdit = { id ->
+                            val current = state.page
+                            val layer = current?.text?.firstOrNull { it.id == id }
+                            if (current != null && layer != null) {
+                                // Snapshot before the zoom so leaving the
+                                // editor restores the view the user had.
+                                editSnapshot = viewport.snapshot()
+                                editingPageId = current.id
+                                editingDraft = layer.translation
+                                editingId = id
+                            }
+                        },
+                        onExitEdit = { finishEdit() },
+                        onSelectMany = { ids -> vm.selectTexts(ids) },
+                        onToggleLayer = { id -> vm.toggleVisibility(id) },
+                        onDeleteLayer = { id -> vm.deleteLayers(setOf(id)) },
+                        onMoveLayer = { id, dx, dy -> vm.moveLayerBox(id, dx, dy) },
+                        onResizeLayer = { id, box -> vm.resizeLayerBox(id, box) },
+                        onRotateLayer = { id, angle -> vm.rotateLayer(id, angle) },
+                        onCreateText = { box -> vm.addTextLayer(box) },
+                        onRemove = { boxes -> vm.removeRegion(boxes) },
+                        onPaint = { boxes, erase -> vm.paintStroke(boxes, erase) },
+                        onPickColor = { color -> vm.setBrushColor(color) },
+                        brushColor = settings.brushColor,
+                        brushSize = settings.brushSize,
+                        showBorders = settings.showTextBorders,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                // An overlay, not a row: the strip appearing and disappearing
+                // must not resize the canvas or nudge the page.
+                ProcessingStrip(
+                    entries = state.activity,
+                    onStop = vm::stop,
+                    onDismiss = vm::dismissActivity,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+
+                // The drawer can be pulled in from the left edge and the
+                // Properties sheet from the right, as side bars are.
+                if (editingId == null) {
+                    EdgeSwipe(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxHeight()
+                            .width(16.dp),
+                        direction = 1,
+                    ) { coroutineScope.launch { drawerState.open() } }
+                    EdgeSwipe(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .fillMaxHeight()
+                            .width(16.dp),
+                        direction = -1,
+                    ) { showProperties = true }
+                }
+            }
+
+            // Under the canvas, not over it: the keyboard shrinks the column
+            // and the canvas' zoom keeps the edited box in what is left.
+            val editingLayer = state.page?.text?.firstOrNull { it.id == editingId }
+            if (editingId != null && editingLayer != null) {
+                InlineTextEditor(
+                    value = editingDraft,
+                    source = editingLayer.source,
+                    onValueChange = { editingDraft = it },
+                    onDone = { finishEdit() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
+
+            // While typing, the input card is the bottom row: the toolbars are
+            // hidden so it sits directly above the keyboard, as a chat box.
+            if (editingId == null) {
+                val paintTool = state.tool
+                if (paintTool == Tool.BRUSH || paintTool == Tool.ERASER ||
+                    paintTool == Tool.REMOVE || paintTool == Tool.PICKER
+                ) {
+                    BrushBar(
+                        tool = paintTool,
+                        size = settings.brushSize,
+                        color = settings.brushColor,
+                        onSize = { size -> vm.updateSettings { it.copy(brushSize = size) } },
+                        onColor = vm::setBrushColor,
+                    )
+                }
+
+                val pages = state.project?.pages.orEmpty()
+                if (pages.isNotEmpty()) {
+                    val pageIndex = pages.indexOfFirst { it.id == state.activePageId }.coerceAtLeast(0)
+                    PageNavBar(
+                        index = pageIndex,
+                        count = pages.size,
+                        onSelect = { target -> pages.getOrNull(target)?.let { vm.selectPage(it.id) } },
+                        hidden = state.hideAllLayers,
+                        onToggleHidden = vm::toggleHideAllLayers,
+                    )
+                }
+
+                // A selected textbox swaps the tool row for a size bar; the
+                // zoom control stays on the right either way.
+                if (state.tool == Tool.SELECT && state.selectedLayers.isNotEmpty()) {
+                    TextSizeBar(
+                        typography = state.selectedLayers.first().typography,
+                        onSize = { size ->
+                            vm.updateTypography { it.copy(autoFit = false, size = size) }
+                        },
+                        onStroke = { stroke ->
+                            vm.updateTypography { it.copy(strokeWidth = stroke) }
+                        },
+                        viewport = viewport,
+                    )
+                } else {
+                    EditorToolbar(
+                        tool = state.tool,
+                        onTool = vm::setTool,
+                        viewport = viewport,
+                    )
+                }
+            }
+        }
+    }
+
+    if (showProperties) {
+        PropertiesSheet(
+            vm = vm,
+            state = state,
+            fontStack = settings.fontStack,
+            favorites = settings.favoriteFonts,
+            onDismiss = { showProperties = false },
+        )
+    }
+    if (showProcessing) {
+        InferenceSheet(
+            vm = vm,
+            state = state,
+            settings = settings,
+            onRunStage = { stage ->
+                showProcessing = false
+                vm.runStage(stage)
+            },
+            onDismiss = { showProcessing = false },
+        )
+    }
+    if (showExport) {
+        ExportSheet(
+            state = state,
+            settings = settings,
+            onDismiss = { showExport = false },
+            onPickFolder = { folderPicker.launch(null) },
+            onResetFolder = { vm.updateSettings { it.copy(exportTreeUri = "") } },
+            onExport = { format, exportScope, imageFormat, quality ->
+                showExport = false
+                vm.export(format, exportScope, imageFormat, quality)
+            },
+        )
+    }
+}
+
+@Composable
+private fun TitleBar(
+    projectName: String,
+    subtitle: String,
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onPages: () -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onProperties: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .background(colors.titlebar)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        GhostIconButton(Icons.Filled.ViewSidebar, "Pages", onClick = onPages)
+        Box(
+            Modifier
+                .size(20.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(colors.primary.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("小", style = LemonType.tiny, color = colors.primary)
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                projectName,
+                style = LemonType.label,
+                color = colors.foreground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                subtitle,
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+                maxLines = 1,
+            )
+        }
+        GhostIconButton(Icons.Filled.Undo, "Undo", size = 34, enabled = canUndo, onClick = onUndo)
+        GhostIconButton(Icons.Filled.Redo, "Redo", size = 34, enabled = canRedo, onClick = onRedo)
+        GhostIconButton(Icons.Filled.Tune, "Properties", size = 34, onClick = onProperties)
+    }
+}
+
+/**
+ * Scope plus the enabled stages, numbered in pipeline order:
+ * 1 Detection, 2 OCR, 3 Inpainting, 4 Translation.
+ */
+@Composable
+private fun RunBar(
+    scope: Scope,
+    stages: Set<Stage>,
+    running: Boolean,
+    showBorders: Boolean,
+    onToggleBorders: () -> Unit,
+    onOpenProcessing: () -> Unit,
+    onRun: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .background(colors.toolbar)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .height(30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.foreground.copy(alpha = 0.06f))
+                .clickable { onOpenProcessing() }
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                scope.label,
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+                maxLines = 1,
+            )
+            Text("  ·  ", style = LemonType.tiny, color = colors.mutedForeground)
+            Text("stages", style = LemonType.tiny, color = colors.mutedForeground.copy(alpha = 0.7f))
+            Stage.values().forEach { stage ->
+                // Detection places boxes; a textbox scope already has one.
+                val enabled = stage in stages && (stage != Stage.DETECTION || scope != Scope.SELECTED_TEXT)
+                Box(
+                    Modifier
+                        .padding(horizontal = 1.5.dp)
+                        .size(17.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            if (enabled) colors.primary.copy(alpha = 0.16f)
+                            else colors.foreground.copy(alpha = 0.05f),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "${stage.ordinal + 1}",
+                        style = LemonType.tiny,
+                        color = if (enabled) colors.primary else colors.mutedForeground.copy(alpha = 0.6f),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        BorderToggle(checked = showBorders, onToggle = onToggleBorders)
+        Spacer(Modifier.width(6.dp))
+        if (running) {
+            Row(
+                Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.primary)
+                    .clickable { onStop() }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.Stop, contentDescription = "Stop", tint = colors.primaryForeground, modifier = Modifier.size(12.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Stop", style = LemonType.label, color = colors.primaryForeground)
+            }
+        } else {
+            Row(
+                Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.primary.copy(alpha = 0.85f))
+                    .clickable { onRun() }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = "Run", tint = colors.primaryForeground, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Run", style = LemonType.label, color = colors.primaryForeground)
+            }
+        }
+    }
+}
+
+/** Small switch in the run bar: outline every textbox, selected or not. */
+@Composable
+private fun BorderToggle(checked: Boolean, onToggle: () -> Unit) {
+    val colors = LocalLemon.current
+    Row(
+        Modifier
+            .height(28.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .clickable { onToggle() }
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(15.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (checked) colors.primary else Color.Transparent)
+                .border(
+                    1.dp,
+                    if (checked) colors.primary else colors.mutedForeground.copy(alpha = 0.55f),
+                    RoundedCornerShape(4.dp),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = colors.primaryForeground,
+                    modifier = Modifier.size(11.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(5.dp))
+        Text(
+            "Border",
+            style = LemonType.tiny,
+            color = if (checked) colors.foreground else colors.mutedForeground,
+        )
+    }
+}
+
+@Composable
+private fun EmptyCanvas(onImport: () -> Unit, onPages: () -> Unit) {    val colors = LocalLemon.current
+    Column(
+        Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("Select a page to begin.", style = LemonType.body, color = colors.mutedForeground)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton("Import pages", onClick = onImport)
+            GhostIconButton(Icons.Filled.ViewSidebar, "Pages", size = 34, onClick = onPages)
+        }
+    }
+}
+
+/**
+ * An invisible strip along a canvas edge. A horizontal drag that clears the
+ * threshold opens a side surface: rightwards from the left edge for the pages
+ * drawer, leftwards from the right edge for Properties.
+ */
+@Composable
+private fun EdgeSwipe(
+    modifier: Modifier,
+    direction: Int,
+    onSwipe: () -> Unit,
+) {
+    val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 44.dp.toPx() }
+    Box(
+        // The system back gesture owns the screen edges in gesture navigation;
+        // reserve this strip so the drawer/Properties swipe reaches the app.
+        modifier
+            .systemGestureExclusion()
+            .pointerInput(onSwipe, direction) {
+            var total = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { total = 0f },
+                onDragEnd = { if (total * direction >= threshold) onSwipe() },
+                onDragCancel = { total = 0f },
+            ) { change, dragAmount ->
+                total += dragAmount
+                change.consume()
+            }
+        },
+    )
+}

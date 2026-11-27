@@ -1,0 +1,209 @@
+package lemon.mtl.export
+
+import lemon.mtl.model.Page
+import lemon.mtl.model.Project
+
+/**
+ * Bubble text as a UTF-8 CSV that can survive a trip through a chatbot.
+ *
+ * Columns: `key,page,index,source,translation`. The `key` is
+ * `<pageId>/<layerId>` and is what makes the round trip safe: rows may be
+ * reordered or the `page`/`index` labels edited, and the translation still
+ * lands on the layer it belongs to. Two fallbacks exist for files a chatbot
+ * rebuilt: `page` + `index` (1-based, in layer order) and a unique `source`
+ * match. Blank translations never overwrite anything.
+ *
+ * The translation guidance is written above the header as quoted `#` rows, so
+ * one file carries both the sheet and the rules it was translated under. Those
+ * rows are single cells, never a `source`/`translation` header, so the reader
+ * below skips them and a re-import still lands on the right layers.
+ */
+object TranslationCsv {
+
+    const val HEADER = "key,page,index,source,translation"
+
+    data class Row(
+        val key: String,
+        val page: String,
+        val index: Int,
+        val source: String,
+        val translation: String,
+    )
+
+    data class ApplyResult(val project: Project, val applied: Int, val skipped: Int)
+
+    fun write(
+        project: Project,
+        pages: List<Page>,
+        instructions: String = project.instructions,
+    ): String {
+        val out = StringBuilder()
+        // The one-line prompt makes the sheet self-describing; the user's own
+        // guidance follows it verbatim, one quoted row per line.
+        out.append(
+            quote(
+                "# Lemon MTL translation sheet: fill `translation` from `source` " +
+                    "(${project.sourceLanguage} -> ${project.targetLanguage}). " +
+                    "Keep `key` unchanged; leave a row blank when you cannot read it.",
+            ),
+        ).append("\r\n")
+        for (line in instructions.lines()) {
+            val trimmed = line.trimEnd()
+            if (trimmed.isBlank()) continue
+            out.append(quote("# $trimmed")).append("\r\n")
+        }
+        out.append(HEADER).append("\r\n")
+        for (page in pages) {
+            page.text.forEachIndexed { index, layer ->
+                out.append(quote("${page.id}/${layer.id}")).append(',')
+                    .append(quote(page.label)).append(',')
+                    .append(index + 1).append(',')
+                    .append(quote(layer.source)).append(',')
+                    .append(quote(layer.translation)).append("\r\n")
+            }
+        }
+        return out.toString()
+    }
+
+    fun apply(project: Project, rows: List<Row>): ApplyResult {
+        val byKey = HashMap<String, Pair<String, String>>()
+        val byLabelIndex = HashMap<String, Pair<String, String>>()
+        val bySource = HashMap<String, MutableList<Pair<String, String>>>()
+        for (page in project.pages) {
+            page.text.forEachIndexed { index, layer ->
+                val target = page.id to layer.id
+                byKey["${page.id}/${layer.id}"] = target
+                byLabelIndex[labelKey(page.label, index)] = target
+                val source = layer.source.trim()
+                if (source.isNotEmpty()) bySource.getOrPut(source) { mutableListOf() } += target
+            }
+        }
+
+        val translations = HashMap<Pair<String, String>, String>()
+        var skipped = 0
+        for (row in rows) {
+            if (row.translation.isBlank()) {
+                skipped++
+                continue
+            }
+            val target = byKey[row.key]
+                ?: byLabelIndex[labelKey(row.page, row.index - 1)]
+                ?: bySource[row.source.trim()]?.singleOrNull()
+            if (target == null) {
+                skipped++
+                continue
+            }
+            translations[target] = row.translation
+        }
+        if (translations.isEmpty()) return ApplyResult(project, 0, skipped)
+
+        val pages = project.pages.map { page ->
+            page.copy(
+                text = page.text.map { layer ->
+                    translations[page.id to layer.id]?.let { layer.copy(translation = it) } ?: layer
+                },
+            )
+        }
+        return ApplyResult(project.copy(pages = pages), translations.size, skipped)
+    }
+
+    private fun labelKey(label: String, index: Int): String = "${label.trim().lowercase()}\u0000$index"
+
+    // ---- CSV ----------------------------------------------------------------
+
+    private val DEFAULT_COLUMNS = listOf("key", "page", "index", "source", "translation")
+
+    fun parse(text: String): List<Row> {
+        val records = parseRecords(text.removePrefix("\uFEFF"))
+        if (records.isEmpty()) return emptyList()
+
+        // The header may sit below the instruction rows the writer puts first.
+        // A row counts as the header only when a whole cell is `source` or
+        // `translation`, so an instruction line that merely mentions them does
+        // not qualify.
+        val headerAt = records.indexOfFirst { record ->
+            val cells = record.map { it.trim().lowercase() }
+            cells.contains("translation") || cells.contains("source")
+        }
+        val hasHeader = headerAt >= 0
+        val columns = if (hasHeader) {
+            records[headerAt].map { it.trim().lowercase() }
+        } else {
+            DEFAULT_COLUMNS
+        }
+        val data = if (hasHeader) records.drop(headerAt + 1) else records
+
+        fun column(vararg names: String): Int =
+            names.firstNotNullOfOrNull { name -> columns.indexOf(name).takeIf { it >= 0 } } ?: -1
+
+        val keyAt = column("key", "id")
+        val pageAt = column("page", "page_label", "chapter", "page_name")
+        val indexAt = column("index", "bubble", "bubble_index", "line", "order")
+        val sourceAt = column("source", "source_text", "original", "japanese")
+        val translationAt = column("translation", "translated", "target", "english")
+        if (translationAt < 0) return emptyList()
+
+        val rows = ArrayList<Row>(data.size)
+        for (cells in data) {
+            if (cells.all { it.isBlank() }) continue
+            fun cell(at: Int): String = if (at in cells.indices) cells[at] else ""
+            rows += Row(
+                key = cell(keyAt),
+                page = cell(pageAt),
+                index = digits(cell(indexAt)),
+                source = cell(sourceAt),
+                translation = cell(translationAt),
+            )
+        }
+        return rows
+    }
+
+    private fun digits(value: String): Int {
+        val number = value.filter { it.isDigit() }
+        return number.toIntOrNull() ?: 0
+    }
+
+    /** Minimal RFC 4180 reader: quotes, doubled quotes, embedded commas and newlines. */
+    private fun parseRecords(text: String): List<List<String>> {
+        val records = ArrayList<List<String>>()
+        var record = ArrayList<String>()
+        val field = StringBuilder()
+        var quoted = false
+
+        fun endField() {
+            record.add(field.toString())
+            field.setLength(0)
+        }
+
+        fun endRecord() {
+            endField()
+            records.add(record)
+            record = ArrayList()
+        }
+
+        var i = 0
+        while (i < text.length) {
+            val char = text[i]
+            when {
+                quoted -> when {
+                    char == '"' && i + 1 < text.length && text[i + 1] == '"' -> {
+                        field.append('"')
+                        i++
+                    }
+                    char == '"' -> quoted = false
+                    else -> field.append(char)
+                }
+                char == '"' -> quoted = true
+                char == ',' -> endField()
+                char == '\n' -> endRecord()
+                char == '\r' -> Unit
+                else -> field.append(char)
+            }
+            i++
+        }
+        if (field.isNotEmpty() || record.isNotEmpty()) endRecord()
+        return records
+    }
+
+    private fun quote(value: String): String = "\"" + value.replace("\"", "\"\"") + "\""
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark counterpart of the launch theme; see values/themes.xml. -->
+    <style name="Theme.LemonMTL" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#000000</item>
+        <item name="android:statusBarColor">#100C0E</item>
+        <item name="android:navigationBarColor">#100C0E</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

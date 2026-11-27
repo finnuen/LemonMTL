@@ -1,0 +1,90 @@
+package lemon.mtl.ui.editor.canvas
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
+
+/**
+ * The menu a long press on a textbox opens: Select, Hide, Delete.
+ *
+ * One row of three actions at the point that was held, clamped inside the
+ * canvas so an edge press still shows the whole menu. A tap anywhere else
+ * closes it; that scrim is drawn under the row, so the actions win the tap.
+ */
+@Composable
+fun LayerMenuOverlay(
+    at: Offset,
+    canvasWidth: Int,
+    canvasHeight: Int,
+    onSelect: () -> Unit,
+    onHide: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    // Back closes the menu first; without this it fell through to the editor's
+    // root handler and asked whether to close the whole project.
+    BackHandler { onDismiss() }
+    val density = LocalDensity.current
+    val width = with(density) { 244.dp.toPx() }
+    val height = with(density) { 48.dp.toPx() }
+    val x = at.x.coerceIn(0f, (canvasWidth - width).coerceAtLeast(0f))
+    val y = at.y.coerceIn(0f, (canvasHeight - height).coerceAtLeast(0f))
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ),
+    )
+    Row(
+        Modifier
+            .offset { IntOffset(x.toInt(), y.toInt()) }
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.popover)
+            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MenuItem("Select", colors.foreground, onSelect)
+        MenuItem("Hide", colors.foreground, onHide)
+        MenuItem("Delete", colors.destructive, onDelete)
+    }
+}
+
+@Composable
+private fun MenuItem(label: String, color: Color, onClick: () -> Unit) {
+    Text(
+        label,
+        style = LemonType.label,
+        color = color,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    )
+}

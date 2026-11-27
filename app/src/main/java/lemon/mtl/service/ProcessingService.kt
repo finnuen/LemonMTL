@@ -1,0 +1,195 @@
+package lemon.mtl.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.IBinder
+import android.os.PowerManager
+import lemon.mtl.MainActivity
+import lemon.mtl.ai.PipelineLog
+import lemon.mtl.R
+
+/**
+ * Keeps a pipeline run or an export alive while the app is in the background.
+ *
+ * A foreground service is what stops Android's low-memory killer from taking
+ * the process during a two-minute OCR pass, and the partial wake lock keeps the
+ * CPU up when the screen turns off. The service is started when work begins,
+ * updated from the view model's progress callbacks, and stopped when the work
+ * ends — it never lingers on its own.
+ *
+ * `stopWithTask=false` in the manifest means swiping the app away does not
+ * cancel a run; closing the project deliberately does, and the quit button
+ * stops the service and the process together.
+ */
+class ProcessingService : Service() {
+
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopEverything()
+                return START_NOT_STICKY
+            }
+
+            else -> {
+                // Every entry point (start or update) must reach startForeground
+                // within five seconds of startForegroundService.
+                startForeground(NOTIFICATION_ID, buildNotification(intent))
+                if (intent?.action != ACTION_UPDATE) acquireWakeLock()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun buildNotification(intent: Intent?): Notification {
+        ensureChannel()
+        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Lemon MTL"
+        val text = intent?.getStringExtra(EXTRA_TEXT).orEmpty()
+        val progress = intent?.getIntExtra(EXTRA_PROGRESS, -1) ?: -1
+
+        val open = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        return Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_lemon)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .apply {
+                if (progress in 0..100) setProgress(100, progress, false)
+            }
+            .build()
+    }
+
+    private fun ensureChannel() {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        ensureChannel(this, manager)
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val power = getSystemService(PowerManager::class.java) ?: return
+        wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LemonMTL:processing").apply {
+            setReferenceCounted(false)
+            acquire(WAKE_LOCK_TIMEOUT_MS)
+        }
+    }
+
+    private fun stopEverything() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        super.onDestroy()
+    }
+
+    /**
+     * The task was swiped from Recents. The run lives in the view model, which
+     * dies with the task, so this service is the only thing left: stop it
+     * instead of leaving a foreground notification that outlives the work.
+     * (The manifest sets `stopWithTask=false` so a run survives Home; swiping
+     * the task away is the deliberate cancel.)
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        stopEverything()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "processing"
+        private const val NOTIFICATION_ID = 41
+        private const val FINISHED_ID = 42
+        private const val WAKE_LOCK_TIMEOUT_MS = 6 * 60 * 60 * 1000L
+
+        private const val ACTION_START = "lemon.mtl.action.PROCESSING_START"
+        private const val ACTION_UPDATE = "lemon.mtl.action.PROCESSING_UPDATE"
+        private const val ACTION_STOP = "lemon.mtl.action.PROCESSING_STOP"
+        private const val EXTRA_TITLE = "title"
+        private const val EXTRA_TEXT = "text"
+        private const val EXTRA_PROGRESS = "progress"
+
+        private fun ensureChannel(context: Context, manager: NotificationManager) {
+            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+            val channel = NotificationChannel(CHANNEL_ID, "Processing", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Pipeline and export progress"
+                setShowBadge(false)
+            }
+            manager.createNotificationChannel(channel)
+        }
+
+        /**
+         * A silent "finished" notification for a run that ended while the app
+         * was in the background. The channel is low-importance, so this makes
+         * no sound; the completion chime has already played.
+         */
+        fun finished(context: Context, title: String, text: String) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            ensureChannel(context, manager)
+            val open = PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notification = Notification.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_lemon)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build()
+            runCatching { manager.notify(FINISHED_ID, notification) }
+                .onFailure { PipelineLog.line("finished notification failed: ${it.message}") }
+        }
+
+        fun start(context: Context, title: String, text: String) {
+            val intent = Intent(context, ProcessingService::class.java)
+                .setAction(ACTION_START)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_TEXT, text)
+                .putExtra(EXTRA_PROGRESS, 0)
+            context.startForegroundService(intent)
+        }
+
+        fun update(context: Context, title: String, text: String, progress: Int) {
+            val intent = Intent(context, ProcessingService::class.java)
+                .setAction(ACTION_UPDATE)
+                .putExtra(EXTRA_TITLE, title)
+                .putExtra(EXTRA_TEXT, text)
+                .putExtra(EXTRA_PROGRESS, progress.coerceIn(0, 100))
+            // Allowed while our own foreground service runs; if it has already
+            // gone away the update is simply not needed.
+            runCatching { context.startService(intent) }
+        }
+
+        /** Stops the service and removes its notification. */
+        fun stop(context: Context) {
+            val intent = Intent(context, ProcessingService::class.java).setAction(ACTION_STOP)
+            runCatching { context.startService(intent) }
+            runCatching { context.stopService(Intent(context, ProcessingService::class.java)) }
+        }
+    }
+}

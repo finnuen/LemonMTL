@@ -1,0 +1,494 @@
+package lemon.mtl.data
+
+import android.content.ContentUris
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaScannerConnection
+import android.provider.MediaStore
+import android.util.LruCache
+import kotlinx.serialization.json.Json
+import lemon.mtl.model.Page
+import lemon.mtl.ai.PipelineLog
+import lemon.mtl.model.Project
+import lemon.mtl.model.newId
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Projects live in phone storage under `Lemon MTL/Projects/<Project Name>/`:
+ *   project.json            the editable scene
+ *   pages/<file>            imported artwork
+ *   cleanup/<pageId>-<t>.png inpainting overlay
+ *   masks/<pageId>.png      detection text mask
+ *
+ * That folder is plain files, is visible to a file manager, and survives
+ * uninstalling the app. Writing there needs "All files access" on Android 11+;
+ * until it is granted (or on an older phone without the storage permission) the
+ * app falls back to the private folder it used before and migrates everything
+ * the first time access is available.
+ *
+ * The folder is named after the project, so renaming a project renames its
+ * folder; a clash gets " (2)".
+ */
+class ProjectRepository(private val context: Context) {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        prettyPrint = false
+    }
+
+    /** project id -> folder, so renames and saves do not rescan the tree. */
+    private val folders = ConcurrentHashMap<String, File>()
+
+    @Volatile
+    private var migrated = false
+
+    @Volatile
+    private var straysMoved = false
+
+    @Volatile
+    private var noMediaEnsured = false
+
+    private val imageCache = object : LruCache<String, Bitmap>(64 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    fun hasPublicAccess(): Boolean = PhoneStorage.hasAccess(context)
+
+    fun storageDescription(): String =
+        if (hasPublicAccess()) "Phone storage / Lemon MTL" else "App-private storage (temporary)"
+
+    /**
+     * The folder the app owns: `Lemon MTL/` in phone storage, or the app's own
+     * files directory until access is granted. Projects go in `Projects/` under
+     * it, exports in `Exports/`, fonts in `Fonts/` — one list of what is what.
+     */
+    fun storageRoot(): File =
+        if (hasPublicAccess()) PhoneStorage.root(context).apply { mkdirs() } else context.filesDir
+
+    /**
+     * The translation instructions ("optional guidance") as a plain file the
+     * user can edit: `Lemon MTL/Instructions.txt` beside the project folders, or
+     * the private copy until file access is granted. One file for the app, not
+     * one per project.
+     */
+    fun instructionsFile(): File =
+        if (hasPublicAccess()) {
+            File(PhoneStorage.root(context).apply { mkdirs() }, "Instructions.txt")
+        } else {
+            File(context.filesDir, "Instructions.txt")
+        }
+
+    fun readInstructions(): String? {
+        val file = instructionsFile()
+        if (!file.isFile) return null
+        return runCatching { file.readText().removePrefix("\uFEFF") }.getOrNull()
+    }
+
+    fun writeInstructions(text: String) {
+        runCatching { instructionsFile().writeText(text, Charsets.UTF_8) }
+    }
+
+    private fun root(): File {
+        if (!hasPublicAccess()) return File(context.filesDir, "projects").apply { mkdirs() }
+        val public = PhoneStorage.root(context).apply { mkdirs() }
+        ensureNoMedia(public)
+        // Projects live in their own folder now, beside Exports and Fonts, so
+        // the app's root stays a short list of what it owns.
+        val projects = File(public, PROJECTS).apply { mkdirs() }
+        adoptStrays(public, projects)
+        migrateLegacy(projects)
+        return projects
+    }
+
+    /**
+     * Moves project folders an earlier build left in `Lemon MTL/` itself into
+     * `Lemon MTL/Projects/`, once per process. Only a folder holding a
+     * `project.json` is a project; `Exports`, `Fonts` and the app's own files
+     * stay where they are.
+     */
+    private fun adoptStrays(public: File, projects: File) {
+        if (straysMoved) return
+        straysMoved = true
+        public.listFiles()?.forEach { dir ->
+            if (!dir.isDirectory) return@forEach
+            if (dir.name == PROJECTS || dir.name == "Exports" || dir.name == "Fonts") return@forEach
+            if (!File(dir, "project.json").isFile) return@forEach
+            val target = uniqueFolder(projects, dir.name)
+            runCatching {
+                if (dir.renameTo(target)) {
+                    PipelineLog.line("storage: moved ${dir.name} into Projects")
+                }
+            }
+        }
+    }
+
+    /**
+     * Keeps the project tree out of the gallery.
+     *
+     * `.nomedia` makes the media scanner skip the whole folder, pages and
+     * cleanup overlays included. Rows an earlier scan already added are removed
+     * from MediaStore here (the file itself is untouched), and the scanner is
+     * pointed at the marker so the folder is revisited.
+     */
+    private fun ensureNoMedia(publicRoot: File) {
+        if (noMediaEnsured) return
+        noMediaEnsured = true
+        val marker = File(publicRoot, ".nomedia")
+        runCatching { if (!marker.exists()) marker.createNewFile() }
+        runCatching { purgeIndexed(publicRoot) }
+        runCatching {
+            MediaScannerConnection.scanFile(context, arrayOf(marker.absolutePath), null, null)
+        }
+    }
+
+    /** Drops MediaStore rows for images inside [root]; the files stay. */
+    private fun purgeIndexed(root: File) {
+        val prefix = root.absolutePath + File.separator
+        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATA)
+        context.contentResolver.query(collection, projection, null, null, null)?.use { cursor ->
+            val idColumn = cursor.getColumnIndex(MediaStore.Images.Media._ID)
+            val pathColumn = cursor.getColumnIndex(MediaStore.Images.Media.DATA)
+            if (idColumn < 0 || pathColumn < 0) return
+            while (cursor.moveToNext()) {
+                val path = cursor.getString(pathColumn) ?: continue
+                if (!path.startsWith(prefix)) continue
+                runCatching {
+                    context.contentResolver.delete(
+                        ContentUris.withAppendedId(collection, cursor.getLong(idColumn)),
+                        null,
+                        null,
+                    )
+                }
+            }
+        }
+    }
+
+    /** Copies older private projects into the public folder, once per process. */
+    private fun migrateLegacy(target: File) {
+        if (migrated) return
+        synchronized(this) {
+            if (migrated) return
+            // Read what is already in the public root *before* copying: checking
+            // only the in-memory map made every app start copy the same legacy
+            // project again, under " (2)", " (3)", … with the same id.
+            scanInto(target)
+            val legacy = File(context.filesDir, "projects")
+            val targetPath = target.absolutePath + File.separator
+            if (legacy.isDirectory) {
+                legacy.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+                    val source = File(dir, "project.json").takeIf { it.isFile } ?: return@forEach
+                    val project = runCatching {
+                        json.decodeFromString(Project.serializer(), source.readText().removePrefix("\uFEFF"))
+                    }.getOrNull() ?: return@forEach
+                    // "Already migrated" means the id resolves to a folder
+                    // inside the public root. A project that was created or
+                    // opened before the grant is still mapped to its private
+                    // folder in `folders`, and treating that as done is why it
+                    // disappeared from the list once access was granted.
+                    val existing = folders[project.id]
+                    val alreadyPublic = existing != null && existing.isDirectory &&
+                        existing.absolutePath.startsWith(targetPath)
+                    if (alreadyPublic) return@forEach
+                    val destination = uniqueFolder(target, safeName(project.name))
+                    // Copy rather than move: the private tree stays as a backup.
+                    val copied = runCatching { dir.copyRecursively(destination, overwrite = false) }
+                        .getOrDefault(false)
+                    if (copied) {
+                        folders[project.id] = destination
+                        PipelineLog.line("storage: copied ${project.name} into phone storage")
+                    }
+                }
+            }
+            // A mapping that still points into the private tree now resolves to
+            // a project the public list cannot see; drop it so `directory`
+            // rebuilds the path under the public root.
+            val legacyPath = legacy.absolutePath + File.separator
+            folders.keys.removeIf { key ->
+                folders[key]?.absolutePath?.startsWith(legacyPath) == true
+            }
+            migrated = true
+        }
+    }
+
+    fun directory(projectId: String): File {
+        folders[projectId]?.let { if (it.isDirectory) return it }
+        scan()
+        folders[projectId]?.let { return it }
+        return File(root(), projectId).apply { mkdirs() }
+    }
+
+    private fun scan() = scanInto(root())
+
+    private fun scanInto(dir: File) {
+        dir.listFiles()?.filter { it.isDirectory }?.forEach { folder ->
+            val file = File(folder, "project.json")
+            if (!file.isFile) return@forEach
+            val project = runCatching {
+                json.decodeFromString(Project.serializer(), file.readText().removePrefix("\uFEFF"))
+            }.getOrNull() ?: return@forEach
+            folders[project.id] = folder
+        }
+    }
+
+    fun list(): List<Project> = root().listFiles()
+        ?.filter { it.isDirectory }
+        ?.mapNotNull { dir -> read(dir) }
+        // Two folders can share an id only if an older build duplicated them;
+        // showing both would break list keys, so keep one.
+        ?.distinctBy { it.id }
+        ?.sortedByDescending { it.createdAt }
+        ?: emptyList()
+
+    fun read(dir: File): Project? {
+        val file = File(dir, "project.json")
+        if (!file.isFile) return null
+        val project = runCatching {
+            json.decodeFromString(Project.serializer(), file.readText().removePrefix("\uFEFF"))
+        }.getOrNull() ?: return null
+        val unsafe = project.pages.any { page ->
+            !SceneFiles.isSafe(page.imageFile) ||
+                page.cleanupFile?.let { !SceneFiles.isSafe(it) } == true ||
+                page.maskFile?.let { !SceneFiles.isSafe(it) } == true
+        }
+        if (unsafe) {
+            PipelineLog.line("project ${dir.name}: file name outside the project, skipped")
+            return null
+        }
+        // A page is drawn into a bitmap of its stated size, so a corrupt scene
+        // claiming 60,000 px would allocate gigabytes on open. Keep the sheet it
+        // says it is, but never past what a scan can be.
+        val clamped = project.copy(
+            pages = project.pages.map { page ->
+                val width = SceneFiles.clampEdge(page.width)
+                val height = SceneFiles.clampEdge(page.height)
+                if (width == page.width && height == page.height) page else page.copy(width = width, height = height)
+            },
+        )
+        return clamped
+    }
+
+    fun read(projectId: String): Project? = read(directory(projectId))
+
+    fun create(name: String): Project {
+        val project = Project(id = newId("p"), name = name.ifBlank { "Untitled" }, createdAt = System.currentTimeMillis())
+        val dir = uniqueFolder(root(), safeName(project.name))
+        folders[project.id] = dir
+        save(project)
+        return project
+    }
+
+    /** An empty folder for a project imported from an archive. */
+    fun newFolder(name: String): File = uniqueFolder(root(), safeName(name))
+
+    fun register(project: Project, dir: File) {
+        folders[project.id] = dir
+    }
+
+    fun save(project: Project) {
+        synchronized(this) {
+            val dir = ensureFolderName(project)
+            val file = File(dir, "project.json")
+            val temp = File(dir, "project.json.tmp")
+            temp.writeText(json.encodeToString(Project.serializer(), project))
+            if (!temp.renameTo(file)) {
+                file.writeText(temp.readText())
+                temp.delete()
+            }
+        }
+    }
+
+    /** Renames the folder when the project name changed; the folder *is* the name. */
+    private fun ensureFolderName(project: Project): File {
+        val dir = directory(project.id)
+        val desired = safeName(project.name)
+        if (dir.name == desired) return dir
+        val target = uniqueFolder(root(), desired, dir)
+        if (runCatching { dir.renameTo(target) }.getOrDefault(false)) {
+            folders[project.id] = target
+            return target
+        }
+        return dir
+    }
+
+    fun delete(project: Project) {
+        val dir = directory(project.id)
+        dir.deleteRecursively()
+        folders.remove(project.id)
+        imageCache.evictAll()
+    }
+
+    fun pageFile(projectId: String, page: Page): File = File(directory(projectId), "pages/${page.imageFile}")
+
+    /**
+     * Imported fonts live beside the project folders in phone storage, so they
+     * survive an uninstall; before file access is granted they live in the
+     * app's private folder and are copied out by [LemonViewModel.migrateLocalFonts].
+     */
+    fun fontsDir(): File =
+        if (hasPublicAccess()) {
+            File(PhoneStorage.root(context), "Fonts").apply { mkdirs() }
+        } else {
+            File(context.filesDir, "fonts").apply { mkdirs() }
+        }
+
+    /**
+     * Models the app downloads (detection and OCR) live beside the projects too,
+     * so a reinstall does not fetch 708 MB again; before the storage grant they
+     * are private and are fetched again once it is given.
+     */
+    fun modelsDir(): File =
+        if (hasPublicAccess()) {
+            File(PhoneStorage.root(context), "Models").apply { mkdirs() }
+        } else {
+            File(context.filesDir, "models").apply { mkdirs() }
+        }
+
+    /**
+     * The imported-font list lives beside the files, so a reinstall can rebuild
+     * it: preferences are app data and are wiped by an uninstall, while
+     * `Lemon MTL/Fonts` is not. Each line is `id|label|file name`.
+     */
+    fun writeFontManifest(fonts: List<lemon.mtl.model.LocalFont>) {
+        if (!hasPublicAccess()) return
+        runCatching {
+            File(fontsDir(), FONT_MANIFEST).writeText(
+                fonts.joinToString("\n") { "${it.id}|${it.label}|${File(it.file).name}" },
+            )
+        }
+    }
+
+    /** Fonts recorded by a previous install whose files still exist. */
+    fun readFontManifest(): List<lemon.mtl.model.LocalFont> {
+        if (!hasPublicAccess()) return emptyList()
+        val file = File(fontsDir(), FONT_MANIFEST)
+        if (!file.isFile) return emptyList()
+        return runCatching {
+            file.readLines().mapNotNull { line ->
+                val parts = line.split('|')
+                if (parts.size < 3) return@mapNotNull null
+                val font = File(fontsDir(), parts[2])
+                if (!font.isFile) return@mapNotNull null
+                lemon.mtl.model.LocalFont(parts[0], parts[1], font.absolutePath)
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun cleanupFile(projectId: String, page: Page): File? =
+        page.cleanupFile?.let { File(directory(projectId), "cleanup/$it") }
+
+    fun maskFile(projectId: String, page: Page): File? =
+        page.maskFile?.let { File(directory(projectId), "masks/$it") }
+
+    /**
+     * Deletes cleanup overlays and masks no page refers to any more.
+     *
+     * Replaced overlays stay on disk so undo can point back at them; once the
+     * project is closed (history cleared) those files are only taking space.
+     * Called when a project is opened, before any editing.
+     */
+    fun sweep(project: Project) {
+        val dir = directory(project.id)
+        val keepCleanup = HashSet<String>()
+        val keepMask = HashSet<String>()
+        for (page in project.pages) {
+            page.cleanupFile?.let { keepCleanup += it }
+            page.maskFile?.let { keepMask += it }
+        }
+        File(dir, "cleanup").listFiles()?.forEach { file ->
+            if (file.isFile && file.name !in keepCleanup) file.delete()
+        }
+        File(dir, "masks").listFiles()?.forEach { file ->
+            if (file.isFile && file.name !in keepMask) file.delete()
+        }
+    }
+
+    fun newPageFile(projectId: String, pageId: String, extension: String): File {
+        val dir = File(directory(projectId), "pages").apply { mkdirs() }
+        return File(dir, "$pageId.$extension")
+    }
+
+    /**
+     * A fresh name every time an overlay is written.
+     *
+     * The name is part of the page state and of the bitmap cache key, so a
+     * brush stroke that kept the old name would leave the canvas showing the
+     * previous overlay until the page was reopened. Overlays are not deleted
+     * as they are replaced: undo points at them. [sweep] removes the ones no
+     * page refers to any more, when the project is opened.
+     */
+    fun newCleanupFile(projectId: String, pageId: String): File {
+        val dir = File(directory(projectId), "cleanup").apply { mkdirs() }
+        return File(dir, "$pageId-${System.currentTimeMillis()}.png")
+    }
+
+    fun newMaskFile(projectId: String, pageId: String): File {
+        val dir = File(directory(projectId), "masks").apply { mkdirs() }
+        return File(dir, "$pageId.png")
+    }
+
+    fun pageBitmap(projectId: String, page: Page): Bitmap? {
+        val key = "page:${projectId}:${page.id}:${page.imageFile}"
+        imageCache.get(key)?.let { return it }
+        val file = pageFile(projectId, page)
+        if (!file.isFile) return null
+        val bitmap = decode(file) ?: return null
+        imageCache.put(key, bitmap)
+        return bitmap
+    }
+
+    fun cleanupBitmap(projectId: String, page: Page): Bitmap? {
+        val file = cleanupFile(projectId, page) ?: return null
+        if (!file.isFile) return null
+        // lastModified as well as length: an overwrite that keeps the same byte
+        // count would otherwise be served from the cache forever.
+        val key = "cleanup:${projectId}:${page.id}:${file.length()}:${file.lastModified()}"
+        imageCache.get(key)?.let { return it }
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+        imageCache.put(key, bitmap)
+        return bitmap
+    }
+
+    fun invalidate(page: Page) {
+        imageCache.snapshot().keys
+            .filter { it.contains(":${page.id}:") }
+            .forEach { imageCache.remove(it) }
+    }
+
+    fun clearCache() = imageCache.evictAll()
+
+    private fun decode(file: File): Bitmap? = runCatching {
+        BitmapFactory.decodeFile(file.absolutePath)?.let {
+            if (it.config == Bitmap.Config.ARGB_8888) it
+            else it.copy(Bitmap.Config.ARGB_8888, false)
+        }
+    }.getOrNull()
+
+    private fun safeName(name: String): String {
+        val cleaned = name.trim()
+            .map { if (it in "<>:\"/\\|?*" || it.isISOControl()) '_' else it }
+            .joinToString("")
+            .trim()
+            .trimEnd('.')
+        return cleaned.ifBlank { "Project" }.take(60)
+    }
+
+    private fun uniqueFolder(root: File, name: String, except: File? = null): File {
+        var candidate = File(root, name)
+        var index = 2
+        while (candidate.exists() && candidate.absolutePath != except?.absolutePath) {
+            candidate = File(root, "$name ($index)")
+            index++
+        }
+        candidate.mkdirs()
+        return candidate
+    }
+
+    private companion object {
+        const val FONT_MANIFEST = "fonts.txt"
+        const val PROJECTS = "Projects"
+    }
+}

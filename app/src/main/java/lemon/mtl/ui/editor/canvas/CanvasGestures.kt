@@ -1,0 +1,498 @@
+package lemon.mtl.ui.editor.canvas
+
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import android.os.SystemClock
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import lemon.mtl.domain.BoxMath
+import lemon.mtl.domain.Frames
+import lemon.mtl.domain.ResizeHandle
+import lemon.mtl.domain.Rotation
+import lemon.mtl.domain.Selection
+import lemon.mtl.model.Box
+import lemon.mtl.model.Page
+import lemon.mtl.vm.Tool
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * The mutable inputs of the canvas gesture handler. A single instance is kept
+ * for the life of the screen; the composable refreshes its fields on each
+ * recomposition so the pointer loop always reads current state.
+ */
+class CanvasGestureHost(
+    var page: Page,
+    var tool: Tool,
+    var selectedTexts: Set<String>,
+    var brushSize: Float,
+    val viewport: CanvasViewport,
+    val interaction: CanvasInteraction,
+) {
+    var onSelect: (String?, Boolean) -> Unit = { _, _ -> }
+    var onMove: (String, Float, Float) -> Unit = { _, _, _ -> }
+    var onResize: (String, Box) -> Unit = { _, _ -> }
+    var onRotate: (String, Float) -> Unit = { _, _ -> }
+    var onCreateText: (Box) -> Unit = {}
+    var onRemove: (List<Pair<Box, Float>>) -> Unit = {}
+    var onPaint: (List<Pair<Box, Float>>, Boolean) -> Unit = { _, _ -> }
+    var onPickColor: (Long) -> Unit = {}
+    var sample: (Offset) -> Long? = { null }
+    /** Layer whose drawn text is at a page point, or null; see [hitText]. */
+    var textAt: (Float, Float, Float) -> String? = { _, _, _ -> null }
+    /** An inline editor is open; a touch outside it closes it first. */
+    var editing: Boolean = false
+    var onExitEdit: () -> Unit = {}
+    var onEditText: (String) -> Unit = {}
+    /** Long press on a box: show its Select / Hide / Delete menu at a screen point. */
+    var onLongPress: (String, Offset, Set<String>) -> Unit = { _, _, _ -> }
+    /** Select the union the menu's Select action asks for. */
+    var onSelectMany: (Set<String>) -> Unit = {}
+    /** Double tap on empty canvas: zoom in around a screen point. */
+    var onZoomAt: (Offset) -> Unit = {}
+    var lastTapAt: Long = 0L
+    var lastTapLayer: String? = null
+    /** Selection state of [lastTapLayer] before that tap: the second tap of a
+     *  double tap edits only a box that was already selected. */
+    var lastTapWasSelected: Boolean = false
+    /** Selection before the first tap of a pair, restored when it zooms. */
+    var lastTapBeforeSelection: Set<String> = emptySet()
+    var lastEmptyTapAt: Long = 0L
+}
+
+private enum class Mode { NONE, PAN, DRAG, RESIZE, ROTATE, DRAFT, STROKE, PICK }
+
+/** Text is easier to hit than the exact glyph bounds. */
+private const val HIT_SLOP_DP = 10f
+private const val HANDLE_TOUCH_DP = 16f
+/** Under this much finger travel, a Text-tool press counts as a tap. */
+private const val TAP_SLOP_DP = 10f
+/**
+ * How far outside a line of text a tap still counts as hitting it. Smaller
+ * than the frame slop on purpose: the line is the target, and a wide margin
+ * would re-create the overlap problem between neighbouring boxes.
+ */
+private const val TEXT_HIT_SLOP_DP = 6f
+/** Two taps on the same box within this window open the inline editor. */
+private const val DOUBLE_TAP_MS = 320L
+/** How long a finger must rest on a box before its menu appears. */
+private const val LONG_PRESS_MS = 500L
+/** Any travel past this cancels the long press, so a drag never opens it. */
+private const val LONG_PRESS_SLOP_DP = 4f
+
+fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
+    this.pointerInput(host.page.id, host.tool) {
+        coroutineScope {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val viewport = host.viewport
+            val interaction = host.interaction
+            // A touch on the canvas finishes an open inline editor. It also
+            // ends the gesture there: the tap was aimed at the zoomed-in view,
+            // so interpreting it after the viewport snaps back would select
+            // whatever happens to sit under the finger at the old zoom.
+            val dismissed = host.editing
+            if (dismissed) {
+                host.editing = false
+                host.onExitEdit()
+            }
+            val startPage = viewport.toPage(down.position)
+            var last = down.position
+            var transformed = false
+            var mode = Mode.NONE
+            var layerId: String? = null
+            var original: Box? = null
+            var handle: ResizeHandle? = null
+            var startAngle = 0f
+            var grabAngle = 0f
+            var moved = 0f
+            var draftDragged = false
+            /** Whether the box was already selected before this press. */
+            var hitWasSelected = false
+            /** Selection in force before this press, for the menu's Select. */
+            val selectionAtDown = host.selectedTexts
+
+            interaction.reset()
+
+            if (dismissed) {
+                mode = Mode.NONE
+            } else when (host.tool) {
+                Tool.SELECT -> {
+                    val single = host.selectedTexts.singleOrNull()
+                    // The rotate grip sits above the box, so it is checked
+                    // before the corner grips and the box itself.
+                    val onRotateGrip = single != null && Selection.rotateHandleAt(
+                        host.page,
+                        single,
+                        startPage.x,
+                        startPage.y,
+                        offset = ROTATE_GRIP_DP.dp.toPx() / viewport.scale,
+                        radius = HANDLE_TOUCH_DP.dp.toPx() / viewport.scale,
+                    )
+                    if (onRotateGrip && single != null) {
+                        val layer = host.page.text.firstOrNull { it.id == single }
+                        if (layer != null) {
+                            val frame = Frames.resolve(layer, host.page)
+                            mode = Mode.ROTATE
+                            layerId = single
+                            startAngle = layer.angle
+                            grabAngle = degreesTo(startPage, frame.centerX, frame.centerY)
+                            hitWasSelected = true
+                        }
+                    }
+                    val grip = if (mode == Mode.NONE) {
+                        single?.let {
+                            Selection.handleAt(
+                                host.page,
+                                it,
+                                startPage.x,
+                                startPage.y,
+                                HANDLE_TOUCH_DP.dp.toPx() / viewport.scale,
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                    if (grip != null && single != null) {
+                        val layer = host.page.text.firstOrNull { it.id == single }
+                        if (layer != null) {
+                            mode = Mode.RESIZE
+                            layerId = single
+                            handle = grip
+                            original = Frames.resolve(layer, host.page)
+                            hitWasSelected = true
+                        }
+                    }
+                    if (mode == Mode.NONE) {
+                        // The drawn text is the target: when two boxes overlap,
+                        // an empty part of the larger one's frame must not steal
+                        // a tap from the line that is actually under the finger.
+                        // A box with no text, or a tap on blank space inside one,
+                        // still falls back to the frame.
+                        val textId = host.textAt(
+                            startPage.x,
+                            startPage.y,
+                            TEXT_HIT_SLOP_DP.dp.toPx() / viewport.scale,
+                        )
+                        val hit = textId?.let { id -> host.page.text.firstOrNull { it.id == id } }
+                            ?: Selection.hitTest(
+                                host.page,
+                                startPage.x,
+                                startPage.y,
+                                HIT_SLOP_DP.dp.toPx() / viewport.scale,
+                            )
+                        if (hit != null) {
+                            mode = Mode.DRAG
+                            layerId = hit.id
+                            original = Frames.resolve(hit, host.page)
+                            hitWasSelected = hit.id in host.selectedTexts
+                            // Selection happens on release, when the gesture is
+                            // known to be a tap, or when a drag/long press
+                            // becomes real. Selecting on the press made a double
+                            // tap zoom leave the box selected.
+                        } else {
+                            mode = Mode.PAN
+                        }
+                    }
+                }
+
+                Tool.TEXT -> {
+                    mode = Mode.DRAFT
+                    draftDragged = false
+                    // A tap makes a readable default box; a drag replaces it
+                    // with the rectangle being drawn.
+                    interaction.draft = defaultTextBox(startPage, host.page)
+                }
+
+                Tool.REMOVE, Tool.BRUSH, Tool.ERASER -> {
+                    mode = Mode.STROKE
+                    interaction.strokeBoxes = listOf(boxAt(startPage, host.brushSize))
+                }
+
+                Tool.PICKER -> {
+                    mode = Mode.PICK
+                    interaction.pickAt = down.position
+                }
+            }
+
+            // A press that rests on a box opens its menu. The job is a child of
+            // this pointer scope, so a pinch or the end of the gesture cancels
+            // it with the gesture. Any real travel cancels it first: holding
+            // still is what opens the menu, a drag must never do it.
+            var longPress: Job? = null
+            var longPressed = false
+            if (mode == Mode.DRAG && layerId != null) {
+                val id = layerId!!
+                longPress = launch {
+                    delay(LONG_PRESS_MS)
+                    if (!transformed && moved < LONG_PRESS_SLOP_DP.dp.toPx()) {
+                        longPressed = true
+                        host.onSelect(id, false)
+                        host.onLongPress(id, down.position, selectionAtDown)
+                    }
+                }
+            }
+
+            while (true) {
+                val event = awaitPointerEvent()
+                val pressed = event.changes.count { it.pressed }
+                if (pressed == 0) break
+                if (pressed >= 2) {
+                    if (!transformed) {
+                        transformed = true
+                        interaction.reset()
+                        host.lastTapAt = 0L
+                        host.lastTapLayer = null
+                    }
+                    viewport.applyGesture(event.zoom(), event.pan(), event.centroid())
+                    event.changes.forEach { it.consume() }
+                } else if (!transformed) {
+                    // After a pinch the remaining finger must not pan or drag:
+                    // that was the small "correction" the view made when the
+                    // first finger lifted.
+                    val change = event.changes.first()
+                    val delta = change.position - last
+                    last = change.position
+                    moved += delta.getDistance()
+                    if (moved > LONG_PRESS_SLOP_DP.dp.toPx()) longPress?.cancel()
+                    val total = change.position - down.position
+                    when (mode) {
+                        Mode.PAN -> viewport.panBy(delta)
+                        Mode.DRAG -> {
+                            interaction.dragDelta = total
+                            // Hide the layer and draw it live only once the drag
+                            // is real; a plain tap must not cost a re-render.
+                            if (interaction.draggingId == null && total.getDistance() > 3f) {
+                                interaction.draggingId = layerId
+                                // The press no longer selects, so a drag that
+                                // turns out to be a drag selects its box now.
+                                if (!hitWasSelected) layerId?.let { host.onSelect(it, false) }
+                            }
+                        }
+                        Mode.RESIZE -> {
+                            val base = original
+                            val grip = handle
+                            if (base != null && grip != null) {
+                                // The grips turn with a rotated box, so the
+                                // finger's travel is turned back into the box's
+                                // own axes before it is applied.
+                                val angle = host.page.text.firstOrNull { it.id == layerId }?.angle ?: 0f
+                                val radians = Math.toRadians(-angle.toDouble())
+                                val cos = kotlin.math.cos(radians).toFloat()
+                                val sin = kotlin.math.sin(radians).toFloat()
+                                val dx = (total.x * cos - total.y * sin) / viewport.scale
+                                val dy = (total.x * sin + total.y * cos) / viewport.scale
+                                val resized = BoxMath.resize(base, grip, dx, dy)
+                                interaction.resizeBox = BoxMath.clamp(resized, host.page.width, host.page.height)
+                                interaction.resizingId = layerId
+                                interaction.resizeHandle = grip
+                            }
+                        }
+                        Mode.ROTATE -> {
+                            val id = layerId
+                            val layer = id?.let { host.page.text.firstOrNull { text -> text.id == it } }
+                            if (layer != null) {
+                                val frame = Frames.resolve(layer, host.page)
+                                val current = degreesTo(viewport.toPage(change.position), frame.centerX, frame.centerY)
+                                // Free angle, pulled onto 0/90/180/270 when close.
+                                interaction.rotateAngle = Rotation.snap(startAngle + (current - grabAngle))
+                                interaction.rotatingId = id
+                            }
+                        }
+                        Mode.DRAFT -> {
+                            if (!draftDragged && total.getDistance() > TAP_SLOP_DP.dp.toPx()) {
+                                draftDragged = true
+                            }
+                            if (draftDragged) {
+                                val point = viewport.toPage(change.position)
+                                interaction.draft = Rect(
+                                    min(startPage.x, point.x),
+                                    min(startPage.y, point.y),
+                                    max(startPage.x, point.x),
+                                    max(startPage.y, point.y),
+                                )
+                            }
+                        }
+                        Mode.STROKE -> {
+                            val point = viewport.toPage(change.position)
+                            interaction.brushAt = change.position
+                            interaction.strokeBoxes = interaction.strokeBoxes + boxAt(point, host.brushSize)
+                        }
+                        // The loupe follows the finger; the release picks the
+                        // colour under the crosshair, not under where it began.
+                        Mode.PICK -> interaction.pickAt = change.position
+                        Mode.NONE -> Unit
+                    }
+                    change.consume()
+                }
+            }
+
+            if (!transformed && !longPressed) {
+                when (mode) {
+                    Mode.DRAG -> {
+                        val id = layerId
+                        val dx = interaction.dragDelta.x / viewport.scale
+                        val dy = interaction.dragDelta.y / viewport.scale
+                        if (id != null && (abs(dx) > 0.5f || abs(dy) > 0.5f)) host.onMove(id, dx, dy)
+                    }
+                    Mode.RESIZE -> {
+                        val id = layerId
+                        val box = interaction.resizeBox
+                        if (id != null && box != null && box != original) host.onResize(id, box)
+                    }
+                    Mode.ROTATE -> {
+                        val id = layerId
+                        val angle = interaction.rotateAngle
+                        if (id != null && angle != null && abs(angle - startAngle) > 0.01f) {
+                            host.onRotate(id, angle)
+                        }
+                    }
+                    Mode.DRAFT -> {
+                        val rect = interaction.draft
+                        if (rect != null) {
+                            val bigEnough = rect.width * viewport.scale > 8f &&
+                                rect.height * viewport.scale > 8f
+                            // Tap: the default box. Drag: the drawn one, unless
+                            // the finger barely moved and it would be a sliver.
+                            if (!draftDragged || bigEnough) {
+                                host.onCreateText(Box(rect.left, rect.top, rect.right, rect.bottom))
+                            }
+                        }
+                    }
+                    Mode.STROKE -> {
+                        val boxes = interaction.strokeBoxes
+                        if (boxes.isNotEmpty()) {
+                            if (host.tool == Tool.REMOVE) host.onRemove(boxes) else host.onPaint(boxes, host.tool == Tool.ERASER)
+                        }
+                    }
+                    Mode.PICK -> host.sample(viewport.toPage(last))?.let(host.onPickColor)
+                    Mode.PAN -> {
+                        // A tap on empty canvas deselects on release (a pan
+                        // leaves the selection alone), then the second tap of
+                        // a pair zooms in around the finger.
+                        if (moved < TAP_SLOP_DP.dp.toPx()) {
+                            host.onSelect(null, false)
+                            val now = SystemClock.uptimeMillis()
+                            if (now - host.lastEmptyTapAt in 1..DOUBLE_TAP_MS) {
+                                host.lastEmptyTapAt = 0L
+                                host.onZoomAt(down.position)
+                            } else {
+                                host.lastEmptyTapAt = now
+                            }
+                        }
+                    }
+                    Mode.NONE -> Unit
+                }
+
+                val tapSlop = TAP_SLOP_DP.dp.toPx()
+                val tappedLayer = layerId
+                if (moved >= tapSlop) {
+                    // Anything that travelled is not a tap; it must not pair
+                    // with the next one.
+                    host.lastTapAt = 0L
+                    host.lastTapLayer = null
+                } else if (tappedLayer != null &&
+                    (mode == Mode.DRAG || mode == Mode.RESIZE || mode == Mode.ROTATE)
+                ) {
+                    // A press-and-release on a box is a tap even when it began
+                    // on a resize or rotate grip: on a small box the centre is
+                    // inside a handle's touch radius, so otherwise the second
+                    // tap of a double tap would be swallowed by RESIZE and the
+                    // editor could never open. A grip that actually moved is
+                    // not a tap, and was handled above.
+                    host.lastEmptyTapAt = 0L
+                    val now = SystemClock.uptimeMillis()
+                    val paired = host.lastTapLayer == tappedLayer &&
+                        now - host.lastTapAt in 1..DOUBLE_TAP_MS
+                    if (paired) {
+                        host.lastTapAt = 0L
+                        host.lastTapLayer = null
+                        // Editing needs a box that was already selected when the
+                        // first tap landed. A double tap on an unselected box is
+                        // a zoom, like a map: the first tap selected it on
+                        // release, so the zoom puts that selection back.
+                        if (host.lastTapWasSelected) {
+                            host.onEditText(tappedLayer)
+                        } else {
+                            host.onSelectMany(host.lastTapBeforeSelection)
+                            host.onZoomAt(down.position)
+                        }
+                    } else {
+                        // Select on release: a tap that pairs into a zoom must
+                        // not leave the box selected.
+                        host.onSelect(tappedLayer, false)
+                        host.lastTapAt = now
+                        host.lastTapLayer = tappedLayer
+                        host.lastTapWasSelected = hitWasSelected
+                        host.lastTapBeforeSelection = selectionAtDown
+                    }
+                } else if (tappedLayer == null) {
+                    // A tap on empty space must not pair with an earlier tap.
+                    host.lastTapAt = 0L
+                    host.lastTapLayer = null
+                }
+            }
+
+            longPress?.cancel()
+            interaction.reset()
+        }
+        }
+    }
+
+private fun boxAt(point: Offset, diameter: Float): Pair<Box, Float> {
+    val radius = diameter / 2f
+    return Box(point.x - radius, point.y - radius, point.x + radius, point.y + radius) to radius
+}
+
+/** Degrees from a box centre to a pointer, clockwise from the positive x axis. */
+private fun degreesTo(point: Offset, cx: Float, cy: Float): Float =
+    Math.toDegrees(kotlin.math.atan2((point.y - cy).toDouble(), (point.x - cx).toDouble())).toFloat()
+
+/**
+ * The box a plain tap creates: a square about a quarter of the page's shorter
+ * side, centred on the tap and kept inside the page. Dragging overrides it.
+ */
+private fun defaultTextBox(point: Offset, page: Page): Rect {
+    val side = (min(page.width, page.height) * 0.24f).coerceIn(64f, 480f)
+    val half = side / 2f
+    val cx = point.x.coerceIn(half, (page.width - half).coerceAtLeast(half))
+    val cy = point.y.coerceIn(half, (page.height - half).coerceAtLeast(half))
+    return Rect(cx - half, cy - half, cx + half, cy + half)
+}
+
+/**
+ * Pinch maths, written here rather than imported: the foundation helpers that
+ * do this are internal to the transformable detector in this Compose version.
+ */
+private fun PointerEvent.zoom(): Float {
+    if (changes.size < 2) return 1f
+    val first = changes[0]
+    val second = changes[1]
+    val current = (first.position - second.position).getDistance()
+    val previous = (first.previousPosition - second.previousPosition).getDistance()
+    return if (previous <= 0f || current <= 0f) 1f else current / previous
+}
+
+private fun PointerEvent.pan(): Offset {
+    if (changes.isEmpty()) return Offset.Zero
+    var sum = Offset.Zero
+    for (change in changes) sum += change.position - change.previousPosition
+    return sum / changes.size.toFloat()
+}
+
+private fun PointerEvent.centroid(): Offset {
+    if (changes.isEmpty()) return Offset.Zero
+    var sum = Offset.Zero
+    for (change in changes) sum += change.position
+    return sum / changes.size.toFloat()
+}

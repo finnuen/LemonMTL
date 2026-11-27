@@ -1,0 +1,14 @@
+Lemon MTL for Android
+Copyright 2026 finnuen
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It is an independent Android port of koharu, the manga translation editor by
+Mayocream (https://github.com/mayocream/koharu), which is distributed under the
+Apache License 2.0 or the MIT license. No code from that project is included
+here; the behaviour and the model choices follow it.
+
+The APK ships the LaMa inpainting model, and downloads the detection and OCR
+models and the comic fonts from Hugging Face the first time they are used. The
+models, runtimes and fonts are not covered by this project's license; their
+terms are listed in THIRD_PARTY_LICENSES.md.

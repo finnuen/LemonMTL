@@ -1,0 +1,802 @@
+package lemon.mtl.ui.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import lemon.mtl.data.UpdateState
+import lemon.mtl.model.Fonts
+import lemon.mtl.model.FontCatalog
+import lemon.mtl.ai.ThreadMode
+import lemon.mtl.ai.Provider
+import lemon.mtl.ai.Reasoning
+import lemon.mtl.ai.Threading
+import lemon.mtl.model.Languages
+import lemon.mtl.service.CompletionSound
+import lemon.mtl.ui.components.ColorRow
+import lemon.mtl.ui.components.Divider
+import lemon.mtl.ui.components.DropdownField
+import lemon.mtl.ui.components.FieldLabel
+import lemon.mtl.ui.components.FontPicker
+import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.LemonTextField
+import lemon.mtl.ui.components.ModelPicker
+import lemon.mtl.ui.components.NumberField
+import lemon.mtl.ui.components.OutlineButton
+import lemon.mtl.ui.components.ToggleRow
+import lemon.mtl.ui.theme.LemonThemes
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.LemonViewModel
+import lemon.mtl.vm.SettingsState
+
+@Composable
+fun SettingsScreen(
+    vm: LemonViewModel,
+    settings: SettingsState,
+    update: UpdateState,
+    version: String,
+    /** The open project's name, and how many textboxes it has; null when none is open. */
+    projectName: String? = null,
+    textCount: Int = 0,
+    onBack: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    var tab by remember { mutableStateOf(SettingsTab.PROVIDERS) }
+    val scope = rememberCoroutineScope()
+    val fontPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> if (uris.isNotEmpty()) vm.importLocalFonts(uris) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    val models = settings.geminiModels
+
+    fun refreshModels() {
+        scope.launch {
+            testResult = "Loading models…"
+            vm.listModels { list, error ->
+                testResult = error ?: if (list.isEmpty()) "No models returned." else "${list.size} models available."
+            }
+        }
+    }
+    // Persisted, so this only fires the first time a key exists.
+    LaunchedEffect(Unit) {
+        if (models.isEmpty() && settings.geminiKey.isNotBlank()) refreshModels()
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(colors.titlebar),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GhostIconButton(Icons.Filled.ArrowBack, "Back", onClick = onBack)
+            Text("Settings", style = LemonType.heading, color = colors.foreground)
+            Spacer(Modifier.weight(1f))
+            Text("Lemon MTL $version", style = LemonType.tiny, color = colors.mutedForeground)
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            SettingsTab.values().forEach { item ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (tab == item) colors.accent else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable { tab = item },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        item.label,
+                        style = LemonType.tiny,
+                        color = if (tab == item) colors.accentForeground else colors.mutedForeground,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(vertical = 12.dp),
+        ) {
+            when (tab) {
+                SettingsTab.APPEARANCE -> AppearanceSection(settings) { transform ->
+                    vm.updateSettings(transform)
+                }
+
+                SettingsTab.PIPELINE -> PipelineSection(settings) { transform ->
+                    vm.updateSettings(transform)
+                }
+
+                SettingsTab.PROVIDERS -> {
+                    val provider = Provider.from(settings.provider)
+                    Card {
+                        Text("AI service", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Translation runs through the service you pick here. Each service keeps its own " +
+                                "key, model and favourites on this device.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        FieldLabel("Provider")
+                        Spacer(Modifier.height(5.dp))
+                        DropdownField(
+                            value = provider.label,
+                            options = Provider.entries.map { it.id to it.label },
+                            modifier = Modifier.fillMaxWidth(),
+                            onSelect = { id -> vm.setProvider(id) },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        FieldLabel("API key")
+                        Spacer(Modifier.height(5.dp))
+                        var key by remember(settings.provider, settings.geminiKey) { mutableStateOf(settings.geminiKey) }
+                        var reveal by remember { mutableStateOf(false) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LemonTextField(
+                                value = key,
+                                onValueChange = { key = it },
+                                placeholder = provider.keyHint.ifBlank { "API key" },
+                                modifier = Modifier.weight(1f),
+                                visualTransformation = if (reveal) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                            )
+                            GhostIconButton(
+                                if (reveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                if (reveal) "Hide key" else "Show key",
+                                size = 34,
+                                onClick = { reveal = !reveal },
+                            )
+                        }
+                        if (provider.needsBaseUrl) {
+                            Spacer(Modifier.height(8.dp))
+                            FieldLabel("Base URL")
+                            Spacer(Modifier.height(5.dp))
+                            var base by remember(settings.providerBaseUrl) { mutableStateOf(settings.providerBaseUrl) }
+                            LemonTextField(
+                                value = base,
+                                onValueChange = { text ->
+                                    base = text
+                                    vm.updateSettings { it.copy(providerBaseUrl = text.trim()) }
+                                },
+                                placeholder = "http://192.168.1.10:11434/v1",
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                             if (base.startsWith("http://", ignoreCase = true)) {
+                                 Spacer(Modifier.height(4.dp))
+                                 Text(
+                                     "Plain HTTP sends the prompt and this service's key unencrypted. " +
+                                         "Use it only on a trusted local network.",
+                                     style = LemonType.tiny,
+                                     color = colors.destructive,
+                                 )
+                             }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlineButton("Save key") {
+                                vm.updateSettings { it.copy(geminiKey = key.trim()) }
+                                testResult = "Saved."
+                            }
+                            OutlineButton("Test") {
+                                vm.updateSettings { it.copy(geminiKey = key.trim()) }
+                                scope.launch {
+                                    testResult = "Testing…"
+                                    vm.testProvider { result -> testResult = result }
+                                }
+                            }
+                        }
+                        testResult?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text(it, style = LemonType.tiny, color = colors.mutedForeground)
+                        }
+                        if (provider.needsModel) {
+                            Spacer(Modifier.height(12.dp))
+                            FieldLabel("Model")
+                            Spacer(Modifier.height(5.dp))
+                            ModelPicker(
+                                value = settings.geminiModel,
+                                models = settings.geminiModels,
+                                favorites = settings.favoriteModels,
+                                modifier = Modifier.fillMaxWidth(),
+                                onSelect = { model -> vm.updateSettings { it.copy(geminiModel = model) } },
+                                onToggleFavorite = vm::toggleFavoriteModel,
+                                onRefresh = { refreshModels() },
+                            )
+                            if (settings.geminiModels.isEmpty()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "Refresh to fetch this provider's model list.",
+                                    style = LemonType.tiny,
+                                    color = colors.mutedForeground,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SettingsTab.TRANSLATION -> {
+                    Card {
+                        FieldLabel("Source language")
+                        Spacer(Modifier.height(5.dp))
+                        DropdownField(
+                            value = settings.sourceLanguage,
+                            options = Languages.SOURCES.map { it to it },
+                            modifier = Modifier.fillMaxWidth(),
+                            onSelect = { language -> vm.updateSettings { it.copy(sourceLanguage = language) } },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        FieldLabel("Target language")
+                        Spacer(Modifier.height(5.dp))
+                        DropdownField(
+                            value = settings.targetLanguage,
+                            options = Languages.TARGETS.map { it to it },
+                            modifier = Modifier.fillMaxWidth(),
+                            onSelect = { language -> vm.updateSettings { it.copy(targetLanguage = language) } },
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        ToggleRow(
+                            title = "Send the page image",
+                            description = "Gemini sees the artwork to disambiguate speakers and balloons.",
+                            checked = settings.sendPageImage,
+                            onCheckedChange = { checked -> vm.updateSettings { it.copy(sendPageImage = checked) } },
+                        )
+                        if (Provider.from(settings.provider).kind != Provider.Kind.DEEPL) {
+                            Spacer(Modifier.height(10.dp))
+                            FieldLabel("Reasoning")
+                            Spacer(Modifier.height(5.dp))
+                            DropdownField(
+                                value = Reasoning.label(settings.reasoning),
+                                options = Reasoning.LEVELS.map { it to Reasoning.label(it) },
+                                modifier = Modifier.fillMaxWidth(),
+                                onSelect = { level -> vm.updateSettings { it.copy(reasoning = level) } },
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Off sends no reasoning setting and leaves the model default. " +
+                                    "Some models do not support reasoning and will reject the request. " +
+                                    "Applies to the next translation.",
+                                style = LemonType.tiny,
+                                color = colors.mutedForeground,
+                            )
+                        }
+                        Divider()
+                        Spacer(Modifier.height(8.dp))
+                        FieldLabel("Instructions")
+                        Spacer(Modifier.height(5.dp))
+                        var instructions by remember(settings.instructions) { mutableStateOf(settings.instructions) }
+                        LemonTextField(
+                            value = instructions,
+                            onValueChange = { instructions = it },
+                            singleLine = false,
+                            minHeight = 70,
+                            placeholder = "Optional guidance for tone, names, and formatting.",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlineButton("Save instructions") {
+                            vm.updateSettings { it.copy(instructions = instructions) }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Stored in Lemon MTL/Instructions.txt - edit it in any text editor.",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                }
+
+                SettingsTab.TYPESETTING -> {
+                    Card {
+                        Text("Default text style", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "New text, including layers created by detection, starts with this face, " +
+                                "colour, border and width. Every layer can still change them in Properties.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        ToggleRow(
+                            title = "Apply to new text",
+                            checked = settings.forceTextStyle,
+                            onCheckedChange = { checked -> vm.updateSettings { it.copy(forceTextStyle = checked) } },
+                        )
+                        if (settings.forceTextStyle) {
+                            Spacer(Modifier.height(6.dp))
+                            FieldLabel("Font")
+                            Spacer(Modifier.height(3.dp))
+                            FontPicker(
+                                value = settings.defaultFont,
+                                fonts = FontCatalog.ids(),
+                                favorites = settings.favoriteFonts,
+                                modifier = Modifier.fillMaxWidth(),
+                                onSelect = { family ->
+                                    vm.updateSettings { it.copy(defaultFont = family) }
+                                    vm.ensureFont(family)
+                                },
+                                onToggleFavorite = vm::toggleFavoriteFont,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            FieldLabel("Text colour")
+                            Spacer(Modifier.height(5.dp))
+                            ColorRow(settings.defaultTextColor) { color ->
+                                vm.updateSettings { it.copy(defaultTextColor = color) }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            FieldLabel("Border colour")
+                            Spacer(Modifier.height(5.dp))
+                            ColorRow(settings.defaultBorderColor) { color ->
+                                vm.updateSettings { it.copy(defaultBorderColor = color) }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                FieldLabel("Border width")
+                                Spacer(Modifier.weight(1f))
+                                Box(Modifier.width(72.dp)) {
+                                    NumberField(
+                                        value = settings.defaultBorderWidth,
+                                        min = 0f,
+                                        max = 32f,
+                                        decimals = 1,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onCommit = { width ->
+                                            vm.updateSettings { it.copy(defaultBorderWidth = width) }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Divider()
+                        Spacer(Modifier.height(10.dp))
+                        FieldLabel("Minimum font size")
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Auto-fit never shrinks below this. 0 uses the built-in 9 px floor; " +
+                                "raise it when auto-fit picks text that is too small to read.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            DropdownField(
+                                value = if (settings.minFontSize <= 0f) "Auto" else settings.minFontSize.toInt().toString(),
+                                options = listOf(0f to "Auto") + MIN_FONT_PRESETS.map { it to it.toInt().toString() },
+                                modifier = Modifier.weight(1f),
+                                onSelect = { size -> vm.updateSettings { it.copy(minFontSize = size) } },
+                            )
+                            Box(Modifier.width(84.dp)) {
+                                NumberField(
+                                    value = settings.minFontSize,
+                                    min = 0f,
+                                    max = 96f,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onCommit = { size -> vm.updateSettings { it.copy(minFontSize = size) } },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    FontsTab(
+                        settings = settings,
+                        projectName = projectName,
+                        textCount = textCount,
+                        onAddLocal = {
+                            fontPicker.launch(arrayOf("font/*", "application/octet-stream", "*/*"))
+                        },
+                        onRemoveLocal = vm::removeLocalFont,
+                        onToggleFavorite = vm::toggleFavoriteFont,
+                        onDeleteDownload = vm::removeDownloadedFont,
+                        onApplyDefaultFont = vm::applyDefaultFontToProject,
+                    )
+                }
+
+                SettingsTab.ABOUT -> {
+                    Card {
+                        Text("Lemon MTL for Android", style = LemonType.heading, color = colors.foreground)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Manga translation tools. Version $version.", style = LemonType.small, color = colors.mutedForeground)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Detection, OCR and inpainting run on this device. LaMa Manga ships in the " +
+                                "APK; the detection and OCR models (Koharu Layout RF-DETR Seg 2XL and " +
+                                "Hayai OCR v2.7 Supernova, about 708 MB) download from Hugging Face the " +
+                                "first time a run needs them. Translation uses the provider chosen " +
+                                "under Settings → Provider.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Lemon MTL is a fork of Koharu (koharu.rs), which supplies the layout and OCR " +
+                                "models this port runs.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "Lemon MTL for Android is licensed under the Apache License 2.0. The models, " +
+                                "runtimes and fonts it uses keep their own licences, and the comic faces are " +
+                                "not redistributed here; see THIRD_PARTY_LICENSES.md in the source tree.",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card {
+                        Text("Updates", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Lemon MTL checks GitHub for a newer release on every launch. " +
+                                "This build is version $version.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlineButton(
+                            text = if (update.checking) "Checking…" else "Check for update",
+                            enabled = !update.checking,
+                        ) { vm.checkForUpdate(manual = true) }
+                        update.status?.let {
+                            Spacer(Modifier.height(6.dp))
+                            Text(it, style = LemonType.tiny, color = colors.mutedForeground)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card {
+                        Text("Project storage", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Each project is a folder in phone storage: Lemon MTL/Projects/<project name>, holding " +
+                                "project.json, pages, cleanup and masks. It is ordinary files you can copy or " +
+                                "back up, and uninstalling the app does not remove it.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        if (!vm.hasStorageAccess()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "File access has not been granted yet, so projects are in the app's private " +
+                                    "storage for now. Grant it on the project list.",
+                                style = LemonType.small,
+                                color = colors.destructive,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "The translation instructions are the file Lemon MTL/Instructions.txt next to those " +
+                                "folders: edit it in any text editor and the app picks it up when you return.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card {
+                        Text("Translation service", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Keys come from the service picked under Settings → Provider. Gemini offers a " +
+                                "free key at Google AI Studio (aistudio.google.com); gemini-3.1-flash-lite and " +
+                                "gemini-3.5-flash-lite both work well for manga.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card {
+                        Text("Recommended workflow", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(6.dp))
+                        Text("A · On-device, then translate", style = LemonType.small, color = colors.foreground)
+                        Text(
+                            "Tick Detection, OCR and Inpainting and press Run selected. The job keeps going " +
+                                "in the background while you use the phone. When it finishes, translate each " +
+                                "page with the provider you chose and check the result.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text("B · Hand translation to a chatbot", style = LemonType.small, color = colors.foreground)
+                        Text(
+                            "Same as A, then export OCR texts (.csv), give the file to any chatbot to " +
+                                "translate, import the translated .csv, and check the result.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card {
+                        Text("Privacy", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Pages and projects never leave the device. Translation sends the extracted " +
+                                "text — and the page image, only if you turn that on — to the provider you " +
+                                "pick. Two things are fetched after install: the detection and OCR models " +
+                                "(about 708 MB) and font previews and faces, all from Hugging Face, plus " +
+                                "the release check on GitHub. None of those requests carries an identifier. " +
+                                "Exports go to the folder chosen in the export sheet, or Lemon MTL/Exports.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+}
+
+private enum class SettingsTab(val label: String) {
+    APPEARANCE("Theme"),
+    PIPELINE("Pipeline"),
+    PROVIDERS("Provider"),
+    TRANSLATION("Translation"),
+    TYPESETTING("Fonts"),
+    ABOUT("About"),
+}
+
+/** Readable floors offered for auto-fit, in page pixels. */
+private val MIN_FONT_PRESETS = listOf(10f, 12f, 14f, 16f, 18f, 20f, 24f, 28f, 32f)
+
+@Composable
+internal fun Card(content: @Composable () -> Unit) {
+    val colors = LocalLemon.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(colors.panel)
+            .border(1.dp, colors.border.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
+            .padding(14.dp),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun AppearanceSection(settings: SettingsState, update: ((SettingsState) -> SettingsState) -> Unit) {
+    val colors = LocalLemon.current
+    val context = LocalContext.current
+    Card {
+        FieldLabel("Theme")
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("light" to "Light", "dark" to "Dark", "system" to "System").forEach { (value, label) ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (settings.theme == value) colors.primary else colors.muted)
+                        .clickable { update { it.copy(theme = value) } },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = LemonType.small,
+                        color = if (settings.theme == value) colors.primaryForeground else colors.foreground,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Divider()
+        Spacer(Modifier.height(10.dp))
+        FieldLabel("Palette")
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            LemonThemes.labels.forEach { (id, label) ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (settings.palette == id) colors.primary else colors.muted)
+                        .clickable { update { it.copy(palette = id) } },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = LemonType.tiny,
+                        color = if (settings.palette == id) colors.primaryForeground else colors.foreground,
+                    )
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Card {
+        FieldLabel("Completion sound")
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Plays when a run, an inpaint or an export finishes. Imports stay silent - they are instant.",
+            style = LemonType.small,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(8.dp))
+        val sounds = remember { CompletionSound.choices(context) }
+        DropdownField(
+            value = sounds.firstOrNull { it.first == settings.notificationSound }?.second
+                ?: "Default notification",
+            options = sounds.map { it.second to it.second },
+            modifier = Modifier.fillMaxWidth(),
+            onSelect = { label ->
+                val uri = sounds.firstOrNull { it.second == label }?.first ?: "default"
+                update { it.copy(notificationSound = uri) }
+                CompletionSound.play(context, uri, settings.notificationVolume)
+            },
+        )
+        Spacer(Modifier.height(10.dp))
+        FieldLabel("Volume")
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                0f to "Mute", 0.25f to "25%", 0.5f to "50%", 0.75f to "75%", 1f to "100%",
+            ).forEach { (level, label) ->
+                val selected = kotlin.math.abs(settings.notificationVolume - level) < 0.02f
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) colors.primary else colors.muted)
+                        .clickable { update { it.copy(notificationVolume = level) } },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = LemonType.tiny,
+                        color = if (selected) colors.primaryForeground else colors.foreground,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlineButton("Preview") {
+            CompletionSound.play(context, settings.notificationSound, settings.notificationVolume)
+        }
+    }
+}
+
+@Composable
+private fun PipelineSection(settings: SettingsState, update: ((SettingsState) -> SettingsState) -> Unit) {
+    val colors = LocalLemon.current
+    Card {
+        Text("Detection thresholds", style = LemonType.label, color = colors.foreground)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Lower values find more regions; higher values are stricter.",
+            style = LemonType.small,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(10.dp))
+        ThresholdRow("Text", settings.textThreshold) { update { s -> s.copy(textThreshold = it) } }
+        ThresholdRow("Bubble", settings.bubbleThreshold) { update { s -> s.copy(bubbleThreshold = it) } }
+        ThresholdRow("Panel", settings.panelThreshold) { update { s -> s.copy(panelThreshold = it) } }
+        Spacer(Modifier.height(8.dp))
+        OutlineButton("Reset to default") {
+            update {
+                it.copy(
+                    textThreshold = 0.25f,
+                    bubbleThreshold = 0.5f,
+                    panelThreshold = 0.4f,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Divider()
+        Spacer(Modifier.height(10.dp))
+        Text("Threading", style = LemonType.label, color = colors.foreground)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "CPU threads for detection, OCR and inpainting. More is faster; fewer run cooler and " +
+                "leave the rest of the phone alone. Applies to the next run.",
+            style = LemonType.small,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(8.dp))
+        DropdownField(
+            value = Threading.label(settings.threadMode),
+            options = ThreadMode.values().map { it to Threading.label(it) },
+            modifier = Modifier.fillMaxWidth(),
+            onSelect = { mode -> update { it.copy(threadMode = mode) } },
+        )
+        Spacer(Modifier.height(12.dp))
+        Divider()
+        Spacer(Modifier.height(10.dp))
+        Text("Models", style = LemonType.label, color = colors.foreground)
+        Spacer(Modifier.height(6.dp))
+        ModelLine("Detection", "Koharu Layout RF-DETR Seg 2XL (528 px)")
+        ModelLine("OCR", "Hayai OCR v2.7 Supernova")
+        ModelLine("Inpainting", "LaMa Manga (256 px tiles)")
+    }
+}
+
+@Composable
+private fun ThresholdRow(label: String, value: Float, onChange: (Float) -> Unit) {
+    val colors = LocalLemon.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = LemonType.small, color = colors.foreground, modifier = Modifier.width(64.dp))
+        androidx.compose.material3.Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = 0.05f..0.95f,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            String.format(java.util.Locale.US, "%.2f", value),
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+            modifier = Modifier.width(38.dp),
+        )
+    }
+}
+
+@Composable
+private fun ModelLine(stage: String, model: String) {
+    val colors = LocalLemon.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(stage, style = LemonType.small, color = colors.mutedForeground, modifier = Modifier.width(84.dp))
+        Text(model, style = LemonType.small, color = colors.foreground)
+    }
+}

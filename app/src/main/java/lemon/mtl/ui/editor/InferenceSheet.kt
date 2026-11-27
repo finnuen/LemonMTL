@@ -1,0 +1,271 @@
+package lemon.mtl.ui.editor
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
+import lemon.mtl.model.Languages
+import lemon.mtl.model.Scope
+import lemon.mtl.model.Stage
+import lemon.mtl.ui.components.CommitTextField
+import lemon.mtl.ui.components.Divider
+import lemon.mtl.ui.components.DropdownField
+import lemon.mtl.ui.components.FieldLabel
+import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.ModelPicker
+import lemon.mtl.ui.components.OutlineButton
+import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.ui.components.RadioRow
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.LemonViewModel
+import lemon.mtl.vm.SettingsState
+import lemon.mtl.vm.UiState
+
+/**
+ * Processing settings on one scroll: scope, stages (each with its own Run),
+ * a Run-selected button, then the translation output.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun InferenceSheet(
+    vm: LemonViewModel,
+    state: UiState,
+    settings: SettingsState,
+    onRunStage: (Stage) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // A modal sheet measures its content with an unbounded height; cap it so
+    // the column can scroll instead of pushing Run off the screen.
+    val maxContentHeight = with(LocalDensity.current) {
+        (LocalWindowInfo.current.containerSize.height * 0.72f).toDp()
+    }
+    val pagesForScope = when (state.scope) {
+        Scope.PAGE -> if (state.page != null) 1 else 0
+        Scope.SELECTED_TEXT ->
+            if (state.page != null && state.selectedTexts.isNotEmpty()) 1 else 0
+        Scope.SELECTED_PAGES -> state.selectedPages.size
+        Scope.PROJECT -> state.project?.pages?.size ?: 0
+    }
+    // Detection places boxes, and a textbox scope already has one, so it is
+    // not part of a textbox run even if it is ticked.
+    val detectionAllowed = state.scope != Scope.SELECTED_TEXT
+    val runnableStages = if (detectionAllowed) state.stages else state.stages - Stage.DETECTION
+    val canRun = !state.running && pagesForScope > 0 && runnableStages.isNotEmpty()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.popover,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxContentHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            Text("Processing", style = LemonType.heading, color = colors.foreground)
+            Spacer(Modifier.height(12.dp))
+
+            FieldLabel("Scope")
+            Spacer(Modifier.height(4.dp))
+            Scope.values().forEach { option ->
+                val detail = when (option) {
+                    Scope.SELECTED_PAGES -> "${state.selectedPages.size} ticked in the rail"
+                    Scope.SELECTED_TEXT -> when {
+                        state.selectedTexts.isEmpty() -> "select a textbox in Properties"
+                        else -> "${state.selectedTexts.size} selected on this page"
+                    }
+                    else -> option.description
+                }
+                val enabled = when (option) {
+                    Scope.SELECTED_PAGES -> state.selectedPages.isNotEmpty()
+                    Scope.SELECTED_TEXT -> state.page != null && state.selectedTexts.isNotEmpty()
+                    else -> true
+                }
+                RadioRow(
+                    label = option.label,
+                    detail = detail,
+                    selected = state.scope == option,
+                    enabled = enabled,
+                    onClick = { vm.setScope(option) },
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Divider()
+            Spacer(Modifier.height(10.dp))
+
+            FieldLabel("Stages")
+            Spacer(Modifier.height(4.dp))
+            Stage.values().forEach { stage ->
+                StageOption(
+                    number = stage.ordinal + 1,
+                    label = stage.label,
+                    detail = if (stage == Stage.DETECTION && !detectionAllowed) {
+                        "Not needed: the textbox is already placed."
+                    } else {
+                        stage.description
+                    },
+                    selected = stage in state.stages,
+                    enabled = detectionAllowed || stage != Stage.DETECTION,
+                    runEnabled = !state.running && pagesForScope > 0 && (detectionAllowed || stage != Stage.DETECTION),
+                    onClick = { vm.toggleStage(stage) },
+                    onRun = { onRunStage(stage) },
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            PrimaryButton(
+                text = if (state.running) "Running…" else "Run selected",
+                icon = Icons.Filled.PlayArrow,
+                enabled = canRun,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    onDismiss()
+                    vm.run()
+                },
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                when {
+                    state.running -> "A run is in progress."
+                    runnableStages.isEmpty() && state.scope == Scope.SELECTED_TEXT ->
+                        "Detection is not available for a textbox; tick OCR, Inpainting or Translation."
+                    runnableStages.isEmpty() -> "Tick at least one stage."
+                    pagesForScope == 0 && state.scope == Scope.SELECTED_TEXT ->
+                        "Select a textbox on the canvas or in Properties."
+                    pagesForScope == 0 -> "The chosen scope has no pages."
+                    state.scope == Scope.SELECTED_TEXT ->
+                        "Runs the ticked stages on ${state.selectedTexts.size} " +
+                            if (state.selectedTexts.size == 1) "textbox." else "textboxes."
+                    else -> "Runs the ticked stages on $pagesForScope page(s)."
+                },
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+            )
+
+            Spacer(Modifier.height(14.dp))
+            Divider()
+            Spacer(Modifier.height(10.dp))
+
+            FieldLabel("Output")
+            Spacer(Modifier.height(6.dp))
+            FieldLabel("Target language")
+            Spacer(Modifier.height(5.dp))
+            DropdownField(
+                value = settings.targetLanguage,
+                options = Languages.TARGETS.map { it to it },
+                modifier = Modifier.fillMaxWidth(),
+                onSelect = { language -> vm.updateSettings { s -> s.copy(targetLanguage = language) } },
+            )
+
+            Spacer(Modifier.height(10.dp))
+            FieldLabel("Translator model")
+            Spacer(Modifier.height(5.dp))
+            ModelPicker(
+                value = settings.geminiModel,
+                models = settings.geminiModels,
+                favorites = settings.favoriteModels,
+                modifier = Modifier.fillMaxWidth(),
+                onSelect = { model -> vm.updateSettings { s -> s.copy(geminiModel = model) } },
+                onToggleFavorite = vm::toggleFavoriteModel,
+                onRefresh = { vm.listModels { _, _ -> } },
+            )
+            Text(
+                "The list comes from the provider in Settings → Provider.",
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+
+            Spacer(Modifier.height(10.dp))
+            FieldLabel("Instructions")
+            Spacer(Modifier.height(5.dp))
+            CommitTextField(
+                value = settings.instructions,
+                onCommit = { text -> vm.updateSettings { s -> s.copy(instructions = text) } },
+                placeholder = "Optional guidance for tone, names, and formatting.",
+                minHeight = 64,
+            )
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun StageOption(
+    number: Int,
+    label: String,
+    detail: String,
+    selected: Boolean,
+    enabled: Boolean,
+    runEnabled: Boolean,
+    onClick: () -> Unit,
+    onRun: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    val labelColor = if (enabled) colors.foreground else colors.mutedForeground.copy(alpha = 0.55f)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(20.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (selected && enabled) colors.primary.copy(alpha = 0.16f) else colors.foreground.copy(alpha = 0.05f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "$number",
+                style = LemonType.tiny,
+                color = if (selected && enabled) colors.primary else colors.mutedForeground,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = LemonType.body, color = labelColor)
+            Text(detail, style = LemonType.tiny, color = colors.mutedForeground)
+        }
+        if (selected && enabled) {
+            Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
+        }
+        OutlineButton("Run", enabled = runEnabled, onClick = onRun)
+    }
+}

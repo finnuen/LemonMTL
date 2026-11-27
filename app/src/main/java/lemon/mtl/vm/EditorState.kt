@@ -1,0 +1,119 @@
+package lemon.mtl.vm
+
+import lemon.mtl.ai.GeminiTranslator
+import lemon.mtl.ai.ThreadMode
+import lemon.mtl.model.ActivityEntry
+import lemon.mtl.model.Fonts
+import lemon.mtl.model.Page
+import lemon.mtl.model.Project
+import lemon.mtl.model.Scope
+import lemon.mtl.model.Stage
+import lemon.mtl.model.TextDefaults
+import lemon.mtl.model.TextLayer
+
+/** Canvas tools, in the order the bottom bar shows them. */
+enum class Tool(val label: String) {
+    SELECT("Select"),
+    TEXT("Text"),
+    BRUSH("Brush"),
+    ERASER("Eraser"),
+    PICKER("Colour picker"),
+    REMOVE("Remove"),
+}
+
+/** Everything the editor screen draws from. */
+data class UiState(
+    val loading: Boolean = true,
+    val projects: List<Project> = emptyList(),
+    val project: Project? = null,
+    val activePageId: String? = null,
+    val selectedPages: Set<String> = emptySet(),
+    val selectedTexts: Set<String> = emptySet(),
+    /** Peek at the artwork: text and cleanup overlays are not drawn. */
+    val hideAllLayers: Boolean = false,
+    val tool: Tool = Tool.SELECT,
+    val scope: Scope = Scope.PAGE,
+    val stages: Set<Stage> = setOf(Stage.DETECTION, Stage.OCR, Stage.INPAINTING, Stage.TRANSLATION),
+    val activity: List<ActivityEntry> = emptyList(),
+    val running: Boolean = false,
+    val undoDepth: Int = 0,
+    val redoDepth: Int = 0,
+    val message: String? = null,
+    val error: String? = null,
+    /**
+     * Remote models (detection and OCR) this install still has to download.
+     * Zero when every file is present; the editor works either way.
+     */
+    val missingModels: Int = 0,
+    val missingModelBytes: Long = 0,
+    /** 0..1 while a model download runs; null when idle. */
+    val modelDownload: Float? = null,
+    val modelDownloadLabel: String = "",
+    /** The "download over mobile data?" confirmation is open. */
+    val modelPrompt: Boolean = false,
+    /** The project page's model banner was dismissed for this launch. */
+    val modelBannerDismissed: Boolean = false,
+) {
+    val page: Page? get() = project?.pages?.firstOrNull { it.id == activePageId }
+    val selectedLayers: List<TextLayer> get() = page?.text?.filter { it.id in selectedTexts } ?: emptyList()
+    val canUndo: Boolean get() = undoDepth > 0
+    val canRedo: Boolean get() = redoDepth > 0
+}
+
+/** Persisted preferences, mirrored into Compose state. */
+data class SettingsState(
+    val theme: String = "system",
+    val palette: String = "rose",
+    val sourceLanguage: String = "Japanese",
+    val targetLanguage: String = "English",
+    val instructions: String = "",
+    val geminiKey: String = "",
+    val geminiModel: String = GeminiTranslator.DEFAULT_MODEL,
+    val geminiModels: List<String> = emptyList(),
+    /** Off, low, medium, high or max; Off sends no reasoning setting. */
+    val reasoning: String = "off",
+    /** The selected AI service; the three fields above belong to it. */
+    val provider: String = "gemini",    /** Base URL used by the Custom provider. */
+    val providerBaseUrl: String = "",
+    val favoriteModels: Set<String> = emptySet(),
+    /** Completion chime: system sound URI or `default`, and 0..1 volume. */
+    val notificationSound: String = "default",
+    val notificationVolume: Float = 0.8f,
+    val sendPageImage: Boolean = false,
+    val textThreshold: Float = 0.25f,
+    val bubbleThreshold: Float = 0.5f,
+    val panelThreshold: Float = 0.4f,
+    val threadMode: ThreadMode = ThreadMode.HIGH,
+    val fontStack: List<String> = Fonts.STACK,
+    val brushSize: Float = 48f,
+    val brushColor: Long = 0xFFFFFFFF,
+    val exportTreeUri: String = "",
+    /** The export sheet reopens with the last format, pixels and quality. */
+    val exportFormat: String = "IMAGES",
+    val exportImageFormat: String = "PNG",
+    val exportQuality: Int = 90,
+    val forceTextStyle: Boolean = true,
+    /** The face new text starts in; `Fonts.CCWILDWORDS_LOWER` until changed. */
+    val defaultFont: String = Fonts.CCWILDWORDS_LOWER,
+    val defaultTextColor: Long = 0xFF000000,
+    val defaultBorderColor: Long = 0xFFFFFFFF,
+    val defaultBorderWidth: Float = 4f,
+    /** Readability floor for auto-fit; 0 keeps the built-in 9 px floor. */
+    val minFontSize: Float = 0f,
+    /** Draw an outline around every textbox, not only the selected one. */
+    val showTextBorders: Boolean = false,
+    /** Fonts starred in the font picker; they sort to the top. */
+    val favoriteFonts: Set<String> = emptySet(),
+    /** Font files the user imported. */
+    val localFonts: List<lemon.mtl.model.LocalFont> = emptyList(),
+) {
+    /** What the renderer is told to force, if anything. */
+    val textDefaults: TextDefaults
+        get() = TextDefaults(
+            enabled = forceTextStyle,
+            color = defaultTextColor,
+            borderColor = defaultBorderColor,
+            borderWidth = defaultBorderWidth,
+            minFontSize = minFontSize,
+        )
+}

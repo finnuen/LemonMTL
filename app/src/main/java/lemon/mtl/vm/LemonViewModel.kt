@@ -1,0 +1,1728 @@
+package lemon.mtl.vm
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import lemon.mtl.BuildConfig
+import lemon.mtl.ai.GeminiTranslator
+import lemon.mtl.ai.Pipeline
+import lemon.mtl.ai.Provider
+import lemon.mtl.ai.Translation
+import lemon.mtl.ai.Translator
+import lemon.mtl.ai.PipelineLog
+import lemon.mtl.data.ColorHistory
+import lemon.mtl.data.ImportRepository
+import lemon.mtl.data.ProjectRepository
+import lemon.mtl.data.SettingsRepository
+import lemon.mtl.data.StrokePainter
+import lemon.mtl.data.UpdateChecker
+import lemon.mtl.data.UpdateResult
+import lemon.mtl.data.UpdateState
+import lemon.mtl.domain.History
+import lemon.mtl.domain.LayerEdits
+import lemon.mtl.export.ExportFormat
+import lemon.mtl.export.ExportScope
+import lemon.mtl.export.ExportSelection
+import lemon.mtl.export.ExportManager
+import lemon.mtl.model.ActivityEntry
+import lemon.mtl.model.ActivityState
+import lemon.mtl.model.Box
+import lemon.mtl.model.FontCatalog
+import lemon.mtl.model.FontLibrary
+import lemon.mtl.model.Fonts
+import lemon.mtl.model.ModelLibrary
+import lemon.mtl.model.LocalFont
+import lemon.mtl.model.Page
+import lemon.mtl.model.PageStatus
+import lemon.mtl.model.Project
+import lemon.mtl.model.Scope
+import lemon.mtl.model.Stage
+import lemon.mtl.model.TextLayer
+import lemon.mtl.model.TextRole
+import lemon.mtl.model.Typography
+import lemon.mtl.model.newId
+import lemon.mtl.model.withDefaults
+import lemon.mtl.render.FontProvider
+import lemon.mtl.service.AppVisibility
+import lemon.mtl.service.CompletionSound
+import lemon.mtl.service.ProcessingService
+
+/**
+ * The editor's single source of truth.
+ *
+ * Rules of thumb kept here so the UI stays dumb:
+ *  - every edit goes through [mutatePage] / [mutateProject], which records undo
+ *    and debounces the disk write;
+ *  - the pipeline, import and export run as activities and report progress;
+ *  - geometry and page transforms live in `domain/`, not in this class.
+ */
+class LemonViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val settings = SettingsRepository(application)
+    private val projects = ProjectRepository(application)
+    private val imports = ImportRepository(application, projects)
+    private val exports = ExportManager(application, projects, settings)
+    private val pipeline = Pipeline(application, projects, settings)
+
+    /** A project edit plus the text selection that was in force at the time. */
+    private data class EditSnapshot(val project: Project, val selected: Set<String>)
+
+    private val history = History<EditSnapshot>(limit = 100)
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state.asStateFlow()
+
+    private val _settings = MutableStateFlow(readSettings())
+    val settingsState: StateFlow<SettingsState> = _settings.asStateFlow()
+
+    private val _update = MutableStateFlow(UpdateState())
+    val update: StateFlow<UpdateState> = _update.asStateFlow()
+
+    private var saveJob: Job? = null
+    private var runJob: Job? = null
+    private var runActivityId: String? = null
+    private var pageJob: Job? = null
+    private var pageActivityId: String? = null
+    private var exportJob: Job? = null
+    private var exportActivityId: String? = null
+    private var cancelled = false
+
+    init {
+        // Keep the renderer able to resolve imported fonts by id, and the
+        // colour rows able to show their recent colours.
+        FontCatalog.update(_settings.value.localFonts)
+        // The library index ships inside the APK; the faces themselves are
+        // fetched the first time one is used.
+        val app = getApplication<Application>()
+        FontLibrary.init(app, projects.fontsDir())
+        // Same for the three big models: the index is in the APK, the graphs are
+        // fetched the first time a stage needs them.
+        ModelLibrary.init(app, projects.modelsDir(), BuildConfig.MODEL_BASE_URL)
+        // Models fetched before the storage grant sit in the private folder; move
+        // them out rather than ask for the same 708 MB again.
+        if (projects.hasPublicAccess()) ModelLibrary.migrateFrom(File(app.filesDir, "models"))
+        refreshModelState()
+        ColorHistory.attach(settings)
+        // Keep Lemon MTL/settings.json current from the first frame, and create
+        // it on an install that has not changed a setting yet.
+        viewModelScope.launch(Dispatchers.IO) { settings.mirrorToPhoneStorage() }
+        // Every launch asks GitHub for the newest release; only a newer tag is
+        // ever shown, and a failure stays silent.
+        checkForUpdate()
+        refreshProjects()
+        // Restores Lemon MTL/Fonts/fonts.txt from a previous install, if any.
+        migrateLocalFonts()
+        // Nothing is bundled, so the two faces a fresh install typesets with
+        // fetch themselves: the default and the lower-case variant (about
+        // 90 KB each). Anything else waits until it is chosen.
+        viewModelScope.launch(Dispatchers.IO) {
+            FontLibrary.ensure(app, Fonts.CCWILDWORDS)
+            FontLibrary.ensure(app, Fonts.CCWILDWORDS_LOWER)
+        }
+        // The translation guidance lives in Lemon MTL/Instructions.txt so it
+        // survives the app and can be edited from any text editor. Seed it from
+        // the stored preference the first time.
+        viewModelScope.launch {
+            val stored = withContext(Dispatchers.IO) { projects.readInstructions() }
+            if (stored != null) {
+                if (stored != _settings.value.instructions) {
+                    _settings.value = _settings.value.copy(instructions = stored)
+                    settings.instructions = stored
+                }
+            } else {
+                withContext(Dispatchers.IO) { projects.writeInstructions(_settings.value.instructions) }
+            }
+        }
+    }
+
+    private fun readSettings(): SettingsState {
+        val provider = settings.providerId
+        return SettingsState(
+            theme = settings.theme,
+            palette = settings.palette,
+            sourceLanguage = settings.sourceLanguage,
+            targetLanguage = settings.targetLanguage,
+            instructions = settings.instructions,
+            geminiKey = settings.key(provider),
+            geminiModel = settings.model(provider),
+            geminiModels = settings.models(provider),
+            reasoning = settings.reasoning(provider),
+            provider = provider,
+            providerBaseUrl = settings.base(provider),
+            favoriteModels = settings.favoriteModels(provider),
+            notificationSound = settings.notificationSound,
+            notificationVolume = settings.notificationVolume,
+            sendPageImage = settings.sendPageImage,
+            textThreshold = settings.textThreshold,
+            bubbleThreshold = settings.bubbleThreshold,
+            panelThreshold = settings.panelThreshold,
+            threadMode = settings.threadMode(),
+            fontStack = settings.fonts(),
+            brushSize = settings.brushSize,
+            brushColor = settings.brushColor,
+            exportTreeUri = settings.exportTreeUri,
+            exportFormat = settings.exportFormat,
+            exportImageFormat = settings.exportImageFormat,
+            exportQuality = settings.exportQuality,
+            forceTextStyle = settings.forceTextStyle,
+            defaultFont = settings.defaultFont,
+            defaultTextColor = settings.defaultTextColor,
+            defaultBorderColor = settings.defaultBorderColor,
+            defaultBorderWidth = settings.defaultBorderWidth,
+            minFontSize = settings.minFontSize,
+            showTextBorders = settings.showTextBorders,
+            favoriteFonts = settings.favoriteFontList(),
+            localFonts = settings.localFontList(),
+        )
+    }
+
+    // ---- projects ----------------------------------------------------------
+
+    fun refreshProjects() {
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { projects.list() }
+            _state.value = _state.value.copy(projects = list, loading = false)
+        }
+    }
+
+    fun createProject(name: String) {
+        viewModelScope.launch {
+            val project = withContext(Dispatchers.IO) { projects.create(name) }
+            openProject(project)
+        }
+    }
+
+    /**
+     * Imports from the project list. A project archive opens as a new project;
+     * an image ZIP or a plain image starts one named after the file, so the
+     * button does something sensible for either. The result is opened straight
+     * away, and a file nothing could be read from leaves no empty project.
+     */
+    fun importProject(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    var opened: Project? = null
+                    var skipped = 0
+                    for (uri in uris) {
+                        val archive = imports.importProject(uri)
+                        if (archive != null) {
+                            if (opened == null) opened = archive
+                            continue
+                        }
+                        val label = imports.displayName(uri).substringBeforeLast('.').ifBlank { "Imported" }
+                        val project = projects.create(label)
+                        val pageResult = imports.import(project, listOf(uri))
+                        if (pageResult.added == 0) {
+                            // Not a readable image or archive: do not leave an
+                            // empty project behind.
+                            projects.delete(project)
+                            skipped++
+                        } else if (opened == null) {
+                            opened = pageResult.project
+                        }
+                    }
+                    opened to skipped
+                }
+            }
+            result.onSuccess { (opened, skipped) ->
+                refreshProjects()
+                if (opened != null) {
+                    openProject(opened)
+                    _state.value = _state.value.copy(
+                        message = "Imported project “${opened.name}”" +
+                            if (skipped > 0) " · $skipped file(s) skipped" else "",
+                    )
+                } else {
+                    _state.value = _state.value.copy(
+                        error = "That file is not a Lemon MTL project or a readable page.",
+                    )
+                }
+            }.onFailure { error ->
+                _state.value = _state.value.copy(error = error.message ?: "Import failed")
+            }
+        }
+    }
+
+    fun openProject(project: Project) {
+        history.clear()
+        _state.value = _state.value.copy(
+            project = project,
+            activePageId = project.pages.firstOrNull()?.id,
+            selectedPages = emptySet(),
+            selectedTexts = emptySet(),
+            activity = emptyList(),
+            error = null,
+        )
+        syncHistory()
+        // Overlays replaced during the last session are no longer reachable by
+        // undo (history is cleared above), so this is the moment to drop them.
+        viewModelScope.launch(Dispatchers.IO) { projects.sweep(project) }
+        // Faces the project uses but this install has not fetched yet.
+        ensurePageFonts(project)
+    }
+
+    /**
+     * Back to the project list. The confirmation in the rail says so, and this
+     * keeps that promise: a running pipeline is cancelled and its notification
+     * removed before the project goes away.
+     */
+    fun closeProject() {
+        stop()
+        exportJob?.cancel()
+        exportJob = null
+        exportActivityId?.let { finishActivity(it, ActivityState.STOPPED, "Stopped") }
+        exportActivityId = null
+        saveNow()
+        _state.value = _state.value.copy(project = null, activePageId = null, selectedPages = emptySet(), selectedTexts = emptySet())
+        history.clear()
+        syncHistory()
+        refreshProjects()
+    }
+
+    /**
+     * Leave for good: cancel the run, drop its notification, write the project
+     * synchronously, then let the caller finish the activity and end the
+     * process. Nothing of Lemon MTL is left running behind.
+     */
+    fun shutdown(onDone: () -> Unit) {
+        cancelled = true
+        runJob?.cancel()
+        runJob = null
+        pageJob?.cancel()
+        pageJob = null
+        exportJob?.cancel()
+        exportJob = null
+        runActivityId = null
+        pageActivityId = null
+        exportActivityId = null
+        ProcessingService.stop(getApplication())
+        saveJob?.cancel()
+        val project = _state.value.project
+        viewModelScope.launch {
+            if (project != null) withContext(Dispatchers.IO) { projects.save(project) }
+            onDone()
+        }
+    }
+
+    fun deleteProject(project: Project) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { projects.delete(project) }
+            if (_state.value.project?.id == project.id) closeProject()
+            refreshProjects()
+        }
+    }
+
+    fun renameProject(name: String) = mutateProject { it.copy(name = name) }
+
+    /**
+     * Renames a project from the list, without opening it. The folder is
+     * renamed with it — a project's folder name is its name — and a clash gets
+     * " (2)" like any other new folder.
+     */
+    fun renameProject(projectId: String, name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val renamed = withContext(Dispatchers.IO) {
+                val project = projects.read(projectId) ?: return@withContext null
+                val updated = project.copy(name = clean)
+                projects.save(updated)
+                updated
+            }
+            if (renamed == null) {
+                _state.value = _state.value.copy(error = "Could not rename that project.")
+                return@launch
+            }
+            if (_state.value.project?.id == projectId) {
+                _state.value = _state.value.copy(project = renamed)
+            }
+            refreshProjects()
+        }
+    }
+
+    // ---- pages -------------------------------------------------------------
+
+    fun importUris(uris: List<Uri>) {
+        val project = _state.value.project ?: return
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val entry = ActivityEntry(newId("a"), "Importing…", state = ActivityState.RUNNING)
+            addActivity(entry)
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    var current = project
+                    var added = 0
+                    var skipped = 0
+                    var translated = 0
+                    var opened: Project? = null
+                    for (uri in uris) {
+                        when {
+                            // A chatbot's translation sheet.
+                            imports.isCsv(uri) -> {
+                                val applied = imports.importCsv(current, uri)
+                                if (applied == null) {
+                                    skipped++
+                                } else {
+                                    current = applied.project
+                                    translated += applied.applied
+                                    skipped += applied.skipped
+                                }
+                            }
+
+                            imports.isKoharu(uri) -> {
+                                val created = imports.importProject(uri)
+                                if (created != null) {
+                                    opened = created
+                                    break
+                                }
+                                skipped++
+                            }
+
+                            imports.isArchive(uri) -> {
+                                // A project archive opens as a new project; a
+                                // page archive adds pages to this one.
+                                val created = imports.importProject(uri)
+                                if (created != null) {
+                                    opened = created
+                                    break
+                                }
+                                val pageResult = imports.import(current, listOf(uri))
+                                current = pageResult.project
+                                added += pageResult.added
+                                skipped += pageResult.skipped
+                            }
+
+                            else -> {
+                                val pageResult = imports.import(current, listOf(uri))
+                                current = pageResult.project
+                                added += pageResult.added
+                                skipped += pageResult.skipped
+                            }
+                        }
+                    }
+                    ImportOutcome(current, added, skipped, translated, opened)
+                }
+            }
+            result.onSuccess { outcome ->
+                // A fresh project has no page selected; an import must put the
+                // new page on the canvas instead of leaving it blank until the
+                // user taps the rail.
+                val project = outcome.project
+                val active = _state.value.activePageId
+                    ?.takeIf { id -> project.pages.any { it.id == id } }
+                    ?: project.pages.firstOrNull()?.id
+                _state.value = _state.value.copy(project = project, activePageId = active)
+                saveNow()
+                finishActivity(entry.id, ActivityState.DONE, "")
+                val opened = outcome.opened
+                if (opened != null) {
+                    openProject(opened)
+                    _state.value = _state.value.copy(message = "Imported project “${opened.name}”")
+                } else {
+                    val parts = buildList {
+                        if (outcome.added > 0) add("${outcome.added} page(s)")
+                        if (outcome.translated > 0) add("${outcome.translated} translation(s)")
+                    }
+                    _state.value = _state.value.copy(
+                        message = when {
+                            parts.isEmpty() -> "Nothing new was imported."
+                            else -> "Imported ${parts.joinToString(" and ")}" +
+                                if (outcome.skipped > 0) " · ${outcome.skipped} skipped" else ""
+                        },
+                    )
+                }
+            }.onFailure { error ->
+                finishActivity(entry.id, ActivityState.FAILED, error.message ?: "Import failed")
+                _state.value = _state.value.copy(error = error.message ?: "Import failed")
+            }
+        }
+    }
+
+    private data class ImportOutcome(
+        val project: Project,
+        val added: Int,
+        val skipped: Int,
+        val translated: Int,
+        val opened: Project?,
+    )
+
+    fun hasStorageAccess(): Boolean = projects.hasPublicAccess()
+
+    fun storageDescription(): String = projects.storageDescription()
+
+    /** Picks up an edit of Lemon MTL/Instructions.txt made outside the app. */
+    fun reloadInstructions() {
+        viewModelScope.launch {
+            val stored = withContext(Dispatchers.IO) { projects.readInstructions() } ?: return@launch
+            if (stored == _settings.value.instructions) return@launch
+            _settings.value = _settings.value.copy(instructions = stored)
+            settings.instructions = stored
+            _state.value.project?.let { project ->
+                if (project.instructions != stored) {
+                    mutateProject { it.copy(instructions = stored) }
+                }
+            }
+        }
+    }
+
+    fun selectPage(pageId: String) {
+        _state.value = _state.value.copy(activePageId = pageId, selectedTexts = emptySet())
+    }
+
+    fun togglePageSelection(pageId: String) {
+        val selected = _state.value.selectedPages.toMutableSet()
+        if (!selected.add(pageId)) selected.remove(pageId)
+        _state.value = _state.value.copy(selectedPages = selected)
+    }
+
+    fun renamePage(pageId: String, label: String) = mutatePage(pageId) { it.copy(label = label) }
+
+    fun deletePage(pageId: String) {
+        mutateProject { project -> project.copy(pages = project.pages.filterNot { it.id == pageId }) }
+        // A deleted page must not keep its tick: the rail and the sheet would
+        // otherwise count pages that no longer exist.
+        _state.value = _state.value.copy(
+            selectedPages = _state.value.selectedPages - pageId,
+            activePageId = if (_state.value.activePageId == pageId) {
+                _state.value.project?.pages?.firstOrNull()?.id
+            } else {
+                _state.value.activePageId
+            },
+        )
+    }
+
+    fun movePage(pageId: String, delta: Int) = mutateProject { project ->
+        val pages = project.pages.toMutableList()
+        val index = pages.indexOfFirst { it.id == pageId }
+        val target = index + delta
+        if (index < 0 || target !in pages.indices) return@mutateProject project
+        pages.add(target, pages.removeAt(index))
+        project.copy(pages = pages)
+    }
+
+    // ---- selection and tools ----------------------------------------------
+
+    fun setTool(tool: Tool) {
+        _state.value = _state.value.copy(tool = tool)
+    }
+
+    /** Peek at the artwork only: every textbox and the cleanup overlay hide. */
+    fun toggleHideAllLayers() {
+        _state.value = _state.value.copy(hideAllLayers = !_state.value.hideAllLayers)
+    }
+
+    /** The Text Layer eye: hides every box, or brings them all back. */
+    fun toggleAllTextVisibility() {
+        val page = _state.value.page ?: return
+        if (page.text.isEmpty()) return
+        val visible = page.text.none { it.visible }
+        mutateActivePage { current ->
+            current.copy(text = current.text.map { it.copy(visible = visible) })
+        }
+    }
+
+    fun setCleanupVisible(visible: Boolean) {
+        val pageId = _state.value.activePageId ?: return
+        mutatePage(pageId) { it.copy(cleanupVisible = visible) }
+    }
+
+    fun toggleFavoriteFont(id: String) {
+        val favorites = _settings.value.favoriteFonts
+        updateSettings {
+            it.copy(favoriteFonts = if (id in favorites) favorites - id else favorites + id)
+        }
+    }
+
+    /** Copies font files the user picked into filesDir and lists them. */
+    fun importLocalFonts(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            val results = withContext(Dispatchers.IO) {
+                uris.map { uri -> runCatching { copyLocalFont(uri) } }
+            }
+            val fonts = results.mapNotNull { it.getOrNull() }
+            val failed = results.size - fonts.size
+            if (fonts.isNotEmpty()) {
+                updateSettings { it.copy(localFonts = it.localFonts + fonts) }
+                _state.value = _state.value.copy(
+                    message = when {
+                        fonts.size == 1 -> "Added font ${fonts.first().label}"
+                        else -> "Added ${fonts.size} fonts"
+                    } + if (failed > 0) " · $failed could not be read" else "",
+                )
+            } else {
+                _state.value = _state.value.copy(error = "Those files could not be read as fonts.")
+            }
+        }
+    }
+
+    fun importLocalFont(uri: Uri) = importLocalFonts(listOf(uri))
+
+    private fun copyLocalFont(uri: Uri): LocalFont {
+        val display = imports.displayName(uri).ifBlank { "font.ttf" }
+        val safe = display.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        // Phone storage when available, so an uninstall does not take the font.
+        val dir = projects.fontsDir()
+        // The id, not just the clock, makes the file unique even when several
+        // fonts are imported in the same millisecond.
+        val id = newId("local")
+        val file = java.io.File(dir, "$id-$safe")
+        getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+            file.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("Could not read $display")
+        return LocalFont(
+            id = id,
+            label = display.substringBeforeLast('.').replace('_', ' ').ifBlank { "Local font" },
+            file = file.absolutePath,
+        )
+    }
+
+    /**
+     * Fonts imported before they lived in phone storage are copied out of the
+     * app's private folder the first time access is available.
+     */
+    /**
+     * "All files access" was just granted: settings a previous install left in
+     * `Lemon MTL/settings.json` are merged in, the file is (re)written, and the
+     * UI state is reloaded so the theme, colours and fonts update at once.
+     */
+    fun restoreSettings() {
+        if (!projects.hasPublicAccess()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            settings.restoreFromPhoneStorage()
+            settings.mirrorToPhoneStorage()
+            ColorHistory.attach(settings)
+            val restored = readSettings()
+            _settings.value = restored
+            FontCatalog.update(restored.localFonts)
+            // The font library follows the storage grant: faces already fetched
+            // into the private folder before it stay usable, new ones land in
+            // Lemon MTL/Fonts.
+            FontLibrary.init(getApplication(), projects.fontsDir())
+            // The download folder follows the grant the same way: already-fetched
+            // models stay usable, new ones land in Lemon MTL/Models.
+            ModelLibrary.init(getApplication(), projects.modelsDir(), BuildConfig.MODEL_BASE_URL)
+            // What was fetched while the app could only see its private folder
+            // moves into the shared one here, so the grant costs no re-download.
+            ModelLibrary.migrateFrom(File(getApplication<Application>().filesDir, "models"))
+            refreshModelState()
+        }
+    }
+
+    fun migrateLocalFonts() {
+        if (!projects.hasPublicAccess()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val target = projects.fontsDir()
+            // Read before writing: an empty preference list must not erase a
+            // manifest left by a previous install.
+            val manifest = projects.readFontManifest()
+            var changed = false
+            val updated = _settings.value.localFonts.map { font ->
+                if (java.io.File(font.file).isAbsolute) return@map font
+                val source = java.io.File(getApplication<Application>().filesDir, "fonts/${font.file}")
+                if (!source.isFile) return@map font
+                val destination = java.io.File(target, font.file)
+                val copied = runCatching {
+                    if (!destination.exists()) source.copyTo(destination)
+                    true
+                }.getOrDefault(false)
+                if (copied) {
+                    changed = true
+                    font.copy(file = destination.absolutePath)
+                } else {
+                    font
+                }
+            }
+            if (changed) updateSettings { it.copy(localFonts = updated) }
+            // A previous install left its list in Lemon MTL/Fonts/fonts.txt; the
+            // files were never removed, so the fonts come back after a
+            // reinstall (preferences are app data and are not).
+            val known = _settings.value.localFonts.map { it.id }.toSet()
+            val restored = manifest.filter { it.id !in known }
+            if (restored.isNotEmpty()) {
+                updateSettings { it.copy(localFonts = it.localFonts + restored) }
+            } else {
+                projects.writeFontManifest(_settings.value.localFonts)
+            }
+        }
+    }
+
+    fun removeLocalFont(id: String) {
+        val font = _settings.value.localFonts.firstOrNull { it.id == id } ?: return
+        updateSettings { it.copy(localFonts = it.localFonts - font) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val stored = java.io.File(font.file)
+                val file = if (stored.isAbsolute) stored else java.io.File(getApplication<Application>().filesDir, "fonts/${font.file}")
+                file.delete()
+            }
+        }
+    }
+
+    /**
+     * Deletes a face the library downloaded, freeing the space. Pages that still
+     * store it draw in the system face until it is fetched again.
+     */
+    fun removeDownloadedFont(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            FontLibrary.remove(id)
+            FontProvider.forget(id)
+        }
+    }
+
+    // ---- remote models -----------------------------------------------------
+
+    /** True when the current connection is metered, so 708 MB must be asked about. */
+    private fun metered(): Boolean = runCatching {
+        val manager = getApplication<Application>().getSystemService(ConnectivityManager::class.java)
+        manager?.isActiveNetworkMetered ?: false
+    }.getOrDefault(false)
+
+    private var downloadJob: Job? = null
+    /** Set once the user agreed to a metered download; a second ask is noise. */
+    private var meteredApproved = false
+    /** Waits for the confirmation when a run needs the models on mobile data. */
+    private var promptGate: CompletableDeferred<Boolean>? = null
+    /** Distinguishes "the banner asked" from "a run is waiting" for the dialog. */
+    private var promptStartsDownload = false
+
+    private fun refreshModelState() {
+        val missing = ModelLibrary.missing()
+        _state.value = _state.value.copy(
+            missingModels = missing.size,
+            missingModelBytes = missing.sumOf { it.bytes },
+        )
+    }
+
+    fun dismissModelBanner() {
+        _state.value = _state.value.copy(modelBannerDismissed = true)
+    }
+
+    /** The project page's "Download now": asks first on a metered connection. */
+    fun requestModelDownload() {
+        if (downloadJob?.isActive == true) return
+        if (ModelLibrary.missing().isEmpty()) {
+            refreshModelState()
+            return
+        }
+        if (metered() && !meteredApproved) {
+            promptStartsDownload = true
+            _state.value = _state.value.copy(modelPrompt = true)
+            return
+        }
+        startModelDownload()
+    }
+
+    /** "Download" in the mobile-data dialog. */
+    fun confirmModelPrompt() {
+        val download = promptStartsDownload
+        promptStartsDownload = false
+        meteredApproved = true
+        _state.value = _state.value.copy(modelPrompt = false)
+        if (download) startModelDownload() else promptGate?.complete(true)
+    }
+
+    /** "Not now": the banner stays, a run that was waiting stops. */
+    fun dismissModelPrompt() {
+        promptStartsDownload = false
+        _state.value = _state.value.copy(modelPrompt = false)
+        promptGate?.complete(false)
+    }
+
+    /**
+     * Downloads every missing model with one activity entry, so the banner and
+     * the notification both show it. Runs in the foreground service, because a
+     * 328 MB graph outlives a trip to the home screen, and stops when the user
+     * cancels rather than fetching the rest in the background.
+     */
+    private fun startModelDownload() {
+        if (downloadJob?.isActive == true) return
+        val app = getApplication<Application>()
+        val missing = ModelLibrary.missing()
+        if (missing.isEmpty()) {
+            refreshModelState()
+            return
+        }
+        val entry = ActivityEntry(newId("a"), "Downloading models", state = ActivityState.RUNNING)
+        addActivity(entry)
+        ProcessingService.start(app, "Lemon MTL · Models", "Starting the download")
+        _state.value = _state.value.copy(modelDownload = 0f, modelDownloadLabel = missing.first().label)
+        downloadJob = viewModelScope.launch {
+            val job = coroutineContext[Job]
+            try {
+                val ok = withContext(Dispatchers.IO) {
+                    ModelLibrary.ensureAll(app, missing, isCancelled = { job?.isActive == false }) { label, fraction ->
+                        _state.value = _state.value.copy(modelDownload = fraction, modelDownloadLabel = label)
+                        updateActivity(entry.id) { it.copy(title = "Downloading $label model", progress = fraction) }
+                        notifyProgress("Lemon MTL · $label", "${(fraction * 100).toInt()}%", (fraction * 100).toInt())
+                    }
+                }
+                if (ok) {
+                    refreshModelState()
+                    updateActivity(entry.id) { it.copy(title = "Models downloaded") }
+                    finishActivity(entry.id, ActivityState.DONE, "")
+                    _state.value = _state.value.copy(message = "Models downloaded; the pipeline is ready.")
+                } else {
+                    finishActivity(entry.id, ActivityState.FAILED, "Download failed")
+                    _state.value = _state.value.copy(
+                        error = "The models could not be downloaded. Check the connection and try again.",
+                    )
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                finishActivity(entry.id, ActivityState.STOPPED, "Stopped")
+                throw cancelled
+            } finally {
+                ProcessingService.stop(app)
+                _state.value = _state.value.copy(modelDownload = null, modelDownloadLabel = "")
+            }
+        }
+    }
+
+    /** The banner's Cancel: stops the transfer instead of finishing it unseen. */
+    fun cancelModelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+    }
+
+    /**
+     * Ensures the models the given stages need, downloading them into the run's
+     * own activity when they are missing. Asks first on a metered connection:
+     * 708 MB is not something to spend silently.
+     */
+    private suspend fun ensureModelsFor(stages: Set<Stage>, entry: ActivityEntry): Boolean {
+        val needed = ModelLibrary.requiredFor(stages).filter { ModelLibrary.fileFor(it.file) == null }
+        if (needed.isEmpty()) return true
+        if (metered() && !meteredApproved) {
+            promptStartsDownload = false
+            promptGate = CompletableDeferred()
+            _state.value = _state.value.copy(modelPrompt = true)
+            val approved = promptGate?.await() ?: false
+            promptGate = null
+            if (!approved) {
+                _state.value = _state.value.copy(
+                    error = "The models are not downloaded yet; approve the download to run this stage.",
+                )
+                return false
+            }
+        }
+        val app = getApplication<Application>()
+        updateActivity(entry.id) { it.copy(title = "Downloading ${needed.first().label} model", progress = 0f) }
+        val ok = withContext(Dispatchers.IO) {
+            ModelLibrary.ensureAll(app, needed, { cancelled }) { label, fraction ->
+                updateActivity(entry.id) { it.copy(title = "Downloading $label model", progress = fraction) }
+                notifyProgress("Lemon MTL · $label", "${(fraction * 100).toInt()}%", (fraction * 100).toInt())
+            }
+        }
+        if (ok) refreshModelState()
+        return ok
+    }
+
+    fun setScope(scope: Scope) {
+        _state.value = _state.value.copy(scope = scope)
+    }
+
+    fun toggleStage(stage: Stage) {
+        val stages = _state.value.stages.toMutableSet()
+        if (!stages.add(stage)) {
+            if (stages.size == 1) return
+            stages.remove(stage)
+        }
+        _state.value = _state.value.copy(stages = stages.sortedBy { it.ordinal }.toSet())
+    }
+
+    fun selectText(layerId: String?, additive: Boolean = false) {
+        val before = _state.value.selectedTexts
+        val selected = if (additive) before.toMutableSet() else mutableSetOf<String>()
+        if (layerId != null) {
+            if (additive && layerId in selected) selected.remove(layerId) else selected.add(layerId)
+        }
+        if (selected == before) return
+        // Selection is part of the undo timeline: a tap on the canvas that
+        // deselects is easy to do by accident, and undo should bring it back.
+        _state.value.project?.let { history.record(EditSnapshot(it, before)) }
+        _state.value = _state.value.copy(selectedTexts = selected)
+        syncHistory()
+    }
+
+    /** Replaces the text selection with [ids]; used by the long-press Select. */
+    fun selectTexts(ids: Set<String>) {
+        val before = _state.value.selectedTexts
+        if (ids == before) return
+        _state.value.project?.let { history.record(EditSnapshot(it, before)) }
+        _state.value = _state.value.copy(selectedTexts = ids)
+        syncHistory()
+    }
+
+    fun clearSelection() {
+        selectText(null)
+    }
+
+    /** Ticks every textbox on the page; when all are ticked, clears them. */
+    fun toggleAllTextSelection() {
+        val page = _state.value.page ?: return
+        if (page.text.isEmpty()) return
+        val before = _state.value.selectedTexts
+        val all = page.text.mapTo(HashSet()) { it.id }
+        val next = if (before.containsAll(all)) emptySet<String>() else all
+        if (next == before) return
+        _state.value.project?.let { history.record(EditSnapshot(it, before)) }
+        _state.value = _state.value.copy(selectedTexts = next)
+        syncHistory()
+    }
+
+    /** Ticks every page in the rail; when all are ticked, clears them. */
+    fun toggleAllPageSelection() {
+        val pages = _state.value.project?.pages.orEmpty()
+        if (pages.isEmpty()) return
+        val all = pages.mapTo(HashSet()) { it.id }
+        _state.value = _state.value.copy(
+            selectedPages = if (_state.value.selectedPages.containsAll(all)) emptySet() else all,
+        )
+    }
+
+    // ---- editing ----------------------------------------------------------
+
+    fun addTextLayer(box: Box) {
+        val page = _state.value.page ?: return
+        val layer = TextLayer(
+            id = newId("tx"),
+            box = box,
+            // The app's default style decides the face, colour and border;
+            // favourites only affect glyph fallback.
+            typography = Typography().withDefaults(settings.textDefaults()),
+            role = TextRole.FREE_TEXT,
+        )
+        mutatePage(page.id) { it.copy(text = it.text + layer) }
+        _state.value = _state.value.copy(selectedTexts = setOf(layer.id))
+        ensurePageFonts()
+    }
+
+    /** Drag: moves a layer by page pixels; the frame is pinned so it stays moved. */
+    fun moveLayerBox(layerId: String, dx: Float, dy: Float, commit: Boolean = true) {
+        mutateActivePage(live = !commit) { LayerEdits.move(it, layerId, dx, dy) }
+        if (commit) saveNow()
+    }
+
+    /** Free rotation with 90° snap points, committed when the grip is released. */
+    fun rotateLayer(layerId: String, angle: Float) {
+        mutateActivePage { LayerEdits.rotate(it, layerId, angle) }
+        saveNow()
+    }
+
+    fun resetLayerAngle(layerId: String) = rotateLayer(layerId, 0f)
+
+    /** Grip drag: sets the layer's frame outright. */
+    fun resizeLayerBox(layerId: String, box: Box, commit: Boolean = true) {
+        mutateActivePage(live = !commit) { LayerEdits.resize(it, layerId, box) }
+        if (commit) saveNow()
+    }
+
+    /** Gives a manually sized layer back to its balloon. */
+    fun fitLayerToBalloon(layerId: String) {
+        mutateActivePage { LayerEdits.fitToBalloon(it, layerId) }
+    }
+
+    /**
+     * Switches every textbox in the open project to the default face, in one
+     * undo step. Sizes, colours and positions are untouched; the settings card
+     * asks for confirmation first.
+     */
+    fun applyDefaultFontToProject() {
+        val project = _state.value.project ?: return
+        val font = settings.defaultFont
+        val count = project.pages.sumOf { it.text.size }
+        if (count == 0) {
+            _state.value = _state.value.copy(message = "This project has no textboxes yet.")
+            return
+        }
+        mutateProject { current ->
+            current.copy(
+                pages = current.pages.map { page ->
+                    page.copy(
+                        text = page.text.map { layer ->
+                            layer.copy(typography = layer.typography.copy(font = font))
+                        },
+                    )
+                },
+            )
+        }
+        ensureFont(font)
+        _state.value = _state.value.copy(
+            message = "Applied ${FontCatalog.label(font)} to $count textbox(es)",
+        )
+    }
+
+    /** When the last typography edit was recorded, for keystroke coalescing. */
+    private var lastTypographyUndo = 0L
+
+    fun updateTypography(transform: (Typography) -> Typography) {        val ids = _state.value.selectedTexts
+        if (ids.isEmpty()) return
+        // Typing a size commits once per digit; folding edits that arrive
+        // within a second of each other into one undo step keeps a single
+        // "undo" from peeling off one character.
+        val now = System.currentTimeMillis()
+        val coalesce = now - lastTypographyUndo < 900
+        lastTypographyUndo = now
+        mutateActivePage(live = coalesce) { LayerEdits.typography(it, ids, transform) }
+        ensurePageFonts()
+    }
+
+    /**
+     * Fetches every library face the open project uses that is not on disk yet,
+     * one activity entry per face so the strip says what the network is for. The
+     * canvas watches `FontProvider.revision`, so the page redraws in the real
+     * face when the download lands; until then it draws the system face.
+     */
+    private fun ensurePageFonts(project: Project? = _state.value.project) {
+        if (project == null) return
+        val used = HashSet<String>()
+        for (page in project.pages) for (layer in page.text) used += layer.typography.font
+        for (id in used) {
+            if (FontLibrary.isLibrary(id) && FontLibrary.fileFor(id) == null) ensureFont(id)
+        }
+    }
+
+    /** Ids with a download running, so two paths cannot post two entries. */
+    private val fontsInFlight = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * Downloads one library face, showing `Downloading <name> <size>` in the
+     * activity strip while it runs. Harmless when the face is already there.
+     */
+    fun ensureFont(id: String) {
+        val font = FontLibrary.get(id) ?: return
+        if (FontLibrary.fileFor(id) != null) return
+        if (!fontsInFlight.add(id)) return
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val size = FontLibrary.sizeLabel(font.bytes)
+            val entry = ActivityEntry(newId("a"), "Downloading ${font.name}", size)
+            addActivity(entry)
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    FontLibrary.ensure(app, id) { fraction ->
+                        updateActivity(entry.id) { it.copy(progress = fraction) }
+                    }
+                }
+                if (file != null) {
+                    FontProvider.forget(id)
+                    updateActivity(entry.id) { it.copy(title = "Downloaded ${font.name}") }
+                    finishActivity(entry.id, ActivityState.DONE, size)
+                } else {
+                    updateActivity(entry.id) { it.copy(title = "Could not download ${font.name}") }
+                    finishActivity(entry.id, ActivityState.FAILED, size)
+                }
+            } finally {
+                fontsInFlight.remove(id)
+            }
+        }
+    }
+
+    fun setSourceText(layerId: String, text: String) =
+        mutateActivePage { LayerEdits.setSource(it, layerId, text) }
+
+    fun setTranslation(layerId: String, text: String) =
+        mutateActivePage { LayerEdits.setTranslation(it, layerId, text) }
+
+    /**
+     * Commits a translation to a named page. The inline canvas editor uses this
+     * because the page can change while the editor is closing, and the text
+     * still belongs to the page it was typed on.
+     */
+    fun setTranslationOnPage(pageId: String, layerId: String, text: String) {
+        val page = _state.value.project?.pages?.firstOrNull { it.id == pageId } ?: return
+        if (page.text.firstOrNull { it.id == layerId }?.translation == text) return
+        mutatePage(pageId) { LayerEdits.setTranslation(it, layerId, text) }
+        saveNow()
+    }
+
+    fun toggleVisibility(layerId: String) =
+        mutateActivePage { LayerEdits.toggleVisibility(it, layerId) }
+
+    fun deleteLayers(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        mutateActivePage { LayerEdits.delete(it, ids) }
+        _state.value = _state.value.copy(selectedTexts = emptySet())
+    }
+
+    fun setLayerOpacity(layerId: String, opacity: Float) {
+        mutateActivePage { page ->
+            page.copy(text = page.text.map { if (it.id == layerId) it.copy(opacity = opacity) else it })
+        }
+    }
+
+    /** Layer list ordering: +1 raises the layer in the stack. */
+    fun reorderLayer(layerId: String, delta: Int) =
+        mutateActivePage { LayerEdits.reorder(it, layerId, delta) }
+
+    // ---- painting ---------------------------------------------------------
+
+    fun paintStroke(boxes: List<Pair<Box, Float>>, erase: Boolean) {
+        val project = _state.value.project ?: return
+        val page = _state.value.page ?: return
+        if (boxes.isEmpty()) return
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                StrokePainter.paint(projects, project.id, page, boxes, erase, _settings.value.brushColor)
+            }
+            // Back on the main thread: the state is read by the UI.
+            mutateActivePage { it.copy(cleanupFile = file) }
+            saveNow()
+        }
+    }
+
+    fun setBrushColor(color: Long) {
+        // One shared history feeds the brush, fill and outline rows, so the
+        // eyedropper's result is available in all of them.
+        ColorHistory.remember(color)
+        _settings.value = _settings.value.copy(brushColor = color)
+        settings.brushColor = color
+    }
+
+    fun setBrushSize(size: Float) {
+        _settings.value = _settings.value.copy(brushSize = size)
+        settings.brushSize = size
+    }
+
+    fun pageFile(page: Page): java.io.File? {
+        val project = _state.value.project ?: return null
+        return projects.pageFile(project.id, page)
+    }
+
+    // ---- pipeline ---------------------------------------------------------
+
+    fun run() = runWith(_state.value.stages)
+
+    /** Runs one stage on its own, from its Run button in the processing sheet. */
+    fun runStage(stage: Stage) {
+        if (stage == Stage.DETECTION && _state.value.scope == Scope.SELECTED_TEXT) {
+            _state.value = _state.value.copy(
+                error = "Detection needs a whole page; a textbox is already placed.",
+            )
+            return
+        }
+        runWith(setOf(stage))
+    }
+
+    private fun runWith(requested: Set<Stage>) {
+        val project = _state.value.project ?: return
+        if (_state.value.running) return
+        if (exportJob?.isActive == true) {
+            _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
+            return
+        }
+        if (requested.isEmpty()) {
+            _state.value = _state.value.copy(error = "Tick at least one stage first.")
+            return
+        }
+        // A textbox is already placed, so detection has nothing to do: the
+        // scope means "re-read / re-fill / re-translate this box".
+        val scope = _state.value.scope
+        val textIds = if (scope == Scope.SELECTED_TEXT) _state.value.selectedTexts else null
+        if (scope == Scope.SELECTED_TEXT && textIds.isNullOrEmpty()) {
+            _state.value = _state.value.copy(error = "Select a textbox on the canvas or in Properties first.")
+            return
+        }
+        var stages = if (textIds != null) requested - Stage.DETECTION else requested
+        if (stages.isEmpty()) {
+            _state.value = _state.value.copy(
+                error = "Detection is not available for a textbox; tick OCR, Inpainting or Translation.",
+            )
+            return
+        }
+        val pages = pagesForScope(project)
+        if (pages.isEmpty()) {
+            _state.value = _state.value.copy(error = "Select at least one page first.")
+            return
+        }
+        // A missing key is not a reason to refuse the run: do everything else
+        // and say what was skipped.
+        var note: String? = null
+        val provider = Provider.from(_settings.value.provider)
+        // A custom OpenAI-compatible server (Ollama, LM Studio) usually needs
+        // no key at all, so only the hosted services are refused.
+        if (Stage.TRANSLATION in stages && provider != Provider.CUSTOM && _settings.value.geminiKey.isBlank()) {
+            stages = stages - Stage.TRANSLATION
+            note = "${provider.label} API key is missing; running the selected stages except translation."
+        }
+        if (stages.isEmpty()) {
+            _state.value = _state.value.copy(
+                error = "${provider.label} API key is missing, so there is nothing to run. Add one in Settings → Provider.",
+            )
+            return
+        }
+        note?.let { _state.value = _state.value.copy(message = it) }
+        recordUndo()
+        cancelled = false
+        val entry = ActivityEntry(newId("a"), "Processing ${pages.size} page(s)", state = ActivityState.RUNNING)
+        addActivity(entry)
+        runActivityId = entry.id
+        _state.value = _state.value.copy(running = true)
+        // Foreground service: keeps the process alive in the background and
+        // shows the same progress the activity card does.
+        ProcessingService.start(
+            getApplication(),
+            "Lemon MTL · Processing",
+            "${pages.size} page(s) queued",
+        )
+        runJob = viewModelScope.launch {
+            val result = runCatching {
+                if (!ensureModelsFor(stages, entry)) {
+                    throw IllegalStateException("Run stopped: the models it needs are not downloaded yet.")
+                }
+                pipeline.run(
+                    project = _state.value.project ?: project,
+                    pages = pages,
+                    stages = stages,
+                    textIds = textIds,
+                    onProgress = { progress ->
+                        updateActivity(entry.id) {
+                            it.copy(
+                                title = "${progress.stage.label} · ${progress.message}",
+                                progress = ((progress.pageIndex + progress.fraction) / progress.pageCount.coerceAtLeast(1)),
+                            )
+                        }
+                        val fraction = (progress.pageIndex + progress.fraction) / progress.pageCount.coerceAtLeast(1)
+                        notifyProgress(
+                            title = "Lemon MTL · ${progress.stage.label}",
+                            text = progress.message,
+                            progress = (fraction * 100).toInt(),
+                        )
+                    },
+                    isCancelled = { cancelled },
+                    onPageUpdated = { page ->
+                        _state.value.project?.let { current ->
+                            _state.value = _state.value.copy(
+                                project = current.copy(pages = current.pages.map { if (it.id == page.id) page else it }),
+                            )
+                        }
+                    },
+                )
+            }
+            result.onSuccess { updated ->
+                ProcessingService.stop(getApplication())
+                runActivityId = null
+                if (!cancelled) playCompletion("Processing finished")
+                val open = _state.value.project
+                if (open != null && open.id == updated.id) {
+                    _state.value = _state.value.copy(project = updated, running = false)
+                    saveNow()
+                } else {
+                    // The run outlived the project view (the user went back to
+                    // the start screen); refresh the list instead of reopening.
+                    _state.value = _state.value.copy(running = false)
+                    refreshProjects()
+                }
+                finishActivity(entry.id, if (cancelled) ActivityState.STOPPED else ActivityState.DONE, "")
+            }.onFailure { error ->
+                ProcessingService.stop(getApplication())
+                runActivityId = null
+                if (error is kotlinx.coroutines.CancellationException) return@launch
+                _state.value = _state.value.copy(running = false, error = error.message ?: "Processing failed")
+                finishActivity(entry.id, ActivityState.FAILED, error.message ?: "Processing failed")
+            }
+        }
+    }
+
+    private fun pagesForScope(project: Project): List<Page> = when (_state.value.scope) {
+        Scope.PAGE -> listOfNotNull(_state.value.page)
+        // A textbox lives on the page in the canvas, and it has to exist.
+        Scope.SELECTED_TEXT ->
+            if (_state.value.selectedTexts.isEmpty()) emptyList() else listOfNotNull(_state.value.page)
+        Scope.SELECTED_PAGES -> project.pages.filter { it.id in _state.value.selectedPages }
+        Scope.PROJECT -> project.pages
+    }
+
+    fun stop() {
+        cancelled = true
+        runJob?.cancel()
+        runJob = null
+        downloadJob?.cancel()
+        downloadJob = null
+        promptGate?.complete(false)
+        promptGate = null
+        _state.value = _state.value.copy(modelDownload = null)
+        pageJob?.cancel()
+        pageJob = null
+        pageActivityId?.let { finishActivity(it, ActivityState.STOPPED, "Stopped") }
+        pageActivityId = null
+        ProcessingService.stop(getApplication())
+        runActivityId?.let { finishActivity(it, ActivityState.STOPPED, "Stopped") }
+        runActivityId = null
+        _state.value = _state.value.copy(running = false)
+    }
+
+    fun removeRegion(boxes: List<Pair<Box, Float>>) {
+        val project = _state.value.project ?: return
+        val page = _state.value.page ?: return
+        if (boxes.isEmpty()) return
+        if (_state.value.running || exportJob?.isActive == true) {
+            _state.value = _state.value.copy(error = "Wait for the current work to finish.")
+            return
+        }
+        recordUndo()
+        val entry = ActivityEntry(newId("a"), "Removing region", state = ActivityState.RUNNING)
+        addActivity(entry)
+        pageActivityId = entry.id
+        _state.value = _state.value.copy(running = true)
+        pageJob = viewModelScope.launch {
+            try {
+                val mask = Pipeline.maskFromStrokes(page.width, page.height, boxes)
+                val result = runCatching { pipeline.removeRegion(project.id, page, mask) }
+                result.onSuccess { updated -> applyPage(updated, entry.id); playCompletion("Inpainting finished") }
+                    .onFailure { error ->
+                        if (error is kotlinx.coroutines.CancellationException) return@onFailure
+                        failActivity(entry.id, error.message ?: "Inpainting failed")
+                    }
+            } finally {
+                if (pageActivityId == entry.id) pageActivityId = null
+                pageJob = null
+            }
+        }
+    }
+
+    fun inpaintPage(page: Page) {
+        val project = _state.value.project ?: return
+        if (_state.value.running || exportJob?.isActive == true) {
+            _state.value = _state.value.copy(error = "Wait for the current work to finish.")
+            return
+        }
+        recordUndo()
+        val entry = ActivityEntry(newId("a"), "Inpainting ${page.label}", state = ActivityState.RUNNING)
+        addActivity(entry)
+        pageActivityId = entry.id
+        _state.value = _state.value.copy(running = true)
+        pageJob = viewModelScope.launch {
+            try {
+                val result = runCatching {
+                    pipeline.inpaintPage(project.id, page) { fraction ->
+                        updateActivity(entry.id) { it.copy(progress = fraction) }
+                    }
+                }
+                result.onSuccess { updated -> applyPage(updated, entry.id); playCompletion("Inpainting finished") }
+                    .onFailure { error ->
+                        if (error is kotlinx.coroutines.CancellationException) return@onFailure
+                        failActivity(entry.id, error.message ?: "Inpainting failed")
+                    }
+            } finally {
+                if (pageActivityId == entry.id) pageActivityId = null
+                pageJob = null
+            }
+        }
+    }
+
+    private fun applyPage(page: Page, activityId: String) {
+        _state.value = _state.value.copy(
+            project = _state.value.project?.let { current ->
+                current.copy(pages = current.pages.map { if (it.id == page.id) page else it })
+            },
+            running = false,
+        )
+        finishActivity(activityId, ActivityState.DONE, "")
+        saveNow()
+    }
+
+    private fun failActivity(activityId: String, message: String) {
+        _state.value = _state.value.copy(running = false, error = message)
+        finishActivity(activityId, ActivityState.FAILED, message)
+    }
+
+    /** Drops detection results and the cleanup overlay so the page can be re-run. */
+    fun clearPageAnalysis(pageId: String) {
+        mutatePage(pageId) {
+            it.copy(regions = emptyList(), text = emptyList(), cleanupFile = null, maskFile = null, status = PageStatus.PENDING)
+        }
+        _state.value = _state.value.copy(selectedTexts = emptySet())
+    }
+
+    fun removeCleanup(pageId: String) {
+        mutatePage(pageId) { it.copy(cleanupFile = null) }
+    }
+
+    // ---- export -----------------------------------------------------------
+
+    /** [format] and [scope] come straight from the export sheet. */
+    fun export(
+        format: ExportFormat,
+        exportScope: ExportScope,
+        imageFormat: lemon.mtl.export.ExportImageFormat = lemon.mtl.export.ExportImageFormat.PNG,
+        quality: Int = 90,
+    ) {
+        val project = _state.value.project ?: return
+        if (_state.value.running || exportJob?.isActive == true) {
+            _state.value = _state.value.copy(error = "Wait for the current work to finish.")
+            return
+        }
+        val pages = ExportSelection.pages(project, _state.value.page, _state.value.selectedPages, exportScope)
+        if (pages.isEmpty()) {
+            _state.value = _state.value.copy(error = "There is nothing to export for ${exportScope.label}.")
+            return
+        }
+        // What was actually exported is what the sheet reopens with.
+        if (_settings.value.exportFormat != format.name ||
+            _settings.value.exportImageFormat != imageFormat.name ||
+            _settings.value.exportQuality != quality
+        ) {
+            updateSettings {
+                it.copy(
+                    exportFormat = format.name,
+                    exportImageFormat = imageFormat.name,
+                    exportQuality = quality,
+                )
+            }
+        }
+        val entry = ActivityEntry(
+            newId("a"),
+            "Exporting ${pages.size} page(s) as ${format.label}",
+            state = ActivityState.RUNNING,
+        )
+        addActivity(entry)
+        exportActivityId = entry.id
+        ProcessingService.start(
+            getApplication(),
+            "Lemon MTL · Export",
+            "${pages.size} page(s) as ${format.label}",
+        )
+        exportJob = viewModelScope.launch {
+            try {
+                val result = runCatching {
+                    exports.export(project, pages, format, imageFormat, quality) { fraction ->
+                        updateActivity(entry.id) { it.copy(progress = fraction) }
+                        notifyProgress(
+                            title = "Lemon MTL · Export",
+                            text = "${format.label} · ${(fraction * 100).toInt()}%",
+                            progress = (fraction * 100).toInt(),
+                        )
+                    }
+                }
+                result.onSuccess { summary ->
+                    ProcessingService.stop(getApplication())
+                    playCompletion("Export finished")
+                    finishActivity(entry.id, ActivityState.DONE, summary.destination)
+                    _state.value = _state.value.copy(
+                        message = "Exported ${summary.files.size} file(s) to ${summary.destination}",
+                    )
+                }.onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) return@onFailure
+                    ProcessingService.stop(getApplication())
+                    finishActivity(entry.id, ActivityState.FAILED, error.message ?: "Export failed")
+                    _state.value = _state.value.copy(error = error.message ?: "Export failed")
+                }
+            } finally {
+                if (exportActivityId == entry.id) exportActivityId = null
+                exportJob = null
+            }
+        }
+    }
+
+    // ---- update -----------------------------------------------------------
+
+    /**
+     * Asks GitHub for the newest release. On launch only a newer version is
+     * surfaced; a manual check also reports "up to date" or a failed attempt.
+     */
+    fun checkForUpdate(manual: Boolean = false) {
+        if (_update.value.checking) return
+        _update.value = UpdateState(checking = true)
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                UpdateChecker.check(BuildConfig.VERSION_NAME)
+            }
+            _update.value = when (result) {
+                is UpdateResult.Available -> UpdateState(available = result)
+                UpdateResult.Current -> UpdateState(status = if (manual) "Up to date." else null)
+                UpdateResult.Failed -> UpdateState(status = if (manual) "Could not check." else null)
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        _update.value = _update.value.copy(available = null)
+    }
+
+    // ---- settings ---------------------------------------------------------
+
+    fun updateSettings(transform: (SettingsState) -> SettingsState) {
+        val previous = _settings.value
+        val next = transform(previous)
+        _settings.value = next
+        settings.theme = next.theme
+        settings.palette = next.palette
+        settings.sourceLanguage = next.sourceLanguage
+        settings.targetLanguage = next.targetLanguage
+        settings.instructions = next.instructions
+        if (next.instructions != previous.instructions) {
+            // Keep Lemon MTL/Instructions.txt in step with the field; it is the
+            // copy that survives a reinstall.
+            projects.writeInstructions(next.instructions)
+        }
+        settings.providerId = next.provider
+        settings.setKey(next.provider, next.geminiKey)
+        settings.setModel(next.provider, next.geminiModel)
+        settings.setModels(next.provider, next.geminiModels)
+        settings.setBase(next.provider, next.providerBaseUrl)
+        settings.setFavoriteModels(next.provider, next.favoriteModels)
+        settings.setReasoning(next.provider, next.reasoning)
+        settings.notificationSound = next.notificationSound
+        settings.notificationVolume = next.notificationVolume
+        settings.sendPageImage = next.sendPageImage
+        settings.textThreshold = next.textThreshold
+        settings.bubbleThreshold = next.bubbleThreshold
+        settings.panelThreshold = next.panelThreshold
+        settings.threadModeName = next.threadMode.name
+        settings.fontStack = next.fontStack.joinToString(",")
+        settings.brushSize = next.brushSize
+        settings.brushColor = next.brushColor
+        settings.exportTreeUri = next.exportTreeUri
+        settings.exportFormat = next.exportFormat
+        settings.exportImageFormat = next.exportImageFormat
+        settings.exportQuality = next.exportQuality
+        settings.forceTextStyle = next.forceTextStyle
+        settings.defaultFont = next.defaultFont
+        settings.defaultTextColor = next.defaultTextColor
+        settings.defaultBorderColor = next.defaultBorderColor
+        settings.defaultBorderWidth = next.defaultBorderWidth
+        settings.minFontSize = next.minFontSize
+        settings.showTextBorders = next.showTextBorders
+        settings.favoriteFonts = next.favoriteFonts.joinToString(",")
+        settings.localFonts = next.localFonts.joinToString("\n") {
+            "${it.id}|${it.label}|${it.file}"
+        }
+        if (next.localFonts != previous.localFonts) {
+            val fonts = next.localFonts
+            viewModelScope.launch(Dispatchers.IO) { projects.writeFontManifest(fonts) }
+        }
+        FontCatalog.update(next.localFonts)
+        _state.value.project?.let { project ->
+            if (project.targetLanguage != next.targetLanguage || project.instructions != next.instructions) {
+                mutateProject { it.copy(targetLanguage = next.targetLanguage, instructions = next.instructions) }
+            }
+        }
+    }
+
+    private fun translator(): Translator {
+        val provider = Provider.from(_settings.value.provider)
+        return Translation.create(
+            provider,
+            _settings.value.geminiKey,
+            _settings.value.geminiModel,
+            _settings.value.providerBaseUrl,
+        )
+    }
+
+    /** Switches provider and loads that provider's key, model and favourites. */
+    fun setProvider(id: String) {
+        settings.providerId = id
+        _settings.value = readSettings()
+    }
+
+    fun toggleFavoriteModel(model: String) {
+        val favorites = _settings.value.favoriteModels
+        updateSettings {
+            it.copy(favoriteModels = if (model in favorites) favorites - model else favorites + model)
+        }
+    }
+
+    fun testProvider(onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { translator().test() }
+            onResult(result.getOrElse { "Failed: ${it.message}" })
+        }
+    }
+
+    /** Fetches the model list and keeps it, so the picker is filled next launch. */
+    fun listModels(onResult: (List<String>, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { translator().listModels() }
+            result.onSuccess { models ->
+                if (models.isNotEmpty()) updateSettings { it.copy(geminiModels = models) }
+                onResult(models, null)
+            }.onFailure { error ->
+                onResult(_settings.value.geminiModels, error.message ?: "Could not load models")
+            }
+        }
+    }
+
+    // ---- undo / redo ------------------------------------------------------
+
+    fun undo() {
+        val project = _state.value.project ?: return
+        val current = EditSnapshot(project, _state.value.selectedTexts)
+        val previous = history.undo(current) ?: return
+        _state.value = _state.value.copy(
+            project = previous.project,
+            selectedTexts = previous.selected,
+        )
+        syncHistory()
+        saveNow()
+    }
+
+    fun redo() {
+        val project = _state.value.project ?: return
+        val current = EditSnapshot(project, _state.value.selectedTexts)
+        val next = history.redo(current) ?: return
+        _state.value = _state.value.copy(
+            project = next.project,
+            selectedTexts = next.selected,
+        )
+        syncHistory()
+        saveNow()
+    }
+
+    // ---- internals --------------------------------------------------------
+
+    private fun recordUndo() {
+        _state.value.project?.let { history.record(EditSnapshot(it, _state.value.selectedTexts)) }
+        syncHistory()
+    }
+
+    private fun syncHistory() {
+        _state.value = _state.value.copy(
+            undoDepth = history.undoDepth,
+            redoDepth = history.redoDepth,
+        )
+    }
+
+    private fun mutateProject(transform: (Project) -> Project): Project? {
+        val project = _state.value.project ?: return null
+        history.record(EditSnapshot(project, _state.value.selectedTexts))
+        val updated = transform(project)
+        _state.value = _state.value.copy(project = updated)
+        syncHistory()
+        scheduleSave(updated)
+        return updated
+    }
+
+    private fun mutatePage(pageId: String, transform: (Page) -> Page) {
+        mutateProject { project ->
+            project.copy(pages = project.pages.map { if (it.id == pageId) transform(it) else it })
+        }
+    }
+
+    /** Applies an edit to the active page; [live] edits skip the undo record. */
+    private fun mutateActivePage(live: Boolean = false, transform: (Page) -> Page) {
+        val pageId = _state.value.activePageId ?: return
+        val project = _state.value.project ?: return
+        if (!live) history.record(EditSnapshot(project, _state.value.selectedTexts))
+        val updated = project.copy(pages = project.pages.map { if (it.id == pageId) transform(it) else it })
+        _state.value = _state.value.copy(project = updated, undoDepth = history.undoDepth, redoDepth = history.redoDepth)
+        scheduleSave(updated)
+    }
+
+    private fun scheduleSave(project: Project) {
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(350)
+            withContext(Dispatchers.IO) { projects.save(project) }
+        }
+    }
+
+    fun saveNow() {
+        val project = _state.value.project ?: return
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch(Dispatchers.IO) { projects.save(project) }
+    }
+
+    private fun addActivity(entry: ActivityEntry) {
+        _state.value = _state.value.copy(activity = _state.value.activity + entry)
+    }
+
+    private var lastNotificationAt = 0L
+
+    /**
+     * Notification updates are throttled: OCR and inpainting report hundreds of
+     * tiny increments, and each one would otherwise cross a binder.
+     */
+    private fun notifyProgress(title: String, text: String, progress: Int) {
+        val now = System.currentTimeMillis()
+        if (now - lastNotificationAt < 500) return
+        lastNotificationAt = now
+        ProcessingService.update(getApplication(), title, text, progress)
+    }
+
+    /** The chime the user picked in Settings > Theme, played on completion. */
+    private fun playCompletion(message: String = "Processing finished") {
+        runCatching {
+            CompletionSound.play(
+                getApplication(),
+                _settings.value.notificationSound,
+                _settings.value.notificationVolume,
+            )
+        }
+        // A background run gets a silent notification too; a muted chime is
+        // otherwise the only signal, and there is none.
+        if (!AppVisibility.visible) {
+            runCatching { ProcessingService.finished(getApplication(), "Lemon MTL", message) }
+        }
+    }
+
+    private fun updateActivity(id: String, transform: (ActivityEntry) -> ActivityEntry) {
+        _state.value = _state.value.copy(activity = _state.value.activity.map { if (it.id == id) transform(it) else it })
+    }
+
+    private fun finishActivity(id: String, state: ActivityState, detail: String) {
+        updateActivity(id) {
+            it.copy(state = state, detail = detail, durationMs = System.currentTimeMillis() - it.startedAt, progress = 1f)
+        }
+        viewModelScope.launch {
+            delay(6000)
+            _state.value = _state.value.copy(activity = _state.value.activity.filterNot { it.id == id })
+        }
+    }
+
+    fun dismissActivity(id: String) {
+        _state.value = _state.value.copy(activity = _state.value.activity.filterNot { it.id == id })
+    }
+
+    fun consumeMessage() {
+        _state.value = _state.value.copy(message = null)
+    }
+
+    fun consumeError() {
+        _state.value = _state.value.copy(error = null)
+    }
+
+    fun pageBitmap(page: Page): Bitmap? {
+        val project = _state.value.project ?: return null
+        return projects.pageBitmap(project.id, page)
+    }
+
+    fun cleanupBitmap(page: Page): Bitmap? {
+        val project = _state.value.project ?: return null
+        return projects.cleanupBitmap(project.id, page)
+    }
+
+    fun logs(): List<String> = PipelineLog.snapshot()
+
+    override fun onCleared() {
+        // The view-model scope is already cancelled here, so a launched save
+        // would never run; write directly. Closing the TFLite interpreters
+        // while a native inference is still returning would crash, so they are
+        // left to the process when a run was interrupted.
+        val wasRunning = _state.value.running
+        cancelled = true
+        runJob?.cancel()
+        pageJob?.cancel()
+        exportJob?.cancel()
+        ProcessingService.stop(getApplication())
+        settings.close()
+        _state.value.project?.let { runCatching { projects.save(it) } }
+        if (!wasRunning) pipeline.close()
+        super.onCleared()
+    }
+}

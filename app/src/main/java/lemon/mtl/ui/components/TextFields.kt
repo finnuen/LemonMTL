@@ -1,0 +1,128 @@
+package lemon.mtl.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
+
+/**
+ * The app's text input. Grows with its content when [singleLine] is false, so
+ * multi-line translation boxes are not clipped at a fixed height.
+ *
+ * [visualTransformation] exists for the Gemini key field: a credential should
+ * not be readable over a shoulder.
+ */
+@Composable
+fun LemonTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    singleLine: Boolean = true,
+    style: TextStyle = LemonType.body,
+    minHeight: Int = 34,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    onFocusChanged: ((Boolean) -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
+) {
+    val colors = LocalLemon.current
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = singleLine,
+        textStyle = style.copy(color = colors.foreground),
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        visualTransformation = visualTransformation,
+        modifier = modifier
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.background)
+            .border(1.dp, colors.input, RoundedCornerShape(8.dp))
+            .heightIn(min = minHeight.dp)
+            .then(
+                if (onFocusChanged != null) {
+                    Modifier.onFocusChanged { onFocusChanged(it.isFocused) }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        decorationBox = { inner ->
+            Box(contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty() && placeholder.isNotEmpty()) {
+                    Text(placeholder, style = style, color = colors.mutedForeground, maxLines = 1)
+                }
+                inner()
+            }
+        },
+    )
+}
+
+/**
+ * Commits after the user stops typing (koharu's 360 ms textareas) and when the
+ * field loses focus, so a value is never lost by tapping away.
+ */
+@Composable
+fun CommitTextField(
+    value: String,
+    onCommit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = false,
+    placeholder: String = "",
+    minHeight: Int = 52,
+) {
+    var local by remember(value) { mutableStateOf(value) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(local) {
+        if (local != value) {
+            delay(400)
+            onCommit(local)
+        }
+    }
+    LemonTextField(
+        value = local,
+        onValueChange = { local = it },
+        modifier = modifier,
+        placeholder = placeholder,
+        singleLine = singleLine,
+        minHeight = minHeight,
+        onFocusChanged = { isFocused ->
+            if (isFocused) {
+                focused = true
+            } else if (focused) {
+                focused = false
+                if (local != value) onCommit(local)
+            }
+        },
+    )
+}

@@ -1,0 +1,185 @@
+package lemon.mtl.ui.editor
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import lemon.mtl.domain.Rotation
+import lemon.mtl.model.Align
+import lemon.mtl.model.FontCatalog
+import lemon.mtl.model.Fonts
+import lemon.mtl.model.TextLayer
+import lemon.mtl.model.WritingMode
+import lemon.mtl.ui.components.ColorRow
+import lemon.mtl.ui.components.DropdownField
+import lemon.mtl.ui.components.FieldLabel
+import lemon.mtl.ui.components.FontPicker
+import lemon.mtl.ui.components.NumberField
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.LemonViewModel
+
+/**
+ * Type controls for the selected layers. Every control writes through
+ * [LemonViewModel.updateTypography], which applies the change to the whole
+ * selection and records one undo entry.
+ *
+ * The layout is deliberately dense, two fields per row where they fit, so the
+ * type block does not push the layer list out of reach.
+ *
+ * The colours edited here are always the layer's own; the defaults in Settings
+ * only seed new text and never override these.
+ */
+@Composable
+fun TextProperties(
+    vm: LemonViewModel,
+    primary: TextLayer,
+    favorites: Set<String> = emptySet(),
+) {
+    val colors = LocalLemon.current
+    val typography = primary.typography
+
+    FieldLabel("Font")
+    Spacer(Modifier.height(3.dp))
+    FontPicker(
+        value = typography.font,
+        // The whole library plus the imported files; the picker searches them.
+        fonts = FontCatalog.ids(),
+        favorites = favorites,
+        modifier = Modifier.fillMaxWidth(),
+        onSelect = { family -> vm.updateTypography { it.copy(font = family) } },
+        onToggleFavorite = vm::toggleFavoriteFont,
+    )
+    Spacer(Modifier.height(6.dp))
+
+    FieldLabel("Colour")
+    Spacer(Modifier.height(3.dp))
+    ColorRow(
+        value = typography.color,
+        onChange = { color -> vm.updateTypography { it.copy(color = color) } },
+    )
+    Spacer(Modifier.height(6.dp))
+
+    FieldLabel("Size")
+    Spacer(Modifier.height(3.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        DropdownField(
+            value = if (typography.autoFit) "Auto" else typography.size.toInt().toString(),
+            options = listOf(0f to "Auto") + SIZE_STEPS.map { it to it.toInt().toString() },
+            modifier = Modifier.weight(1f),
+            onSelect = { size ->
+                if (size == 0f) {
+                    vm.updateTypography { it.copy(autoFit = true) }
+                } else {
+                    vm.updateTypography { it.copy(autoFit = false, size = size) }
+                }
+            },
+        )
+        Box(Modifier.width(84.dp)) {
+            NumberField(
+                value = typography.size,
+                min = 5f,
+                max = 300f,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = "Auto",
+                onCommit = { size -> vm.updateTypography { it.copy(autoFit = false, size = size) } },
+            )
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+
+    // Two columns from here: alignment beside direction, rotation beside the
+    // border width.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Equal columns, and the chips fill theirs, so the Alignment block and
+        // the Direction box are the same width.
+        Column(Modifier.weight(1f)) {
+            FieldLabel("Alignment")
+            Spacer(Modifier.height(3.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Align.values().forEach { align ->
+                    PropertyChip(
+                        label = when (align) {
+                            Align.START -> "Start"
+                            Align.CENTER -> "Center"
+                            Align.END -> "End"
+                        },
+                        selected = typography.alignment == align,
+                        dense = true,
+                        modifier = Modifier.weight(1f),
+                        onClick = { vm.updateTypography { it.copy(alignment = align) } },
+                    )
+                }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            FieldLabel("Direction")
+            Spacer(Modifier.height(3.dp))
+            DropdownField(
+                value = when (typography.writingMode) {
+                    WritingMode.AUTO -> "Auto"
+                    WritingMode.HORIZONTAL -> "Horizontal"
+                    WritingMode.VERTICAL -> "Vertical"
+                },
+                options = listOf(
+                    WritingMode.AUTO to "Auto",
+                    WritingMode.HORIZONTAL to "Horizontal",
+                    WritingMode.VERTICAL to "Vertical",
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                onSelect = { mode -> vm.updateTypography { it.copy(writingMode = mode) } },
+            )
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f)) {
+            FieldLabel("Rotation")
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "${Rotation.normalize(primary.angle).toInt()}\u00B0",
+                    style = LemonType.small,
+                    color = colors.foreground,
+                )
+                PropertyChip(
+                    label = "Reset",
+                    selected = false,
+                    dense = true,
+                    onClick = { vm.resetLayerAngle(primary.id) },
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            FieldLabel("Border width")
+            Spacer(Modifier.height(3.dp))
+            NumberField(
+                value = typography.strokeWidth,
+                min = 0f,
+                max = 32f,
+                decimals = 1,
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = "0",
+                onCommit = { stroke -> vm.updateTypography { it.copy(strokeWidth = stroke) } },
+            )
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+
+    FieldLabel("Border colour")
+    Spacer(Modifier.height(3.dp))
+    ColorRow(
+        value = typography.strokeColor,
+        onChange = { color -> vm.updateTypography { it.copy(strokeColor = color) } },
+    )
+}

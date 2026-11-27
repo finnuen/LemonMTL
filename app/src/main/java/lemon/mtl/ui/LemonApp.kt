@@ -1,0 +1,274 @@
+package lemon.mtl.ui
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import lemon.mtl.BuildConfig
+import lemon.mtl.ui.editor.CloseProjectDialog
+import lemon.mtl.ui.editor.EditorScreen
+import lemon.mtl.ui.settings.SettingsScreen
+import lemon.mtl.ui.start.StartScreen
+import lemon.mtl.ui.theme.LemonTheme
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.LemonViewModel
+
+/**
+ * Root of the UI. [onQuit] ends the process; it is only called from the quit
+ * button in the pages drawer, after the view model has saved and stopped the
+ * processing service.
+ */
+@Composable
+fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val settings by vm.settingsState.collectAsStateWithLifecycle()
+    val update by vm.update.collectAsStateWithLifecycle()
+    var settingsOpen by remember { mutableStateOf(false) }
+    var confirmingClose by remember { mutableStateOf(false) }
+    var banner by remember { mutableStateOf<String?>(null) }
+
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var storageGranted by remember { mutableStateOf(vm.hasStorageAccess()) }
+
+    // "All files access" is granted in system settings; re-check on return and
+    // reload the list, which also triggers the one-time migration.
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = vm.hasStorageAccess()
+                if (granted != storageGranted) {
+                    storageGranted = granted
+                    // Pull the settings a previous install left beside the
+                    // projects before the list is rebuilt.
+                    vm.restoreSettings()
+                    vm.refreshProjects()
+                }
+                // An edit of Lemon MTL/Instructions.txt in a text editor applies
+                // when the user comes back to the app.
+                vm.reloadInstructions()
+                // Fonts imported before the grant lived in private storage;
+                // copy them out now that they can live beside the projects.
+                vm.migrateLocalFonts()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            banner = it
+            delay(5000)
+            banner = null
+            vm.consumeMessage()
+        }
+    }
+    LaunchedEffect(state.error) {
+        state.error?.let {
+            banner = it
+            delay(6000)
+            banner = null
+            vm.consumeError()
+        }
+    }
+
+    LemonTheme(settings.theme, settings.palette) {
+        val colors = LocalLemon.current
+        androidx.activity.compose.BackHandler(
+            enabled = settingsOpen || state.project != null || confirmingClose,
+        ) {
+            when {
+                // Back closes the dialog it raised, then Settings, and only
+                // then asks whether to leave the project.
+                confirmingClose -> confirmingClose = false
+                settingsOpen -> settingsOpen = false
+                state.project != null -> confirmingClose = true
+            }
+        }
+        Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding(),
+            ) {
+                when {
+                    settingsOpen -> SettingsScreen(
+                        vm = vm,
+                        settings = settings,
+                        update = update,
+                        version = BuildConfig.VERSION_NAME,
+                        projectName = state.project?.name,
+                        textCount = state.project?.pages?.sumOf { it.text.size } ?: 0,
+                        onBack = { settingsOpen = false },
+                    )
+
+                    state.project != null -> EditorScreen(
+                        vm = vm,
+                        state = state,
+                        settings = settings,
+                        version = BuildConfig.VERSION_NAME,
+                        onOpenSettings = { settingsOpen = true },
+                        onRequestCloseProject = { confirmingClose = true },
+                    )
+
+                    else -> StartScreen(
+                        projects = state.projects,
+                        onOpen = { vm.openProject(it) },
+                        onCreate = { vm.createProject(it) },
+                        onImportProject = { uris -> vm.importProject(uris) },
+                        onDelete = { vm.deleteProject(it) },
+                        onRename = { project, name -> vm.renameProject(project.id, name) },
+                        onSettings = { settingsOpen = true },
+                        onCloseApp = { vm.shutdown(onQuit) },
+                        storageGranted = storageGranted,
+                        onGrantAccess = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                            Uri.parse("package:${context.packageName}"),
+                                        ),
+                                    )
+                                }
+                            } else {
+                                (context as? android.app.Activity)?.requestPermissions(
+                                    arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                                    REQUEST_LEGACY_STORAGE,
+                                )
+                            }
+                        },
+                        version = BuildConfig.VERSION_NAME,
+                        missingModels = state.missingModels,
+                        missingModelBytes = state.missingModelBytes,
+                        modelDownload = state.modelDownload,
+                        modelDownloadLabel = state.modelDownloadLabel,
+                        modelBannerDismissed = state.modelBannerDismissed,
+                        onDownloadModels = vm::requestModelDownload,
+                        onCancelModelDownload = vm::cancelModelDownload,
+                        onDismissModelBanner = vm::dismissModelBanner,
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = banner != null,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(12.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.popover)
+                            .clickable {
+                                banner = null
+                                vm.consumeError()
+                                vm.consumeMessage()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        Text(banner.orEmpty(), style = LemonType.body, color = colors.foreground)
+                    }
+                }
+            }
+        }
+        if (confirmingClose) {
+            CloseProjectDialog(
+                onDismiss = { confirmingClose = false },
+                onConfirm = {
+                    confirmingClose = false
+                    vm.closeProject()
+                },
+            )
+        }
+        update.available?.let { available ->
+            AlertDialog(
+                onDismissRequest = vm::dismissUpdate,
+                title = { Text("Update available", style = LemonType.heading) },
+                text = {
+                    Text(
+                        "Version ${available.latest} is available — this is ${BuildConfig.VERSION_NAME}.",
+                        style = LemonType.body,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(available.downloadUrl)),
+                            )
+                        }
+                        vm.dismissUpdate()
+                    }) { Text("Open download page", color = colors.primary) }
+                },
+                dismissButton = {
+                    TextButton(onClick = vm::dismissUpdate) {
+                        Text("Later", color = colors.mutedForeground)
+                    }
+                },
+                containerColor = colors.popover,
+            )
+        }
+        if (state.modelPrompt) {
+            AlertDialog(
+                onDismissRequest = vm::dismissModelPrompt,
+                title = { Text("Download over mobile data?", style = LemonType.heading) },
+                text = {
+                    Text(
+                        "Detection and OCR need ${lemon.mtl.model.ModelLibrary.sizeLabel(state.missingModelBytes)} " +
+                            "of models, and this connection looks metered. You can keep editing and " +
+                            "download them later on Wi-Fi.",
+                        style = LemonType.body,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = vm::confirmModelPrompt) {
+                        Text("Download", color = colors.primary)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = vm::dismissModelPrompt) {
+                        Text("Not now", color = colors.mutedForeground)
+                    }
+                },
+                containerColor = colors.popover,
+            )
+        }
+    }
+}
+
+private const val REQUEST_LEGACY_STORAGE = 43

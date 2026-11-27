@@ -1,0 +1,348 @@
+package lemon.mtl.ui.editor
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import lemon.mtl.model.Page
+import lemon.mtl.ui.components.CountPill
+import lemon.mtl.ui.components.Divider
+import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.LemonTextField
+import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.LemonViewModel
+import lemon.mtl.vm.UiState
+import java.io.File
+
+/**
+ * The pages drawer. Top row: leave the project, import, export, settings.
+ * Each page row opens the page; the check box on the right is the multi-select
+ * that the *Selected pages* scope uses.
+ */
+@Composable
+fun PageRailContent(
+    vm: LemonViewModel,
+    state: UiState,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    onClose: () -> Unit,
+    onRequestCloseProject: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    val project = state.project ?: return
+    var renaming by remember { mutableStateOf<Page?>(null) }
+    var renameValue by remember { mutableStateOf("") }
+    var menuFor by remember { mutableStateOf<Page?>(null) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(colors.titlebar),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Pages", style = LemonType.label, color = colors.foreground)
+            Spacer(Modifier.width(8.dp))
+            CountPill(project.pages.size.toString())
+            if (state.selectedPages.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text("${state.selectedPages.size} selected", style = LemonType.tiny, color = colors.mutedForeground)
+            }
+            Spacer(Modifier.weight(1f))
+            if (project.pages.isNotEmpty()) {
+                // One tick for every page, or a way to clear them all again.
+                val allTicked = state.selectedPages.containsAll(project.pages.map { it.id })
+                Text(
+                    if (allTicked) "Deselect all" else "Select all",
+                    style = LemonType.tiny,
+                    color = colors.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { vm.toggleAllPageSelection() }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.width(2.dp))
+            }
+            GhostIconButton(Icons.Filled.Close, "Close pages", size = 32, onClick = onClose)
+        }
+
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(46.dp)
+                .padding(horizontal = 10.dp),
+        ) {
+            GhostIconButton(
+                Icons.AutoMirrored.Filled.Logout,
+                "Close project",
+                size = 34,
+                modifier = Modifier.align(Alignment.CenterStart),
+                onClick = onRequestCloseProject,
+            )
+            Row(
+                Modifier.align(Alignment.Center),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PrimaryButton("Import", icon = Icons.Filled.Add, onClick = onImport)
+                PrimaryButton("Export", icon = Icons.Filled.IosShare, onClick = onExport)
+            }
+            GhostIconButton(
+                Icons.Filled.Settings,
+                "Settings",
+                size = 34,
+                modifier = Modifier.align(Alignment.CenterEnd),
+                onClick = onSettings,
+            )
+        }
+
+        Spacer(Modifier.height(6.dp))
+
+        if (project.pages.isEmpty()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("No pages yet", style = LemonType.body, color = colors.foreground)
+                Text(
+                    "Import image files or a ZIP/CBZ archive to add pages.",
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
+                )
+            }
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                items(project.pages, key = { it.id }) { page ->
+                    PageRow(
+                        vm = vm,
+                        page = page,
+                        active = page.id == state.activePageId,
+                        ticked = page.id in state.selectedPages,
+                        onClick = {
+                            vm.selectPage(page.id)
+                            onClose()
+                        },
+                        onTick = { vm.togglePageSelection(page.id) },
+                        onMenu = { menuFor = page },
+                    )
+                }
+            }
+        }
+    }
+
+    menuFor?.let { page ->
+        AlertDialog(
+            onDismissRequest = { menuFor = null },
+            title = { Text(page.label, style = LemonType.heading) },
+            text = {
+                Column {
+                    MenuRow("Rename", Icons.Filled.Edit) {
+                        renameValue = page.label
+                        renaming = page
+                        menuFor = null
+                    }
+                    MenuRow("Move up", Icons.Filled.ArrowUpward) {
+                        vm.movePage(page.id, -1)
+                        menuFor = null
+                    }
+                    MenuRow("Move down", Icons.Filled.ArrowDownward) {
+                        vm.movePage(page.id, 1)
+                        menuFor = null
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Divider()
+                    Spacer(Modifier.height(6.dp))
+                    MenuRow("Delete page", Icons.Filled.Delete, destructive = true) {
+                        vm.deletePage(page.id)
+                        menuFor = null
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { menuFor = null }) { Text("Close") } },
+            containerColor = colors.popover,
+        )
+    }
+
+    renaming?.let { page ->
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("Rename page", style = LemonType.heading) },
+            text = {
+                LemonTextField(value = renameValue, onValueChange = { renameValue = it })
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.renamePage(page.id, renameValue.trim().ifBlank { page.label })
+                    renaming = null
+                }) { Text("Rename") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+            containerColor = colors.popover,
+        )
+    }
+
+}
+
+@Composable
+private fun MenuRow(text: String, icon: ImageVector, destructive: Boolean = false, onClick: () -> Unit) {
+    val colors = LocalLemon.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (destructive) colors.accentForeground else colors.mutedForeground,
+            modifier = Modifier.size(15.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = LemonType.body, color = if (destructive) colors.accentForeground else colors.foreground)
+    }
+}
+
+@Composable
+private fun PageRow(
+    vm: LemonViewModel,
+    page: Page,
+    active: Boolean,
+    ticked: Boolean,
+    onClick: () -> Unit,
+    onTick: () -> Unit,
+    onMenu: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    val background = when {
+        active -> colors.primary.copy(alpha = 0.14f)
+        ticked -> colors.foreground.copy(alpha = 0.07f)
+        else -> androidx.compose.ui.graphics.Color.Transparent
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(background)
+            .clickable { onClick() }
+            .padding(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(width = 44.dp, height = 58.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.well)
+                .clickable { onClick() },
+            contentAlignment = Alignment.Center,
+        ) {
+            PageThumbnail(vm = vm, page = page)
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(page.label, style = LemonType.label, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${page.layerCount} layers", style = LemonType.tiny, color = colors.mutedForeground)
+            Text("${page.width} × ${page.height}", style = LemonType.tiny, color = colors.mutedForeground)
+        }
+        GhostIconButton(
+            if (ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+            if (ticked) "Deselect page" else "Select page",
+            size = 30,
+            tint = if (ticked) colors.primary else colors.mutedForeground,
+            onClick = onTick,
+        )
+        GhostIconButton(Icons.Filled.MoreVert, "Page actions", size = 30, tint = colors.mutedForeground, onClick = onMenu)
+    }
+}
+
+@Composable
+private fun PageThumbnail(vm: LemonViewModel, page: Page) {
+    val file = remember(page.id, page.imageFile) { vm.pageFile(page) }
+    var bitmap by remember(file?.absolutePath) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(file?.absolutePath) {
+        bitmap = withContext(Dispatchers.IO) {
+            file?.takeIf { it.isFile }?.let { decodeThumbnail(it) }
+        }
+    }
+    bitmap?.let {
+        Image(
+            bitmap = it.asImageBitmap(),
+            contentDescription = page.label,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+private fun decodeThumbnail(file: File): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > 120 || bounds.outHeight / sample > 160) sample *= 2
+    return BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
+}

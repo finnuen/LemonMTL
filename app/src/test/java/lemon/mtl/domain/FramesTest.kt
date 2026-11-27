@@ -1,0 +1,55 @@
+package lemon.mtl.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
+import lemon.mtl.model.Box
+import lemon.mtl.model.Page
+import lemon.mtl.model.Region
+import lemon.mtl.model.RegionKind
+import lemon.mtl.model.TextLayer
+
+class FramesTest {
+
+    private val bubble = Region(id = "b1", kind = RegionKind.BUBBLE, box = Box(80f, 80f, 320f, 320f))
+    private val box = Box(120f, 120f, 200f, 200f)
+
+    private fun page(layers: List<TextLayer>) = Page(
+        id = "p",
+        label = "p",
+        imageFile = "p.png",
+        width = 1000,
+        height = 1000,
+        regions = listOf(bubble),
+        text = layers,
+    )
+
+    private fun layer(id: String = "t1", autoFrame: Boolean = true) =
+        TextLayer(id = id, bubbleId = "b1", box = box, autoFrame = autoFrame)
+
+    @Test
+    fun `a lone dialogue layer fills its balloon`() {
+        val frame = Frames.resolve(layer(), page(listOf(layer())))
+        assertNotEquals(box, frame)
+        // 8% of the bubble's 240 px side is the inset, so the frame is
+        // (80+19.2) .. (320-19.2).
+        assertEquals(99.2f, frame.left, 0.01f)
+        assertEquals(300.8f, frame.right, 0.01f)
+        assertEquals(300.8f, frame.bottom, 0.01f)
+    }
+
+    @Test
+    fun `a layer pinned by a resize keeps its own box`() {
+        val pinned = layer(autoFrame = false)
+        assertEquals(box, Frames.resolve(pinned, page(listOf(pinned))))
+    }
+
+    @Test
+    fun `two layers in one balloon keep their own boxes`() {
+        val first = layer("a")
+        val second = layer("b")
+        val page = page(listOf(first, second))
+        assertEquals(box, Frames.resolve(first, page))
+        assertEquals(box, Frames.resolve(second, page))
+    }
+}

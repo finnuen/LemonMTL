@@ -1,0 +1,146 @@
+package lemon.mtl.ui.editor.canvas
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Pan/zoom state for the canvas, shared with the zoom controls in the bottom
+ * bar. Page pixels and screen pixels are converted here and nowhere else.
+ *
+ * The page is centred when it fits. When it is larger it can be dragged until
+ * an edge reaches the middle of the view — not merely until it reaches the
+ * viewport edge — so a corner can be centred to work on it. `constrain` is the
+ * single place that rule lives.
+ */
+@Stable
+class CanvasViewport {
+
+    data class Snapshot(val scale: Float, val offset: Offset)
+
+    var scale by mutableFloatStateOf(1f)
+        private set
+    var offset by mutableStateOf(Offset.Zero)
+        private set
+
+    private var viewSize = Size.Zero
+    private var pageWidth = 1f
+    private var pageHeight = 1f
+
+    val zoomPercent: Int get() = (scale * 100).roundToInt()
+
+    fun toPage(position: Offset): Offset = Offset((position.x - offset.x) / scale, (position.y - offset.y) / scale)
+
+    fun toScreen(position: Offset): Offset = Offset(position.x * scale + offset.x, position.y * scale + offset.y)
+
+    fun attachView(size: Size, pageWidth: Int, pageHeight: Int) {
+        viewSize = size
+        this.pageWidth = pageWidth.coerceAtLeast(1).toFloat()
+        this.pageHeight = pageHeight.coerceAtLeast(1).toFloat()
+        constrain()
+    }
+
+    /** Fits the whole page into the view and centres it. */
+    fun fit() {
+        if (viewSize.width <= 0f || viewSize.height <= 0f) return
+        val fitted = min(viewSize.width / pageWidth, viewSize.height / pageHeight).coerceIn(MIN_SCALE, MAX_SCALE)
+        scale = fitted
+        offset = Offset(
+            (viewSize.width - pageWidth * fitted) / 2f,
+            (viewSize.height - pageHeight * fitted) / 2f,
+        )
+    }
+
+    /**
+     * Zooms in on a page rectangle and centres it in the view. Never zooms out:
+     * a box larger than the view stays at its current scale. Used by the inline
+     * text editor so the box sits above the keyboard.
+     */
+    fun focusOn(rect: Rect, maxScale: Float = 4f) {
+        if (viewSize.width <= 0f || viewSize.height <= 0f) return
+        val width = rect.width.coerceAtLeast(1f)
+        val height = rect.height.coerceAtLeast(1f)
+        val fit = min(viewSize.width * 0.78f / width, viewSize.height * 0.48f / height)
+        scale = max(scale, min(maxScale, fit)).coerceIn(MIN_SCALE, MAX_SCALE)
+        offset = Offset(
+            viewSize.width / 2f - rect.center.x * scale,
+            viewSize.height / 2f - rect.center.y * scale,
+        )
+        constrain()
+    }
+
+    fun snapshot(): Snapshot = Snapshot(scale, offset)
+
+    fun restore(snapshot: Snapshot) {
+        scale = snapshot.scale.coerceIn(MIN_SCALE, MAX_SCALE)
+        offset = snapshot.offset
+        constrain()
+    }
+
+    fun panBy(delta: Offset) {
+        offset += delta
+        constrain()
+    }
+
+    fun zoomBy(factor: Float) {
+        if (viewSize == Size.Zero) return
+        zoomAt(factor, Offset(viewSize.width / 2f, viewSize.height / 2f))
+    }
+
+    fun zoomAt(factor: Float, anchor: Offset) {
+        val next = (scale * factor).coerceIn(MIN_SCALE, MAX_SCALE)
+        val pageAnchor = toPage(anchor)
+        scale = next
+        offset = Offset(anchor.x - pageAnchor.x * next, anchor.y - pageAnchor.y * next)
+        constrain()
+    }
+
+    /** Two-finger pinch: zoom about the centroid and follow the pan in one step. */
+    fun applyGesture(zoom: Float, pan: Offset, centroid: Offset) {
+        val next = (scale * zoom).coerceIn(MIN_SCALE, MAX_SCALE)
+        val anchor = toPage(centroid)
+        scale = next
+        offset = Offset(
+            centroid.x - anchor.x * next + pan.x,
+            centroid.y - anchor.y * next + pan.y,
+        )
+        constrain()
+    }
+
+    /**
+     * Centred when it fits. When it is larger, the page may be dragged until
+     * an edge sits in the middle of the view, so the far edge/corner can be
+     * brought into the middle instead of stopping at the viewport border.
+     */
+    private fun constrain() {
+        if (viewSize.width <= 0f || viewSize.height <= 0f) return
+        val width = pageWidth * scale
+        val height = pageHeight * scale
+        val halfWidth = viewSize.width / 2f
+        val halfHeight = viewSize.height / 2f
+        val x = if (width <= viewSize.width) {
+            (viewSize.width - width) / 2f
+        } else {
+            offset.x.coerceIn(halfWidth - width, halfWidth)
+        }
+        val y = if (height <= viewSize.height) {
+            (viewSize.height - height) / 2f
+        } else {
+            offset.y.coerceIn(halfHeight - height, halfHeight)
+        }
+        offset = Offset(x, y)
+    }
+
+    companion object {
+        const val MIN_SCALE = 0.05f
+        const val MAX_SCALE = 8f
+    }
+}
