@@ -15,7 +15,7 @@ every export work the moment you install it; detection and OCR (708 MB) download
 once from Hugging Face, the first time a run needs them. There is no model
 manager, no companion server, no account: install the APK and open a page.
 
-![Lemon MTL: projects, canvas, processing sheet and properties](docs/lemon-mtl-overview.png)
+![Lemon MTL: project list, canvas, processing sheet, properties, pages, export sheet, providers and translation settings](docs/lemon-mtl-overview.png)
 
 ## What it does
 
