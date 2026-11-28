@@ -342,9 +342,8 @@ class OcrEngine(
 
     private fun ensurePositions() {
         if (posGrid.isNotEmpty()) return
-        val file = ModelLibrary.fileFor("pos_embedding.npy")
-            ?: error("position table is not downloaded")
-        val bytes = file.readBytes()
+        val bytes = ModelLibrary.fileFor("pos_embedding.npy")?.readBytes()
+            ?: context.assets.open("models/pos_embedding.npy").use { it.readBytes() }
         require(bytes.size > 12)
         val major = bytes[6].toInt() and 0xFF
         val headerStart: Int
@@ -448,10 +447,11 @@ class OcrEngine(
     }
 
     private fun loadVocabulary(): List<String> {
-        val file = ModelLibrary.fileFor("hayai_tokenizer.json")
-            ?: error("tokenizer is not downloaded")
+        val text = ModelLibrary.fileFor("hayai_tokenizer.json")?.readText()
+            ?: context.assets.open("models/hayai_tokenizer.json").bufferedReader()
+                .use { it.readText() }
         val json = Json { ignoreUnknownKeys = true }
-        val root = json.parseToJsonElement(file.readText()) as JsonObject
+        val root = json.parseToJsonElement(text) as JsonObject
         val model = root["model"] as JsonObject
         val vocab = model["vocab"] as JsonObject
         val result = MutableList(VOCAB_SIZE) { "" }

@@ -215,8 +215,8 @@ the background; undo keeps the last 100 edits of the session.
 ## Requirements
 
 - Android 8.0 (API 26) or newer, arm64 or x86_64.
-- ~600 MB free: a 167 MB APK, and about 359 MB of models fetched on the first
-  run (131 MB detection + 228 MB Hayai OCR).
+- ~600 MB free: a 169 MB APK, and about 350 MB of models fetched on the first
+  run (131 MB detection + 228 MB Hayai OCR graphs).
 - On Android 13+, allow notifications: the processing notification is how a
   long run is kept alive in the background and how its progress is shown.
 - An API key for the translation service, entered once in Settings → Provider.
@@ -234,15 +234,17 @@ the background; undo keeps the last 100 edits of the session.
 | OCR | Hayai OCR v2.7 Supernova, INT4 prefill + INT8 decode ONNX | 228 MB | downloaded |
 | Inpainting | LaMa Manga (512 px int8 ONNX export) | 59 MB | in the APK |
 
-The detection graph lives in `finnuen/lemon-mtl-models`; the four OCR files
-(prefill, decode, tokenizer, position table) live in
+The detection graph lives in `finnuen/lemon-mtl-models`; the two OCR ONNX graphs
+(prefill and decode) live in
 `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`. They land in
 `Lemon MTL/Models`, verified against the SHA-256 the APK carries, so an uninstall
-does not fetch them again. LaMa is memory-mapped straight out of the APK
-(`androidResources.noCompress`), not copied to storage. The ONNX vision prefill
-runs once per bubble and the token decoder repeats per token; at INT4 + INT8 the
-measured cost is about one second per textbox on the emulator. This is the fast
-OCR path: the old TFLite encoder/decoder pair (577 MB) is no longer used.
+does not fetch them again. The tokenizer and position table (2 MB) are bundled
+in the APK: the Hayai repo's `tokenizer.json` stopped resolving
+(`EntryNotFound`), and these two files never change. LaMa is also in the APK.
+The ONNX vision prefill runs once per bubble and the token decoder repeats per
+token; at INT4 + INT8 the measured cost is about one second per textbox on the
+emulator. This is the fast OCR path: the old TFLite encoder/decoder pair
+(577 MB) is no longer used.
 
 ## Build
 
@@ -307,6 +309,9 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
   colour and never reach LaMa).
 - The model selection, hardware-acceleration switch and 1152 ONNX detectors from
   1.5 were removed on request; 1.5 is kept only as a checkpoint.
+- **1.7** bundles the Hayai tokenizer and position table: the Hayai repo's
+  `tokenizer.json` now answers `EntryNotFound`, which blocked the 1.6 download.
+  Only the two ONNX graphs download, and OCR works as soon as they land.
 
 The first full page took about two minutes on the emulator. A phone with a
 faster CPU will be quicker; the models are fp32 because TFLite's CPU kernels

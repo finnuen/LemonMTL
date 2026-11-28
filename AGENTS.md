@@ -25,28 +25,31 @@ Output: `app/build/outputs/apk/debug/LemonMTL_v<version>.apk`.
 private builds. Install with:
 
 ```powershell
-adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.6.apk
+adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.7.apk
 adb shell am start -n lemon.mtl/.MainActivity
 ```
 
-The APK is ~167 MB, and the device adds about 350 MB of models (528 TFLite
-detection + Hayai INT4/INT8 OCR) on the first run that needs them, so an
+The APK is ~169 MB, and the device adds about 350 MB of models (528 TFLite
+detection + two Hayai ONNX graphs) on the first run that needs them, so an
 emulator with a 6 GB data partition can still run out of space after a few
 reinstalls; `adb shell pm trim-caches 1G` is usually enough to get one more
 install.
 
 ### Models are not in the repository
 
-`assets/models` holds only LaMa. The detection graph is the 528 TFLite file in
-the **model** repo
+`assets/models` holds LaMa, the Hayai tokenizer and the position table. The
+detection graph is the 528 TFLite file in the **model** repo
 [huggingface.co/finnuen/lemon-mtl-models](https://huggingface.co/finnuen/lemon-mtl-models);
-the four OCR files (INT4 prefill, INT8 decode, tokenizer, position table) live in
+the two OCR ONNX graphs (INT4 prefill, INT8 decode) live in
 `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`. The catalogue entry can name
 its own repo; an entry without one uses the shared `base`. The app resolves
-`https://huggingface.co/<repo>/resolve/main/<path>`. `tools/build_model_manifest.mjs`
-validates the catalogue and prints the sizes; it does not rewrite it.
-`hf` comes from `uv tool install huggingface_hub` (`%USERPROFILE%\.local\bin`),
-and `hf auth login` uses the browser device flow.
+`https://huggingface.co/<repo>/resolve/main/<path>?download=true`. The query is
+required: without it the Hub answers `EntryNotFound` for a non-LFS `.json`, and
+the Hayai repo's `tokenizer.json` is `EntryNotFound` even with it, which is why
+the tokenizer and position table are bundled instead of downloaded.
+`tools/build_model_manifest.mjs` validates the catalogue and prints the sizes;
+it does not rewrite it. `hf` comes from `uv tool install huggingface_hub`
+(`%USERPROFILE%\.local\bin`), and `hf auth login` uses the browser device flow.
 
 A debug build can be pointed at a local copy instead of Hugging Face, which is
 how the download path is tested without waiting on the real CDN:
@@ -92,8 +95,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | Path | Job |
 |---|---|
 | `app/build.gradle.kts` | version (both fields), Gemini key injection, output name, `noCompress` for models and fonts |
-| `assets/models` | LaMa ONNX only; memory-mapped, never copied. The detection and OCR graphs are downloaded — see `ModelLibrary` |
-| `assets/models_remote.json` | the downloaded files' names, sizes and SHA-256, generated/validated by `tools/build_model_manifest.mjs`; each entry may name its own Hugging Face repo |
+| `assets/models` | LaMa ONNX, the Hayai tokenizer and position table; read from the APK, never copied. The detection graph and the two Hayai ONNX graphs are downloaded — see `ModelLibrary` |
+| `assets/models_remote.json` | the downloaded files' names, sizes and SHA-256, validated by `tools/build_model_manifest.mjs`; each entry may name its own Hugging Face repo |
 | `model/ModelLibrary.kt` | downloads those models into `Lemon MTL/Models`, verifies size and hash, reports what is missing |
 | `model/Scene.kt` | `Project`, `Page`, `Region`, `TextLayer`, `Typography`; `TextLayer.autoFrame` decides balloon-fitting |
 | `model/KoharuFonts.kt` | koharu family/weight/italic ↔ bundled face; CJK falls back to Adobe Heiti, unknown Latin to CC Wild Words |
@@ -129,23 +132,25 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   two-minute OCR pass. `onTaskRemoved` stops the service when the task is
   swiped away: the run lives in the view model and dies with the task, so a
   foreground notification must not outlive it.
-- **The detection and OCR models are downloaded; LaMa ships in the APK.** The
-  APK carries only LaMa. The 528 TFLite detection graph (131 MB) comes from
-  `finnuen/lemon-mtl-models`; the four Hayai ONNX files (INT4 prefill, INT8
-  decode, tokenizer, position table; 228 MB) come from
+- **The detection and OCR graphs are downloaded; LaMa and the OCR assets ship
+  in the APK.** The APK carries LaMa, the Hayai tokenizer and the position
+  table. The 528 TFLite detection graph (131 MB) comes from
+  `finnuen/lemon-mtl-models`; the two Hayai ONNX graphs (INT4 prefill, INT8
+  decode; 228 MB) come from
   `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`. `assets/models_remote.json`
   is the index — name, label, size, SHA-256, the stages that need it, and an
   optional repo — and `ModelLibrary` downloads the missing files the first time
   a run needs them. Files are named by content (`layout-97745889.tflite`,
   `hayai_prefill_int4-ddb1699a.onnx`), so a newer model is a different name and
   nothing silently overwrites. `ModelLoader` maps the downloaded `layout.tflite`;
-  `OcrEngine` opens the downloaded ONNX graphs directly (ORT takes a path).
+  `OcrEngine` opens the downloaded ONNX graphs directly and reads the
+  tokenizer/position table from the APK.
   The app must stay **usable without them**: pages, text boxes, fonts, strokes,
   imports and exports never touch a model, and the project page's banner says so.
   A run calls `ensureModelsFor` first (progress in its own activity, in the
   foreground service); on a metered connection that waits for the confirmation
   dialog, and a refusal stops the run with an explanation instead of spending
-  ~359 MB silently. The banner's X hides it for that launch only.
+  ~350 MB silently. The banner's X hides it for that launch only.
 - **Projects live in phone storage.** `ProjectRepository.root()` is
   `Lemon MTL/Projects` when "All files access" is granted and the private
   stand-in otherwise; the first public access copies legacy projects across
@@ -788,7 +793,10 @@ implementing `Translator` and a branch in `Translation.create`.
 
 ## Do not edit
 
-- `app/src/main/assets/models/lama_512_int8.onnx` - binary weights.
+- `app/src/main/assets/models/lama_512_int8.onnx`,
+  `assets/models/hayai_tokenizer.json` and `assets/models/pos_embedding.npy` -
+  binary/tokenizer assets; `OcrEngine` falls back to them when the downloaded
+  file is absent.
 - `app/src/main/assets/models_remote.json` - the model index; validate it with
   `tools/build_model_manifest.mjs`, do not hand-trim it without updating the
   matching `ModelLibrary`/engine name.
@@ -825,3 +833,8 @@ implementing `Translator` and a branch in `Translation.create`.
 - Detection costs seven inferences per page once tiling kicks in (about 45 s on
   the emulator at 4 threads, much less on a phone's big cores).
 - Vertical CJK is a simple column layout, not full HarfBuzz shaping.
+- The Hayai ONNX repo's `tokenizer.json` answers `EntryNotFound` even with
+  `?download=true`, so the tokenizer and position table are bundled and only
+  the two ONNX graphs download. If the repo is fixed, they can move back into
+  `models_remote.json` and the assets can go; `OcrEngine` already prefers a
+  downloaded file over the bundled one.

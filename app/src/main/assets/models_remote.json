@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/",
-  "total": 365073943,
+  "total": 363040130,
   "models": [
     {
       "file": "layout.tflite",
@@ -30,26 +30,6 @@
       ],
       "bytes": 87761567,
       "sha256": "d753e4234d4b271782b16f5fa29b30ab0ddd62467f9070b3646a1c01f4c1286f",
-      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx"
-    },
-    {
-      "file": "hayai_tokenizer.json",
-      "label": "OCR",
-      "stages": [
-        "ocr"
-      ],
-      "bytes": 1247253,
-      "sha256": "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13",
-      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx"
-    },
-    {
-      "file": "pos_embedding.npy",
-      "label": "OCR",
-      "stages": [
-        "ocr"
-      ],
-      "bytes": 786560,
-      "sha256": "39f018f1ad06c8183d0eaa1531186b7241706678304f1bf50814604211ac1039",
       "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx"
     }
   ]

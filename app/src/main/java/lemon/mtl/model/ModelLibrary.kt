@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import lemon.mtl.ai.PipelineLog
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -177,6 +178,10 @@ object ModelLibrary {
                 return false
             }
             if (part.length() != entry.bytes || !matchesSha256(part, entry.sha256)) {
+                PipelineLog.line(
+                    "model download: verification failed for ${entry.file} " +
+                        "(${part.length()} bytes, expected ${entry.bytes})",
+                )
                 part.delete()
                 return false
             }
@@ -192,19 +197,26 @@ object ModelLibrary {
         return true
     }
 
-    /** The full Hugging Face URL for [entry]: its own repo, or the shared base. */
-    private fun url(entry: Entry): String =
-        if (entry.repo.isBlank()) {
+    /**
+     * The full Hugging Face URL for [entry]: its own repo, or the shared base.
+     * `?download=true` is required for a `.json` file such as the tokenizer;
+     * without it the resolve endpoint answers 404 instead of the bytes.
+     */
+    private fun url(entry: Entry): String {
+        val raw = if (entry.repo.isBlank()) {
             base.trimEnd('/') + "/" + encodePath(entry.file)
         } else {
             "https://huggingface.co/" + entry.repo + "/resolve/main/" + encodePath(entry.file)
         }
+        return "$raw?download=true"
+    }
 
     private fun fetch(
         url: String,
         target: File,
         onChunk: (Long) -> Boolean,
     ): Boolean = runCatching {
+        PipelineLog.line("model download: $url")
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             // A 328 MB graph on a slow line is minutes, not seconds.
@@ -213,7 +225,10 @@ object ModelLibrary {
             setRequestProperty("Accept", "*/*")
         }
         try {
-            if (connection.responseCode !in 200..299) return false
+            if (connection.responseCode !in 200..299) {
+                PipelineLog.line("model download: HTTP ${connection.responseCode} for $url")
+                return false
+            }
             var read = 0L
             connection.inputStream.use { input ->
                 target.outputStream().use { output ->
@@ -231,6 +246,8 @@ object ModelLibrary {
         } finally {
             connection.disconnect()
         }
+    }.onFailure {
+        PipelineLog.line("model download failed: ${it.message} ($url)")
     }.getOrDefault(false)
 
     private fun matchesSha256(file: File, expected: String): Boolean = runCatching {
