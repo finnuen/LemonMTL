@@ -390,6 +390,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   its own action, *except* a press on that layer's resize or rotate grip, which
   proceeds so the box can be adjusted while the card is open. Tapping empty
   canvas, another box, Done or Back still commits and closes.
+- **A committed action happens on release.** Buttons, rows, swatches, dropdowns
+  and checkboxes use Compose `clickable`, which fires on release; the canvas
+  commits selection, text creation, strokes, resize and rotate on release. A
+  slider keeps a local draft and writes the setting in
+  `onValueChangeFinished` (`ThresholdRow`) — not while the finger is down. The
+  colour picker's square and hue bar only edit the dialog's draft during a drag;
+  `Apply` commits. Do not bind an action to `awaitFirstDown`; long-press stays
+  reserved for the layer menu, where the hold *is* the gesture.
 - **Selection is undoable and visible.** `History` holds
   `EditSnapshot(project, selected)`; `selectText`, `clearSelection` and
   `toggleAllTextSelection` record the previous pair before changing, so tapping
@@ -492,12 +500,18 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   border the canvas shows around a selected box - thick enough
   (`max(3px, 1.5 % of the short side)`) to survive the thumbnail scale; the
   primary is in the `produceState` keys so a theme change redraws it.
-- **No font is bundled; the library is koharu's own.** The faces come from
+- **No font is bundled; the UI lists custom fonts only.** The faces come from
   `huggingface.co/datasets/mayocream/fonts` — 1,019 faces, 2.8 GB, the same set
-  koharu desktop downloads. The APK holds only `assets/font_catalog.json`
-  (names, files, sizes, 100 KB, built by `tools/build_font_catalog.mjs`).
-  `FontLibrary` resolves an id, downloads the file into `Lemon MTL/Fonts/` the
-  first time it is used (the picker's selection, or a page that stores it, via
+  koharu desktop downloads — but the *library is no longer a list to browse*.
+  `Settings → Fonts` shows only the `.ttf`/`.otf` files the user added, with a
+  star (favourites sort to the top and join the fallback chain); the Properties
+  and default-font pickers list the same custom faces. `FontCatalog.customIds()`
+  is that list. A picker pins the current value when it is not custom, so a
+  project still set to a library face shows it and can keep it. The APK holds
+  only `assets/font_catalog.json` (names, files, sizes, 100 KB, built by
+  `tools/build_font_catalog.mjs`). `FontLibrary` still resolves a stored
+  library id and downloads the file into `Lemon MTL/Fonts/` the first time it is
+  needed (the picker's pinned value, or a page that stores it, via
   `vm.ensurePageFonts`), and bumps `revision`; `FontProvider.revision` is that
   flow and the canvas and `TextboxPreview` keep it in their keys, so a page
   redraws in the real face when it lands. Until then a missing face draws as the
@@ -508,17 +522,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `CCWildWords` and `CCWildWordsLower` at startup so it can typeset at once; a
   new text box starts in the default face (`SettingsState.defaultFont`, CC Wild
   Words Lower until changed). A download shows in the activity strip as
-  `Downloading <name> <size>` with real progress, and a face already on disk
-  carries a trash button in the library — only a downloaded face has a file to
-  delete, so `FontsTab` asks `FontLibrary.fileFor()` per row and re-renders on
-  `FontLibrary.revision`. **`FontProvider.forLayer` caches the resolved face per
-  text; that cache must be cleared when the revision moves** — it used to keep
-  the system face from before the download and only a restart fixed it.
-  A download is checked against the SHA-256 the index carries (`sha` in
-  `font_catalog.json`, written by `tools/build_font_catalog.mjs`) before it is
-  kept, so a truncated or garbled face cannot be cached and then fail to load
-  silently; two callers asking for one face share a single download through a
-  per-id lock.
+  `Downloading <name> <size>` with real progress. **`FontProvider.forLayer`
+  caches the resolved face per text; that cache must be cleared when the revision
+  moves** — it used to keep the system face from before the download and only a
+  restart fixed it. A download is checked against the SHA-256 the index carries
+  (`sha` in `font_catalog.json`, written by `tools/build_font_catalog.mjs`)
+  before it is kept, so a truncated or garbled face cannot be cached and then
+  fail to load silently; two callers asking for one face share a single download
+  through a per-id lock.
 - **Applying the default face to a project.** `Settings → Fonts` has one action,
   *Apply the default font to all text*: it asks first (a dialog naming the
   project, the face and the textbox count), then rewrites every layer's
@@ -527,16 +538,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   rule — defaults must never override an existing layer on their own.
 - **Fonts in the UI are drawn in themselves.** A library face is listed from the
   dataset's `previews/<file>.webp`, which is that face's name rendered in it, so
-  browsing costs kilobytes and never downloads a font. Those previews are
-  transparent with near-black ink, so `FontName` puts them on a light chip
-  (`PreviewPaper`) — without it they vanish in a dark theme. A downloaded face
-  or an imported file falls back to drawing the label with `Font(...)`.
-  `Settings → Fonts` (`ui/settings/FontsTab.kt`) and the Properties `FontPicker`
-  both search; the library is far too large to scroll. `FontPicker` shows every
-  match — it used to cap the unfiltered list at 80, which made the list appear
-  to stop at "Bottlerocket BB"; do not reintroduce a cap there (the `LazyColumn`
-  composes only what is visible, so 1,019 rows are fine). `FontsTab` keeps its
-  own paging with a "Show more" button. The star is the favourite
+  a pinned current face costs kilobytes and never downloads a font. Those
+  previews are transparent with near-black ink, so `FontName` puts them on a
+  light chip (`PreviewPaper`) — without it they vanish in a dark theme. An
+  imported file is drawn with `Font(...)`/`rememberFontFamily`. The pickers list
+  custom faces only and no longer search a thousand rows; a picker pins the
+  current value when it is not custom. The star is the favourite
   (`favoriteFonts`), and `SettingsRepository.fonts()` is *favourites + the
   `font_stack` tail + SYSTEM* — the fallback chain, never the whole library,
   since every entry is a face to try per glyph.
@@ -766,10 +773,12 @@ both work. Entry names inside archives use forward slashes. A format that is
 pixels (as `IMAGES` and `CBZ` are) takes `ExportImageFormat` and the quality
 through `compressFormat`/`writeBitmap` rather than hardcoding PNG.
 
-**A new font** - nothing to bundle: run `node tools/build_font_catalog.mjs` when
-the dataset gained faces, and reach the face by its `hf:<file>` id. Only a face
-that needs a stable id of its own (one projects already store) goes in
-`Fonts.REMOTE`, with a koharu family for it in `KoharuFonts.toKoharu`.
+**A new font** - the normal path is Settings → Fonts → *Add local font*: pick a
+`.ttf`/`.otf`, it is copied to `Lemon MTL/Fonts/` and listed in every picker.
+The Hugging Face library is no longer browsed, so only run
+`node tools/build_font_catalog.mjs` when the dataset gained faces that an
+existing project id must resolve; that id goes in `Fonts.REMOTE`, with a koharu
+family for it in `KoharuFonts.toKoharu`.
 
 **A new stage** — add to `model/Pipeline.kt` (order matters: the number shown in
 the run bar is `ordinal + 1`), a step in `Pipeline.run`, and nothing else; the

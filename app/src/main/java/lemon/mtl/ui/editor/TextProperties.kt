@@ -52,8 +52,9 @@ fun TextProperties(
     Spacer(Modifier.height(3.dp))
     FontPicker(
         value = typography.font,
-        // The whole library plus the imported files; the picker searches them.
-        fonts = FontCatalog.ids(),
+        // The custom faces; a library face the layer already stores is pinned
+        // in the picker so the current value is never lost.
+        fonts = FontCatalog.customIds(),
         favorites = favorites,
         modifier = Modifier.fillMaxWidth(),
         onSelect = { family -> vm.updateTypography { it.copy(font = family) } },

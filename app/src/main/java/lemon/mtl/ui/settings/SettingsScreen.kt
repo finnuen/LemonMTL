@@ -33,6 +33,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -327,25 +328,20 @@ fun SettingsScreen(
                             )
                         }
                         Spacer(Modifier.height(8.dp))
-                        OutlineButton(
-                            text = "Instructions profiles",
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { showInstructionProfiles = true },
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "One profile is active at a time: “${settings.instructionProfile}”.",
-                            style = LemonType.tiny,
-                            color = colors.mutedForeground,
-                        )
-                        Spacer(Modifier.height(8.dp))
                         Divider()
                         Spacer(Modifier.height(8.dp))
                         FieldLabel("Instructions")
                         Spacer(Modifier.height(5.dp))
                         var instructions by remember(settings.instructions) { mutableStateOf(settings.instructions) }
-                        // The buttons sit above the field so they are reachable
-                        // without scrolling past a long block of guidance.
+                        // The profiles button names the active one and sits with
+                        // the Save/New pair, above the field, so nothing needs
+                        // scrolling to reach.
+                        OutlineButton(
+                            text = "Instructions profiles: ${settings.instructionProfile}",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { showInstructionProfiles = true },
+                        )
+                        Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlineButton("Save instructions", Modifier.weight(1f)) {
                                 vm.updateSettings { it.copy(instructions = instructions) }
@@ -376,6 +372,17 @@ fun SettingsScreen(
                 }
 
                 SettingsTab.TYPESETTING -> {
+                    // Custom fonts first: they are few and they are what the
+                    // default-style picker below chooses from.
+                    FontsTab(
+                        settings = settings,
+                        onAddLocal = {
+                            fontPicker.launch(arrayOf("font/*", "application/octet-stream", "*/*"))
+                        },
+                        onRemoveLocal = vm::removeLocalFont,
+                        onToggleFavorite = vm::toggleFavoriteFont,
+                    )
+                    Spacer(Modifier.height(12.dp))
                     Card {
                         Text("Default text style", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(2.dp))
@@ -397,7 +404,7 @@ fun SettingsScreen(
                             Spacer(Modifier.height(3.dp))
                             FontPicker(
                                 value = settings.defaultFont,
-                                fonts = FontCatalog.ids(),
+                                fonts = FontCatalog.customIds(),
                                 favorites = settings.favoriteFonts,
                                 modifier = Modifier.fillMaxWidth(),
                                 onSelect = { family ->
@@ -470,16 +477,10 @@ fun SettingsScreen(
                         }
                     }
                     Spacer(Modifier.height(12.dp))
-                    FontsTab(
+                    ApplyDefaultFontCard(
                         settings = settings,
                         projectName = projectName,
                         textCount = textCount,
-                        onAddLocal = {
-                            fontPicker.launch(arrayOf("font/*", "application/octet-stream", "*/*"))
-                        },
-                        onRemoveLocal = vm::removeLocalFont,
-                        onToggleFavorite = vm::toggleFavoriteFont,
-                        onDeleteDownload = vm::removeDownloadedFont,
                         onApplyDefaultFont = vm::applyDefaultFontToProject,
                     )
                 }
@@ -921,16 +922,20 @@ private fun PipelineSection(settings: SettingsState, update: ((SettingsState) ->
 @Composable
 private fun ThresholdRow(label: String, value: Float, onChange: (Float) -> Unit) {
     val colors = LocalLemon.current
+    // The thumb follows the finger, but the setting is written when it lifts:
+    // a touch that slides off the slider leaves the threshold alone.
+    var draft by remember(value) { mutableFloatStateOf(value) }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = LemonType.small, color = colors.foreground, modifier = Modifier.width(64.dp))
         androidx.compose.material3.Slider(
-            value = value,
-            onValueChange = onChange,
+            value = draft,
+            onValueChange = { draft = it },
+            onValueChangeFinished = { onChange(draft) },
             valueRange = 0.05f..0.95f,
             modifier = Modifier.weight(1f),
         )
         Text(
-            String.format(java.util.Locale.US, "%.2f", value),
+            String.format(java.util.Locale.US, "%.2f", draft),
             style = LemonType.tiny,
             color = colors.mutedForeground,
             modifier = Modifier.width(38.dp),

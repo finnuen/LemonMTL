@@ -86,12 +86,15 @@ fun FontPicker(
     val colors = LocalLemon.current
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    val ordered = remember(fonts, favorites, query) {
+    val ordered = remember(fonts, favorites, query, value) {
         val text = query.trim()
+        // The current face stays selectable even when it came from the old
+        // Hugging Face library rather than from the custom list.
+        val choices = if (value.isNotBlank() && value !in fonts) listOf(value) + fonts else fonts
         val matched = if (text.isEmpty()) {
-            fonts
+            choices
         } else {
-            fonts.filter { FontCatalog.label(it).contains(text, ignoreCase = true) }
+            choices.filter { FontCatalog.label(it).contains(text, ignoreCase = true) }
         }
         matched.sortedWith(
             compareBy({ if (it in favorites) 0 else 1 }, { FontCatalog.label(it).lowercase() }),
@@ -138,9 +141,17 @@ fun FontPicker(
                 LemonTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = "Search ${fonts.size} fonts",
+                    placeholder = "Search fonts",
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (fonts.isEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "No custom fonts yet — add a .ttf or .otf in Settings → Fonts.",
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(Modifier.heightIn(max = 440.dp)) {
                     items(ordered, key = { it }) { id ->
