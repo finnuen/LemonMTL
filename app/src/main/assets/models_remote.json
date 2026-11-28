@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/",
-  "total": 742566376,
+  "total": 365073943,
   "models": [
     {
       "file": "layout.tflite",
@@ -13,22 +13,44 @@
       "sha256": "97745889d02c92e3b538d16ecefc5ab7db4b5b2afb93048ab0e6fa3a414175d9"
     },
     {
-      "file": "ocr_encoder.tflite",
+      "file": "hayai_prefill_int4.onnx",
       "label": "OCR",
       "stages": [
         "ocr"
       ],
-      "bytes": 343482600,
-      "sha256": "91f30264b722a316580ac88de3632ace84722397499fc7793a830e5712219a66"
+      "bytes": 137923271,
+      "sha256": "ddb1699aa3a711e06cd1756c7adccb65c2a682720090eff6061ff14e0ace173f",
+      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx"
     },
     {
-      "file": "ocr_textdecoder.tflite",
+      "file": "hayai_decode_int8.onnx",
       "label": "OCR",
       "stages": [
         "ocr"
       ],
-      "bytes": 261728484,
-      "sha256": "34d0279bb5554172ef393747306e0e562f94a554d14508be9e498cbea55b5bb0"
+      "bytes": 87761567,
+      "sha256": "d753e4234d4b271782b16f5fa29b30ab0ddd62467f9070b3646a1c01f4c1286f",
+      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx"
+    },
+    {
+      "file": "hayai_tokenizer.json",
+      "label": "OCR",
+      "stages": [
+        "ocr"
+      ],
+      "bytes": 1247253,
+      "sha256": "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13",
+      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx"
+    },
+    {
+      "file": "pos_embedding.npy",
+      "label": "OCR",
+      "stages": [
+        "ocr"
+      ],
+      "bytes": 786560,
+      "sha256": "39f018f1ad06c8183d0eaa1531186b7241706678304f1bf50814604211ac1039",
+      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx"
     }
   ]
 }

@@ -10,10 +10,11 @@ pipeline; this port reimplements the same workflow in Kotlin and Jetpack Compose
 so it runs on a phone with the same three local models and the AI service of
 your choice for translation.
 
-Everything is in the APK except two models. The editor, inpainting, imports and
-every export work the moment you install it; detection and OCR (708 MB) download
-once from Hugging Face, the first time a run needs them. There is no model
-manager, no companion server, no account: install the APK and open a page.
+Everything is in the APK except the detection and OCR models. The editor,
+inpainting, imports and every export work the moment you install it; detection
+and OCR (about 350 MB) download once from Hugging Face, the first time a run
+needs them. There is no model manager, no companion server, no account: install
+the APK and open a page.
 
 ![Lemon MTL: project list, canvas, processing sheet, properties, pages, export sheet, providers and translation settings](docs/lemon-mtl-overview.png)
 
@@ -214,7 +215,8 @@ the background; undo keeps the last 100 edits of the session.
 ## Requirements
 
 - Android 8.0 (API 26) or newer, arm64 or x86_64.
-- ~1 GB free: a 160 MB APK, and 708 MB of models fetched on the first run.
+- ~600 MB free: a 167 MB APK, and about 359 MB of models fetched on the first
+  run (131 MB detection + 228 MB Hayai OCR).
 - On Android 13+, allow notifications: the processing notification is how a
   long run is kept alive in the background and how its progress is shown.
 - An API key for the translation service, entered once in Settings → Provider.
@@ -228,17 +230,19 @@ the background; undo keeps the last 100 edits of the session.
 
 | Stage | Model | Size | Where |
 |---|---|---|---|
-| Detection | Koharu Layout RF-DETR Seg 2XL (528 px export) | 131 MB | downloaded |
-| OCR | Hayai OCR v2.7 Supernova, split encoder + text decoder | 577 MB | downloaded |
+| Detection | Koharu Layout RF-DETR Seg 2XL (528 px TFLite export) | 131 MB | downloaded |
+| OCR | Hayai OCR v2.7 Supernova, INT4 prefill + INT8 decode ONNX | 228 MB | downloaded |
 | Inpainting | LaMa Manga (512 px int8 ONNX export) | 59 MB | in the APK |
 
-The three downloaded files live in `finnuen/lemon-mtl-models` on Hugging Face and
-land in `Lemon MTL/Models`, verified against the SHA-256 the APK carries, so an
-uninstall does not fetch them again. LaMa, the tokenizer and the patchifier are
-memory-mapped straight out of the APK (`androidResources.noCompress`), not copied
-to storage. The OCR graphs are split so the vision tower runs once per bubble and
-only the decoder repeats per token; the text decoder is re-run per generated
-token because its autoregressive loop is not in the graph.
+The detection graph lives in `finnuen/lemon-mtl-models`; the four OCR files
+(prefill, decode, tokenizer, position table) live in
+`JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`. They land in
+`Lemon MTL/Models`, verified against the SHA-256 the APK carries, so an uninstall
+does not fetch them again. LaMa is memory-mapped straight out of the APK
+(`androidResources.noCompress`), not copied to storage. The ONNX vision prefill
+runs once per bubble and the token decoder repeats per token; at INT4 + INT8 the
+measured cost is about one second per textbox on the emulator. This is the fast
+OCR path: the old TFLite encoder/decoder pair (577 MB) is no longer used.
 
 ## Build
 
@@ -289,6 +293,20 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
 | Inpainting | ~12 s | text removed, balloons clean |
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
+
+### 1.6 — the fast ONNX OCR
+
+- The TFLite OCR pair (`ocr_encoder.tflite` + `ocr_textdecoder.tflite`, 577 MB)
+  is gone. OCR is Hayai v2.7 **INT4 prefill + INT8 decode** ONNX (228 MB), the
+  same models the 1.5 experiment used: on the API 35 emulator all 11 bubbles of
+  the 1125×1600 page were read in about **1 s each** (`やる気出してるの〜!?`,
+  `コちゃんに勝てるわけないでしょ!!`, …).
+- Detection and inpainting are the 1.4 paths again: 528 TFLite detection (46 s
+  for 11 text regions on the emulator) and the bundled LaMa INT8 inpainter
+  (12 regions in 98 s; the flat boxes are filled instantly from their border
+  colour and never reach LaMa).
+- The model selection, hardware-acceleration switch and 1152 ONNX detectors from
+  1.5 were removed on request; 1.5 is kept only as a checkpoint.
 
 The first full page took about two minutes on the emulator. A phone with a
 faster CPU will be quicker; the models are fp32 because TFLite's CPU kernels

@@ -42,6 +42,8 @@ object ModelLibrary {
         val stages: List<String>,
         val bytes: Long,
         val sha256: String,
+        /** A Hugging Face repo to use instead of the manifest's shared base. */
+        val repo: String = "",
     )
 
     @Serializable
@@ -59,6 +61,7 @@ object ModelLibrary {
         val stages: List<String> = emptyList(),
         val bytes: Long = 0,
         val sha256: String = "",
+        val repo: String = "",
     )
 
     private const val INDEX = "models_remote.json"
@@ -96,7 +99,14 @@ object ModelLibrary {
                     }.mapCatching { json.decodeFromString(Manifest.serializer(), it) }.getOrNull()
                     base = baseOverride.ifBlank { manifest?.base.orEmpty() }
                     entries = manifest?.models.orEmpty().map {
-                        Entry(it.file, it.label, it.stages.map(String::lowercase), it.bytes, it.sha256)
+                        Entry(
+                            it.file,
+                            it.label,
+                            it.stages.map(String::lowercase),
+                            it.bytes,
+                            it.sha256,
+                            it.repo,
+                        )
                     }
                     loaded = true
                 }
@@ -151,7 +161,7 @@ object ModelLibrary {
             val target = File(folder, contentName(entry))
             val part = File(folder, contentName(entry) + ".part")
             var lastReport = -1L
-            val ok = fetch(base, entry.file, part) { written ->
+            val ok = fetch(url(entry), part) { written ->
                 if (isCancelled()) return@fetch false
                 // A progress update per 64 KB would spin the UI hundreds of
                 // times a second; one per percent is enough.
@@ -182,14 +192,20 @@ object ModelLibrary {
         return true
     }
 
+    /** The full Hugging Face URL for [entry]: its own repo, or the shared base. */
+    private fun url(entry: Entry): String =
+        if (entry.repo.isBlank()) {
+            base.trimEnd('/') + "/" + encodePath(entry.file)
+        } else {
+            "https://huggingface.co/" + entry.repo + "/resolve/main/" + encodePath(entry.file)
+        }
+
     private fun fetch(
-        base: String,
-        file: String,
+        url: String,
         target: File,
         onChunk: (Long) -> Boolean,
     ): Boolean = runCatching {
-        val url = URL(base + encodePath(file))
-        val connection = (url.openConnection() as HttpURLConnection).apply {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20_000
             // A 328 MB graph on a slow line is minutes, not seconds.
             readTimeout = 300_000
@@ -253,6 +269,12 @@ object ModelLibrary {
         val expected = entries.map(::contentName).toSet()
         val stems = entries.map { it.file.substringBeforeLast('.') }
         folder.listFiles()?.forEach { file ->
+            if (file.isDirectory) {
+                // 1.5 stored models in `Models/<model id>/`; 1.6 keeps the flat
+                // content-named files again. Remove the abandoned folders.
+                file.deleteRecursively()
+                return@forEach
+            }
             if (file.name in expected) return@forEach
             val temporary = file.name.endsWith(".part")
             val previousModel = stems.any { file.name.startsWith("$it-") }
