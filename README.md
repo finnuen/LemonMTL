@@ -299,6 +299,27 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.10.2 — detection in parallel
+
+- **The seven detection passes now run at once on independent model
+  instances.** Each pass has its own `Interpreter`, input buffer and output
+  arrays; the passes share nothing, so two to four can overlap. On a High
+  threading setting with six or more cores, four instances run two threads each;
+  Medium, Low and Off keep the configured count instead of the burst. The model
+  instances are opened in parallel too.
+- **The free-memory cap is real.** Four 131 MB instances on the 2 GB emulator
+  got the process killed; `ActivityManager` free memory now caps the pool at two,
+  three or four instances. A 4-core/2 GB device stays with two runners and about
+  30 s; a 6-core/4 GB device ran **17.5 s** where the sequential path took 45 s,
+  with **the same text, bubble, panel and onomatopoeia counts and the same
+  boxes**, because every pass is still run on the same graph.
+- The passes are not batched through `resizeInput`: XNNPACK's delegate refuses
+  a batch above one on this graph (verified on the host: B=2 fails to allocate).
+- A quantized 528 export is the next lever if a 4-core phone still needs to go
+  below 20 s; the model is float32 today. A 1152 single pass is not a CPU win —
+  its attention is quadratic and it was the 1.5 experiment that OOM-killed the
+  emulator.
+
 ### 1.9 — koharu 0.102's OCR and inpainting
 
 - **OCR reads a page in batches.** Hayai's prefill and token loop are dynamic
@@ -364,11 +385,11 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
 - The model selection, hardware-acceleration switch and 1152 ONNX detectors from
   1.5 were removed on request; 1.5 is kept only as a checkpoint.
 
-A full page on the emulator is now about 65 s: detection ~50 s, OCR ~14 s on a
-page of similarly sized bubbles (or ~20 s when one long strip forces per-crop
-reads), and inpainting under 1 s on flat artwork plus one pass per remaining
-tile. A phone with a faster CPU will be quicker. The detection model is fp32
-because TFLite's CPU kernels reject fp16 convolutions.
+A full page on the 6-core/4 GB emulator is now about 34 s: detection **17.5 s**
+with four runners, OCR ~14 s on a page of similarly sized bubbles (or ~20 s when
+one long strip forces per-crop reads), and inpainting under 1 s on flat artwork
+plus one pass per remaining tile. A phone with a faster CPU will be quicker. The
+detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
 
 ## Verified on 1.0
 

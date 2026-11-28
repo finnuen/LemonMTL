@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.app.ActivityManager
 import org.tensorflow.lite.Interpreter
 import lemon.mtl.model.Box
 import lemon.mtl.model.Pt
@@ -66,35 +67,141 @@ class LayoutDetector(
         val pass: Pass,
     )
 
-    private var interpreter: Interpreter? = null
-    private var inputBuffer: ByteBuffer? = null
+    private val runners = ArrayList<Runner>()
 
-    private var boxesOut = Array(1) { Array(QUERIES) { FloatArray(4) } }
-    private var logitsOut = Array(1) { Array(QUERIES) { FloatArray(CLASSES) } }
-    private var masksOut = Array(1) { Array(MASK_SIDE) { Array(MASK_SIDE) { FloatArray(QUERIES) } } }
+    /**
+     * One model instance, its own input buffer and output arrays. Passes run on
+     * separate runners so the seven inferences overlap; the model's tensors are
+     * not safe to share between threads.
+     */
+    private inner class Runner(threads: Int) {
+        val interpreter = ModelLoader.open(context, "layout.tflite", threads)
+        val inputBuffer = ByteBuffer.allocateDirect(1 * SIZE * SIZE * 3 * 4)
+            .order(ByteOrder.nativeOrder())
+        val boxesOut = Array(1) { Array(QUERIES) { FloatArray(4) } }
+        val logitsOut = Array(1) { Array(QUERIES) { FloatArray(CLASSES) } }
+        val masksOut = Array(1) { Array(MASK_SIDE) { Array(MASK_SIDE) { FloatArray(QUERIES) } } }
 
-    private fun engine(): Interpreter {
-        interpreter?.let { return it }
-        val opened = ModelLoader.open(context, "layout.tflite", threads)
-        inputBuffer = ByteBuffer.allocateDirect(1 * SIZE * SIZE * 3 * 4).order(ByteOrder.nativeOrder())
-        boxesOut = Array(1) { Array(QUERIES) { FloatArray(4) } }
-        logitsOut = Array(1) { Array(QUERIES) { FloatArray(CLASSES) } }
-        masksOut = Array(1) { Array(MASK_SIDE) { Array(MASK_SIDE) { FloatArray(QUERIES) } } }
-        interpreter = opened
-        return opened
+        fun close() {
+            runCatching { interpreter.close() }
+        }
+    }
+
+    /** Model instances the free memory can hold: each costs its mapped weights and workspace. */
+    private fun memoryRunnerCap(): Int {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return 2
+        val info = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        if (info.lowMemory) return 1
+        val available = info.availMem / (1024 * 1024)
+        return when {
+            available >= 2000 -> 4
+            available >= 1200 -> 3
+            else -> 2
+        }
+    }
+
+    /**
+     * A runner pool sized to the device. On a High setting with six or more
+     * cores, four runners two threads each overlap the seven passes (two waves);
+     * below that the configured thread count is kept. The free-memory cap can
+     * lower the count, and the runners are opened together because opening four
+     * interpreters in a row cost seconds the page did not need.
+     */
+    private fun runnersFor(passCount: Int): List<Runner> {
+        if (runners.isNotEmpty()) return runners
+        val cores = Threading.cores
+        // High threading buys a wider burst: a phone with eight cores runs four
+        // models two threads each, which halves the waves. Medium and below keep
+        // the configured count, so a battery-saving setting still applies.
+        val budget = if (threads >= 5) minOf(cores, 8) else threads
+        var count: Int
+        var perRunner: Int
+        when {
+            budget >= 6 -> {
+                count = minOf(passCount, MAX_RUNNERS)
+                perRunner = 2
+            }
+
+            budget == 5 -> {
+                count = minOf(passCount, MAX_RUNNERS)
+                perRunner = 1
+            }
+
+            else -> {
+                count = minOf(passCount, maxOf(1, budget), MAX_RUNNERS)
+                perRunner = 1
+            }
+        }
+        // Four model instances are comfortable on a phone with memory to spare
+        // and were enough to get the emulator killed, so the free-memory cap is
+        // the difference between a parallel detection and a dead process.
+        val memoryCap = memoryRunnerCap()
+        count = minOf(count, memoryCap).coerceAtLeast(1)
+        // On a four-core device, two passes two threads each beat four passes
+        // one thread each in the measured emulator run.
+        if (budget == 4 && count > 2) {
+            count = 2
+            perRunner = 2
+        }
+        // Opening four interpreters one after another costs a few seconds the
+        // page did not need; they are independent, so they load together.
+        val created = java.util.Collections.synchronizedList(ArrayList<Runner>(count))
+        val setup = java.util.concurrent.Executors.newFixedThreadPool(count)
+        val tasks = (0 until count).map {
+            setup.submit {
+                try {
+                    created += Runner(perRunner)
+                } catch (error: Throwable) {
+                    PipelineLog.line("detection: one runner failed; ${error.message}")
+                }
+            }
+        }
+        tasks.forEach { runCatching { it.get() } }
+        setup.shutdown()
+        if (created.isEmpty()) created += Runner(maxOf(1, threads))
+        runners += created
+        PipelineLog.line(
+            "detection: ${created.size} runner(s) x $perRunner thread(s) on $cores core(s), " +
+                "budget $budget, memory cap $memoryCap",
+        )
+        return runners
     }
 
     fun detect(source: Bitmap): Result {
         val started = System.currentTimeMillis()
-        engine()
         val passes = passesFor(source)
-        val hits = ArrayList<Hit>(passes.size * 24)
+        val pool = runnersFor(passes.size)
+        val hits = java.util.Collections.synchronizedList(ArrayList<Hit>(passes.size * 24))
+        val timings = LongArray(passes.size)
+        val queue = java.util.concurrent.ArrayBlockingQueue<Runner>(pool.size).apply {
+            addAll(pool)
+        }
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(pool.size)
+        try {
+            val futures = passes.mapIndexed { index, pass ->
+                executor.submit {
+                    val runner = queue.take()
+                    val passStarted = System.currentTimeMillis()
+                    try {
+                        val found = runPass(runner, source, pass)
+                        hits.addAll(found)
+                        timings[index] = System.currentTimeMillis() - passStarted
+                    } finally {
+                        queue.put(runner)
+                    }
+                }
+            }
+            futures.forEach { it.get() }
+        } finally {
+            executor.shutdown()
+        }
         val passTimings = StringBuilder()
-        for (pass in passes) {
-            val passStarted = System.currentTimeMillis()
-            hits += runPass(source, pass)
+        for (index in passes.indices) {
+            val pass = passes[index]
             passTimings.append(pass.width).append('x').append(pass.height)
-                .append(':').append(System.currentTimeMillis() - passStarted).append(' ')
+                .append(':').append(timings[index]).append(' ')
         }
 
         // Text: every pass contributes, and a box found partially by one pass
@@ -250,7 +357,7 @@ class LayoutDetector(
         return passes
     }
 
-    private fun runPass(source: Bitmap, pass: Pass): List<Hit> {
+    private fun runPass(runner: Runner, source: Bitmap, pass: Pass): List<Hit> {
         val crop = if (pass.isFull && pass.width == source.width && pass.height == source.height) {
             source
         } else {
@@ -262,7 +369,7 @@ class LayoutDetector(
         scaled.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
         if (scaled !== source) scaled.recycle()
 
-        val buffer = inputBuffer!!.also { it.rewind() }
+        val buffer = runner.inputBuffer.also { it.rewind() }
         for (index in 0 until SIZE * SIZE) {
             val color = pixels[index]
             buffer.putFloat(((Color.red(color) / 255f) - 0.485f) / 0.229f)
@@ -271,9 +378,9 @@ class LayoutDetector(
         }
         buffer.rewind()
 
-        engine().runForMultipleInputsOutputs(
+        runner.interpreter.runForMultipleInputsOutputs(
             arrayOf<Any>(buffer),
-            hashMapOf<Int, Any>(0 to boxesOut, 1 to logitsOut, 2 to masksOut),
+            hashMapOf<Int, Any>(0 to runner.boxesOut, 1 to runner.logitsOut, 2 to runner.masksOut),
         )
 
         // Desktop takes the best 160 of the 300x5 query/class pairs first, then
@@ -282,7 +389,7 @@ class LayoutDetector(
         val scores = FloatArray(QUERIES * CLASSES)
         for (query in 0 until QUERIES) {
             for (label in 0 until CLASSES) {
-                scores[query * CLASSES + label] = sigmoid(logitsOut[0][query][label])
+                scores[query * CLASSES + label] = sigmoid(runner.logitsOut[0][query][label])
             }
         }
         val ranked = scores.indices.sortedByDescending { scores[it] }.take(NUM_SELECT)
@@ -294,7 +401,7 @@ class LayoutDetector(
             if (label == CLASS_BACKGROUND) continue
             val score = scores[index]
             if (score <= thresholdFor(label)) continue
-            val raw = boxesOut[0][query]
+            val raw = runner.boxesOut[0][query]
             val box = Box(
                 (pass.left + raw[0] * pass.width - raw[2] * pass.width / 2f).coerceIn(0f, source.width.toFloat()),
                 (pass.top + raw[1] * pass.height - raw[3] * pass.height / 2f).coerceIn(0f, source.height.toFloat()),
@@ -303,17 +410,17 @@ class LayoutDetector(
             )
             if (box.width < 2f || box.height < 2f) continue
             if (label != CLASS_TEXT && !pass.isFull) continue
-            val mask = if (label == CLASS_TEXT || label == CLASS_BUBBLE) planeOf(query) else null
+            val mask = if (label == CLASS_TEXT || label == CLASS_BUBBLE) planeOf(runner, query) else null
             hits += Hit(label, score, box, mask, pass)
         }
         return hits
     }
 
-    private fun planeOf(query: Int): FloatArray {
+    private fun planeOf(runner: Runner, query: Int): FloatArray {
         val plane = FloatArray(MASK_SIDE * MASK_SIDE)
         for (y in 0 until MASK_SIDE) {
             for (x in 0 until MASK_SIDE) {
-                plane[y * MASK_SIDE + x] = masksOut[0][y][x][query]
+                plane[y * MASK_SIDE + x] = runner.masksOut[0][y][x][query]
             }
         }
         return plane
@@ -419,9 +526,8 @@ class LayoutDetector(
     private fun sigmoid(value: Float): Float = 1f / (1f + exp(-value))
 
     fun close() {
-        interpreter?.close()
-        interpreter = null
-        inputBuffer = null
+        for (runner in runners) runner.close()
+        runners.clear()
     }
 
     private companion object {
@@ -447,6 +553,8 @@ class LayoutDetector(
         const val TARGET_TILE = 700
         /** Six tiles plus the whole page is the ceiling: seven inferences. */
         const val MAX_TILES = 6
+        /** Model instances the passes may run on at once. */
+        const val MAX_RUNNERS = 4
     }
 }
 

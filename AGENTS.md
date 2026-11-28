@@ -201,7 +201,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   eight crops padded to the longest patch grid), and one crop at a time when
   one long strip would pad the rest. The ONNX Hayai path reads a textbox in
   about one second at INT4 + INT8 on the emulator; the token decode is serial,
-  so do not promise linear speedups for it.
+  so do not promise linear speedups for it. Detection is the exception: on a
+  High setting with six or more cores its runner pool opens four models and may
+  use eight threads briefly, because pass-level parallelism scales where a
+  single pass's threads stop. Medium and below keep the configured count.
 - **No gallery spam.** `ProjectRepository` writes `.nomedia` into the public
   root and drops any MediaStore rows already indexed under it; the files stay.
   Exported PNGs are outside that root and still show in the gallery.
@@ -613,15 +616,24 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   is the one access check (all-files on API 30+, WRITE permission below); the
   settings mirror uses it too, because a mirror that only knew about API 30+
   silently skipped Android 8 and 9.
-- **Detection runs in tiles.** `LayoutDetector` opens `layout.tflite`, which is
-  fixed at 528x528; the desktop checkpoint runs at 1152. A page bigger than 900
-  px is therefore also run on a 2x3 grid of overlapping tiles (six passes plus
-  the whole page), and text boxes from every pass are merged (IoU >= 0.35 or
-  one box 60 % inside the other, union growth capped at 1.8x). Without tiles a
-  phone page is squashed to 0.47x0.33 and small narration is lost. Bubbles come
-  from every pass and are de-duplicated by containment; panels and
-  onomatopoeia come from the whole-page pass. Do not "simplify" this back to a
-  single pass: that is the bug this replaced.
+- **Detection runs in tiles, in parallel.** `LayoutDetector` opens
+  `layout.tflite`, fixed at 528x528; the desktop checkpoint runs at 1152. A page
+  bigger than 900 px is therefore also run on a 2x3 grid of overlapping tiles
+  (six passes plus the whole page), and text boxes from every pass are merged
+  (IoU >= 0.35 or one box 60 % inside the other, union growth capped at 1.8x).
+  Without tiles a phone page is squashed to 0.47x0.33 and small narration is
+  lost. Bubbles, panels and onomatopoeia come from the whole-page pass; text
+  comes from every pass. Do not "simplify" this back to a single pass: that is
+  the bug this replaced.
+  The seven passes now run on a pool of independent `Interpreter`s (each pass
+  has its own tensors, so they cannot share one): four runners two threads each
+  on a High 6+ core device, fewer below, capped by `ActivityManager` free memory
+  because four 131 MB models on a 2 GB emulator got the process killed. The
+  interpreters are opened in parallel too. Measured on a 6-core/4 GB emulator:
+  45 s sequential, 17.5 s with four runners, same boxes and regions. Medium/Low
+  keep the configured thread count instead of the eight-thread burst.
+  Do not batch the passes through `resizeInput`: XNNPACK's delegate refuses a
+  batch above one on this graph.
 - **The inpaint mask is lettering, not boxes.** `TextMask.build` stamps each
   text instance mask (bilinear from the 132-cell plane), clips it to the
   balloon polygon it belongs to (1.5 px inside the edge) and closes it by two
@@ -862,8 +874,11 @@ implementing `Translator` and a branch in `Translation.create`.
   model. The model is still fixed at 512, so a component larger than that is
   scaled inside its tile, and koharu's 800 px whole-window quality would need a
   dynamic-shape LaMa export (pad to a few sizes, or ORT re-plans per shape).
-- Detection costs seven inferences per page once tiling kicks in (about 45 s on
-  the emulator at 4 threads, much less on a phone's big cores).
+- Detection is seven 528 inferences per page once tiling kicks in; the runner
+  pool brings a 6-core/4 GB emulator from ~45 s to ~17.5 s. A 4-core/2 GB device
+  still uses two runners and stays near 30 s, and a page of very small text can
+  need all seven passes. The model is float32, so a quantized 528 export is the
+  next large lever; a 1152 single pass is a GPU-class shape, not a CPU win.
 - Vertical CJK is a simple column layout, not full HarfBuzz shaping.
 - The Hayai ONNX repo's `tokenizer.json` answers `EntryNotFound` even with
   `?download=true`, so the tokenizer and position table are bundled and only
