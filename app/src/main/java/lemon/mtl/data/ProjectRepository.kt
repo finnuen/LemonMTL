@@ -69,26 +69,100 @@ class ProjectRepository(private val context: Context) {
         if (hasPublicAccess()) PhoneStorage.root(context).apply { mkdirs() } else context.filesDir
 
     /**
-     * The translation instructions ("optional guidance") as a plain file the
-     * user can edit: `Lemon MTL/Instructions.txt` beside the project folders, or
-     * the private copy until file access is granted. One file for the app, not
-     * one per project.
+     * The translation guidance ("optional guidance") as plain files the user can
+     * edit: one per profile in `Lemon MTL/Instructions/<profile>.txt` beside the
+     * project folders, or the private copy until file access is granted. One
+     * folder for the app, not one per project.
      */
-    fun instructionsFile(): File =
-        if (hasPublicAccess()) {
-            File(PhoneStorage.root(context).apply { mkdirs() }, "Instructions.txt")
-        } else {
-            File(context.filesDir, "Instructions.txt")
-        }
+    fun instructionsDir(): File = File(storageRoot(), INSTRUCTIONS_DIR).apply { mkdirs() }
 
-    fun readInstructions(): String? {
-        val file = instructionsFile()
+    /** Where an earlier build kept its single guidance file. */
+    private fun legacyInstructionsFile(): File = File(storageRoot(), "Instructions.txt")
+
+    /**
+     * Brings earlier guidance into the profile folder: the one file an earlier
+     * build kept at `Lemon MTL/Instructions.txt` becomes `Default.txt` (a
+     * rename, not a copy), and profiles created in the private folder before
+     * file access was granted are copied out. Idempotent, so it runs at launch
+     * and on every resume.
+     */
+    fun migrateInstructions() {
+        val legacy = legacyInstructionsFile()
+        if (legacy.isFile) {
+            val target = instructionFile(DEFAULT_INSTRUCTION_PROFILE)
+            if (!target.exists()) {
+                if (runCatching { legacy.renameTo(target) }.getOrDefault(false)) {
+                    PipelineLog.line("storage: moved Instructions.txt into Instructions/")
+                } else {
+                    // A rename can fail across a mount; the text still has to survive.
+                    runCatching { target.writeText(legacy.readText().removePrefix("\uFEFF"), Charsets.UTF_8) }
+                }
+            }
+        }
+        // Profiles made before the grant live in the private folder; copy them
+        // out now that they can sit beside the projects. Never overwrite one
+        // already in public storage.
+        if (hasPublicAccess()) {
+            val privateDir = File(context.filesDir, INSTRUCTIONS_DIR)
+            val publicDir = instructionsDir()
+            privateDir.listFiles()?.forEach { file ->
+                if (!file.isFile) return@forEach
+                val target = File(publicDir, file.name)
+                if (!target.exists()) runCatching { file.copyTo(target, overwrite = false) }
+            }
+        }
+    }
+
+    /** The profiles on disk, by file name, sorted for a stable list. */
+    fun instructionProfiles(): List<String> =
+        instructionsDir().listFiles()
+            ?.filter { it.isFile && it.extension.equals("txt", ignoreCase = true) }
+            ?.map { it.nameWithoutExtension }
+            ?.sortedBy { it.lowercase() }
+            ?: emptyList()
+
+    fun readInstructions(profile: String): String? {
+        val file = instructionFile(profile)
         if (!file.isFile) return null
         return runCatching { file.readText().removePrefix("\uFEFF") }.getOrNull()
     }
 
-    fun writeInstructions(text: String) {
-        runCatching { instructionsFile().writeText(text, Charsets.UTF_8) }
+    fun writeInstructions(profile: String, text: String) {
+        runCatching { instructionFile(profile).writeText(text, Charsets.UTF_8) }
+    }
+
+    /**
+     * Renames a profile's file. Returns the name it ended up with (a profile
+     * name is a file name, so it is cleaned like one), or null when there is
+     * nothing to rename or the name is taken.
+     */
+    fun renameInstructionProfile(from: String, to: String): String? {
+        val source = instructionFile(from)
+        if (!source.isFile) return null
+        val target = instructionFile(to)
+        if (target.absolutePath == source.absolutePath) return source.nameWithoutExtension
+        if (target.exists()) return null
+        return if (runCatching { source.renameTo(target) }.getOrDefault(false)) {
+            target.nameWithoutExtension
+        } else {
+            null
+        }
+    }
+
+    fun deleteInstructionProfile(profile: String) {
+        runCatching { instructionFile(profile).delete() }
+    }
+
+    /** A profile's file; the name is cleaned so it cannot leave the folder. */
+    private fun instructionFile(profile: String): File {
+        val name = profile.trim()
+            .map { if (it in "<>:\"/\\|?*" || it.isISOControl()) '_' else it }
+            .joinToString("")
+            .trim()
+            .trimEnd('.')
+            .ifBlank { DEFAULT_INSTRUCTION_PROFILE }
+            .take(60)
+        return File(instructionsDir(), "$name.txt")
     }
 
     private fun root(): File {
@@ -487,8 +561,12 @@ class ProjectRepository(private val context: Context) {
         return candidate
     }
 
-    private companion object {
-        const val FONT_MANIFEST = "fonts.txt"
-        const val PROJECTS = "Projects"
+    companion object {
+        private const val FONT_MANIFEST = "fonts.txt"
+        private const val PROJECTS = "Projects"
+        private const val INSTRUCTIONS_DIR = "Instructions"
+
+        /** The profile a fresh install starts in, and the one the old file became. */
+        const val DEFAULT_INSTRUCTION_PROFILE = "Default"
     }
 }

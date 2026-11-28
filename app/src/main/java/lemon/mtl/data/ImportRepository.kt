@@ -68,7 +68,9 @@ class ImportRepository(
         if (rows.isEmpty()) return null
         val result = TranslationCsv.apply(project, rows)
         projects.save(result.project)
-        return result
+        // The sheet carries the guidance beside the table; the same file can be
+        // read back as an instructions file.
+        return result.copy(instructions = TranslationCsv.instructionsOf(text))
     }
 
     // ---- project archive ---------------------------------------------------

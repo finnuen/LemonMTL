@@ -3,7 +3,12 @@ package lemon.mtl.export
 /** What an export produces. */
 enum class ExportFormat(val label: String, val detail: String, val folder: String) {
     IMAGES("Images", "One image per page, numbered like koharu's.", "Images"),
-    CBZ("Comic archive", "A single .cbz holding the rendered pages in order.", "Comic Archive"),
+    CBZ(
+        "Comic archive",
+        "A single .cbz holding the rendered pages in order. You can simply rename the file to .zip " +
+            "if you need it to be .zip.",
+        "Comic Archive",
+    ),
     KOHARU(
         "Koharu desktop",
         "A .khr project for koharu desktop 0.84.0 or newer. Textbox placement may differ slightly.",

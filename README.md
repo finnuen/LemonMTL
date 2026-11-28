@@ -131,14 +131,23 @@ per-layer font, colour, outline, alignment and writing direction.
   for every project. The sheet reopens on the format, pixels and quality you last
   exported with; PNG (lossless) shows "lossless" where JPEG and WebP show the
   quality box, because a PNG has no quality to set. The `.csv` carries the
-  translation instructions above the header, so one file is ready to hand to a
-  chatbot. A folder picked with the system picker is kept across restarts and
-  receives the same tree; the reset arrow beside the location returns to the
-  default.
+  translation instructions above the header and asks the chatbot for
+  `<project>_translated.csv`, so one file is ready to hand to a chatbot and the
+  returned name says which project it belongs to. A folder picked with the
+  system picker is kept across restarts and receives the same tree; the reset
+  arrow beside the location returns to the default. **The project list exports
+  too**: tick projects (the same tick as the pages rail, with Select all) and
+  press Export beside Create and Import; the sheet offers the same formats and
+  writes every ticked project in full.
 - **Import** (drawer) takes images, ZIP/CBZ page archives, Lemon MTL project
   `.zip` archives (page order and layers come from the scene file, masks are not
   pages), a koharu desktop `.khr` project, and a translated `.csv` from a
-  chatbot, which fills the matching bubbles' translations.
+  chatbot, which fills the matching bubbles' translations. **The project list
+  takes a batch**: pick several files and every one is imported, staying on the
+  list; a `.csv` there is applied to the project its file name names
+  (`<project>_translated.csv` or `<project>.csv`), so a chapter's sheets land
+  without opening each project. A returned sheet's `#` instruction rows are also
+  read back into the active instructions profile.
 - **Activity** strip: what is running, page progress, and a stop button.
 - **Background processing**: a run or export continues with the app in the
   background or the screen off - it runs in a foreground service, shown as a
@@ -162,7 +171,7 @@ Lemon MTL/Exports/Lemon MTL project/<project name>.zip
 Lemon MTL/Exports/OCR texts/<project name>.csv
 Lemon MTL/Fonts/      the faces downloaded from the library and the ones you import
 Lemon MTL/settings.json  every preference except API keys
-Lemon MTL/Instructions.txt
+Lemon MTL/Instructions/<profile>.txt   the translation guidance, one file per profile
 ```
 
 So the export address is always the same, whatever the project is called: pick
@@ -180,10 +189,14 @@ a file manager, and a page meant to be seen is shared from there. The export
 `key,page,index,source,translation`, one row per bubble; the instruction lines
 above the header are quoted `#` rows, and the importer skips them.
 
-`Lemon MTL/Instructions.txt` sits next to the project folders and holds the
-**translation instructions** — the optional guidance under Settings →
-Translation. Edit it in any text editor; the app reads it when it returns to the
-foreground, and saving in Settings writes the same file.
+`Lemon MTL/Instructions/` holds the **translation instructions** — the optional
+guidance under Settings → Translation — one `<profile>.txt` file per profile.
+The `[Instructions profiles]` button lists them; **New profile** (beside Save
+instructions, above the field) saves what is typed and starts a blank one.
+Edit any of the files in a text editor; the app reads the active one when it
+returns to the foreground, and saving in Settings writes the same file. An
+earlier single `Lemon MTL/Instructions.txt` is moved to `Instructions/Default.txt`
+on the first launch.
 
 `Lemon MTL/settings.json` holds the app's own settings — theme, languages,
 provider and model choices, favourites, colour history, fonts, thresholds,
@@ -390,7 +403,7 @@ reject fp16 convolutions.
   dialog; the project *folder* is renamed with it (verified: "04 (2)" became
   `Neko chapter1` on disk), and a clash still gets " (2)".
 - **Projects moved into `Lemon MTL/Projects/`.** The app's folder now reads
-  `Exports`, `Fonts`, `Instructions.txt`, `Projects`, `settings.json`; folders an
+  `Exports`, `Fonts`, `Instructions`, `Projects`, `settings.json`; folders an
   earlier build left loose are moved in on first launch, and only a folder with a
   `project.json` is treated as a project. Verified on the emulator: all four
   existing projects appeared under `Projects/` with nothing else touched.

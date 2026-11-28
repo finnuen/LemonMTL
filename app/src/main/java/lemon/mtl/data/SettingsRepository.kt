@@ -121,6 +121,15 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString("instructions", "") ?: ""
         set(value) = prefs.edit().putString("instructions", value).apply()
 
+    /**
+     * Which instructions profile is active. The text itself lives in
+     * `Lemon MTL/Instructions/<profile>.txt`; this is only the pointer, so an
+     * uninstall keeps the profiles and the next install resumes the same one.
+     */
+    var instructionProfile: String
+        get() = prefs.getString("instruction_profile", "Default") ?: "Default"
+        set(value) = prefs.edit().putString("instruction_profile", value).apply()
+
     var sendPageImage: Boolean
         get() = prefs.getBoolean("send_page_image", false)
         set(value) = prefs.edit().putBoolean("send_page_image", value).apply()

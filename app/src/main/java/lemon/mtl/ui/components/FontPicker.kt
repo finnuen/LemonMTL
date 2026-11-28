@@ -95,7 +95,7 @@ fun FontPicker(
         }
         matched.sortedWith(
             compareBy({ if (it in favorites) 0 else 1 }, { FontCatalog.label(it).lowercase() }),
-        ).take(if (text.isEmpty()) 80 else 200)
+        )
     }
 
     Box(modifier) {

@@ -50,8 +50,9 @@ class CanvasGestureHost(
     var sample: (Offset) -> Long? = { null }
     /** Layer whose drawn text is at a page point, or null; see [hitText]. */
     var textAt: (Float, Float, Float) -> String? = { _, _, _ -> null }
-    /** An inline editor is open; a touch outside it closes it first. */
-    var editing: Boolean = false
+    /** The layer whose inline editor is open, or null. A touch on the canvas
+     *  closes it first — except on that layer's own resize/rotate grips. */
+    var editingId: String? = null
     var onExitEdit: () -> Unit = {}
     var onEditText: (String) -> Unit = {}
     /** Long press on a box: show its Select / Hide / Delete menu at a screen point. */
@@ -97,15 +98,6 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             val down = awaitFirstDown(requireUnconsumed = false)
             val viewport = host.viewport
             val interaction = host.interaction
-            // A touch on the canvas finishes an open inline editor. It also
-            // ends the gesture there: the tap was aimed at the zoomed-in view,
-            // so interpreting it after the viewport snaps back would select
-            // whatever happens to sit under the finger at the old zoom.
-            val dismissed = host.editing
-            if (dismissed) {
-                host.editing = false
-                host.onExitEdit()
-            }
             val startPage = viewport.toPage(down.position)
             var last = down.position
             var transformed = false
@@ -124,9 +116,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
 
             interaction.reset()
 
-            if (dismissed) {
-                mode = Mode.NONE
-            } else when (host.tool) {
+            when (host.tool) {
                 Tool.SELECT -> {
                     val single = host.selectedTexts.singleOrNull()
                     // The rotate grip sits above the box, so it is checked
@@ -139,7 +129,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         offset = ROTATE_GRIP_DP.dp.toPx() / viewport.scale,
                         radius = HANDLE_TOUCH_DP.dp.toPx() / viewport.scale,
                     )
-                    if (onRotateGrip && single != null) {
+                    if (onRotateGrip) {
                         val layer = host.page.text.firstOrNull { it.id == single }
                         if (layer != null) {
                             val frame = Frames.resolve(layer, host.page)
@@ -225,6 +215,21 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                 }
             }
 
+            // A touch on the canvas finishes an open inline editor, except on
+            // the edited box's own resize or rotate grip: that is how the box
+            // is adjusted while its text is being typed. A tap that does close
+            // the editor is not interpreted at all — it was aimed at the
+            // zoomed-in view, and the viewport snaps back on the way out.
+            val editedId = host.editingId
+            val onEditedGrip = editedId != null && layerId == editedId &&
+                (mode == Mode.RESIZE || mode == Mode.ROTATE)
+            if (editedId != null && !onEditedGrip) {
+                host.editingId = null
+                host.onExitEdit()
+                mode = Mode.NONE
+                interaction.reset()
+            }
+
             // A press that rests on a box opens its menu. The job is a child of
             // this pointer scope, so a pinch or the end of the gesture cancels
             // it with the gesture. Any real travel cancels it first: holding
@@ -269,14 +274,19 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     when (mode) {
                         Mode.PAN -> viewport.panBy(delta)
                         Mode.DRAG -> {
-                            interaction.dragDelta = total
-                            // Hide the layer and draw it live only once the drag
-                            // is real; a plain tap must not cost a re-render.
-                            if (interaction.draggingId == null && total.getDistance() > 3f) {
-                                interaction.draggingId = layerId
-                                // The press no longer selects, so a drag that
-                                // turns out to be a drag selects its box now.
-                                if (!hitWasSelected) layerId?.let { host.onSelect(it, false) }
+                            if (!hitWasSelected) {
+                                // A box moves only once it is selected: a pan
+                                // that happens to start on lettering pans the
+                                // page instead of dragging the box with it.
+                                viewport.panBy(delta)
+                            } else {
+                                interaction.dragDelta = total
+                                // Hide the layer and draw it live only once the
+                                // drag is real; a plain tap must not cost a
+                                // re-render.
+                                if (interaction.draggingId == null && total.getDistance() > 3f) {
+                                    interaction.draggingId = layerId
+                                }
                             }
                         }
                         Mode.RESIZE -> {
@@ -343,7 +353,9 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         val id = layerId
                         val dx = interaction.dragDelta.x / viewport.scale
                         val dy = interaction.dragDelta.y / viewport.scale
-                        if (id != null && (abs(dx) > 0.5f || abs(dy) > 0.5f)) host.onMove(id, dx, dy)
+                        if (id != null && hitWasSelected && (abs(dx) > 0.5f || abs(dy) > 0.5f)) {
+                            host.onMove(id, dx, dy)
+                        }
                     }
                     Mode.RESIZE -> {
                         val id = layerId

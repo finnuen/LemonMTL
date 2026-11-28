@@ -24,11 +24,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -47,6 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Project
+import lemon.mtl.export.ExportFormat
+import lemon.mtl.export.ExportImageFormat
 import lemon.mtl.ui.components.CountPill
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.GhostIconButton
@@ -55,13 +60,18 @@ import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.SettingsState
 
 @Composable
 fun StartScreen(
     projects: List<Project>,
+    settings: SettingsState,
     onOpen: (Project) -> Unit,
     onCreate: (String) -> Unit,
     onImportProject: (List<Uri>) -> Unit,
+    onExportProjects: (Set<String>, ExportFormat, ExportImageFormat, Int) -> Unit,
+    onExportFolderChosen: (Uri) -> Unit,
+    onResetExportFolder: () -> Unit,
     onDelete: (Project) -> Unit,
     onRename: (Project, String) -> Unit,
     onSettings: () -> Unit,
@@ -85,10 +95,20 @@ fun StartScreen(
     var pendingRename by remember { mutableStateOf<Project?>(null) }
     var renameText by remember { mutableStateOf("") }
     var confirmingClose by remember { mutableStateOf(false) }
+    var selectedProjects by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showExport by remember { mutableStateOf(false) }
 
+    // A batch pick imports everything and stays here; a single file opens.
     val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) onImportProject(listOf(uri)) }
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> if (uris.isNotEmpty()) onImportProject(uris) }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri -> if (uri != null) onExportFolderChosen(uri) }
+
+    // A selection cannot outlive its project: drop ids the list no longer has.
+    val selected = selectedProjects intersect projects.map { it.id }.toSet()
 
     Column(
         modifier = Modifier
@@ -192,8 +212,9 @@ fun StartScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
-                // Create and Import share one row: both start a workspace, so
-                // they read as a pair. Import stays enabled with no name typed.
+                // Create, Import and Export share one row: they are the three
+                // things the list is for. Import takes a batch; Export acts on
+                // the projects ticked below and is dimmed until there are some.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryButton(
                         text = "Create",
@@ -210,6 +231,13 @@ fun StartScreen(
                         icon = Icons.Filled.Add,
                         modifier = Modifier.weight(1f),
                         onClick = { importLauncher.launch(arrayOf("*/*")) },
+                    )
+                    PrimaryButton(
+                        text = "Export",
+                        icon = Icons.Filled.IosShare,
+                        enabled = selected.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        onClick = { showExport = true },
                     )
                 }
                 Spacer(Modifier.height(10.dp))
@@ -241,7 +269,32 @@ fun StartScreen(
                 Text("Your projects", style = LemonType.label, color = colors.foreground)
                 Spacer(Modifier.width(8.dp))
                 CountPill(projects.size.toString())
+                if (selected.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text("${selected.size} selected", style = LemonType.tiny, color = colors.mutedForeground)
+                }
                 Spacer(Modifier.weight(1f))
+                if (projects.isNotEmpty()) {
+                    // One tick for every project, or a way to clear them again;
+                    // same rule as the pages rail.
+                    val allTicked = selected.containsAll(projects.map { it.id })
+                    Text(
+                        if (allTicked) "Deselect all" else "Select all",
+                        style = LemonType.tiny,
+                        color = colors.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                selectedProjects = if (allTicked) {
+                                    emptySet()
+                                } else {
+                                    projects.map { it.id }.toSet()
+                                }
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
                 Text("Lemon MTL $version", style = LemonType.tiny, color = colors.mutedForeground)
             }
 
@@ -274,7 +327,15 @@ fun StartScreen(
                     items(projects, key = { it.id }) { project ->
                         ProjectRow(
                             project = project,
+                            ticked = project.id in selected,
                             onOpen = { onOpen(project) },
+                            onTick = {
+                                selectedProjects = if (project.id in selected) {
+                                    selected - project.id
+                                } else {
+                                    selected + project.id
+                                }
+                            },
                             onDelete = { pendingDelete = project },
                             onRename = {
                                 renameText = project.name
@@ -379,6 +440,22 @@ fun StartScreen(
             containerColor = colors.popover,
         )
     }
+
+    if (showExport) {
+        val chosen = projects.filter { it.id in selected }
+        ProjectExportSheet(
+            projectCount = chosen.size,
+            pageCount = chosen.sumOf { it.pages.size },
+            settings = settings,
+            onDismiss = { showExport = false },
+            onPickFolder = { folderPicker.launch(null) },
+            onResetFolder = onResetExportFolder,
+            onExport = { format, imageFormat, quality ->
+                onExportProjects(selected, format, imageFormat, quality)
+                showExport = false
+            },
+        )
+    }
 }
 
 private fun projectListHeight(count: Int) = (count.coerceAtMost(6) * 60 + 8).dp
@@ -477,11 +554,19 @@ private fun ModelBanner(
 }
 
 @Composable
-private fun ProjectRow(project: Project, onOpen: () -> Unit, onDelete: () -> Unit, onRename: () -> Unit) {
+private fun ProjectRow(
+    project: Project,
+    ticked: Boolean,
+    onOpen: () -> Unit,
+    onTick: () -> Unit,
+    onDelete: () -> Unit,
+    onRename: () -> Unit,
+) {
     val colors = LocalLemon.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(if (ticked) colors.foreground.copy(alpha = 0.07f) else androidx.compose.ui.graphics.Color.Transparent)
             .clickable { onOpen() }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -504,6 +589,13 @@ private fun ProjectRow(project: Project, onOpen: () -> Unit, onDelete: () -> Uni
                 color = colors.mutedForeground,
             )
         }
+        GhostIconButton(
+            if (ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+            if (ticked) "Deselect project" else "Select project",
+            size = 32,
+            tint = if (ticked) colors.primary else colors.mutedForeground,
+            onClick = onTick,
+        )
         GhostIconButton(Icons.Filled.Edit, "Rename project", size = 32, tint = colors.mutedForeground, onClick = onRename)
         GhostIconButton(Icons.Filled.Delete, "Delete project", size = 32, tint = colors.mutedForeground, onClick = onDelete)
     }

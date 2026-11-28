@@ -146,9 +146,22 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
 
                     else -> StartScreen(
                         projects = state.projects,
+                        settings = settings,
                         onOpen = { vm.openProject(it) },
                         onCreate = { vm.createProject(it) },
                         onImportProject = { uris -> vm.importProject(uris) },
+                        onExportProjects = { ids, format, imageFormat, quality ->
+                            vm.exportProjects(ids, format, imageFormat, quality)
+                        },
+                        onExportFolderChosen = { uri ->
+                            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            // Without the persisted grant the folder stops
+                            // working after the next launch.
+                            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
+                            vm.updateSettings { it.copy(exportTreeUri = uri.toString()) }
+                        },
+                        onResetExportFolder = { vm.updateSettings { it.copy(exportTreeUri = "") } },
                         onDelete = { vm.deleteProject(it) },
                         onRename = { project, name -> vm.renameProject(project.id, name) },
                         onSettings = { settingsOpen = true },

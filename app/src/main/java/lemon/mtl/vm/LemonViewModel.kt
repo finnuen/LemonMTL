@@ -37,6 +37,8 @@ import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportScope
 import lemon.mtl.export.ExportSelection
 import lemon.mtl.export.ExportManager
+import lemon.mtl.export.ExportSummary
+import lemon.mtl.export.TranslationCsv
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.ActivityState
 import lemon.mtl.model.Box
@@ -132,20 +134,37 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             FontLibrary.ensure(app, Fonts.CCWILDWORDS)
             FontLibrary.ensure(app, Fonts.CCWILDWORDS_LOWER)
         }
-        // The translation guidance lives in Lemon MTL/Instructions.txt so it
-        // survives the app and can be edited from any text editor. Seed it from
-        // the stored preference the first time.
+        // The translation guidance lives in Lemon MTL/Instructions/<profile>.txt
+        // so it survives the app and can be edited from any text editor. The old
+        // single Instructions.txt is moved into the folder on the first launch.
         viewModelScope.launch {
-            val stored = withContext(Dispatchers.IO) { projects.readInstructions() }
-            if (stored != null) {
-                if (stored != _settings.value.instructions) {
-                    _settings.value = _settings.value.copy(instructions = stored)
-                    settings.instructions = stored
-                }
-            } else {
-                withContext(Dispatchers.IO) { projects.writeInstructions(_settings.value.instructions) }
-            }
+            val loaded = withContext(Dispatchers.IO) { loadInstructions() }
+            _settings.value = _settings.value.copy(
+                instructionProfile = loaded.active,
+                instructions = loaded.text,
+                instructionProfiles = loaded.profiles,
+            )
+            settings.instructions = loaded.text
         }
+    }
+
+    /**
+     * Reads the profiles folder and the active profile's text. Seeds a Default
+     * profile from the stored preference when the folder is empty, and falls
+     * back to the first profile when the saved one was deleted.
+     */
+    private fun loadInstructions(): Instructions {
+        projects.migrateInstructions()
+        var profiles = projects.instructionProfiles()
+        if (profiles.isEmpty()) {
+            projects.writeInstructions(ProjectRepository.DEFAULT_INSTRUCTION_PROFILE, settings.instructions)
+            profiles = projects.instructionProfiles()
+        }
+        val saved = settings.instructionProfile
+        val active = saved.takeIf { it in profiles } ?: profiles.firstOrNull()
+            ?: ProjectRepository.DEFAULT_INSTRUCTION_PROFILE
+        if (active != saved) settings.instructionProfile = active
+        return Instructions(active, projects.readInstructions(active) ?: "", profiles)
     }
 
     private fun readSettings(): SettingsState {
@@ -156,6 +175,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             sourceLanguage = settings.sourceLanguage,
             targetLanguage = settings.targetLanguage,
             instructions = settings.instructions,
+            instructionProfile = settings.instructionProfile,
             geminiKey = settings.key(provider),
             geminiModel = settings.model(provider),
             geminiModels = settings.models(provider),
@@ -206,21 +226,57 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Imports from the project list. A project archive opens as a new project;
-     * an image ZIP or a plain image starts one named after the file, so the
-     * button does something sensible for either. The result is opened straight
-     * away, and a file nothing could be read from leaves no empty project.
+     * Imports from the project list, one file or a whole batch.
+     *
+     * A CSV is not a project: its file name (`<project>_translated.csv`, or
+     * `<project>.csv`) picks the project it belongs to, and its guidance rows
+     * are adopted as the active instructions profile. A single image or archive
+     * opens as before; a batch imports everything and stays on the list, which
+     * is what makes “import ch1, ch2, ch3, then select them” work.
      */
     fun importProject(uris: List<Uri>) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
+                    val known = projects.list().toMutableList()
                     var opened: Project? = null
+                    var imported = 0
+                    var applied = 0
+                    var translated = 0
                     var skipped = 0
+                    var guidance: String? = null
                     for (uri in uris) {
+                        if (imports.isCsv(uri)) {
+                            val name = TranslationCsv.projectNameOf(imports.displayName(uri))
+                            // The exported file name is the project name with
+                            // characters a file system refuses replaced, so
+                            // compare in that same form.
+                            val wanted = fileSafeName(name)
+                            val target = known.firstOrNull {
+                                fileSafeName(it.name).equals(wanted, ignoreCase = true)
+                            }
+                            if (target == null) {
+                                skipped++
+                                continue
+                            }
+                            val outcome = imports.importCsv(target, uri)
+                            if (outcome == null) {
+                                skipped++
+                            } else {
+                                applied++
+                                translated += outcome.applied
+                                // `outcome.skipped` counts rows left blank by the
+                                // chatbot, not files: they are not failures and
+                                // must not be reported as skipped files.
+                                if (!outcome.instructions.isNullOrBlank()) guidance = outcome.instructions
+                            }
+                            continue
+                        }
                         val archive = imports.importProject(uri)
                         if (archive != null) {
+                            imported++
+                            known += archive
                             if (opened == null) opened = archive
                             continue
                         }
@@ -232,31 +288,64 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             // empty project behind.
                             projects.delete(project)
                             skipped++
-                        } else if (opened == null) {
-                            opened = pageResult.project
+                        } else {
+                            imported++
+                            known += pageResult.project
+                            if (opened == null) opened = pageResult.project
                         }
                     }
-                    opened to skipped
+                    ProjectImport(
+                        opened = opened,
+                        openIt = uris.size == 1 && opened != null && !imports.isCsv(uris[0]),
+                        imported = imported,
+                        applied = applied,
+                        translated = translated,
+                        skipped = skipped,
+                        guidance = guidance,
+                    )
                 }
             }
-            result.onSuccess { (opened, skipped) ->
-                refreshProjects()
-                if (opened != null) {
-                    openProject(opened)
-                    _state.value = _state.value.copy(
-                        message = "Imported project “${opened.name}”" +
-                            if (skipped > 0) " · $skipped file(s) skipped" else "",
-                    )
-                } else {
-                    _state.value = _state.value.copy(
-                        error = "That file is not a Lemon MTL project or a readable page.",
-                    )
+            result.onSuccess { outcome ->
+                adoptCsvInstructions(outcome.guidance)
+                val parts = buildList {
+                    if (outcome.imported > 0) add("Imported ${outcome.imported} project(s)")
+                    if (outcome.applied > 0) {
+                        add(
+                            "Applied ${outcome.applied} translation sheet(s)" +
+                                if (outcome.translated > 0) " (${outcome.translated} line(s))" else "",
+                        )
+                    }
+                    if (outcome.skipped > 0) add("${outcome.skipped} file(s) skipped")
                 }
+                if (parts.isEmpty()) {
+                    _state.value = _state.value.copy(
+                        error = "Those files are not Lemon MTL projects, readable pages or translation sheets.",
+                    )
+                    return@onSuccess
+                }
+                refreshProjects()
+                outcome.opened?.let { if (outcome.openIt) openProject(it) }
+                _state.value = _state.value.copy(message = parts.joinToString(" · "))
             }.onFailure { error ->
                 _state.value = _state.value.copy(error = error.message ?: "Import failed")
             }
         }
     }
+
+    private data class ProjectImport(
+        val opened: Project?,
+        /** True for a single image/archive import; a batch stays on the list. */
+        val openIt: Boolean,
+        val imported: Int,
+        val applied: Int,
+        val translated: Int,
+        val skipped: Int,
+        val guidance: String? = null,
+    )
+
+    /** The name a file for [name] carries: what a file system accepts, as the exporter writes it. */
+    private fun fileSafeName(name: String): String =
+        name.trim().map { if (it in "<>:\"/\\|?*") '_' else it }.joinToString("").ifBlank { "Lemon MTL" }
 
     fun openProject(project: Project) {
         history.clear()
@@ -370,6 +459,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     var skipped = 0
                     var translated = 0
                     var opened: Project? = null
+                    var guidance: String? = null
                     for (uri in uris) {
                         when {
                             // A chatbot's translation sheet.
@@ -381,6 +471,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                     current = applied.project
                                     translated += applied.applied
                                     skipped += applied.skipped
+                                    if (!applied.instructions.isNullOrBlank()) {
+                                        guidance = applied.instructions
+                                    }
                                 }
                             }
 
@@ -415,7 +508,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                     }
-                    ImportOutcome(current, added, skipped, translated, opened)
+                    ImportOutcome(current, added, skipped, translated, opened, guidance)
                 }
             }
             result.onSuccess { outcome ->
@@ -428,6 +521,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     ?: project.pages.firstOrNull()?.id
                 _state.value = _state.value.copy(project = project, activePageId = active)
                 saveNow()
+                // After the state holds the imported project: adopting the
+                // sheet's guidance must not write the pre-import copy over it.
+                adoptCsvInstructions(outcome.guidance)
                 finishActivity(entry.id, ActivityState.DONE, "")
                 val opened = outcome.opened
                 if (opened != null) {
@@ -459,23 +555,143 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val skipped: Int,
         val translated: Int,
         val opened: Project?,
+        /** Guidance a returned sheet carried; see [adoptCsvInstructions]. */
+        val guidance: String? = null,
     )
+
+    /**
+     * A returned sheet carries the guidance it was translated under, so the
+     * same file is also an instructions file: its `#` rows become the active
+     * profile. The generated prompt line and the table are never read as
+     * guidance ([lemon.mtl.export.TranslationCsv.instructionsOf] decides).
+     */
+    private fun adoptCsvInstructions(text: String?) {
+        if (text.isNullOrBlank() || text == _settings.value.instructions) return
+        val active = _settings.value.instructionProfile
+        _settings.value = _settings.value.copy(instructions = text)
+        settings.instructions = text
+        _state.value.project?.let { project ->
+            if (project.instructions != text) mutateProject { it.copy(instructions = text) }
+        }
+        viewModelScope.launch(Dispatchers.IO) { projects.writeInstructions(active, text) }
+    }
 
     fun hasStorageAccess(): Boolean = projects.hasPublicAccess()
 
     fun storageDescription(): String = projects.storageDescription()
 
-    /** Picks up an edit of Lemon MTL/Instructions.txt made outside the app. */
+    /** Picks up an edit of the active profile made outside the app. */
     fun reloadInstructions() {
         viewModelScope.launch {
-            val stored = withContext(Dispatchers.IO) { projects.readInstructions() } ?: return@launch
-            if (stored == _settings.value.instructions) return@launch
-            _settings.value = _settings.value.copy(instructions = stored)
-            settings.instructions = stored
-            _state.value.project?.let { project ->
-                if (project.instructions != stored) {
-                    mutateProject { it.copy(instructions = stored) }
+            val loaded = withContext(Dispatchers.IO) { loadInstructions() }
+            if (loaded.text == _settings.value.instructions &&
+                loaded.active == _settings.value.instructionProfile &&
+                loaded.profiles == _settings.value.instructionProfiles
+            ) {
+                return@launch
+            }
+            applyInstructions(loaded)
+        }
+    }
+
+    /** The active profile, its text and the names on disk. */
+    private data class Instructions(val active: String, val text: String, val profiles: List<String>)
+
+    private fun applyInstructions(loaded: Instructions) {
+        _settings.value = _settings.value.copy(
+            instructionProfile = loaded.active,
+            instructions = loaded.text,
+            instructionProfiles = loaded.profiles,
+        )
+        settings.instructions = loaded.text
+        _state.value.project?.let { project ->
+            if (project.instructions != loaded.text) {
+                mutateProject { it.copy(instructions = loaded.text) }
+            }
+        }
+    }
+
+    /**
+     * Switches profiles, saving the field into the profile it came from first,
+     * so text typed before switching is never lost.
+     */
+    fun selectInstructionProfile(name: String) {
+        val current = _settings.value
+        if (name == current.instructionProfile) return
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                projects.writeInstructions(current.instructionProfile, current.instructions)
+                settings.instructionProfile = name
+                loadInstructions()
+            }
+            applyInstructions(loaded)
+        }
+    }
+
+    /**
+     * Saves the current text and starts a blank profile. The name is automatic
+     * ("Profile 2"); the modal's rename icon is how it is given a real name.
+     */
+    fun newInstructionProfile() {
+        val current = _settings.value
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                projects.writeInstructions(current.instructionProfile, current.instructions)
+                val taken = projects.instructionProfiles().toSet()
+                var index = taken.size + 1
+                var name = "Profile $index"
+                while (name in taken) {
+                    index++
+                    name = "Profile $index"
                 }
+                projects.writeInstructions(name, "")
+                settings.instructionProfile = name
+                loadInstructions()
+            }
+            applyInstructions(loaded)
+        }
+    }
+
+    fun renameInstructionProfile(from: String, to: String) {
+        val clean = to.trim()
+        if (clean.isEmpty() || clean == from) return
+        val current = _settings.value
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                if (from == current.instructionProfile) {
+                    projects.writeInstructions(from, current.instructions)
+                }
+                val renamed = projects.renameInstructionProfile(from, clean)
+                    ?: return@withContext null
+                if (from == current.instructionProfile) settings.instructionProfile = renamed
+                loadInstructions()
+            }
+            if (loaded == null) {
+                _state.value = _state.value.copy(
+                    error = "Could not rename that profile — the name may already be taken.",
+                )
+            } else {
+                applyInstructions(loaded)
+            }
+        }
+    }
+
+    /** Removes a profile; the last one stays, so there is always a place to type. */
+    fun deleteInstructionProfile(name: String) {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                if (projects.instructionProfiles().size <= 1) return@withContext null
+                projects.deleteInstructionProfile(name)
+                if (settings.instructionProfile == name) {
+                    settings.instructionProfile = projects.instructionProfiles().firstOrNull()
+                        ?: ProjectRepository.DEFAULT_INSTRUCTION_PROFILE
+                }
+                loadInstructions()
+            }
+            if (loaded == null) {
+                _state.value = _state.value.copy(error = "Keep at least one instructions profile.")
+            } else {
+                applyInstructions(loaded)
             }
         }
     }
@@ -1430,6 +1646,106 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Exports every ticked project's pages with one activity and one foreground
+     * service. The project list is the scope, so there is no page picker: each
+     * project contributes all of its pages.
+     */
+    fun exportProjects(
+        projectIds: Set<String>,
+        format: ExportFormat,
+        imageFormat: lemon.mtl.export.ExportImageFormat = lemon.mtl.export.ExportImageFormat.PNG,
+        quality: Int = 90,
+    ) {
+        if (projectIds.isEmpty()) return
+        if (_state.value.running || exportJob?.isActive == true) {
+            _state.value = _state.value.copy(error = "Wait for the current work to finish.")
+            return
+        }
+        if (_settings.value.exportFormat != format.name ||
+            _settings.value.exportImageFormat != imageFormat.name ||
+            _settings.value.exportQuality != quality
+        ) {
+            updateSettings {
+                it.copy(
+                    exportFormat = format.name,
+                    exportImageFormat = imageFormat.name,
+                    exportQuality = quality,
+                )
+            }
+        }
+        val entry = ActivityEntry(
+            newId("a"),
+            "Exporting ${projectIds.size} project(s) as ${format.label}",
+            state = ActivityState.RUNNING,
+        )
+        addActivity(entry)
+        exportActivityId = entry.id
+        ProcessingService.start(
+            getApplication(),
+            "Lemon MTL · Export",
+            "${projectIds.size} project(s) as ${format.label}",
+        )
+        exportJob = viewModelScope.launch {
+            try {
+                val result = runCatching {
+                    exportProjectsNow(projectIds.toList(), format, imageFormat, quality) { fraction ->
+                        updateActivity(entry.id) { it.copy(progress = fraction) }
+                        notifyProgress(
+                            title = "Lemon MTL · Export",
+                            text = "${format.label} · ${(fraction * 100).toInt()}%",
+                            progress = (fraction * 100).toInt(),
+                        )
+                    }
+                }
+                result.onSuccess { summary ->
+                    ProcessingService.stop(getApplication())
+                    playCompletion("Export finished")
+                    finishActivity(entry.id, ActivityState.DONE, summary.destination)
+                    _state.value = _state.value.copy(
+                        message = "Exported ${summary.files.size} file(s) to ${summary.destination}",
+                    )
+                }.onFailure { error ->
+                    if (error is kotlinx.coroutines.CancellationException) return@onFailure
+                    ProcessingService.stop(getApplication())
+                    finishActivity(entry.id, ActivityState.FAILED, error.message ?: "Export failed")
+                    _state.value = _state.value.copy(error = error.message ?: "Export failed")
+                }
+            } finally {
+                if (exportActivityId == entry.id) exportActivityId = null
+                exportJob = null
+            }
+        }
+    }
+
+    /** One export per project, one summary for the batch; projects with no pages are skipped. */
+    private suspend fun exportProjectsNow(
+        ids: List<String>,
+        format: ExportFormat,
+        imageFormat: lemon.mtl.export.ExportImageFormat,
+        quality: Int,
+        onProgress: (Float) -> Unit,
+    ): ExportSummary = withContext(Dispatchers.IO) {
+        val written = ArrayList<String>()
+        var destination = ""
+        var done = 0
+        for (id in ids) {
+            val project = projects.read(id) ?: continue
+            if (project.pages.isEmpty()) continue
+            val before = done
+            val summary = exports.export(project, project.pages, format, imageFormat, quality) { fraction ->
+                onProgress((before + fraction) / ids.size)
+            }
+            written += summary.files
+            destination = summary.destination
+            done++
+        }
+        if (written.isEmpty()) {
+            throw IllegalStateException("The ticked projects have no pages to export.")
+        }
+        ExportSummary(written.size, destination, written)
+    }
+
     // ---- update -----------------------------------------------------------
 
     /**
@@ -1466,10 +1782,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         settings.sourceLanguage = next.sourceLanguage
         settings.targetLanguage = next.targetLanguage
         settings.instructions = next.instructions
+        settings.instructionProfile = next.instructionProfile
         if (next.instructions != previous.instructions) {
-            // Keep Lemon MTL/Instructions.txt in step with the field; it is the
+            // Keep the active profile's file in step with the field; it is the
             // copy that survives a reinstall.
-            projects.writeInstructions(next.instructions)
+            projects.writeInstructions(next.instructionProfile, next.instructions)
         }
         settings.providerId = next.provider
         settings.setKey(next.provider, next.geminiKey)

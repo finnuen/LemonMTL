@@ -163,7 +163,7 @@ fun EditorCanvas(
             menu = LayerMenuState(id, at, before)
         }
         host.onZoomAt = { at -> viewport.zoomAt(1.75f, at) }
-        host.editing = editingId != null
+        host.editingId = editingId
         host.onMove = { id, dx, dy -> onMoveLayer(id, dx, dy) }
         host.onResize = onResizeLayer
         host.onRotate = onRotateLayer

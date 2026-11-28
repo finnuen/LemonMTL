@@ -157,4 +157,42 @@ class TranslationCsvTest {
     fun `a file with no translation column imports nothing`() {
         assertTrue(TranslationCsv.parse("key,source\r\nk,s\r\n").isEmpty())
     }
+
+    @Test
+    fun `the exported sheet reads back as its own instructions`() {
+        val base = project().copy(instructions = "Keep honorifics.\nUse short lines, no notes.")
+        val csv = TranslationCsv.write(base, base.pages, base.instructions)
+        assertEquals(
+            "Keep honorifics.\nUse short lines, no notes.",
+            TranslationCsv.instructionsOf(csv),
+        )
+    }
+
+    @Test
+    fun `only hash rows become guidance, never the prompt or the table`() {
+        val csv =
+            "\"# Lemon MTL translation sheet: fill `translation` ($ 15,000 test)\"\r\n" +
+                "\"# Keep names as they are\"\r\n" +
+                "\"# A note, with a comma\"\r\n" +
+                "key,page,index,source,translation\r\n" +
+                "\"pg1/t1\",\"page 01\",1,\"おはよう\",\"Morning\"\r\n"
+        assertEquals(
+            "Keep names as they are\nA note, with a comma",
+            TranslationCsv.instructionsOf(csv),
+        )
+    }
+
+    @Test
+    fun `a sheet with no guidance rows gives nothing back`() {
+        val csv = "key,page,index,source,translation\r\n\"pg1/t1\",\"page 01\",1,\"x\",\"y\"\r\n"
+        assertEquals(null, TranslationCsv.instructionsOf(csv))
+    }
+
+    @Test
+    fun `a returned file name names its project`() {
+        assertEquals("Chapter 1", TranslationCsv.projectNameOf("Chapter 1_translated.csv"))
+        assertEquals("Chapter 1", TranslationCsv.projectNameOf("Chapter 1.csv"))
+        assertEquals("Chapter 1", TranslationCsv.projectNameOf("Chapter 1_translated.CSV"))
+        assertEquals("translated", TranslationCsv.projectNameOf("translated.csv"))
+    }
 }

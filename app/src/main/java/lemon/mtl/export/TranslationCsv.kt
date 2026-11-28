@@ -22,6 +22,9 @@ object TranslationCsv {
 
     const val HEADER = "key,page,index,source,translation"
 
+    /** The start of the app's own one-line prompt, not the user's guidance. */
+    private const val GENERATED_PROMPT = "Lemon MTL translation sheet:"
+
     data class Row(
         val key: String,
         val page: String,
@@ -30,7 +33,13 @@ object TranslationCsv {
         val translation: String,
     )
 
-    data class ApplyResult(val project: Project, val applied: Int, val skipped: Int)
+    data class ApplyResult(
+        val project: Project,
+        val applied: Int,
+        val skipped: Int,
+        /** The guidance rows the sheet carried, if any; see [instructionsOf]. */
+        val instructions: String? = null,
+    )
 
     fun write(
         project: Project,
@@ -44,7 +53,8 @@ object TranslationCsv {
             quote(
                 "# Lemon MTL translation sheet: fill `translation` from `source` " +
                     "(${project.sourceLanguage} -> ${project.targetLanguage}). " +
-                    "Keep `key` unchanged; leave a row blank when you cannot read it.",
+                    "Keep `key` unchanged; leave a row blank when you cannot read it. " +
+                    "Then give the user the file back, named `${project.name}_translated.csv`.",
             ),
         ).append("\r\n")
         for (line in instructions.lines()) {
@@ -108,6 +118,53 @@ object TranslationCsv {
     }
 
     private fun labelKey(label: String, index: Int): String = "${label.trim().lowercase()}\u0000$index"
+
+    /**
+     * The project a returned sheet belongs to, from its file name. The sheet
+     * asks the chatbot for `<project>_translated.csv`; a plain `<project>.csv`
+     * names the same project. A file named for nothing else is its own name.
+     */
+    fun projectNameOf(fileName: String): String {
+        val base = fileName.substringAfterLast('/').substringAfterLast('\\')
+            .substringBeforeLast('.').trim()
+        val suffix = "_translated"
+        val withoutSuffix = if (base.endsWith(suffix, ignoreCase = true)) {
+            base.dropLast(suffix.length).trim()
+        } else {
+            base
+        }
+        return withoutSuffix.ifBlank { base }
+    }
+
+    /**
+     * The guidance an exported sheet carries, as plain text, so the same file
+     * can be read back as an instructions file.
+     *
+     * Only a quoted `#` row is guidance. The table rows have five cells and the
+     * header is `key,page,…`, so neither can become guidance even when a
+     * chatbot rewrites or reorders the file. The generated one-line prompt
+     * (`# Lemon MTL translation sheet: …`) is the app's, not the user's, and is
+     * skipped. Returns null when the sheet carries no guidance at all.
+     */
+    fun instructionsOf(text: String): String? {
+        val lines = ArrayList<String>()
+        for (record in parseRecords(text.removePrefix("\uFEFF"))) {
+            // Stop at the table header: only the guidance block above it is the
+            // file's instructions. Whole-cell comparison, so an instruction line
+            // that merely mentions "source" does not end the block.
+            val cells = record.map { it.trim().lowercase() }
+            if (cells.contains("source") || cells.contains("translation")) break
+            // One cell only: every table row has more, so it is never a candidate.
+            if (record.size != 1) continue
+            val cell = record[0].trim()
+            if (!cell.startsWith("#")) continue
+            val body = cell.removePrefix("#").trimStart()
+            if (body.startsWith(GENERATED_PROMPT)) continue
+            if (body.isBlank()) continue
+            lines += body
+        }
+        return lines.joinToString("\n").ifBlank { null }
+    }
 
     // ---- CSV ----------------------------------------------------------------
 

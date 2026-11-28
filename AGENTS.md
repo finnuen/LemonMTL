@@ -118,7 +118,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `ui/editor/canvas/` | viewport, gestures, live interaction state, double-buffered composite, selection chrome |
 | `ui/editor/ToolRail.kt` | the bottom bar (tools + zoom) and the brush strip |
 | `ui/editor/ExportSheet.kt` | pages, format, save location, export |
-| `ui/settings/SettingsScreen.kt` | tabs: theme, thresholds, provider, translation, fonts, about |
+| `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export |
+| `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
+| `ui/settings/SettingsScreen.kt` | tabs: theme, thresholds, provider, translation (profiles), fonts, about |
 | `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
 
@@ -158,12 +160,32 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   project's folder name *is* its name, so `save()` renames it and `newFolder()`
   dedupes with " (2)". Do not key folders by id: the point is a folder a person
   can find and back up.
-- **Instructions live in a file.** The translation guidance is
-  `Lemon MTL/Instructions.txt` beside the project folders (the private copy until
-  file access is granted). `LemonViewModel` seeds it from the preference on
-  first run, writes it whenever the field changes, and reloads it on resume so
-  an edit from a text editor applies. Do not make the preference the only copy
-  again.
+- **Instructions are files, one per profile.** The translation guidance lives in
+  `Lemon MTL/Instructions/<profile>.txt` beside the project folders (the private
+  copy until file access is granted). `SettingsState.instructionProfile` names
+  the active one and `instructionProfiles` lists the folder; the Save/New
+  buttons sit above the field, the `[Instructions profiles]` button under
+  Translation opens the list (switch, rename, delete; the last profile cannot be
+  deleted). "New profile" saves the field first, then starts a blank `Profile N`.
+  `ProjectRepository.migrateInstructions` moves the old single
+  `Instructions.txt` to `Instructions/Default.txt`, copies private profiles out
+  after the grant, and is idempotent (it runs at launch and on resume). Do not
+  make the preference the only copy again.
+- **A returned CSV is also an instructions file.** `TranslationCsv.instructionsOf`
+  reads only quoted single-cell `#` rows above the header; it skips the
+  generated `Lemon MTL translation sheet: …` prompt, and a table row (five
+  cells) can never qualify. Importing a `.csv` adopts that guidance into the
+  active profile, in the editor and on the project list.
+- **The project list takes a batch.** `StartScreen`'s Import uses
+  `OpenMultipleDocuments`; `vm.importProject` imports every file and stays on
+  the list when more than one was picked (a single image/archive still opens).
+  A `.csv` there is not a project: `TranslationCsv.projectNameOf` strips
+  `_translated`, the name is compared in exporter-safe form, and the sheet is
+  applied to the matching project. The rows carry the same tick as the pages
+  rail; the header has Select all / Deselect all; the Export button sits beside
+  Create and Import, dims with nothing ticked, and opens
+  `ui/start/ProjectExportSheet.kt`, which exports every ticked project in full
+  with one activity (`vm.exportProjects`).
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap
@@ -184,9 +206,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   The parser is RFC 4180 (quoted commas, doubled quotes, embedded newlines) and
   reads columns by header name, so a chatbot may reorder them. Above the header
   the writer puts quoted `#` rows: a generated one-line prompt naming the
-  language pair, then `Instructions.txt` line by line. The parser finds the
-  header by a whole cell named `source`/`translation`, so those rows are
-  skipped; keep that rule when changing the format.
+  language pair and asking for `<project>_translated.csv`, then the active
+  instructions line by line. The parser finds the header by a whole cell named
+  `source`/`translation`, so those rows are skipped; keep that rule when
+  changing the format. `instructionsOf` reads those rows back (see above), so
+  the same export is an instructions file.
 - **Project archive import.** A ZIP carrying `project.json` becomes a project:
   page order and layers come from the scene file, and only the files it
   references are extracted. An image ZIP/CBZ still imports as pages. Never
@@ -325,7 +349,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   edge reaches the middle of the view (offset range `[half - size, half]`), not
   merely until it reaches the viewport border. Every pan/zoom goes through it;
   do not set `offset` directly. `snapshot()` / `restore()` bracket the inline
-  text editor, and `focusOn(rect)` centres a box and never zooms out.
+  text editor. `focusOn(rect)` centres a box; the width may use 78% of the
+  view, but the height is capped at 80% and the cap wins even when that means
+  zooming out, so a tall box never reaches the title bar or the inline editor.
 - **Tap selects the drawn text.** The canvas asks `host.textAt` before
   `Selection.hitTest`: `hitText` tests the finger against the line/column
   rectangles in `CanvasComposite.textHits`, which `PageRenderer.draw` records
@@ -354,6 +380,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   A drag selects its box when it becomes real (3 px), and a long press selects
   when it fires; an empty tap deselects on release, while a pan leaves the
   selection alone.
+- **A box moves only after it is selected.** A press over an *unselected* box
+  starts a pan, not a move, so panning across lettering no longer drags the box
+  by accident; the release, if it did not travel, still selects the box. Press
+  it again once selected to drag it. `Mode.DRAG` keeps `hitWasSelected` for
+  exactly this rule in both the move loop and the release.
+- **Resizing keeps the inline editor open.** The gesture host carries
+  `editingId`, not a boolean. A canvas press closes the editor and does not run
+  its own action, *except* a press on that layer's resize or rotate grip, which
+  proceeds so the box can be adjusted while the card is open. Tapping empty
+  canvas, another box, Done or Back still commits and closes.
 - **Selection is undoable and visible.** `History` holds
   `EditSnapshot(project, selected)`; `selectText`, `clearSelection` and
   `toggleAllTextSelection` record the previous pair before changing, so tapping
@@ -496,7 +532,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   (`PreviewPaper`) — without it they vanish in a dark theme. A downloaded face
   or an imported file falls back to drawing the label with `Font(...)`.
   `Settings → Fonts` (`ui/settings/FontsTab.kt`) and the Properties `FontPicker`
-  both search; the library is far too large to scroll. The star is the favourite
+  both search; the library is far too large to scroll. `FontPicker` shows every
+  match — it used to cap the unfiltered list at 80, which made the list appear
+  to stop at "Bottlerocket BB"; do not reintroduce a cap there (the `LazyColumn`
+  composes only what is visible, so 1,019 rows are fine). `FontsTab` keeps its
+  own paging with a "Show more" button. The star is the favourite
   (`favoriteFonts`), and `SettingsRepository.fonts()` is *favourites + the
   `font_stack` tail + SYSTEM* — the fallback chain, never the whole library,
   since every entry is a face to try per glyph.
@@ -758,9 +798,10 @@ implementing `Translator` and a branch in `Translation.create`.
   reconnect to a run it no longer owns.
 - A face download has no retry button: the activity entry says what failed, and
   picking the face again retries, which is enough until someone needs more.
-- No git repository is initialised yet, and no release has been cut; the
-  `LemonMTL.apk` asset, the `1.0` tag and the GitLab mirror are release-time
-  steps. The README download block is already in place.
+- The `1.0` release is published on GitHub and mirrored to GitLab with its
+  `LemonMTL.apk`; the README download block points at
+  `releases/latest/download/LemonMTL.apk`. A later release mirrors the asset the
+  same way (see the global release rules).
 - `PipelineLog` writes to logcat and an in-memory ring, not a file; a user
   report cannot attach the log. A rotating file would be better.
 - `LemonViewModel.kt`, `SettingsScreen.kt` and `Canvas.kt` are long enough that

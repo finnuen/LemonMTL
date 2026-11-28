@@ -67,6 +67,10 @@ data class SettingsState(
     val sourceLanguage: String = "Japanese",
     val targetLanguage: String = "English",
     val instructions: String = "",
+    /** The instructions profile the text above belongs to. */
+    val instructionProfile: String = "Default",
+    /** Profiles on disk, by name; the modal lists these. */
+    val instructionProfiles: List<String> = emptyList(),
     val geminiKey: String = "",
     val geminiModel: String = GeminiTranslator.DEFAULT_MODEL,
     val geminiModels: List<String> = emptyList(),

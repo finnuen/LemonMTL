@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -22,10 +23,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import lemon.mtl.data.UpdateState
@@ -85,6 +90,10 @@ fun SettingsScreen(
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> if (uris.isNotEmpty()) vm.importLocalFonts(uris) }
     var testResult by remember { mutableStateOf<String?>(null) }
+    var showInstructionProfiles by remember { mutableStateOf(false) }
+    var pendingProfileRename by remember { mutableStateOf<String?>(null) }
+    var pendingProfileDelete by remember { mutableStateOf<String?>(null) }
+    var profileNameDraft by remember { mutableStateOf("") }
     val models = settings.geminiModels
 
     fun refreshModels() {
@@ -317,11 +326,38 @@ fun SettingsScreen(
                                 color = colors.mutedForeground,
                             )
                         }
+                        Spacer(Modifier.height(8.dp))
+                        OutlineButton(
+                            text = "Instructions profiles",
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { showInstructionProfiles = true },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "One profile is active at a time: “${settings.instructionProfile}”.",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(8.dp))
                         Divider()
                         Spacer(Modifier.height(8.dp))
                         FieldLabel("Instructions")
                         Spacer(Modifier.height(5.dp))
                         var instructions by remember(settings.instructions) { mutableStateOf(settings.instructions) }
+                        // The buttons sit above the field so they are reachable
+                        // without scrolling past a long block of guidance.
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlineButton("Save instructions", Modifier.weight(1f)) {
+                                vm.updateSettings { it.copy(instructions = instructions) }
+                            }
+                            // Saves what is typed first, so switching to the
+                            // blank profile cannot lose the text on screen.
+                            OutlineButton("New profile", Modifier.weight(1f)) {
+                                vm.updateSettings { it.copy(instructions = instructions) }
+                                vm.newInstructionProfile()
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
                         LemonTextField(
                             value = instructions,
                             onValueChange = { instructions = it },
@@ -330,13 +366,9 @@ fun SettingsScreen(
                             placeholder = "Optional guidance for tone, names, and formatting.",
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(Modifier.height(8.dp))
-                        OutlineButton("Save instructions") {
-                            vm.updateSettings { it.copy(instructions = instructions) }
-                        }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Stored in Lemon MTL/Instructions.txt - edit it in any text editor.",
+                            "One file per profile in Lemon MTL/Instructions/ - edit any of them in a text editor.",
                             style = LemonType.tiny,
                             color = colors.mutedForeground,
                         )
@@ -525,8 +557,8 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "The translation instructions are the file Lemon MTL/Instructions.txt next to those " +
-                                "folders: edit it in any text editor and the app picks it up when you return.",
+                            "The translation instructions are the files in Lemon MTL/Instructions/ next to those " +
+                                "folders: edit any profile in a text editor and the app picks it up when you return.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -583,6 +615,120 @@ fun SettingsScreen(
             }
             Spacer(Modifier.height(40.dp))
         }
+    }
+
+    if (showInstructionProfiles) {
+        AlertDialog(
+            onDismissRequest = { showInstructionProfiles = false },
+            title = { Text("Instructions profiles", style = LemonType.heading) },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        "The active profile is the guidance sent with a translation. Each one is a " +
+                            "file in Lemon MTL/Instructions/.",
+                        style = LemonType.small,
+                        color = colors.mutedForeground,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    settings.instructionProfiles.forEach { name ->
+                        val active = name == settings.instructionProfile
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (active) colors.accent.copy(alpha = 0.18f)
+                                    else androidx.compose.ui.graphics.Color.Transparent,
+                                )
+                                .clickable {
+                                    vm.selectInstructionProfile(name)
+                                    showInstructionProfiles = false
+                                }
+                                .padding(start = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                name,
+                                style = LemonType.body,
+                                color = if (active) colors.primary else colors.foreground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            GhostIconButton(Icons.Filled.Edit, "Rename profile", size = 32) {
+                                profileNameDraft = name
+                                pendingProfileRename = name
+                            }
+                            GhostIconButton(
+                                Icons.Filled.Delete,
+                                "Delete profile",
+                                size = 32,
+                                enabled = settings.instructionProfiles.size > 1,
+                            ) { pendingProfileDelete = name }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInstructionProfiles = false }) { Text("Close") }
+            },
+            containerColor = colors.popover,
+        )
+    }
+
+    pendingProfileRename?.let { from ->
+        AlertDialog(
+            onDismissRequest = { pendingProfileRename = null },
+            title = { Text("Rename profile", style = LemonType.heading) },
+            text = {
+                LemonTextField(
+                    value = profileNameDraft,
+                    onValueChange = { profileNameDraft = it },
+                    placeholder = "Profile name",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = profileNameDraft.isNotBlank() && profileNameDraft.trim() != from,
+                    onClick = {
+                        vm.renameInstructionProfile(from, profileNameDraft)
+                        pendingProfileRename = null
+                    },
+                ) { Text("Rename", color = colors.primary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingProfileRename = null }) { Text("Cancel") }
+            },
+            containerColor = colors.popover,
+        )
+    }
+
+    pendingProfileDelete?.let { name ->
+        AlertDialog(
+            onDismissRequest = { pendingProfileDelete = null },
+            title = { Text("Delete profile?", style = LemonType.heading) },
+            text = {
+                Text(
+                    "“$name” and its guidance file will be removed. This cannot be undone.",
+                    style = LemonType.body,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteInstructionProfile(name)
+                    pendingProfileDelete = null
+                }) { Text("Delete profile", color = colors.destructive) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingProfileDelete = null }) { Text("Cancel") }
+            },
+            containerColor = colors.popover,
+        )
     }
 }
 

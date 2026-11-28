@@ -1,0 +1,189 @@
+package lemon.mtl.ui.start
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import lemon.mtl.export.ExportFormat
+import lemon.mtl.export.ExportImageFormat
+import lemon.mtl.export.ExportLocation
+import lemon.mtl.ui.components.Divider
+import lemon.mtl.ui.components.DropdownField
+import lemon.mtl.ui.components.FieldLabel
+import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.NumberField
+import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.ui.components.RadioRow
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.SettingsState
+
+/**
+ * Export from the project list: the same choices as the editor's sheet, minus
+ * the page scope, because the ticked projects are the scope. Each project
+ * contributes all of its pages and lands under its own name.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun ProjectExportSheet(
+    projectCount: Int,
+    pageCount: Int,
+    settings: SettingsState,
+    onDismiss: () -> Unit,
+    onPickFolder: () -> Unit,
+    onResetFolder: () -> Unit,
+    onExport: (ExportFormat, ExportImageFormat, Int) -> Unit,
+) {
+    val colors = LocalLemon.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val maxContentHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height * 0.72f).toDp()
+    }
+    var format by remember { mutableStateOf(ExportFormat.of(settings.exportFormat)) }
+    var imageFormat by remember { mutableStateOf(ExportImageFormat.of(settings.exportImageFormat)) }
+    var quality by remember { mutableIntStateOf(settings.exportQuality.coerceIn(1, 100)) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.popover,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxContentHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            Text("Export projects", style = LemonType.heading, color = colors.foreground)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "$projectCount project(s), $pageCount page(s). Every ticked project exports in full.",
+                style = LemonType.small,
+                color = colors.mutedForeground,
+            )
+            Spacer(Modifier.height(14.dp))
+
+            FieldLabel("Format")
+            Spacer(Modifier.height(4.dp))
+            ExportFormat.values().forEach { option ->
+                RadioRow(
+                    label = option.label,
+                    detail = option.detail,
+                    selected = format == option,
+                    onClick = { format = option },
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+            Divider()
+            Spacer(Modifier.height(10.dp))
+
+            FieldLabel("Save location")
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.background)
+                    .border(1.dp, colors.input, RoundedCornerShape(8.dp))
+                    .clickable { onPickFolder() }
+                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Filled.Folder,
+                    contentDescription = null,
+                    tint = colors.mutedForeground,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        ExportLocation.label(settings.exportTreeUri, format),
+                        style = LemonType.body,
+                        color = colors.foreground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        if (settings.exportTreeUri.isBlank()) "Tap to choose a folder" else "Tap to change",
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                    )
+                }
+                GhostIconButton(
+                    icon = Icons.Filled.Refresh,
+                    contentDescription = "Reset to default",
+                    enabled = settings.exportTreeUri.isNotBlank(),
+                    onClick = onResetFolder,
+                )
+            }
+
+            if (format == ExportFormat.IMAGES || format == ExportFormat.CBZ) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    DropdownField(
+                        value = imageFormat.label,
+                        options = ExportImageFormat.entries.map { it to it.label },
+                        modifier = Modifier.weight(1f),
+                        onSelect = { imageFormat = it },
+                    )
+                    if (imageFormat == ExportImageFormat.PNG) {
+                        Text("lossless", style = LemonType.tiny, color = colors.mutedForeground)
+                    } else {
+                        NumberField(
+                            value = quality.toFloat(),
+                            onCommit = { quality = it.toInt().coerceIn(1, 100) },
+                            modifier = Modifier.width(64.dp),
+                            min = 1f,
+                            max = 100f,
+                        )
+                        Text("%", style = LemonType.tiny, color = colors.mutedForeground)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            PrimaryButton(
+                text = "Export $projectCount project(s)",
+                enabled = projectCount > 0 && pageCount > 0,
+                onClick = { onExport(format, imageFormat, quality) },
+            )
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+}
