@@ -97,7 +97,13 @@ fun FontPicker(
             choices.filter { FontCatalog.label(it).contains(text, ignoreCase = true) }
         }
         matched.sortedWith(
-            compareBy({ if (it in favorites) 0 else 1 }, { FontCatalog.label(it).lowercase() }),
+            // Favourites first, then the user's own faces, then the library;
+            // A-Z inside each group.
+            compareBy(
+                { if (it in favorites) 0 else 1 },
+                { if (FontCatalog.isLocal(it)) 0 else 1 },
+                { FontCatalog.label(it).lowercase() },
+            ),
         )
     }
 
