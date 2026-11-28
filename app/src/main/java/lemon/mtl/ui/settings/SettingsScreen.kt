@@ -50,7 +50,6 @@ import kotlinx.coroutines.launch
 import lemon.mtl.data.UpdateState
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.FontCatalog
-import lemon.mtl.model.ModelLibrary
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.Provider
 import lemon.mtl.ai.Reasoning
@@ -869,8 +868,6 @@ private fun AppearanceSection(settings: SettingsState, update: ((SettingsState) 
 @Composable
 private fun PipelineSection(settings: SettingsState, update: ((SettingsState) -> SettingsState) -> Unit) {
     val colors = LocalLemon.current
-    ModelsCard(settings, update)
-    Spacer(Modifier.height(12.dp))
     Card {
         Text("Detection thresholds", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
@@ -896,28 +893,6 @@ private fun PipelineSection(settings: SettingsState, update: ((SettingsState) ->
         Spacer(Modifier.height(12.dp))
         Divider()
         Spacer(Modifier.height(10.dp))
-        Text("Hardware acceleration", style = LemonType.label, color = colors.foreground)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "Auto tries the GPU/NPU for detection, the OCR vision encoder and inpainting, and " +
-                "falls back to the CPU per stage if a driver cannot run the graph. The OCR token " +
-                "decoder always stays on the CPU. Applies to the next run.",
-            style = LemonType.small,
-            color = colors.mutedForeground,
-        )
-        Spacer(Modifier.height(8.dp))
-        DropdownField(
-            value = if (settings.hardwareAcceleration == "auto") "Auto" else "CPU only",
-            options = listOf(
-                "auto" to "Auto (recommended)",
-                "cpu" to "CPU only",
-            ),
-            modifier = Modifier.fillMaxWidth(),
-            onSelect = { mode -> update { it.copy(hardwareAcceleration = mode) } },
-        )
-        Spacer(Modifier.height(12.dp))
-        Divider()
-        Spacer(Modifier.height(10.dp))
         Text("Threading", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
@@ -933,6 +908,14 @@ private fun PipelineSection(settings: SettingsState, update: ((SettingsState) ->
             modifier = Modifier.fillMaxWidth(),
             onSelect = { mode -> update { it.copy(threadMode = mode) } },
         )
+        Spacer(Modifier.height(12.dp))
+        Divider()
+        Spacer(Modifier.height(10.dp))
+        Text("Models", style = LemonType.label, color = colors.foreground)
+        Spacer(Modifier.height(6.dp))
+        ModelLine("Detection", "Koharu Layout RF-DETR Seg 2XL (528 px)")
+        ModelLine("OCR", "Hayai OCR v2.7 Supernova")
+        ModelLine("Inpainting", "LaMa Manga (256 px tiles)")
     }
 }
 
@@ -961,84 +944,10 @@ private fun ThresholdRow(label: String, value: Float, onChange: (Float) -> Unit)
 }
 
 @Composable
-private fun ModelsCard(settings: SettingsState, update: ((SettingsState) -> SettingsState) -> Unit) {
+private fun ModelLine(stage: String, model: String) {
     val colors = LocalLemon.current
-    Card {
-        Text("Models", style = LemonType.label, color = colors.foreground)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "Each stage downloads only the model selected here, from Hugging Face. Switching a " +
-                "model keeps the one already downloaded, so going back costs no data.",
-            style = LemonType.small,
-            color = colors.mutedForeground,
-        )
-        Spacer(Modifier.height(10.dp))
-        ModelSelector("Detection", "detection", settings.detectionModel) { id ->
-            update { it.copy(detectionModel = id) }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "528 TFLite is the safe mobile choice: it runs in tiles and keeps memory low. " +
-                "The 1152 ONNX graphs see the page at full resolution and are sharper, but need " +
-                "a high-RAM device — a small phone can run out of memory on them.",
-            style = LemonType.tiny,
-            color = colors.mutedForeground,
-        )
-        Spacer(Modifier.height(10.dp))
-        ModelSelector("OCR", "ocr", settings.ocrModel) { id ->
-            update { it.copy(ocrModel = id) }
-        }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "INT4 + INT8 is the mobile default: the prefill tower is compressed, the token " +
-                "decoder keeps its accuracy. The decoder always runs on the CPU.",
-            style = LemonType.tiny,
-            color = colors.mutedForeground,
-        )
-        Spacer(Modifier.height(10.dp))
-        ModelSelector("Inpainting", "inpainting", settings.inpaintModel) { id ->
-            update { it.copy(inpaintModel = id) }
-        }
-        Spacer(Modifier.height(8.dp))
-        ToggleRow(
-            title = "Smart flat fill",
-            description = "Fill solid balloons and flat boxes from their border colour before the " +
-                "neural inpainter runs.",
-            checked = settings.smartFlatFill,
-            onCheckedChange = { checked -> update { it.copy(smartFlatFill = checked) } },
-        )
-    }
-}
-
-@Composable
-private fun ModelSelector(
-    label: String,
-    stage: String,
-    selectedId: String,
-    onSelect: (String) -> Unit,
-) {
-    val colors = LocalLemon.current
-    val specs = remember(stage) { ModelLibrary.forStage(stage) }
-    val selected = specs.firstOrNull { it.id == selectedId } ?: specs.firstOrNull()
-    FieldLabel("$label model")
-    Spacer(Modifier.height(4.dp))
-    DropdownField(
-        value = selected?.display ?: "No model",
-        options = specs.map { it.id to it.display },
-        modifier = Modifier.fillMaxWidth(),
-        onSelect = onSelect,
-    )
-    selected?.let { spec ->
-        Spacer(Modifier.height(4.dp))
-        val downloaded = ModelLibrary.hasAll(spec)
-        Text(
-            if (downloaded) {
-                "${ModelLibrary.sizeLabel(spec.bytes)} · downloaded"
-            } else {
-                "${ModelLibrary.sizeLabel(spec.bytes)} · downloads on first run"
-            },
-            style = LemonType.tiny,
-            color = if (downloaded) colors.primary else colors.mutedForeground,
-        )
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(stage, style = LemonType.small, color = colors.mutedForeground, modifier = Modifier.width(84.dp))
+        Text(model, style = LemonType.small, color = colors.foreground)
     }
 }
