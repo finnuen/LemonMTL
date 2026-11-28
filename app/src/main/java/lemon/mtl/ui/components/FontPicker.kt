@@ -141,17 +141,9 @@ fun FontPicker(
                 LemonTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = "Search fonts",
+                    placeholder = "Search ${fonts.size} fonts",
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (fonts.isEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        "No custom fonts yet — add a .ttf or .otf in Settings → Fonts.",
-                        style = LemonType.tiny,
-                        color = colors.mutedForeground,
-                    )
-                }
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(Modifier.heightIn(max = 440.dp)) {
                     items(ordered, key = { it }) { id ->

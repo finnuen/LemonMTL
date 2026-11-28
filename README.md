@@ -103,21 +103,21 @@ per-layer font, colour, outline, alignment and writing direction.
   translation. Both colour rows show the same recent colours as the brush, so a
   colour picked anywhere is available everywhere; the colour box adds an opacity
   slider, and 0 % is a fill or an outline you want hidden. The font
-  list shows your imported `.ttf`/`.otf` files, each drawn in its own typeface;
-  the star marks a favourite, and favourites sort to the top A-Z. **Settings →
-  Fonts → Add local font** imports a face from the phone, and it then appears
-  in every picker. The old 1,019-face library is no longer browsed; a project
-  that still stores one of its ids resolves and shows that face. The Text Layer
-  folder also has a trash button that deletes every box in one undoable step.
+  dropdown searches the 1,019-face Hugging Face library and lists your imported
+  `.ttf`/`.otf` files with it; the star marks a favourite, and favourites sort
+  to the top A-Z. **Settings → Fonts → Custom fonts** (at the bottom of the tab)
+  adds and removes imported faces. The Text Layer folder also has a trash button
+  that deletes every box in one undoable step.
 - **Settings → Pipeline**: detection thresholds with a reset, and a
   **Threading** choice — High / Medium / Low / Off, each labelled with the core
   count it uses on this phone (High is capped at six). It applies to the next
   run; fewer threads run cooler and leave the phone free.
-- **Settings → Fonts**: the custom font list comes first — add `.ttf`/`.otf`
-  files, star the ones used most (they sort to the top), remove them. Then the
-  default colour, border and width for new text - including layers detection
-  creates - and a minimum font size for auto-fit (Auto, or 10-96 px). The
-  defaults are a starting point; any layer can change them in Properties.
+- **Settings → Fonts**: default colour, border and width for new text - including
+  layers detection creates - and a minimum font size for auto-fit (Auto, or
+  10-96 px). The defaults are a starting point; any layer can change them in
+  Properties. The **Custom fonts** card at the bottom manages your imported
+  `.ttf`/`.otf` faces and their stars; the full Hugging Face library is browsed
+  from the font dropdown.
 - **Page bar** above the toolbar: `«  ‹  current/total  ›  »`, with a single eye
   at its left that hides every textbox and the cleanup overlay for a look at the
   original artwork. The wide inner
@@ -368,21 +368,20 @@ reject fp16 convolutions.
   **Koharu desktop** with the 0.84.0-or-newer note and a warning that textbox
   placement may differ slightly, and **Lemon MTL project** for this app's own
   `.zip`.
-- **The font library is koharu's own behind the scenes.** Nothing is bundled:
-  the faces come from the same Hugging Face set koharu desktop downloads
-  (`mayocream/fonts`). The UI no longer lists all 1,019 — Settings → Fonts shows
-  your imported fonts at the top, and the Properties/default pickers list the
-  same custom faces, pinning a stored library face so a project can keep it. A
-  stored library id still resolves and downloads into `Lemon MTL/Fonts/`, and CC
+- **The font library is koharu's own.** Nothing is bundled: the faces come from
+  the same Hugging Face set koharu desktop downloads (`mayocream/fonts`), and the
+  font dropdown searches all 1,019 again with a star that keeps a face in the
+  glyph-coverage fallback. A face downloads the first time it is picked — CC
   Wild Words and CC Wild Words Lower fetch themselves at first launch so the app
-  typesets immediately. The APK carries the names, sizes and SHA-256 of each
-  face, not the 2.8 GB of files, and every download is checked against its hash
-  before it is kept. A download shows in the activity strip as
-  `Downloaded Komika Slick` with a percentage while it runs.
-  Verified on the emulator at 1.0: the two defaults downloaded at launch, a
-  search for "komika" narrowed the list, starring put Komika Hand first in
-  Properties, and choosing it downloaded `hf-Komika Hand.ttf` and redrew the
-  layer in it.
+  typesets immediately — into `Lemon MTL/Fonts/`, beside the fonts you import.
+  The APK carries the names, sizes and SHA-256 of each face, not the 2.8 GB of
+  files, and every download is checked against its hash before it is kept. A
+  download shows in the activity strip as `Downloaded Komika Slick` with a
+  percentage while it runs. Settings → Fonts keeps only the imported faces, at
+  the bottom of the tab.
+  Verified on the emulator: the two defaults downloaded at launch, a search for
+  "komika" narrowed the list, starring put Komika Hand first in Properties,
+  and choosing it downloaded `hf-Komika Hand.ttf` and redrew the layer in it.
 - **Detection and OCR download instead of shipping.** The APK carries LaMa, the
   tokenizer and the patchifier (~59 MB); the three LiteRT graphs (708 MB) come
   from `finnuen/lemon-mtl-models` into `Lemon MTL/Models` on first use, each
@@ -407,11 +406,10 @@ reject fp16 convolutions.
   starts with a font picker, so a new box (and every box detection creates)
   starts in the chosen face, colour and border, and the default face still
   downloads itself when picked.
-- **Apply the default font to all text.** The card at the bottom of Settings →
-  Fonts takes the open project and switches every textbox to the default face —
-  after a confirmation that names the project, the face and how many textboxes
-  it will touch. Sizes, colours and positions stay; one undo restores the old
-  faces.
+- **Apply the default font to all text.** A card under *Default text style* takes
+  the open project and switches every textbox to the default face — after a
+  confirmation that names the project, the face and how many textboxes it will
+  touch. Sizes, colours and positions stay; one undo restores the old faces.
 - **The export sheet keeps its state.** The format, pixel format and quality are
   remembered across openings (and mirrored to `settings.json` with the rest), so
   a chapter exported as JPEG reopens on JPEG. PNG now says "lossless" instead of

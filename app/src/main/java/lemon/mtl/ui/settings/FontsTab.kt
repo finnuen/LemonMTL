@@ -30,14 +30,13 @@ import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.SettingsState
 
 /**
- * Custom fonts: the `.ttf`/`.otf` files the user added, listed above the rest
- * of the typesetting controls.
+ * Custom fonts: the `.ttf`/`.otf` files the user added, managed at the bottom
+ * of the typesetting tab.
  *
- * The Hugging Face library is no longer a list to browse — a project that
- * already stores one of its ids still resolves the face, and the default face
- * still comes from there — so this card shows only the user's own fonts. There
- * are usually few, so the whole list is visible; a star sorts a face to the top
- * and puts it in the fallback chain for glyphs the chosen face lacks.
+ * The Hugging Face library is browsed from the font picker's search; this card
+ * is only the user's own faces. There are usually few, so the whole list is
+ * visible; a star sorts a face to the top and puts it in the fallback chain for
+ * glyphs the chosen face lacks.
  */
 @Composable
 fun FontsTab(

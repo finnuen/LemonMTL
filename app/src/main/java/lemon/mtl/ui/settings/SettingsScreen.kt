@@ -372,17 +372,6 @@ fun SettingsScreen(
                 }
 
                 SettingsTab.TYPESETTING -> {
-                    // Custom fonts first: they are few and they are what the
-                    // default-style picker below chooses from.
-                    FontsTab(
-                        settings = settings,
-                        onAddLocal = {
-                            fontPicker.launch(arrayOf("font/*", "application/octet-stream", "*/*"))
-                        },
-                        onRemoveLocal = vm::removeLocalFont,
-                        onToggleFavorite = vm::toggleFavoriteFont,
-                    )
-                    Spacer(Modifier.height(12.dp))
                     Card {
                         Text("Default text style", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(2.dp))
@@ -404,7 +393,7 @@ fun SettingsScreen(
                             Spacer(Modifier.height(3.dp))
                             FontPicker(
                                 value = settings.defaultFont,
-                                fonts = FontCatalog.customIds(),
+                                fonts = FontCatalog.ids(),
                                 favorites = settings.favoriteFonts,
                                 modifier = Modifier.fillMaxWidth(),
                                 onSelect = { family ->
@@ -482,6 +471,17 @@ fun SettingsScreen(
                         projectName = projectName,
                         textCount = textCount,
                         onApplyDefaultFont = vm::applyDefaultFontToProject,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    // Custom fonts are managed at the bottom; the Hugging Face
+                    // library is browsed from the font picker's search.
+                    FontsTab(
+                        settings = settings,
+                        onAddLocal = {
+                            fontPicker.launch(arrayOf("font/*", "application/octet-stream", "*/*"))
+                        },
+                        onRemoveLocal = vm::removeLocalFont,
+                        onToggleFavorite = vm::toggleFavoriteFont,
                     )
                 }
 

@@ -229,10 +229,10 @@ object Fonts {
 data class LocalFont(val id: String, val label: String, val file: String)
 
 /**
- * The font choices the pickers show: the files the user imported. The
- * Hugging Face library still resolves the ids older projects store (and the
- * default face), but it is no longer a list to browse. Labels for every id
- * resolve here, so each call site reads the same name.
+ * The font choices the pickers show: the library koharu pulls from, plus the
+ * files the user imported. Labels for every id resolve here, so each call site
+ * reads the same name. The Settings tab manages the imported faces; the
+ * library is browsed through the picker's search.
  */
 object FontCatalog {
 
@@ -257,11 +257,13 @@ object FontCatalog {
     fun fileFor(id: String): String? = localFonts.firstOrNull { it.id == id }?.file
 
     /**
-     * The ids the font pickers list: only the faces the user added. A picker
-     * pins the current value when it is not in this list, so a project still
-     * set to a library face shows that face and can keep it.
+     * The whole library in its own order, then imported faces. The picker
+     * searches it rather than scrolling; the unfiltered list is not capped.
      */
-    fun customIds(): List<String> = localFonts.map { it.id }
+    fun ids(): List<String> {
+        val imported = localFonts.map { it.id }
+        return FontLibrary.all().map { it.id } + imported.filterNot { FontLibrary.isLibrary(it) }
+    }
 }
 
 fun newId(prefix: String): String = "$prefix-${UUID.randomUUID().toString().take(8)}"
