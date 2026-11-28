@@ -204,6 +204,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             defaultBorderWidth = settings.defaultBorderWidth,
             minFontSize = settings.minFontSize,
             showTextBorders = settings.showTextBorders,
+            smartFlatFill = settings.smartFlatFill,
             favoriteFonts = settings.favoriteFontList(),
             localFonts = settings.localFontList(),
         )
@@ -1816,6 +1817,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         settings.defaultBorderWidth = next.defaultBorderWidth
         settings.minFontSize = next.minFontSize
         settings.showTextBorders = next.showTextBorders
+        settings.smartFlatFill = next.smartFlatFill
         settings.favoriteFonts = next.favoriteFonts.joinToString(",")
         settings.localFonts = next.localFonts.joinToString("\n") {
             "${it.id}|${it.label}|${it.file}"

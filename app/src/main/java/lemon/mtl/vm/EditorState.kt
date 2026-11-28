@@ -106,6 +106,8 @@ data class SettingsState(
     val minFontSize: Float = 0f,
     /** Draw an outline around every textbox, not only the selected one. */
     val showTextBorders: Boolean = false,
+    /** Fill solid balloons and flat boxes without running the neural inpainter. */
+    val smartFlatFill: Boolean = true,
     /** Fonts starred in the font picker; they sort to the top. */
     val favoriteFonts: Set<String> = emptySet(),
     /** Font files the user imported. */

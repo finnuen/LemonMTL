@@ -48,6 +48,8 @@ class Pipeline(
     private var inpaint: InpaintEngine? = null
     /** Thread count the cached interpreters were opened with; -1 until set. */
     private var engineThreads = -1
+    /** Smart flat-fill the cached inpainter was built with; null until set. */
+    private var engineFlatFill: Boolean? = null
 
     /**
      * Threading is read when a run starts. A changed count closes the cached
@@ -56,7 +58,8 @@ class Pipeline(
      */
     private fun applyThreading() {
         val threads = Threading.threadsFor(settings.threadMode())
-        if (threads == engineThreads) return
+        val flatFill = settings.smartFlatFill
+        if (threads == engineThreads && flatFill == engineFlatFill) return
         PipelineLog.line("threading: ${settings.threadMode()} -> $threads thread(s)")
         detector?.close()
         ocr?.close()
@@ -66,6 +69,7 @@ class Pipeline(
         ocr = null
         inpaint = null
         engineThreads = threads
+        engineFlatFill = flatFill
     }
 
     /**
@@ -91,7 +95,11 @@ class Pipeline(
 
     private fun ocr(): OcrEngine = ocr ?: OcrEngine(context, engineThreads).also { ocr = it }
 
-    private fun inpaint(): InpaintEngine = inpaint ?: InpaintEngine(context, engineThreads).also { inpaint = it }
+    private fun inpaint(): InpaintEngine = inpaint ?: InpaintEngine(
+        context,
+        engineThreads,
+        settings.smartFlatFill,
+    ).also { inpaint = it }
 
     suspend fun run(
         project: Project,

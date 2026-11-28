@@ -911,11 +911,29 @@ private fun PipelineSection(settings: SettingsState, update: ((SettingsState) ->
         Spacer(Modifier.height(12.dp))
         Divider()
         Spacer(Modifier.height(10.dp))
+        Text("Inpainting", style = LemonType.label, color = colors.foreground)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Flat balloons and text on a plain background are filled from that background " +
+                "without running LaMa. This is what keeps a page of ordinary bubbles fast; " +
+                "turn it off to send every region through the model.",
+            style = LemonType.small,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(4.dp))
+        ToggleRow(
+            title = "Smart flat-fill",
+            checked = settings.smartFlatFill,
+            onCheckedChange = { checked -> update { it.copy(smartFlatFill = checked) } },
+        )
+        Spacer(Modifier.height(12.dp))
+        Divider()
+        Spacer(Modifier.height(10.dp))
         Text("Models", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(6.dp))
         ModelLine("Detection", "Koharu Layout RF-DETR Seg 2XL (528 px)")
         ModelLine("OCR", "Hayai OCR v2.7 Supernova")
-        ModelLine("Inpainting", "LaMa Manga (256 px tiles)")
+        ModelLine("Inpainting", "LaMa Manga (512 px)")
     }
 }
 

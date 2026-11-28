@@ -232,6 +232,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean("show_text_borders", false)
         set(value) = prefs.edit().putBoolean("show_text_borders", value).apply()
 
+    /** Fill solid balloons and flat boxes from their background before LaMa. */
+    var smartFlatFill: Boolean
+        get() = prefs.getBoolean("smart_flat_fill", true)
+        set(value) = prefs.edit().putBoolean("smart_flat_fill", value).apply()
+
     /** Font ids the user starred; stored comma separated. */
     var favoriteFonts: String
         get() = prefs.getString("favorite_fonts", "") ?: ""

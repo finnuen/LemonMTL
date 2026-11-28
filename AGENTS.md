@@ -25,7 +25,7 @@ Output: `app/build/outputs/apk/debug/LemonMTL_v<version>.apk`.
 private builds. Install with:
 
 ```powershell
-adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.7.apk
+adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.8.apk
 adb shell am start -n lemon.mtl/.MainActivity
 ```
 
@@ -119,7 +119,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `ui/editor/ExportSheet.kt` | pages, format, save location, export |
 | `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export |
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
-| `ui/settings/SettingsScreen.kt` | tabs: theme, thresholds, provider, translation (profiles), fonts, about |
+| `ui/settings/SettingsScreen.kt` | tabs: theme, thresholds (detection, threading, smart flat-fill), provider, translation (profiles), fonts, about |
 | `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
 
@@ -482,11 +482,22 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Import selects the page.** `vm.importUris` sets `activePageId` to the first
   page when the open project had none (or the current one vanished), so a page
   imported into an empty project is on the canvas without touching the rail.
-- **A flat box is filled with its background.** `InpaintEngine.fillFlatBoxes`
-  measures the ring just outside each text box; when the widest per-channel
-  sigma is under 8 the whole box is filled with the ring's median and removed
-  from the mask. This is what keeps narration on a white margin clean when the
-  lettering mask misses a fragment - the black specks the user reported.
+- **Smart flat-fill does most of the inpainting.** `InpaintEngine` fills a
+  text box from its background instead of running LaMa when the sample is flat,
+  and this is the setting `smart_flat_fill` (default on, *Settings →
+  Thresholds → Inpainting*). Two tests: a balloon whose interior (3 px inside
+  the edge) is flat fills every text box whose centre is inside it, and any
+  text box whose 6 px ring, or failing that whose interior with the masked ink
+  skipped, is flat fills whole plus a 2 px pad. Flatness is `robustFill`: the
+  per-channel **median** plus its MAD (outliers are the strokes the mask missed)
+  and the 90th-percentile deviation (a screentone's dots sit in that tail, so it
+  goes to LaMa). A filled box also clears mask pixels up to 8 px outside it,
+  because the dilated mask leaves a rim that would otherwise become one LaMa
+  region per box. Leftover components of 400 px or fewer are filled from their
+  6 px ring instead of a 512x512 pass (`fillSpeck`). On the raw test pages this
+  turned 12 LaMa regions into 0 and inpainting from 98 s to under 1 s on the
+  emulator. When nothing is left for LaMa the overlay is still returned with
+  the flat fills written into it - a fresh bitmap there would discard them.
 - **Three kinds of hiding.** `UiState.hideAllLayers` is the page-bar eye and a
   pure view state: the composite is built with no text and no cleanup overlay.
   The Text Layer eye edits every layer's `visible` flag in one undoable step.
@@ -826,10 +837,11 @@ implementing `Translator` and a branch in `Translation.create`.
   keep-version flag) is not wired up.
 - Battery-optimisation exemption is not requested. The FGS and wake lock cover
   the normal cases; an OEM that kills background apps anyway is out of reach.
-- Inpainting costs one 512x512 ORT pass per text region: about 6-8 s per region
-  on the emulator at 4 threads, so a busy page is ~1.5 min there and should be
-  several times faster on a phone's big cores. A 384 or a per-region batched
-  graph is the next lever if that is too slow.
+- Inpainting now runs LaMa only where the smart flat-fill cannot help: one
+  512x512 ORT pass per leftover region, about 6-8 s each on the emulator at 4
+  threads. Flat balloons cost nothing, so a normal page is under a second once
+  the model is open; a page of screentone balloons still pays per region, and a
+  384 or batched graph is the next lever there.
 - Detection costs seven inferences per page once tiling kicks in (about 45 s on
   the emulator at 4 threads, much less on a phone's big cores).
 - Vertical CJK is a simple column layout, not full HarfBuzz shaping.

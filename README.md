@@ -29,8 +29,10 @@ For each page, in koharu's stage order:
    Together, DeepL or any OpenAI-compatible endpoint translates every selected
    page in **one request**, in reading order - a ten-page chapter costs one
    call, not ten.
-4. **Inpainting** — LaMa Manga rebuilds the artwork behind the lettering;
-   uniform balloon interiors are flat-filled without inference first.
+4. **Inpainting** — smart flat-fill clears ordinary balloons and text on a plain
+   background with no model at all, then LaMa Manga rebuilds the tone or artwork
+   behind whatever is left. A page of flat balloons is cleaned in under a second;
+   the switch is in Settings → Thresholds → Inpainting.
 
 Then the translation is typeset back into the balloon with auto-fit text,
 per-layer font, colour, outline, alignment and writing direction.
@@ -292,9 +294,35 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
 |---|---|---|
 | Detection | ~2 s | 4 panels, 5 bubbles, 9 text regions |
 | OCR | ~2 s encoder + ~0.4 s/token | all 9 regions read correctly |
-| Inpainting | ~12 s | text removed, balloons clean |
+| Inpainting | under 1 s (flat page) | text removed, balloons clean; LaMa only for tone |
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
+
+### 1.8 — smart flat-fill
+
+- Inpainting no longer sends every text box through LaMa. A balloon whose
+  interior is one colour is filled from that colour, whole box plus a small pad;
+  a box on a plain background is filled from the ring around it. Flatness is a
+  robust test — median plus MAD and a 90th-percentile check — so a stroke the
+  mask missed does not disqualify a white balloon, while screentone dots do send
+  the box to LaMa.
+- On two pages of `Isekai Baby 10 raw` (1284×1826, 9–10 text boxes each) this
+  took the LaMa work from 12 regions / 98 s to **zero regions / under 1 s** on
+  the emulator. Balloon outlines, screentone and artwork behind the lettering
+  stay intact; the leftover mask rim around a filled box is cleared, and a
+  fragment of 400 px or less is filled from its own ring instead of a whole
+  512×512 pass.
+- A page that needs no LaMa now returns the flat-filled overlay instead of a
+  blank one, so the fills actually reach the canvas.
+- The switch is *Settings → Thresholds → Inpainting → Smart flat-fill* (on by
+  default). Turning it off sends every region through LaMa, the old behaviour.
+
+### 1.7 — the tokenizer ships in the APK
+
+- The Hayai repo's `tokenizer.json` answers `EntryNotFound` even with
+  `?download=true`, which blocked the 1.6 model download. The tokenizer and
+  position table (2 MB) are bundled again; only the two ONNX graphs download,
+  and `OcrEngine` still prefers a downloaded file when one exists.
 
 ### 1.6 — the fast ONNX OCR
 
@@ -304,18 +332,13 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
   the 1125×1600 page were read in about **1 s each** (`やる気出してるの〜!?`,
   `コちゃんに勝てるわけないでしょ!!`, …).
 - Detection and inpainting are the 1.4 paths again: 528 TFLite detection (46 s
-  for 11 text regions on the emulator) and the bundled LaMa INT8 inpainter
-  (12 regions in 98 s; the flat boxes are filled instantly from their border
-  colour and never reach LaMa).
+  for 11 text regions on the emulator) and the bundled LaMa INT8 inpainter.
 - The model selection, hardware-acceleration switch and 1152 ONNX detectors from
   1.5 were removed on request; 1.5 is kept only as a checkpoint.
-- **1.7** bundles the Hayai tokenizer and position table: the Hayai repo's
-  `tokenizer.json` now answers `EntryNotFound`, which blocked the 1.6 download.
-  Only the two ONNX graphs download, and OCR works as soon as they land.
 
-The first full page took about two minutes on the emulator. A phone with a
-faster CPU will be quicker; the models are fp32 because TFLite's CPU kernels
-reject fp16 convolutions.
+A full page on the emulator is now about 70 s: detection ~50 s, OCR ~20 s,
+inpainting under 1 s on flat artwork. A phone with a faster CPU will be quicker.
+The models are fp32 because TFLite's CPU kernels reject fp16 convolutions.
 
 ## Verified on 1.0
 
