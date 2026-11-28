@@ -17,6 +17,7 @@ $env:JAVA_HOME="$env:LOCALAPPDATA\Programs\jdk21"
 $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
 
 .\gradlew.bat :app:testDebugUnitTest           # pure-logic tests, seconds
+.\gradlew.bat -PnoGeminiKey :app:connectedDebugAndroidTest # Telea/tier fill on a device, ~30 s
 .\gradlew.bat -PnoGeminiKey :app:assembleDebug # no credential in the APK
 ```
 
@@ -25,7 +26,7 @@ Output: `app/build/outputs/apk/debug/LemonMTL_v<version>.apk`.
 private builds. Install with:
 
 ```powershell
-adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.8.apk
+adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.9.apk
 adb shell am start -n lemon.mtl/.MainActivity
 ```
 
@@ -107,6 +108,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `render/PageRenderer.kt` | artwork + cleanup + text into one bitmap; applies `TextDefaults` |
 | `render/TextLayoutEngine.kt` | wrap and binary-search the font size; `minFontSizeFloor` is the readability floor |
 | `ai/` | detection, OCR, inpainting, `Provider`/`Translation` and the three translator clients, `Pipeline` |
+| `ai/Telea.kt` | OpenCV's Telea fast-marching fill, ported for the smooth-background inpainting tier; JVM-tested and licence-headed |
 | `data/` | `SettingsRepository` (all saved preferences), `SettingsMirror` (their phone-storage copy), `UpdateChecker` (GitHub releases), `ProjectRepository`, `ImportRepository`, `KoharuImport` (`.khr` reader), `StrokePainter` |
 | `export/` | `ExportManager`, `ExportTypes` (format/scope/image format), `ExportSelection`, `ExportLocation`, `KoharuProjectWriter` (`.khr` writer) |
 | `assets/koharu_meta.json` | koharu's `meta` block (per-kernel, per-script faces), copied from a real project and written verbatim into an export |
@@ -194,9 +196,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Threading.** `ai/Threading.kt` maps High/Medium/Low/Off to a core count
   (capped at six); `ModelLoader` passes it to the TFLite interpreter and
   `OcrEngine` to the two ONNX sessions, and the pipeline reopens its engines
-  when the setting changes, at the start of a run. The ONNX Hayai path reads a
-  textbox in about one second at INT4 + INT8 on the emulator; the token decode
-  is serial, so do not promise linear speedups for it.
+  when the setting changes, at the start of a run. Hayai runs all of a page's
+  crops as one batch when their patch grids are alike (`recognizePage`; up to
+  eight crops padded to the longest patch grid), and one crop at a time when
+  one long strip would pad the rest. The ONNX Hayai path reads a textbox in
+  about one second at INT4 + INT8 on the emulator; the token decode is serial,
+  so do not promise linear speedups for it.
 - **No gallery spam.** `ProjectRepository` writes `.nomedia` into the public
   root and drops any MediaStore rows already indexed under it; the files stay.
   Exported PNGs are outside that root and still show in the gallery.
@@ -485,19 +490,34 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Smart flat-fill does most of the inpainting.** `InpaintEngine` fills a
   text box from its background instead of running LaMa when the sample is flat,
   and this is the setting `smart_flat_fill` (default on, *Settings →
-  Thresholds → Inpainting*). Two tests: a balloon whose interior (3 px inside
-  the edge) is flat fills every text box whose centre is inside it, and any
-  text box whose 6 px ring, or failing that whose interior with the masked ink
-  skipped, is flat fills whole plus a 2 px pad. Flatness is `robustFill`: the
-  per-channel **median** plus its MAD (outliers are the strokes the mask missed)
-  and the 90th-percentile deviation (a screentone's dots sit in that tail, so it
-  goes to LaMa). A filled box also clears mask pixels up to 8 px outside it,
+  Thresholds → Inpainting*). Two passes keep the old behaviour: a balloon whose
+  interior (3 px inside the edge) is flat fills every text box whose centre is
+  inside it, and a text box whose 6 px ring, or failing that whose interior with
+  the masked ink skipped, is flat fills whole plus a 2 px pad. Flatness there is
+  `robustFill`: the per-channel **median** plus its MAD (outliers are the
+  strokes the mask missed) and the 90th-percentile deviation (a screentone's
+  dots sit in that tail).
+  Everything left then goes through 0.102's **tiers** (`fillTiers`): a ring 4 px
+  out from the component, read inside its balloon (3 px from the outline) or its
+  panel, must be one colour within 16 of the median, or a median-flat paper
+  (mean under 10, no pixel over 64), or a plane fitted to it must be smooth
+  within the same bounds, which Telea then fills. A ring that meets a line, art
+  or screentone is retried per connected piece (`piecewise`), and only what is
+  still left reaches the model. `ai/Telea.kt` is a faithful port of OpenCV's
+  fast marching; its JVM test covers a flat hole, a linear gradient and a hole
+  at the border. A filled box also clears mask pixels up to 8 px outside it,
   because the dilated mask leaves a rim that would otherwise become one LaMa
   region per box. Leftover components of 400 px or fewer are filled from their
-  6 px ring instead of a 512x512 pass (`fillSpeck`). On the raw test pages this
-  turned 12 LaMa regions into 0 and inpainting from 98 s to under 1 s on the
-  emulator. When nothing is left for LaMa the overlay is still returned with
-  the flat fills written into it - a fresh bitmap there would discard them.
+  6 px ring instead of a 512x512 pass (`fillSpeck`).
+  The remaining components are grouped into 512 crops the way koharu's window
+  plan is: a component joins the tile that grows least while the union stays
+  within the model's side, so three tone balloons cost one pass, not three. On
+  the raw test pages this turned 12 LaMa regions into 0 and inpainting from 98 s
+  to under 1 s on the emulator. `working` is a copy of the page that every tier
+  writes as well as the overlay, so a later ring or Telea reads the paper an
+  earlier tier rebuilt rather than the lettering it replaced. When nothing is
+  left for LaMa the overlay is still returned with the fills written into it -
+  a fresh bitmap there would discard them.
 - **Three kinds of hiding.** `UiState.hideAllLayers` is the page-bar eye and a
   pure view state: the composite is built with no text and no cleanup overlay.
   The Text Layer eye edits every layer's `visible` flag in one undoable step.
@@ -837,11 +857,11 @@ implementing `Translator` and a branch in `Translation.create`.
   keep-version flag) is not wired up.
 - Battery-optimisation exemption is not requested. The FGS and wake lock cover
   the normal cases; an OEM that kills background apps anyway is out of reach.
-- Inpainting now runs LaMa only where the smart flat-fill cannot help: one
-  512x512 ORT pass per leftover region, about 6-8 s each on the emulator at 4
-  threads. Flat balloons cost nothing, so a normal page is under a second once
-  the model is open; a page of screentone balloons still pays per region, and a
-  384 or batched graph is the next lever there.
+- Inpainting runs LaMa only where the fill tiers cannot help: one 512x512 ORT
+  pass per **tile**, and a tile merges every component whose union fits the
+  model. The model is still fixed at 512, so a component larger than that is
+  scaled inside its tile, and koharu's 800 px whole-window quality would need a
+  dynamic-shape LaMa export (pad to a few sizes, or ORT re-plans per shape).
 - Detection costs seven inferences per page once tiling kicks in (about 45 s on
   the emulator at 4 threads, much less on a phone's big cores).
 - Vertical CJK is a simple column layout, not full HarfBuzz shaping.

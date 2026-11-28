@@ -29,10 +29,11 @@ For each page, in koharu's stage order:
    Together, DeepL or any OpenAI-compatible endpoint translates every selected
    page in **one request**, in reading order - a ten-page chapter costs one
    call, not ten.
-4. **Inpainting** — smart flat-fill clears ordinary balloons and text on a plain
-   background with no model at all, then LaMa Manga rebuilds the tone or artwork
-   behind whatever is left. A page of flat balloons is cleaned in under a second;
-   the switch is in Settings → Thresholds → Inpainting.
+4. **Inpainting** — smart fill clears ordinary balloons and text on a plain or
+   smoothly shaded background with no model at all — one colour, a flat paper,
+   or a fitted plane that Telea rebuilds — then LaMa Manga redraws only the tone
+   or artwork that is left. Flat pages finish in under a second; the switch is in
+   Settings → Thresholds → Inpainting.
 
 Then the translation is typeset back into the balloon with auto-fit text,
 per-layer font, colour, outline, alignment and writing direction.
@@ -298,6 +299,33 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.9 — koharu 0.102's OCR and inpainting
+
+- **OCR reads a page in batches.** Hayai's prefill and token loop are dynamic
+  over batch, so all the crops whose patch grids are alike run as one call (up
+  to eight, padded to the longest grid), with a fallback to one crop at a time
+  when sizes differ. On the 11-box `Mercedes 27.1` page the batch read them in
+  about 14 s on the emulator, where the per-crop path measured about 20 s on a
+  page of the same size, with the same text. The 512-patch budget for long
+  strips is restored from upstream's `_select_best_max_patches`.
+- **Inpainting takes 0.102's fill tiers.** Around each remaining component, a
+  ring 4 px out — read inside its balloon or panel — must be one colour (all
+  channels within 16 of the median), a flat paper (mean under 10, no pixel over
+  64), or fit a plane within those bounds, which **Telea** rebuilds. A ring that
+  meets a line, art or screentone is retried per connected piece; only what is
+  still art reaches LaMa.
+- **`ai/Telea.kt`** is a faithful port of OpenCV's fast marching, with its
+  licence. A device test fills a linear gradient behind lettering within 12
+  levels; the JVM test adds a flat hole and a hole at the border.
+- **LaMa tiles merge.** The leftover components are grouped into one 512 crop
+  when their union fits, so three tone balloons cost one pass rather than three;
+  the crop is centred so every component is at one page pixel per model pixel.
+- The fills are written into a working copy as well as the overlay, so a later
+  ring or Telea reads the paper an earlier tier rebuilt, not the lettering it
+  replaced.
+- Flat pages behave as in 1.8: the two flat passes fill them whole and LaMa is
+  never opened.
+
 ### 1.8 — smart flat-fill
 
 - Inpainting no longer sends every text box through LaMa. A balloon whose
@@ -336,9 +364,11 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
 - The model selection, hardware-acceleration switch and 1152 ONNX detectors from
   1.5 were removed on request; 1.5 is kept only as a checkpoint.
 
-A full page on the emulator is now about 70 s: detection ~50 s, OCR ~20 s,
-inpainting under 1 s on flat artwork. A phone with a faster CPU will be quicker.
-The models are fp32 because TFLite's CPU kernels reject fp16 convolutions.
+A full page on the emulator is now about 65 s: detection ~50 s, OCR ~14 s on a
+page of similarly sized bubbles (or ~20 s when one long strip forces per-crop
+reads), and inpainting under 1 s on flat artwork plus one pass per remaining
+tile. A phone with a faster CPU will be quicker. The detection model is fp32
+because TFLite's CPU kernels reject fp16 convolutions.
 
 ## Verified on 1.0
 

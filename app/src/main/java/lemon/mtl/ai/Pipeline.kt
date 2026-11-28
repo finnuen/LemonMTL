@@ -243,11 +243,15 @@ class Pipeline(
     ): Page {
         val source = projects.pageBitmap(projectId, page) ?: return page
         val targets = page.text.filter { ids == null || it.id in ids }
+        onProgress(0f, "Reading ${page.label} (${targets.size} boxes)")
+        val texts = runCatching { ocr().recognizePage(source, targets.map { it.box }) }
+            .getOrElse { error ->
+                PipelineLog.line("ocr failed: ${error.message}")
+                emptyList()
+            }
         val updated = HashMap<String, TextLayer>(targets.size)
         for ((index, layer) in targets.withIndex()) {
-            onProgress(index.toFloat() / targets.size, "Reading ${page.label} (${index + 1}/${targets.size})")
-            val result = runCatching { ocr().recognize(source, layer.box) }.getOrNull()
-            val text = result?.text.orEmpty()
+            val text = texts.getOrNull(index)?.text.orEmpty()
             val direction = when {
                 layer.direction != WritingMode.AUTO -> layer.direction
                 layer.box.height >= layer.box.width * 1.15f -> WritingMode.VERTICAL
@@ -255,6 +259,7 @@ class Pipeline(
             }
             updated[layer.id] = layer.copy(source = text, direction = direction)
         }
+        onProgress(1f, "Read ${page.label} (${targets.size} boxes)")
         return page.copy(
             text = page.text.map { updated[it.id] ?: it },
             status = PageStatus.READ,
@@ -350,6 +355,7 @@ class Pipeline(
         applyThreading()
         val source = projects.pageBitmap(projectId, page) ?: return page
         val bubbles = page.regions.filter { it.kind == RegionKind.BUBBLE }.map { it.polygon }
+        val panels = page.regions.filter { it.kind == RegionKind.PANEL }.map { it.box }
         val boxes = targets.map { it.box }
         val ink = TextMask.ink(source, boxes)
         if (ink == null) {
@@ -364,6 +370,7 @@ class Pipeline(
                 maskScale = TextMask.SCALE,
                 boxes = boxes,
                 bubbles = bubbles,
+                panels = panels,
             ),
             onProgress = { fraction -> onProgress("Inpainting ${targets.size} textbox(es)", fraction) },
         )
@@ -380,6 +387,7 @@ class Pipeline(
         val mask = projects.maskFile(projectId, page)?.takeIf { it.isFile }
             ?.let { BitmapFactory.decodeFile(it.absolutePath) }
         val bubbles = page.regions.filter { it.kind == RegionKind.BUBBLE }.map { it.polygon }
+        val panels = page.regions.filter { it.kind == RegionKind.PANEL }.map { it.box }
         val overlay = inpaint().inpaint(
             InpaintEngine.Request(
                 source = source,
@@ -387,6 +395,7 @@ class Pipeline(
                 maskScale = TextMask.SCALE,
                 boxes = page.text.map { it.box },
                 bubbles = bubbles,
+                panels = panels,
             ),
             onProgress,
         )

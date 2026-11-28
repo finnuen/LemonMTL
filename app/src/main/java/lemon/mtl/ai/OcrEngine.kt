@@ -38,10 +38,14 @@ import kotlin.math.sqrt
  * fast enough that ~1 s per textbox is the measured cost.
  *
  * The crop is not squashed to a square. The NaFlex policy picks a patch budget
- * from the crop's aspect ratio, resizes to a multiple of 16 px, and builds
- * 16x16x3 patches; the position table is area-resampled to the same grid. The
- * tokenizer is the model's own `tokenizer.json`, read with the same byte-level
- * BPE decoder the old TFLite export used.
+ * (128 to 512 patches, as upstream's `_select_best_max_patches`) from the
+ * crop's aspect ratio, resizes to a multiple of 16 px, and builds 16x16x3
+ * patches; the position table is area-resampled to the same grid. A page's
+ * crops whose grids are alike run as one batch (up to eight, padded to the
+ * longest grid) through both graphs, so the token loop is one call per step
+ * rather than one per crop; mixed sizes stay sequential. The tokenizer is the
+ * model's own `tokenizer.json`, read with the same byte-level BPE decoder the
+ * old TFLite export used.
  */
 class OcrEngine(
     private val context: Context,
@@ -87,6 +91,266 @@ class OcrEngine(
 
     suspend fun recognize(source: Bitmap, box: Box): Result = withContext(Dispatchers.Default) {
         recognizeOnce(source, box, System.currentTimeMillis())
+    }
+
+    /**
+     * Reads a page's crops as one batch. 0.102's recognizer pads every crop to
+     * the batch's longest patch grid and runs the prefill and the token loop
+     * once for all of them, so ten bubbles cost one session call per token
+     * rather than ten. A batch that fails falls back to the per-crop path.
+     */
+    suspend fun recognizePage(source: Bitmap, boxes: List<Box>): List<Result> =
+        withContext(Dispatchers.Default) {
+            if (boxes.isEmpty()) return@withContext emptyList()
+            val results = ArrayList<Result>(boxes.size)
+            var start = 0
+            while (start < boxes.size) {
+                val end = min(start + MAX_BATCH, boxes.size)
+                val chunk = boxes.subList(start, end)
+                val batch = runCatching { recognizeBatch(source, chunk) }.getOrElse { error ->
+                    PipelineLog.line(
+                        "ocr: batch of ${chunk.size} failed (${error.message}), using one crop at a time",
+                    )
+                    chunk.map { box -> recognizeOnce(source, box, System.currentTimeMillis()) }
+                }
+                results += batch
+                start = end
+            }
+            results
+        }
+
+    private data class Target(val th: Int, val tw: Int, val nh: Int, val nw: Int) {
+        val patches: Int get() = max(8, ((nh * nw + 7) / 8) * 8)
+        val visible: Int get() = ((nh + 1) / 2) * ((nw + 1) / 2)
+    }
+
+    private fun targetOf(crop: Bitmap): Target {
+        val maxPatches = selectMaxPatches(crop.height, crop.width)
+        val size = naflexTargetSize(crop.height, crop.width, maxPatches)
+        return Target(size[0], size[1], size[2], size[3])
+    }
+
+    private fun recognizeBatch(source: Bitmap, boxes: List<Box>): List<Result> {
+        val started = System.currentTimeMillis()
+        val crops = boxes.map { crop(source, it) }
+        try {
+            val targets = crops.map { targetOf(it) }
+            val count = crops.size
+            if (count == 1) {
+                return listOf(recognizeOnce(source, boxes[0], started))
+            }
+            // Padding every crop to the longest grid only pays when the crops
+            // are alike. One long strip beside eight small bubbles made a batch
+            // slower than reading them one at a time, so mixed sizes stay
+            // sequential.
+            if (targets.maxOf { it.patches } > targets.minOf { it.patches } * 3 / 2) {
+                PipelineLog.line("ocr: crop sizes differ, reading one at a time")
+                return boxes.map { recognizeOnce(source, it, System.currentTimeMillis()) }
+            }
+            val batchPatches = targets.maxOf { it.patches }
+            val lVisMax = targets.maxOf { it.visible }
+            ensurePositions()
+
+            val pixelValues = FloatArray(count * batchPatches * PATCH_DIM)
+            val posValues = FloatArray(count * batchPatches * PATCH_DIM)
+            for (index in 0 until count) {
+                val target = targets[index]
+                val crop = crops[index]
+                val scaled = Bitmap.createScaledBitmap(crop, target.tw, target.th, true)
+                val pixels = IntArray(target.tw * target.th)
+                scaled.getPixels(pixels, 0, target.tw, 0, 0, target.tw, target.th)
+                if (scaled !== crop) scaled.recycle()
+                writePatches(pixels, target, pixelValues, index * batchPatches * PATCH_DIM)
+                val positional = posEmbeds(target.nh, target.nw)
+                System.arraycopy(
+                    positional,
+                    0,
+                    posValues,
+                    index * batchPatches * PATCH_DIM,
+                    positional.size,
+                )
+            }
+
+            val spatial = LongArray(count * 2)
+            for (index in 0 until count) {
+                spatial[index * 2] = targets[index].nh.toLong()
+                spatial[index * 2 + 1] = targets[index].nw.toLong()
+            }
+            val bos = LongArray(count) { BOS }
+            val arange = LongArray(lVisMax) { it.toLong() }
+
+            val env = OrtEnvironment.getEnvironment()
+            val fill = prefill()
+            val decodeSession = decode()
+            val tensors = ArrayList<OnnxTensor>(5)
+            var prefill: OrtSession.Result? = null
+            var last: OrtSession.Result? = null
+            try {
+                tensors += OnnxTensor.createTensor(
+                    env,
+                    FloatBuffer.wrap(pixelValues),
+                    longArrayOf(count.toLong(), batchPatches.toLong(), PATCH_DIM.toLong()),
+                )
+                tensors += OnnxTensor.createTensor(
+                    env,
+                    FloatBuffer.wrap(posValues),
+                    longArrayOf(count.toLong(), batchPatches.toLong(), PATCH_DIM.toLong()),
+                )
+                tensors += OnnxTensor.createTensor(
+                    env,
+                    LongBuffer.wrap(spatial),
+                    longArrayOf(count.toLong(), 2),
+                )
+                tensors += OnnxTensor.createTensor(
+                    env,
+                    LongBuffer.wrap(bos),
+                    longArrayOf(count.toLong(), 1),
+                )
+                tensors += OnnxTensor.createTensor(
+                    env,
+                    LongBuffer.wrap(arange),
+                    longArrayOf(lVisMax.toLong()),
+                )
+                prefill = fill.run(
+                    mapOf(
+                        "pixel_values" to tensors[0],
+                        "pos_embeds" to tensors[1],
+                        "spatial_shapes" to tensors[2],
+                        "bos_ids" to tensors[3],
+                        "l_vis_arange" to tensors[4],
+                    ),
+                )
+                for (tensor in tensors) runCatching { tensor.close() }
+                tensors.clear()
+
+                val next = IntArray(count) { index ->
+                    argmax(
+                        (prefill!!.get("logits").get() as OnnxTensor).floatBuffer,
+                        index * VOCAB_SIZE,
+                        VOCAB_SIZE,
+                    )
+                }
+                val visible = (prefill!!.get("vis_valid").get() as OnnxTensor).longBuffer
+                val visibleValues = LongArray(count * lVisMax) { visible.get(it) }
+                var mask = LongArray(count * (lVisMax + 1))
+                for (index in 0 until count) {
+                    for (at in 0 until lVisMax) {
+                        mask[index * (lVisMax + 1) + at] = visibleValues[index * lVisMax + at]
+                    }
+                    mask[index * (lVisMax + 1) + lVisMax] = 1L
+                }
+                var kCache = prefill!!.get("k_cache").get() as OnnxTensor
+                var vCache = prefill!!.get("v_cache").get() as OnnxTensor
+                last = prefill
+
+                val pieces = Array(count) { ArrayList<String>() }
+                val done = BooleanArray(count) { next[it] == EOS || next[it] == PAD }
+                var step = 1
+                while (step < MAX_TOKENS && done.any { !it }) {
+                    val ids = LongArray(count) { if (done[it]) PAD.toLong() else next[it].toLong() }
+                    val idTensor = OnnxTensor.createTensor(
+                        env,
+                        LongBuffer.wrap(ids),
+                        longArrayOf(count.toLong(), 1),
+                    )
+                    val maskTensor = OnnxTensor.createTensor(
+                        env,
+                        LongBuffer.wrap(mask),
+                        longArrayOf(count.toLong(), (mask.size / count).toLong()),
+                    )
+                    val position = OnnxTensor.createTensor(
+                        env,
+                        LongBuffer.wrap(longArrayOf(step.toLong())),
+                        longArrayOf(1),
+                    )
+                    val output = try {
+                        decodeSession.run(
+                            mapOf(
+                                "input_ids" to idTensor,
+                                "past_attention_mask" to maskTensor,
+                                "position_id" to position,
+                                "k_cache_in" to kCache,
+                                "v_cache_in" to vCache,
+                            ),
+                        )
+                    } finally {
+                        runCatching { idTensor.close() }
+                        runCatching { maskTensor.close() }
+                        runCatching { position.close() }
+                    }
+                    val logits = output.get("logits").get() as OnnxTensor
+                    for (index in 0 until count) {
+                        if (done[index]) continue
+                        val id = argmax(logits.floatBuffer, index * VOCAB_SIZE, VOCAB_SIZE)
+                        if (id == EOS || id == PAD) {
+                            done[index] = true
+                        } else {
+                            pieces[index] += vocabulary.getOrNull(id).orEmpty()
+                            next[index] = id
+                        }
+                    }
+                    val oldLength = mask.size / count
+                    val grown = LongArray(count * (oldLength + 1))
+                    for (index in 0 until count) {
+                        System.arraycopy(
+                            mask,
+                            index * oldLength,
+                            grown,
+                            index * (oldLength + 1),
+                            oldLength,
+                        )
+                        grown[index * (oldLength + 1) + oldLength] = 1L
+                    }
+                    mask = grown
+
+                    val previous = last
+                    last = output
+                    kCache = output.get("k_cache_out").get() as OnnxTensor
+                    vCache = output.get("v_cache_out").get() as OnnxTensor
+                    if (previous !== prefill) runCatching { previous?.close() }
+                    step++
+                }
+
+                val elapsed = System.currentTimeMillis() - started
+                return (0 until count).map { index ->
+                    val text = cleanup(byteLevelDecode(pieces[index]))
+                    PipelineLog.line(
+                        "ocr batch=$count ${crops[index].width}x${crops[index].height} " +
+                            "grid=${targets[index].nh}x${targets[index].nw} -> '$text'",
+                    )
+                    Result(text, elapsed)
+                }
+            } finally {
+                for (tensor in tensors) runCatching { tensor.close() }
+                runCatching { last?.close() }
+                if (last !== prefill) runCatching { prefill?.close() }
+            }
+        } finally {
+            for (crop in crops) if (crop !== source) runCatching { crop.recycle() }
+        }
+    }
+
+    /** Copies a crop's patches into a batch slot, leaving the rest zeroed. */
+    private fun writePatches(
+        pixels: IntArray,
+        target: Target,
+        destination: FloatArray,
+        offset: Int,
+    ) {
+        var cursor = offset
+        for (py in 0 until target.nh) {
+            for (px in 0 until target.nw) {
+                for (y in 0 until PATCH_SIZE) {
+                    val row = (py * PATCH_SIZE + y) * target.tw + px * PATCH_SIZE
+                    for (x in 0 until PATCH_SIZE) {
+                        val color = pixels[row + x]
+                        destination[cursor++] = Color.red(color) / 255f * 2f - 1f
+                        destination[cursor++] = Color.green(color) / 255f * 2f - 1f
+                        destination[cursor++] = Color.blue(color) / 255f * 2f - 1f
+                    }
+                }
+            }
+        }
     }
     private fun recognizeOnce(source: Bitmap, box: Box, started: Long): Result {
         val crop = crop(source, box)
@@ -270,8 +534,9 @@ class OcrEngine(
         val (n128, s128, _) = info(128)
         val (n192, s192, _) = info(192)
         val (n256, s256, _) = info(256)
-        val (n384, _, _) = info(384)
-        if (n128 == n384) return 128
+        val (n384, s384, _) = info(384)
+        val (n512, _, _) = info(512)
+        if (n128 == n512) return 128
 
         val hSafe = max(1, height)
         val wSafe = max(1, width)
@@ -283,6 +548,17 @@ class OcrEngine(
         if (!isSquare) {
             if (!isHorizontal && s128 >= 1.65f && aspect < 3.8f) return 128
             if (isHorizontal && s128 >= 2.35f && aspect < 3.2f) return 128
+        }
+        // A long strip takes the 512-patch budget, as upstream's
+        // `_select_best_max_patches` does. Without this branch a column of
+        // narration or a wide sound effect stayed at 384 and was upscaled less
+        // than the checkpoint expects.
+        if (!isSquare &&
+            (s384 < 1.05f ||
+                (aspect >= 5.5f && s384 < 1.55f) ||
+                (aspect >= 7.5f && s384 < 2.00f))
+        ) {
+            return 512
         }
         if (n384 > n256) {
             if (s256 < 1.28f ||
@@ -433,11 +709,13 @@ class OcrEngine(
         return Bitmap.createBitmap(source, left, top, right - left, bottom - top)
     }
 
-    private fun argmax(buffer: FloatBuffer, size: Int): Int {
+    private fun argmax(buffer: FloatBuffer, size: Int): Int = argmax(buffer, 0, size)
+
+    private fun argmax(buffer: FloatBuffer, offset: Int, size: Int): Int {
         var best = 0
         var score = Float.NEGATIVE_INFINITY
         for (index in 0 until size) {
-            val value = buffer.get(index)
+            val value = buffer.get(offset + index)
             if (value > score) {
                 score = value
                 best = index
@@ -495,6 +773,8 @@ class OcrEngine(
         const val MAX_SCALE = 4f
         const val MAX_TOKENS = 48
         const val VOCAB_SIZE = 16004
+        /** Crops one prefill/decode batch holds. */
+        const val MAX_BATCH = 8
 
         const val BOS = 16001L
         const val EOS = 16002

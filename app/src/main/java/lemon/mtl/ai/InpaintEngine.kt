@@ -26,11 +26,13 @@ import kotlin.math.sqrt
  * detail. At 512 the network continues screentone and gradients.
  *
  * The mask is the text lettering itself (the detector's instance masks, or the
- * ink inside a user-drawn box), not the text boxes. Flat balloons and boxes on
- * a plain background are filled from that background without the model — the
- * "smart flat-fill" setting — and only what is left goes through LaMa. Each
- * connected region is cropped square and fed at one model pixel per page pixel
- * where it fits; only masked pixels are written back.
+ * ink inside a user-drawn box), not the text boxes. The fill tiers rebuild what
+ * they can without the model — the "smart flat-fill" setting: a flat balloon or
+ * box, a one-colour ring, a flat paper, or a plane fitted to the ring and
+ * rebuilt by Telea — and only art, a line or screentone goes through LaMa.
+ * The leftovers are grouped into crops whose union fits the model, so nearby
+ * tone regions cost one pass rather than one each. Only masked pixels are
+ * written back.
  */
 class InpaintEngine(
     private val context: Context,
@@ -43,7 +45,7 @@ class InpaintEngine(
     private var inputName: String = "input"
 
     /** The export is fixed at 512x512. */
-    private val tile = 512
+    private val tileSize = 512
 
     private fun engine(): OrtSession {
         session?.let { return it }
@@ -88,12 +90,13 @@ class InpaintEngine(
         val maskScale: Float,
         val boxes: List<Box> = emptyList(),
         val bubbles: List<List<Pt>> = emptyList(),
+        /** Panel boxes, so a fill ring never reads across a gutter. */
+        val panels: List<Box> = emptyList(),
     )
 
     suspend fun inpaint(request: Request, onProgress: (Float) -> Unit = {}): Bitmap =
         withContext(Dispatchers.Default) {
             val started = System.currentTimeMillis()
-            val engine = engine()
             val width = request.source.width
             val height = request.source.height
             val sourcePixels = IntArray(width * height)
@@ -119,10 +122,14 @@ class InpaintEngine(
 
             val overlay = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val overlayPixels = IntArray(width * height)
+            // Fills are written into a working copy as well as the overlay, so a
+            // later ring or Telea reads the paper an earlier tier already
+            // rebuilt instead of the lettering it replaced.
+            val working = sourcePixels.copyOf()
 
             if (smartFlatFill) {
                 fillUniformBubbles(
-                    sourcePixels,
+                    working,
                     maskBits,
                     width,
                     height,
@@ -134,36 +141,43 @@ class InpaintEngine(
                 // background outright. This is what keeps narration on a white
                 // margin clean even when the lettering mask misses a fragment:
                 // no model, no residue, and LaMa never runs on it.
-                fillFlatBoxes(sourcePixels, maskBits, width, height, request.boxes, overlayPixels)
+                fillFlatBoxes(working, maskBits, width, height, request.boxes, overlayPixels)
+                // The remaining lettering gets 0.102's tiers: one colour,
+                // piecewise paper, then a fitted plane and Telea before the
+                // model. A smooth gradient no longer costs a 512x512 pass.
+                fillTiers(
+                    working,
+                    maskBits,
+                    width,
+                    height,
+                    request.boxes,
+                    request.bubbles,
+                    request.panels,
+                    overlayPixels,
+                )
             }
 
-            // The mask is lettering, so a bare connected-component pass would
-            // cut it into single glyphs and run LaMa once per glyph. The text
-            // boxes group the glyphs into the regions a reader sees, and the
-            // union keeps every masked pixel inside some region. A box the
-            // smart fill already cleared has no mask left, so it contributes no
-            // region and LaMa is never invoked for it.
-            val regionBits = BooleanArray(maskBits.size)
-            for (box in request.boxes) {
-                if (hasMask(maskBits, width, height, box, FLAT_BOX_PAD)) {
-                    paintBox(regionBits, width, height, box, padding = 2)
-                }
-            }
-            for (index in maskBits.indices) if (maskBits[index]) regionBits[index] = true
-
-            val regions = components(regionBits, width, height)
+            var labels = labelAll(maskBits, width, height)
             var specks = 0
-            val forModel = ArrayList<Component>(regions.size)
-            for (region in regions) {
+            val forModel = ArrayList<Component>(labels.components.size)
+            for (component in labels.components) {
                 // A handful of missed pixels is not worth a 512x512 inference:
                 // a local background fill removes them and the model is kept for
                 // lettering that actually has something to reconstruct.
-                if (region.count <= SPECK_PIXELS &&
-                    fillSpeck(sourcePixels, maskBits, width, height, region, overlayPixels)
+                if (component.count <= SPECK_PIXELS &&
+                    fillSpeck(
+                        working,
+                        maskBits,
+                        labels.labels,
+                        width,
+                        height,
+                        component,
+                        overlayPixels,
+                    )
                 ) {
                     specks++
                 } else {
-                    forModel += region
+                    forModel += component
                 }
             }
             if (specks > 0) PipelineLog.line("inpaint: $specks speck(s) filled locally")
@@ -175,32 +189,53 @@ class InpaintEngine(
                 onProgress(1f)
                 return@withContext overlay
             }
-            PipelineLog.line("inpaint: ${forModel.size} region(s) left for LaMa")
 
+            // Re-label: a speck fill cleared its mask. Tiles group the leftovers
+            // whose union fits the model, the way 0.102 merges its windows, so a
+            // page of tone balloons costs a few passes rather than one per box.
+            labels = labelAll(maskBits, width, height)
+            val tiles = planTiles(labels.components, width, height)
+            PipelineLog.line("inpaint: ${tiles.size} tile(s) for LaMa")
+            val laMa = engine()
             var done = 0
-            val total = forModel.size
-            for (region in forModel) {
-                val coreWidth = region.right - region.left
-                val coreHeight = region.bottom - region.top
+            val total = tiles.size
+            for (group in tiles) {
+                val coreWidth = group.right - group.left
+                val coreHeight = group.bottom - group.top
                 PipelineLog.line(
-                    "inpaint: region ${done + 1}/$total ${coreWidth}x$coreHeight at " +
-                        "${region.left},${region.top} (${region.count} px)",
+                    "inpaint: tile ${done + 1}/$total ${coreWidth}x$coreHeight at " +
+                        "${group.left},${group.top} (${group.labels.size} component(s))",
                 )
                 // A square crop at one pixel per model pixel keeps the artwork
-                // around the lettering intact; a region bigger than the model
+                // around the lettering intact; a component bigger than the model
                 // is the only case that has to be scaled.
-                val side = max(tile, max(coreWidth, coreHeight))
-                val left = ((region.left + region.right) / 2) - side / 2
-                val top = ((region.top + region.bottom) / 2) - side / 2
+                val side = max(tileSize, max(coreWidth, coreHeight))
+                val left = ((group.left + group.right) / 2) - side / 2
+                val top = ((group.top + group.bottom) / 2) - side / 2
 
-                val filled = runTile(engine, sourcePixels, maskBits, width, height, left, top, side)
-                for (y in region.top until region.bottom) {
-                    for (x in region.left until region.right) {
+                val tileLabels = BooleanArray(labels.components.size + 1)
+                for (label in group.labels) tileLabels[label] = true
+                val filled = runTile(
+                    laMa,
+                    working,
+                    maskBits,
+                    labels.labels,
+                    tileLabels,
+                    width,
+                    height,
+                    left,
+                    top,
+                    side,
+                )
+                for (y in group.top.coerceAtLeast(0) until group.bottom.coerceAtMost(height)) {
+                    for (x in group.left.coerceAtLeast(0) until group.right.coerceAtMost(width)) {
                         val index = y * width + x
                         if (!maskBits[index]) continue
-                        val tx = ((x - left) * tile / side).coerceIn(0, tile - 1)
-                        val ty = ((y - top) * tile / side).coerceIn(0, tile - 1)
-                        overlayPixels[index] = filled[ty * tile + tx] or (0xFF shl 24)
+                        val label = labels.labels[index]
+                        if (label !in 1..labels.components.size || !tileLabels[label]) continue
+                        val tx = ((x - left) * tileSize / side).coerceIn(0, tileSize - 1)
+                        val ty = ((y - top) * tileSize / side).coerceIn(0, tileSize - 1)
+                        overlayPixels[index] = filled[ty * tileSize + tx] or (0xFF shl 24)
                     }
                 }
                 done++
@@ -209,7 +244,7 @@ class InpaintEngine(
 
             overlay.setPixels(overlayPixels, 0, width, 0, 0, width, height)
             PipelineLog.line(
-                "inpaint ${width}x$height regions=$total tile=$tile in " +
+                "inpaint ${width}x$height tiles=$total tile=$tileSize in " +
                     "${System.currentTimeMillis() - started}ms",
             )
             onProgress(1f)
@@ -249,27 +284,32 @@ class InpaintEngine(
         engine: OrtSession,
         sourcePixels: IntArray,
         maskBits: BooleanArray,
+        labels: IntArray,
+        tileLabels: BooleanArray,
         width: Int,
         height: Int,
         left: Int,
         top: Int,
         side: Int,
     ): IntArray {
-        val plane = tile * tile
+        val plane = tileSize * tileSize
         val input = FloatArray(4 * plane)
-        for (ty in 0 until tile) {
-            val sy = (top + ty.toFloat() * side / tile).toInt().coerceIn(0, height - 1)
-            for (tx in 0 until tile) {
-                val sx = (left + tx.toFloat() * side / tile).toInt().coerceIn(0, width - 1)
-                val index = ty * tile + tx
-                val masked = maskBits[sy * width + sx]
+        for (ty in 0 until tileSize) {
+            val sy = (top + ty.toFloat() * side / tileSize).toInt().coerceIn(0, height - 1)
+            for (tx in 0 until tileSize) {
+                val sx = (left + tx.toFloat() * side / tileSize).toInt().coerceIn(0, width - 1)
+                val index = ty * tileSize + tx
+                val sourceIndex = sy * width + sx
+                val label = labels[sourceIndex]
+                val masked = maskBits[sourceIndex] &&
+                    label in 1..tileLabels.size - 1 && tileLabels[label]
                 if (masked) {
                     input[index] = 0f
                     input[plane + index] = 0f
                     input[2 * plane + index] = 0f
                     input[3 * plane + index] = 1f
                 } else {
-                    val color = sourcePixels[sy * width + sx]
+                    val color = sourcePixels[sourceIndex]
                     input[index] = Color.red(color) / 255f
                     input[plane + index] = Color.green(color) / 255f
                     input[2 * plane + index] = Color.blue(color) / 255f
@@ -280,25 +320,28 @@ class InpaintEngine(
 
         val env = environment ?: OrtEnvironment.getEnvironment()
         val result = IntArray(plane)
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 4, tile.toLong(), tile.toLong()))
-            .use { tensor ->
-                engine.run(mapOf(inputName to tensor)).use { output ->
-                    @Suppress("UNCHECKED_CAST")
-                    val values = output[0].value as Array<Array<Array<FloatArray>>>
-                    val red = values[0][0]
-                    val green = values[0][1]
-                    val blue = values[0][2]
-                    for (y in 0 until tile) {
-                        val row = y * tile
-                        for (x in 0 until tile) {
-                            val r = (red[y][x].coerceIn(0f, 1f) * 255f).toInt()
-                            val g = (green[y][x].coerceIn(0f, 1f) * 255f).toInt()
-                            val b = (blue[y][x].coerceIn(0f, 1f) * 255f).toInt()
-                            result[row + x] = Color.rgb(r, g, b)
-                        }
+        OnnxTensor.createTensor(
+            env,
+            FloatBuffer.wrap(input),
+            longArrayOf(1, 4, tileSize.toLong(), tileSize.toLong()),
+        ).use { tensor ->
+            engine.run(mapOf(inputName to tensor)).use { output ->
+                @Suppress("UNCHECKED_CAST")
+                val values = output[0].value as Array<Array<Array<FloatArray>>>
+                val red = values[0][0]
+                val green = values[0][1]
+                val blue = values[0][2]
+                for (y in 0 until tileSize) {
+                    val row = y * tileSize
+                    for (x in 0 until tileSize) {
+                        val r = (red[y][x].coerceIn(0f, 1f) * 255f).toInt()
+                        val g = (green[y][x].coerceIn(0f, 1f) * 255f).toInt()
+                        val b = (blue[y][x].coerceIn(0f, 1f) * 255f).toInt()
+                        result[row + x] = Color.rgb(r, g, b)
                     }
                 }
             }
+        }
         return result
     }
 
@@ -369,7 +412,16 @@ class InpaintEngine(
             var boxCount = 0
             for (box in boxes) {
                 if (!Polygons.contains(polygon, box.centerX, box.centerY)) continue
-                filled += fillBox(overlayPixels, maskBits, width, height, box, FLAT_BOX_PAD, fill)
+                filled += fillBox(
+                    sourcePixels,
+                    overlayPixels,
+                    maskBits,
+                    width,
+                    height,
+                    box,
+                    FLAT_BOX_PAD,
+                    fill,
+                )
                 boxCount++
             }
             for (y in top until bottom) {
@@ -378,6 +430,7 @@ class InpaintEngine(
                     if (!maskBits[index]) continue
                     if (!Polygons.contains(polygon, x + 0.5f, y + 0.5f)) continue
                     overlayPixels[index] = fill
+                    sourcePixels[index] = fill
                     maskBits[index] = false
                     filled++
                 }
@@ -453,6 +506,7 @@ class InpaintEngine(
     private fun fillSpeck(
         sourcePixels: IntArray,
         maskBits: BooleanArray,
+        labels: IntArray,
         width: Int,
         height: Int,
         region: Component,
@@ -480,8 +534,9 @@ class InpaintEngine(
             val row = y * width
             for (x in region.left until region.right) {
                 val index = row + x
-                if (!maskBits[index]) continue
+                if (!maskBits[index] || labels[index] != region.label) continue
                 overlayPixels[index] = fill
+                sourcePixels[index] = fill
                 maskBits[index] = false
             }
         }
@@ -490,6 +545,7 @@ class InpaintEngine(
 
     /** Fills a whole box plus [padding] and clears its mask; returns the pixel count. */
     private fun fillBox(
+        sourcePixels: IntArray,
         overlayPixels: IntArray,
         maskBits: BooleanArray,
         width: Int,
@@ -508,6 +564,7 @@ class InpaintEngine(
             val row = y * width
             for (x in left until right) {
                 overlayPixels[row + x] = fill
+                sourcePixels[row + x] = fill
                 maskBits[row + x] = false
                 count++
             }
@@ -529,30 +586,12 @@ class InpaintEngine(
                 val index = row + x
                 if (!maskBits[index]) continue
                 overlayPixels[index] = fill
+                sourcePixels[index] = fill
                 maskBits[index] = false
                 count++
             }
         }
         return count
-    }
-
-    /** True when any mask pixel is inside the box (with [padding]). */
-    private fun hasMask(
-        maskBits: BooleanArray,
-        width: Int,
-        height: Int,
-        box: Box,
-        padding: Int,
-    ): Boolean {
-        val left = (box.left.toInt() - padding).coerceIn(0, width - 1)
-        val top = (box.top.toInt() - padding).coerceIn(0, height - 1)
-        val right = (box.right.toInt() + padding).coerceIn(left + 1, width)
-        val bottom = (box.bottom.toInt() + padding).coerceIn(top + 1, height)
-        for (y in top until bottom) {
-            val row = y * width
-            for (x in left until right) if (maskBits[row + x]) return true
-        }
-        return false
     }
 
     /**
@@ -604,7 +643,16 @@ class InpaintEngine(
             }
             val ring = robustFill(ringReds, ringGreens, ringBlues)
             if (ring.fill != null) {
-                fillBox(overlayPixels, maskBits, width, height, box, FLAT_BOX_PAD, ring.fill)
+                fillBox(
+                    sourcePixels,
+                    overlayPixels,
+                    maskBits,
+                    width,
+                    height,
+                    box,
+                    FLAT_BOX_PAD,
+                    ring.fill,
+                )
                 PipelineLog.line(
                     "inpaint: flat box ${boxWidth}x$boxHeight (ring MAD " +
                         "%.1f".format(ring.mad) + ") filled with #" +
@@ -631,7 +679,16 @@ class InpaintEngine(
             }
             val inside = robustFill(insideReds, insideGreens, insideBlues)
             if (inside.fill != null) {
-                fillBox(overlayPixels, maskBits, width, height, box, FLAT_BOX_PAD, inside.fill)
+                fillBox(
+                    sourcePixels,
+                    overlayPixels,
+                    maskBits,
+                    width,
+                    height,
+                    box,
+                    FLAT_BOX_PAD,
+                    inside.fill,
+                )
                 PipelineLog.line(
                     "inpaint: flat box ${boxWidth}x$boxHeight (inside MAD " +
                         "%.1f".format(inside.mad) + ") filled with #" +
@@ -641,19 +698,590 @@ class InpaintEngine(
         }
     }
 
-    private data class Component(val left: Int, val top: Int, val right: Int, val bottom: Int, val count: Int)
+    // ---- 0.102 fill tiers ------------------------------------------------
 
-    private fun components(maskBits: BooleanArray, width: Int, height: Int): List<Component> {
-        val visited = BooleanArray(maskBits.size)
+    private enum class Paper { Color, Smooth, Art, Unread }
+
+    private data class Verdict(val paper: Paper, val color: Int = 0)
+
+    /**
+     * 0.102's fill tiers over whatever the flat-box and flat-balloon passes
+     * left: a ring one colour fills the mask, a flat paper colour fills it, a
+     * plane fitted to the ring and then Telea rebuilds a smooth gradient, and
+     * only art, a line, screentone or a mask less than 90 % inside its balloon
+     * reaches the model. Pieces are retried on their own ring, so a stray
+     * fragment on other paper is not dragged into the model with its neighbour.
+     */
+    private fun fillTiers(
+        sourcePixels: IntArray,
+        maskBits: BooleanArray,
+        width: Int,
+        height: Int,
+        boxes: List<Box>,
+        bubbles: List<List<Pt>>,
+        panels: List<Box>,
+        overlayPixels: IntArray,
+    ) {
+        val labels = labelAll(maskBits, width, height)
+        var colors = 0
+        var smooth = 0
+        for (component in labels.components) {
+            val pixels = pixelsOf(component, labels.labels, width)
+            if (pixels.isEmpty()) continue
+            val bubble = bubbleFor(pixels, bubbles, width)
+            if (bubble != null && insideRatio(pixels, bubble, width) < TIER_INSIDE) continue
+            val box = boxFor(pixels, boxes, width)
+            val panel = panelFor(pixels, panels, width)
+            val ring = ringFor(pixels, maskBits, bubble, panel, width, height)
+            if (ring.size < UNIFORM_MIN_PIXELS) continue
+            val median = medianColor(ring, sourcePixels)
+            if (allWithin(ring, sourcePixels, median, TIER_PLAIN)) {
+                fillTier(pixels, box, bubble, median, sourcePixels, maskBits, width, height, overlayPixels)
+                colors++
+                continue
+            }
+            when (val verdict = paper(ring, sourcePixels, width)) {
+                is Verdict -> when (verdict.paper) {
+                    Paper.Color -> {
+                        fillTier(
+                            pixels,
+                            box,
+                            bubble,
+                            verdict.color,
+                            sourcePixels,
+                            maskBits,
+                            width,
+                            height,
+                            overlayPixels,
+                        )
+                        colors++
+                    }
+
+                    Paper.Smooth -> {
+                        telea(
+                            pixels,
+                            sourcePixels,
+                            maskBits,
+                            width,
+                            height,
+                            overlayPixels,
+                        )
+                        smooth++
+                    }
+
+                    Paper.Art -> piecewise(
+                        pixels,
+                        bubble,
+                        panel,
+                        sourcePixels,
+                        maskBits,
+                        width,
+                        height,
+                        overlayPixels,
+                    )
+
+                    Paper.Unread -> Unit
+                }
+            }
+        }
+        if (colors > 0 || smooth > 0) {
+            PipelineLog.line("inpaint: tiers filled $colors colour, $smooth smooth")
+        }
+    }
+
+    /** Paints a component: its box whole inside a balloon, else only its mask. */
+    private fun fillTier(
+        pixels: IntArray,
+        box: Box?,
+        bubble: List<Pt>?,
+        color: Int,
+        sourcePixels: IntArray,
+        maskBits: BooleanArray,
+        width: Int,
+        height: Int,
+        overlayPixels: IntArray,
+    ) {
+        if (box != null && bubble != null) {
+            // A dialogue box is filled whole, as the flat-balloon pass does:
+            // the mask can miss a stroke fragment, and the box is one paper.
+            fillBox(
+                sourcePixels,
+                overlayPixels,
+                maskBits,
+                width,
+                height,
+                box,
+                FLAT_BOX_PAD,
+                color,
+            )
+            return
+        }
+        for (index in pixels) {
+            if (!maskBits[index]) continue
+            overlayPixels[index] = color
+            sourcePixels[index] = color
+            maskBits[index] = false
+        }
+    }
+
+    /**
+     * Retries each connected piece of a component on its own ring. A piece on
+     * plain paper fills; a piece on a smooth patch takes Telea; a piece that
+     * meets a line or art stays for the model, without taking its neighbours
+     * with it.
+     */
+    private fun piecewise(
+        pixels: IntArray,
+        bubble: List<Pt>?,
+        panel: Box?,
+        sourcePixels: IntArray,
+        maskBits: BooleanArray,
+        width: Int,
+        height: Int,
+        overlayPixels: IntArray,
+    ) {
+        val left = (pixels.minOf { it % width }).coerceAtLeast(0)
+        val right = (pixels.maxOf { it % width } + 1).coerceAtMost(width)
+        val top = (pixels.minOf { it / width }).coerceAtLeast(0)
+        val bottom = (pixels.maxOf { it / width } + 1).coerceAtMost(height)
+        val bw = right - left
+        val bh = bottom - top
+        if (bw <= 0 || bh <= 0) return
+        val local = BooleanArray(bw * bh)
+        for (index in pixels) {
+            val x = index % width - left
+            val y = index / width - top
+            if (x in 0 until bw && y in 0 until bh) local[y * bw + x] = true
+        }
+        val visited = BooleanArray(local.size)
+        val stack = IntArray(local.size)
+        for (start in local.indices) {
+            if (!local[start] || visited[start]) continue
+            var topStack = 0
+            stack[topStack++] = start
+            visited[start] = true
+            val piece = ArrayList<Int>()
+            while (topStack > 0) {
+                val cell = stack[--topStack]
+                val x = cell % bw
+                val y = cell / bw
+                piece += (top + y) * width + left + x
+                for (dy in -1..1) {
+                    val ny = y + dy
+                    if (ny !in 0 until bh) continue
+                    for (dx in -1..1) {
+                        if (dx == 0 && dy == 0) continue
+                        val nx = x + dx
+                        if (nx !in 0 until bw) continue
+                        val n = ny * bw + nx
+                        if (local[n] && !visited[n]) {
+                            visited[n] = true
+                            stack[topStack++] = n
+                        }
+                    }
+                }
+            }
+            val piecePixels = piece.toIntArray()
+            val ring = ringFor(piecePixels, maskBits, bubble, panel, width, height)
+            if (ring.size < UNIFORM_MIN_PIXELS) continue
+            val median = medianColor(ring, sourcePixels)
+            if (allWithin(ring, sourcePixels, median, TIER_PLAIN)) {
+                paintMask(piecePixels, median, sourcePixels, maskBits, overlayPixels)
+                continue
+            }
+            when (val verdict = paper(ring, sourcePixels, width)) {
+                is Verdict -> when (verdict.paper) {
+                    Paper.Color -> paintMask(
+                        piecePixels,
+                        verdict.color,
+                        sourcePixels,
+                        maskBits,
+                        overlayPixels,
+                    )
+
+                    Paper.Smooth -> telea(
+                        piecePixels,
+                        sourcePixels,
+                        maskBits,
+                        width,
+                        height,
+                        overlayPixels,
+                    )
+
+                    Paper.Art, Paper.Unread -> Unit
+                }
+            }
+        }
+    }
+
+    private fun paintMask(
+        pixels: IntArray,
+        color: Int,
+        sourcePixels: IntArray,
+        maskBits: BooleanArray,
+        overlayPixels: IntArray,
+    ) {
+        for (index in pixels) {
+            if (!maskBits[index]) continue
+            overlayPixels[index] = color
+            sourcePixels[index] = color
+            maskBits[index] = false
+        }
+    }
+
+    /** What the ring just outside a lettering says it lies on. */
+    private fun paper(ring: IntArray, sourcePixels: IntArray, width: Int): Verdict {
+        if (ring.size < UNIFORM_MIN_PIXELS) return Verdict(Paper.Unread)
+        val median = medianColor(ring, sourcePixels)
+        val plain = stray(ring, sourcePixels, width) { _, _ -> channel(median) }
+        if (plain.mean < TIER_MEAN && plain.most <= TIER_LINE) {
+            return Verdict(Paper.Color, median)
+        }
+        val plane = Plane.fit(ring, sourcePixels, width)
+        val smooth = stray(ring, sourcePixels, width) { x, y -> plane.at(x, y) }
+        if (smooth.mean < TIER_MEAN && smooth.most <= TIER_LINE) {
+            return Verdict(Paper.Smooth)
+        }
+        return Verdict(Paper.Art)
+    }
+
+    /** The per-channel median of a ring. */
+    private fun medianColor(ring: IntArray, sourcePixels: IntArray): Int {
+        val reds = IntArray(ring.size) { Color.red(sourcePixels[ring[it]]) }
+        val greens = IntArray(ring.size) { Color.green(sourcePixels[ring[it]]) }
+        val blues = IntArray(ring.size) { Color.blue(sourcePixels[ring[it]]) }
+        reds.sort()
+        greens.sort()
+        blues.sort()
+        val middle = ring.size / 2
+        return Color.rgb(reds[middle], greens[middle], blues[middle]) or (0xFF shl 24)
+    }
+
+    /** Every ring pixel in every channel is within [distance] of [color]. */
+    private fun allWithin(ring: IntArray, sourcePixels: IntArray, color: Int, distance: Int): Boolean {
+        val red = Color.red(color)
+        val green = Color.green(color)
+        val blue = Color.blue(color)
+        for (index in ring) {
+            val pixel = sourcePixels[index]
+            if (abs(Color.red(pixel) - red) > distance) return false
+            if (abs(Color.green(pixel) - green) > distance) return false
+            if (abs(Color.blue(pixel) - blue) > distance) return false
+        }
+        return true
+    }
+
+    private data class Stray(val mean: Double, val most: Double)
+
+    private fun stray(
+        ring: IntArray,
+        sourcePixels: IntArray,
+        width: Int,
+        fit: (Int, Int) -> DoubleArray,
+    ): Stray {
+        val sums = DoubleArray(3)
+        var most = 0.0
+        for (index in ring) {
+            val pixel = sourcePixels[index]
+            val fitted = fit(index % width, index / width)
+            for (channel in 0..2) {
+                val value = when (channel) {
+                    0 -> Color.red(pixel)
+                    1 -> Color.green(pixel)
+                    else -> Color.blue(pixel)
+                }
+                val difference = abs(value - fitted[channel])
+                sums[channel] += difference
+                if (difference > most) most = difference
+            }
+        }
+        val mean = sums.maxOrNull()?.div(ring.size) ?: 0.0
+        return Stray(mean, most)
+    }
+
+    private fun channel(color: Int): DoubleArray =
+        doubleArrayOf(Color.red(color).toDouble(), Color.green(color).toDouble(), Color.blue(color).toDouble())
+
+    /**
+     * A least-squares plane through each channel of a ring, about its centre.
+     */
+    private class Plane(
+        private val centreX: Double,
+        private val centreY: Double,
+        private val channels: Array<DoubleArray>,
+    ) {
+        fun at(x: Int, y: Int): DoubleArray {
+            val dx = x.toDouble() - centreX
+            val dy = y.toDouble() - centreY
+            return DoubleArray(3) { channel ->
+                channels[channel][0] + channels[channel][1] * dx + channels[channel][2] * dy
+            }
+        }
+
+        companion object {
+            fun fit(ring: IntArray, sourcePixels: IntArray, width: Int): Plane {
+                var sumX = 0.0
+                var sumY = 0.0
+                for (index in ring) {
+                    sumX += (index % width).toDouble()
+                    sumY += (index / width).toDouble()
+                }
+                val count = ring.size.toDouble().coerceAtLeast(1.0)
+                val centreX = sumX / count
+                val centreY = sumY / count
+                var xx = 0.0
+                var xy = 0.0
+                var yy = 0.0
+                val sums = Array(3) { DoubleArray(3) }
+                for (index in ring) {
+                    val dx = (index % width).toDouble() - centreX
+                    val dy = (index / width).toDouble() - centreY
+                    xx += dx * dx
+                    xy += dx * dy
+                    yy += dy * dy
+                    val pixel = sourcePixels[index]
+                    val values = doubleArrayOf(
+                        Color.red(pixel).toDouble(),
+                        Color.green(pixel).toDouble(),
+                        Color.blue(pixel).toDouble(),
+                    )
+                    for (channel in 0..2) {
+                        sums[channel][0] += values[channel]
+                        sums[channel][1] += values[channel] * dx
+                        sums[channel][2] += values[channel] * dy
+                    }
+                }
+                val det = xx * yy - xy * xy
+                val channels = Array(3) { channel ->
+                    val sum = sums[channel]
+                    if (abs(det) < 1e-12) {
+                        doubleArrayOf(sum[0] / count, 0.0, 0.0)
+                    } else {
+                        doubleArrayOf(
+                            sum[0] / count,
+                            (sum[1] * yy - sum[2] * xy) / det,
+                            (sum[2] * xx - sum[1] * xy) / det,
+                        )
+                    }
+                }
+                return Plane(centreX, centreY, channels)
+            }
+        }
+    }
+
+    /** The pixels of one component. */
+    private fun pixelsOf(component: Component, labels: IntArray, width: Int): IntArray {
+        val result = IntArray(component.count)
+        var at = 0
+        for (y in component.top until component.bottom) {
+            for (x in component.left until component.right) {
+                val index = y * width + x
+                if (labels[index] == component.label) result[at++] = index
+            }
+        }
+        return if (at == result.size) result else result.copyOf(at)
+    }
+
+    /**
+     * The ring four pixels out from [pixels], inside the balloon or panel and
+     * away from the balloon's line, excluding every masked pixel.
+     */
+    private fun ringFor(
+        pixels: IntArray,
+        maskBits: BooleanArray,
+        bubble: List<Pt>?,
+        panel: Box?,
+        width: Int,
+        height: Int,
+    ): IntArray {
+        if (pixels.isEmpty()) return IntArray(0)
+        var minX = width
+        var minY = height
+        var maxX = 0
+        var maxY = 0
+        for (index in pixels) {
+            val x = index % width
+            val y = index / width
+            if (x < minX) minX = x
+            if (y < minY) minY = y
+            if (x > maxX) maxX = x
+            if (y > maxY) maxY = y
+        }
+        val left = (minX - TIER_RING).coerceAtLeast(0)
+        val top = (minY - TIER_RING).coerceAtLeast(0)
+        val right = (maxX + TIER_RING + 1).coerceAtMost(width)
+        val bottom = (maxY + TIER_RING + 1).coerceAtMost(height)
+        val bw = right - left
+        val bh = bottom - top
+        if (bw <= 0 || bh <= 0) return IntArray(0)
+        val near = BooleanArray(bw * bh)
+        for (index in pixels) {
+            val x = index % width
+            val y = index / width
+            for (ny in (y - TIER_RING)..(y + TIER_RING)) {
+                if (ny !in top until bottom) continue
+                for (nx in (x - TIER_RING)..(x + TIER_RING)) {
+                    if (nx !in left until right) continue
+                    near[(ny - top) * bw + (nx - left)] = true
+                }
+            }
+        }
+        val result = ArrayList<Int>(64)
+        for (y in top until bottom) {
+            for (x in left until right) {
+                if (!near[(y - top) * bw + (x - left)]) continue
+                val index = y * width + x
+                if (maskBits[index]) continue
+                if (!reach(x, y, bubble, panel)) continue
+                result += index
+            }
+        }
+        return result.toIntArray()
+    }
+
+    private fun reach(x: Int, y: Int, bubble: List<Pt>?, panel: Box?): Boolean {
+        if (bubble != null) {
+            val px = x + 0.5f
+            val py = y + 0.5f
+            if (!Polygons.contains(bubble, px, py)) return false
+            return Polygons.edgeDistanceSquared(bubble, px, py) >= TIER_EDGE * TIER_EDGE
+        }
+        if (panel != null) return panel.contains(x + 0.5f, y + 0.5f)
+        return true
+    }
+
+    /** The smallest balloon that holds the component's centre. */
+    private fun bubbleFor(pixels: IntArray, bubbles: List<List<Pt>>, width: Int): List<Pt>? {
+        val centre = centreOf(pixels, width)
+        return bubbles
+            .filter { it.size >= 3 && Polygons.contains(it, centre.first, centre.second) }
+            .minByOrNull { Polygons.area(Polygons.bounds(it)) }
+    }
+
+    private fun panelFor(pixels: IntArray, panels: List<Box>, width: Int): Box? {
+        val centre = centreOf(pixels, width)
+        return panels
+            .filter { it.contains(centre.first, centre.second) }
+            .minByOrNull { it.width * it.height }
+    }
+
+    private fun boxFor(pixels: IntArray, boxes: List<Box>, width: Int): Box? {
+        val centre = centreOf(pixels, width)
+        boxes.firstOrNull { it.contains(centre.first, centre.second) }?.let { return it }
+        var best: Box? = null
+        var bestIou = 0.3f
+        val left = (pixels.minOf { it % width }).toFloat()
+        val top = (pixels.minOf { it / width }).toFloat()
+        val right = (pixels.maxOf { it % width } + 1).toFloat()
+        val bottom = (pixels.maxOf { it / width } + 1).toFloat()
+        val bounds = Box(left, top, right, bottom)
+        for (box in boxes) {
+            val iou = Polygons.iou(box, bounds)
+            if (iou > bestIou) {
+                best = box
+                bestIou = iou
+            }
+        }
+        return best
+    }
+
+    private fun centreOf(pixels: IntArray, width: Int): Pair<Float, Float> {
+        var sumX = 0L
+        var sumY = 0L
+        for (index in pixels) {
+            sumX += index % width
+            sumY += index / width
+        }
+        val count = pixels.size.coerceAtLeast(1)
+        return (sumX.toFloat() / count + 0.5f) to (sumY.toFloat() / count + 0.5f)
+    }
+
+    /** The share of a component inside its balloon. */
+    private fun insideRatio(pixels: IntArray, bubble: List<Pt>, width: Int): Double {
+        var inside = 0
+        for (index in pixels) {
+            if (Polygons.contains(bubble, (index % width) + 0.5f, (index / width) + 0.5f)) {
+                inside++
+            }
+        }
+        return inside.toDouble() / pixels.size.coerceAtLeast(1)
+    }
+
+    /** Telea over a component, with every other masked pixel held out. */
+    private fun telea(
+        pixels: IntArray,
+        sourcePixels: IntArray,
+        maskBits: BooleanArray,
+        width: Int,
+        height: Int,
+        overlayPixels: IntArray,
+    ) {
+        var minX = width
+        var minY = height
+        var maxX = 0
+        var maxY = 0
+        for (index in pixels) {
+            val x = index % width
+            val y = index / width
+            if (x < minX) minX = x
+            if (y < minY) minY = y
+            if (x > maxX) maxX = x
+            if (y > maxY) maxY = y
+        }
+        val left = (minX - TELEA_RADIUS - 1).coerceAtLeast(0)
+        val top = (minY - TELEA_RADIUS - 1).coerceAtLeast(0)
+        val right = (maxX + TELEA_RADIUS + 2).coerceAtMost(width)
+        val bottom = (maxY + TELEA_RADIUS + 2).coerceAtMost(height)
+        val ww = right - left
+        val hh = bottom - top
+        if (ww <= 0 || hh <= 0) return
+        val crop = IntArray(ww * hh)
+        val holes = BooleanArray(ww * hh)
+        for (y in 0 until hh) {
+            for (x in 0 until ww) {
+                val index = (top + y) * width + left + x
+                crop[y * ww + x] = sourcePixels[index]
+                holes[y * ww + x] = maskBits[index]
+            }
+        }
+        val filled = Telea.inpaint(crop, ww, hh, holes, TELEA_RADIUS)
+        for (index in pixels) {
+            if (!maskBits[index]) continue
+            val x = index % width - left
+            val y = index / width - top
+            if (x !in 0 until ww || y !in 0 until hh) continue
+            val color = filled[y * ww + x] or (0xFF shl 24)
+            overlayPixels[index] = color
+            sourcePixels[index] = color
+            maskBits[index] = false
+        }
+    }
+
+    private data class Component(
+        val label: Int,
+        val left: Int,
+        val top: Int,
+        val right: Int,
+        val bottom: Int,
+        val count: Int,
+    )
+
+    private class Labels(val labels: IntArray, val components: List<Component>)
+
+    /** Eight-connected labels, one per component, in raster order. */
+    private fun labelAll(maskBits: BooleanArray, width: Int, height: Int): Labels {
+        val labels = IntArray(maskBits.size)
         var maskCount = 0
         for (bit in maskBits) if (bit) maskCount++
         val stack = IntArray(maskCount.coerceAtLeast(1))
-        val result = ArrayList<Component>()
+        val components = ArrayList<Component>()
+        var next = 1
         for (start in maskBits.indices) {
-            if (!maskBits[start] || visited[start]) continue
+            if (!maskBits[start] || labels[start] != 0) continue
+            val label = next++
             var top = 0
             stack[top++] = start
-            visited[start] = true
+            labels[start] = label
             var minX = Int.MAX_VALUE
             var minY = Int.MAX_VALUE
             var maxX = Int.MIN_VALUE
@@ -675,17 +1303,91 @@ class InpaintEngine(
                         if (dx == 0 && dy == 0) continue
                         val nx = x + dx
                         if (nx !in 0 until width) continue
-                        val next = ny * width + nx
-                        if (maskBits[next] && !visited[next]) {
-                            visited[next] = true
-                            stack[top++] = next
+                        val nextIndex = ny * width + nx
+                        if (maskBits[nextIndex] && labels[nextIndex] == 0) {
+                            labels[nextIndex] = label
+                            stack[top++] = nextIndex
                         }
                     }
                 }
             }
-            if (count >= 8) result += Component(minX, minY, maxX + 1, maxY + 1, count)
+            components += Component(label, minX, minY, maxX + 1, maxY + 1, count)
         }
-        return result
+        return Labels(labels, components)
+    }
+
+    private data class Tile(
+        var left: Int,
+        var top: Int,
+        var right: Int,
+        var bottom: Int,
+        val labels: MutableList<Int>,
+    )
+
+    /**
+     * Groups leftover components into crops the 512 model can see whole, as
+     * koharu's window plan does: a component joins the tile that grows least
+     * while the union stays within one model side. A component larger than the
+     * model keeps its own tile and is scaled inside it, the only case that has
+     * to lose resolution.
+     */
+    private fun planTiles(components: List<Component>, width: Int, height: Int): List<Tile> {
+        val tiles = ArrayList<Tile>()
+        for (component in components.sortedBy { it.label }) {
+            val componentWidth = component.right - component.left
+            val componentHeight = component.bottom - component.top
+            if (componentWidth > tileSize || componentHeight > tileSize) {
+                tiles += Tile(
+                    component.left,
+                    component.top,
+                    component.right,
+                    component.bottom,
+                    mutableListOf(component.label),
+                )
+                continue
+            }
+            var best = -1
+            var bestGrowth = Long.MAX_VALUE
+            var bestLeft = 0
+            var bestTop = 0
+            var bestRight = 0
+            var bestBottom = 0
+            for (index in tiles.indices) {
+                val tile = tiles[index]
+                val left = minOf(tile.left, component.left)
+                val top = minOf(tile.top, component.top)
+                val right = maxOf(tile.right, component.right)
+                val bottom = maxOf(tile.bottom, component.bottom)
+                if (right - left > tileSize || bottom - top > tileSize) continue
+                val growth = (right - left).toLong() * (bottom - top) -
+                    (tile.right - tile.left).toLong() * (tile.bottom - tile.top)
+                if (growth < bestGrowth) {
+                    best = index
+                    bestGrowth = growth
+                    bestLeft = left
+                    bestTop = top
+                    bestRight = right
+                    bestBottom = bottom
+                }
+            }
+            if (best >= 0) {
+                val tile = tiles[best]
+                tile.left = bestLeft
+                tile.top = bestTop
+                tile.right = bestRight
+                tile.bottom = bestBottom
+                tile.labels += component.label
+            } else {
+                tiles += Tile(
+                    component.left,
+                    component.top,
+                    component.right,
+                    component.bottom,
+                    mutableListOf(component.label),
+                )
+            }
+        }
+        return tiles.sortedWith(compareBy<Tile> { it.top }.thenBy { it.left })
     }
 
     fun close() {
@@ -722,5 +1424,21 @@ class InpaintEngine(
         const val SPECK_RING = 6
         /** How far outside the box the background ring is sampled, in pixels. */
         const val FLAT_BOX_RING = 6
+
+        // 0.102's fill tiers.
+        /** How far past the grown mask the ring is read. */
+        const val TIER_RING = 4
+        /** How far inside a balloon's outline its paper is read. */
+        const val TIER_EDGE = 3
+        /** Every ring pixel this close to the median is one colour. */
+        const val TIER_PLAIN = 16
+        /** A ring's mean deviation that still counts as one colour or a plane. */
+        const val TIER_MEAN = 10.0
+        /** A ring pixel this far from its fit is a line or art. */
+        const val TIER_LINE = 64.0
+        /** The share of a lettering's mask that must lie inside its balloon. */
+        const val TIER_INSIDE = 0.9
+        /** How far Telea reads known pixels around each one it fills. */
+        const val TELEA_RADIUS = 5
     }
 }
