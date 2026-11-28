@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.data.SettingsRepository
 import lemon.mtl.model.Box
+import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Page
 import lemon.mtl.model.PageStatus
 import lemon.mtl.model.Project
@@ -42,22 +43,38 @@ class Pipeline(
         val fraction: Float,
     )
 
-    private var detector: LayoutDetector? = null
+    private var detector: Detector? = null
     private var detectorThresholds: String? = null
     private var ocr: OcrEngine? = null
     private var inpaint: InpaintEngine? = null
-    /** Thread count the cached interpreters were opened with; -1 until set. */
+    /** Thread count / model / acceleration the cached engines were opened with. */
     private var engineThreads = -1
+    private var engineKey = ""
 
     /**
-     * Threading is read when a run starts. A changed count closes the cached
-     * interpreters so they reopen with the new setting; nothing is closed while
-     * the pipeline is using it.
+     * Threading, the selected models and the acceleration choice are read when
+     * a run starts. A change closes the cached engines so they reopen with the
+     * new setting; nothing is closed while the pipeline is using it.
      */
     private fun applyThreading() {
         val threads = Threading.threadsFor(settings.threadMode())
-        if (threads == engineThreads) return
-        PipelineLog.line("threading: ${settings.threadMode()} -> $threads thread(s)")
+        val key = listOf(
+            settings.detectionModel,
+            settings.ocrModel,
+            settings.inpaintModel,
+            settings.hardwareAcceleration,
+            settings.smartFlatFill.toString(),
+        ).joinToString("|")
+        if (threads == engineThreads && key == engineKey) return
+        if (threads != engineThreads) {
+            PipelineLog.line("threading: ${settings.threadMode()} -> $threads thread(s)")
+        }
+        if (key != engineKey) {
+            PipelineLog.line(
+                "models: detection=${settings.detectionModel} ocr=${settings.ocrModel} " +
+                    "inpaint=${settings.inpaintModel} hw=${settings.hardwareAcceleration}",
+            )
+        }
         detector?.close()
         ocr?.close()
         inpaint?.close()
@@ -66,32 +83,76 @@ class Pipeline(
         ocr = null
         inpaint = null
         engineThreads = threads
+        engineKey = key
     }
+
+    private fun detectionSpec(): ModelLibrary.ModelSpec =
+        ModelLibrary.spec(settings.detectionModel)
+            ?: ModelLibrary.forStage("detection").firstOrNull()
+            ?: error("No detection model is configured")
+
+    private fun ocrSpec(): ModelLibrary.ModelSpec =
+        ModelLibrary.spec(settings.ocrModel)
+            ?: ModelLibrary.forStage("ocr").firstOrNull()
+            ?: error("No OCR model is configured")
+
+    private fun inpaintSpec(): ModelLibrary.ModelSpec =
+        ModelLibrary.spec(settings.inpaintModel)
+            ?: ModelLibrary.forStage("inpainting").firstOrNull()
+            ?: error("No inpainting model is configured")
 
     /**
      * Detection thresholds are read from Settings each run; a changed slider
      * rebuilds the detector instead of silently keeping the old ones.
      */
-    private fun detector(): LayoutDetector {
+    private fun detector(): Detector {
         val key = "${settings.textThreshold}/${settings.bubbleThreshold}/${settings.panelThreshold}"
         val current = detector
         if (current != null && detectorThresholds == key) return current
         current?.close()
-        val created = LayoutDetector(
-            context,
-            settings.textThreshold,
-            settings.bubbleThreshold,
-            settings.panelThreshold,
-            engineThreads,
-        )
+        val spec = detectionSpec()
+        val created: Detector = if (spec.kind == "rfdetr_tflite") {
+            val model = ModelLibrary.file(spec, spec.files.first())
+                ?: error("${spec.display} is not downloaded")
+            TfliteDetector(
+                context,
+                model,
+                settings.textThreshold,
+                settings.bubbleThreshold,
+                settings.panelThreshold,
+                engineThreads,
+                settings.hardwareAcceleration == "auto",
+            )
+        } else {
+            LayoutDetector(
+                context,
+                spec,
+                settings.textThreshold,
+                settings.bubbleThreshold,
+                settings.panelThreshold,
+                engineThreads,
+                settings.hardwareAcceleration == "auto",
+            )
+        }
         detector = created
         detectorThresholds = key
         return created
     }
 
-    private fun ocr(): OcrEngine = ocr ?: OcrEngine(context, engineThreads).also { ocr = it }
+    private fun ocr(): OcrEngine = ocr ?: OcrEngine(
+        context,
+        ocrSpec(),
+        engineThreads,
+        settings.hardwareAcceleration == "auto",
+    ).also { ocr = it }
 
-    private fun inpaint(): InpaintEngine = inpaint ?: InpaintEngine(context, engineThreads).also { inpaint = it }
+    private fun inpaint(): InpaintEngine = inpaint ?: InpaintEngine(
+        context,
+        inpaintSpec(),
+        engineThreads,
+        settings.hardwareAcceleration == "auto",
+        settings.smartFlatFill,
+    ).also { inpaint = it }
 
     suspend fun run(
         project: Project,
@@ -238,7 +299,9 @@ class Pipeline(
         val updated = HashMap<String, TextLayer>(targets.size)
         for ((index, layer) in targets.withIndex()) {
             onProgress(index.toFloat() / targets.size, "Reading ${page.label} (${index + 1}/${targets.size})")
-            val result = runCatching { ocr().recognize(source, layer.box) }.getOrNull()
+            val result = runCatching { ocr().recognize(source, layer.box) }
+                .onFailure { PipelineLog.line("ocr ${layer.id} failed: ${it.message}") }
+                .getOrNull()
             val text = result?.text.orEmpty()
             val direction = when {
                 layer.direction != WritingMode.AUTO -> layer.direction

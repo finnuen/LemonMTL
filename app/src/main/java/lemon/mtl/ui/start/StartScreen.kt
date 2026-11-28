@@ -496,12 +496,12 @@ private fun ModelBanner(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     if (granted) {
-                        "Detection and OCR need $size. They download the first time a run needs " +
+                        "The selected models need $size. They download the first time a run needs " +
                             "them. Pages, text boxes, fonts and exports work now."
                     } else {
                         // Without the grant the app cannot see Lemon MTL/Models, so a
-                        // returning user would download 708 MB a second time.
-                        "Detection and OCR need $size. If you have used Lemon MTL before, grant " +
+                        // returning user would download the models a second time.
+                        "The selected models need $size. If you have used Lemon MTL before, grant " +
                             "file access first — the models may already be in phone storage. " +
                             "Pages, text boxes, fonts and exports work now."
                     },

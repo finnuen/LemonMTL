@@ -1,59 +1,83 @@
-// Writes app/src/main/assets/models_remote.json: the models the app downloads
-// from Hugging Face instead of shipping in the APK.
+// Validates and summarises `app/src/main/assets/models_remote.json`, the
+// catalogue of models the app downloads from Hugging Face.
 //
-// The APK keeps what fits under a repository's per-file limit (LaMa, the
-// tokenizer, the patchifier); the three LiteRT graphs are far past it and would
-// also push every clone of the repository into gigabytes, so they live in
-// `finnuen/lemon-mtl-models` and are fetched on demand.
+// The catalogue is hand-maintained: each model names its repository, stage and
+// exact files. Sizes and SHA-256 for the large weights come from Hugging Face's
+// LFS object ids; the small tokenizer/position table were hashed locally. This
+// script does not rewrite the file — it checks that it is well formed and prints
+// what each model costs.
 //
-// Run after the files change, pointing at the folder that holds them:
-//   node tools/build_model_manifest.mjs %USERPROFILE%\Models
-import { createHash } from "node:crypto";
-import { readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
+//   node tools/build_model_manifest.mjs
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, dirname, join } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = join(HERE, "..", "app", "src", "main", "assets", "models_remote.json");
-const BASE = "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/";
+const FILE = join(HERE, "..", "app", "src", "main", "assets", "models_remote.json");
 
-// Which pipeline stage needs each file. `label` is what the banner and the
-// activity strip call it.
-const MODELS = [
-  { file: "layout.tflite", label: "Detection", stages: ["detection"] },
-  { file: "ocr_encoder.tflite", label: "OCR", stages: ["ocr"] },
-  { file: "ocr_textdecoder.tflite", label: "OCR", stages: ["ocr"] },
-];
-
-const dir = process.argv[2];
-if (!dir) {
-  console.error("usage: node tools/build_model_manifest.mjs <folder holding the .tflite files>");
+let manifest;
+try {
+  manifest = JSON.parse(readFileSync(FILE, "utf8"));
+} catch (error) {
+  console.error(`cannot read ${FILE}: ${error.message}`);
   process.exit(1);
 }
 
-const models = [];
-let total = 0;
-for (const model of MODELS) {
-  const path = join(dir, model.file);
-  if (!existsSync(path)) {
-    console.error(`missing ${path}`);
+if (manifest.version !== 2) {
+  console.error(`expected catalogue version 2, found ${manifest.version}`);
+  process.exit(1);
+}
+if (!Array.isArray(manifest.models) || manifest.models.length === 0) {
+  console.error("the catalogue has no models");
+  process.exit(1);
+}
+
+const ids = new Set();
+const stages = new Set(["detection", "ocr", "inpainting"]);
+const kinds = new Set(["rfdetr_tflite", "rfdetr", "hayai", "lama", "aot"]);
+let grandTotal = 0;
+
+for (const model of manifest.models) {
+  const where = model.id || "(no id)";
+  for (const field of ["id", "stage", "display", "repo", "kind"]) {
+    if (!model[field] || typeof model[field] !== "string") {
+      console.error(`${where}: missing ${field}`);
+      process.exit(1);
+    }
+  }
+  if (ids.has(model.id)) {
+    console.error(`${where}: duplicate id`);
     process.exit(1);
   }
-  const bytes = statSync(path).size;
-  const sha256 = createHash("sha256").update(readFileSync(path)).digest("hex");
-  total += bytes;
-  models.push({ ...model, bytes, sha256 });
+  ids.add(model.id);
+  if (!stages.has(model.stage)) {
+    console.error(`${where}: unknown stage ${model.stage}`);
+    process.exit(1);
+  }
+  if (!kinds.has(model.kind)) {
+    console.error(`${where}: unknown kind ${model.kind}`);
+    process.exit(1);
+  }
+  if (!Array.isArray(model.files) || model.files.length === 0) {
+    console.error(`${where}: no files`);
+    process.exit(1);
+  }
+  let bytes = 0;
+  for (const file of model.files) {
+    if (!file.path || !file.bytes || !file.sha256) {
+      console.error(`${where}: a file is missing path/bytes/sha256`);
+      process.exit(1);
+    }
+    bytes += file.bytes;
+  }
+  grandTotal += bytes;
+  console.log(
+    `  ${model.id.padEnd(24)} ${model.stage.padEnd(11)} ${(bytes / 1048576)
+      .toFixed(1)
+      .padStart(7)} MiB  ${model.display}`,
+  );
 }
 
-const manifest = {
-  version: 1,
-  base: BASE,
-  total,
-  models,
-};
-
-writeFileSync(OUT, JSON.stringify(manifest, null, 2) + "\n", "utf8");
-console.log(`${models.length} models, ${(total / 1048576).toFixed(1)} MiB -> ${basename(OUT)}`);
-for (const model of models) {
-  console.log(`  ${model.file.padEnd(24)} ${(model.bytes / 1048576).toFixed(1).padStart(6)} MiB  ${model.sha256.slice(0, 12)}…`);
-}
+console.log(
+  `${manifest.models.length} models, ${(grandTotal / 1048576).toFixed(1)} MiB total -> ${basename(FILE)} OK`,
+);

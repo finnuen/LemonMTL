@@ -1,34 +1,249 @@
 {
-  "version": 1,
-  "base": "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/",
-  "total": 742566376,
+  "version": 2,
+  "base": "https://huggingface.co/",
   "models": [
     {
-      "file": "layout.tflite",
-      "label": "Detection",
-      "stages": [
-        "detection"
-      ],
-      "bytes": 137355292,
-      "sha256": "97745889d02c92e3b538d16ecefc5ab7db4b5b2afb93048ab0e6fa3a414175d9"
+      "id": "koharu_rfdetr_tflite",
+      "stage": "detection",
+      "display": "Koharu RF-DETR Seg 2XL 528 TFLite",
+      "repo": "finnuen/lemon-mtl-models",
+      "kind": "rfdetr_tflite",
+      "files": [
+        {
+          "path": "layout.tflite",
+          "bytes": 137355292,
+          "sha256": "97745889d02c92e3b538d16ecefc5ab7db4b5b2afb93048ab0e6fa3a414175d9"
+        }
+      ]
     },
     {
-      "file": "ocr_encoder.tflite",
-      "label": "OCR",
-      "stages": [
-        "ocr"
-      ],
-      "bytes": 343482600,
-      "sha256": "91f30264b722a316580ac88de3632ace84722397499fc7793a830e5712219a66"
+      "id": "koharu_rfdetr_fp16",
+      "stage": "detection",
+      "display": "Koharu RF-DETR Seg 2XL FP16",
+      "repo": "Kiznavierr/koharu-layout-rfdetr-seg-2xl-1152-onnx-fp16",
+      "kind": "rfdetr",
+      "files": [
+        {
+          "path": "koharu-layout-rfdetr-seg-2xl-1152-fp16.onnx",
+          "bytes": 74471165,
+          "sha256": "0d576a5722d72c6ac4fe96e6cb0df4e5c90197ffa9252d5167c7ec346dccd06e"
+        }
+      ]
     },
     {
-      "file": "ocr_textdecoder.tflite",
-      "label": "OCR",
-      "stages": [
-        "ocr"
-      ],
-      "bytes": 261728484,
-      "sha256": "34d0279bb5554172ef393747306e0e562f94a554d14508be9e498cbea55b5bb0"
+      "id": "koharu_rfdetr_fp32",
+      "stage": "detection",
+      "display": "Koharu RF-DETR Seg 2XL FP32",
+      "repo": "ShiniShiho/koharu-layout-rfdetr-seg-2xl-1152-onnx",
+      "kind": "rfdetr",
+      "files": [
+        {
+          "path": "rfdetr-seg-2xlarge.onnx",
+          "bytes": 148442003,
+          "sha256": "7cc10d4316371946b8441da3512261a8e148b129abcdb0ea6235ed1d1d06d351"
+        }
+      ]
+    },
+    {
+      "id": "hayai_v27_int4_int8",
+      "stage": "ocr",
+      "display": "Hayai v2.7 INT4 + INT8",
+      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx",
+      "kind": "hayai",
+      "files": [
+        {
+          "path": "hayai_prefill_int4.onnx",
+          "bytes": 137923271,
+          "sha256": "ddb1699aa3a711e06cd1756c7adccb65c2a682720090eff6061ff14e0ace173f"
+        },
+        {
+          "path": "hayai_decode_int8.onnx",
+          "bytes": 87761567,
+          "sha256": "d753e4234d4b271782b16f5fa29b30ab0ddd62467f9070b3646a1c01f4c1286f"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 1247253,
+          "sha256": "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13"
+        },
+        {
+          "path": "pos_embedding.npy",
+          "bytes": 786560,
+          "sha256": "39f018f1ad06c8183d0eaa1531186b7241706678304f1bf50814604211ac1039"
+        }
+      ]
+    },
+    {
+      "id": "hayai_v27_int4",
+      "stage": "ocr",
+      "display": "Hayai v2.7 INT4",
+      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx",
+      "kind": "hayai",
+      "files": [
+        {
+          "path": "hayai_prefill_int4.onnx",
+          "bytes": 137923271,
+          "sha256": "ddb1699aa3a711e06cd1756c7adccb65c2a682720090eff6061ff14e0ace173f"
+        },
+        {
+          "path": "hayai_decode_int4.onnx",
+          "bytes": 90505904,
+          "sha256": "18dd923a460e3bd0cefa664fb18739461e2f767e1766629961d8ac02a8ce6f54"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 1247253,
+          "sha256": "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13"
+        },
+        {
+          "path": "pos_embedding.npy",
+          "bytes": 786560,
+          "sha256": "39f018f1ad06c8183d0eaa1531186b7241706678304f1bf50814604211ac1039"
+        }
+      ]
+    },
+    {
+      "id": "hayai_v27_int8",
+      "stage": "ocr",
+      "display": "Hayai v2.7 INT8",
+      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx",
+      "kind": "hayai",
+      "files": [
+        {
+          "path": "hayai_prefill_int8.onnx",
+          "bytes": 177273146,
+          "sha256": "b6365221e9467dd40f0a20dde706aab54e4214f29ccf7b5372a4eb238d623ea2"
+        },
+        {
+          "path": "hayai_decode_int8.onnx",
+          "bytes": 87761567,
+          "sha256": "d753e4234d4b271782b16f5fa29b30ab0ddd62467f9070b3646a1c01f4c1286f"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 1247253,
+          "sha256": "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13"
+        },
+        {
+          "path": "pos_embedding.npy",
+          "bytes": 786560,
+          "sha256": "39f018f1ad06c8183d0eaa1531186b7241706678304f1bf50814604211ac1039"
+        }
+      ]
+    },
+    {
+      "id": "hayai_v27_fp16",
+      "stage": "ocr",
+      "display": "Hayai v2.7 FP16",
+      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx",
+      "kind": "hayai",
+      "files": [
+        {
+          "path": "hayai_prefill_fp16.onnx",
+          "bytes": 303632441,
+          "sha256": "ae5336c2a02d4d3642ae5627c8baa887eeb6df90d41d0001e7cc85bbf574ca54"
+        },
+        {
+          "path": "hayai_decode_fp16.onnx",
+          "bytes": 124728101,
+          "sha256": "3db27feda91ff581682e7ee2b8244c1d810c818c6d8f8f142e7ac7b519919662"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 1247253,
+          "sha256": "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13"
+        },
+        {
+          "path": "pos_embedding.npy",
+          "bytes": 786560,
+          "sha256": "39f018f1ad06c8183d0eaa1531186b7241706678304f1bf50814604211ac1039"
+        }
+      ]
+    },
+    {
+      "id": "hayai_v27_fp32",
+      "stage": "ocr",
+      "display": "Hayai v2.7 FP32",
+      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx",
+      "kind": "hayai",
+      "files": [
+        {
+          "path": "hayai_prefill.onnx",
+          "bytes": 605520218,
+          "sha256": "bf631e02b3bcf23d433aac3b179990dfba1fefa5be0be2847ce670c88ff81c90"
+        },
+        {
+          "path": "hayai_decode.onnx",
+          "bytes": 248743239,
+          "sha256": "20f0123101048a41cb2a188d8cf9253bff5773c8df0aaca208cfc78b0f58e76c"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 1247253,
+          "sha256": "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13"
+        },
+        {
+          "path": "pos_embedding.npy",
+          "bytes": 786560,
+          "sha256": "39f018f1ad06c8183d0eaa1531186b7241706678304f1bf50814604211ac1039"
+        }
+      ]
+    },
+    {
+      "id": "lama_int8",
+      "stage": "inpainting",
+      "display": "LaMa Manga INT8",
+      "repo": "Liiesl/lama-manga-onnx-quant",
+      "kind": "lama",
+      "files": [
+        {
+          "path": "lama-manga_int8.onnx",
+          "bytes": 59809275,
+          "sha256": "502ce98fbd8d030501040d4505daea0616003266f4eb82b1d27fd4fca5b55f4a"
+        }
+      ]
+    },
+    {
+      "id": "lama_fp16",
+      "stage": "inpainting",
+      "display": "LaMa Manga FP16",
+      "repo": "Liiesl/lama-manga-onnx-quant",
+      "kind": "lama",
+      "files": [
+        {
+          "path": "lama-manga_fp16.onnx",
+          "bytes": 108818588,
+          "sha256": "043946afd8c66db5680a76266a4fd5269149a7a91f6d45357b63fb429e340e1e"
+        }
+      ]
+    },
+    {
+      "id": "lama_fp32",
+      "stage": "inpainting",
+      "display": "LaMa Manga FP32",
+      "repo": "mayocream/lama-manga-onnx",
+      "kind": "lama",
+      "files": [
+        {
+          "path": "lama-manga.onnx",
+          "bytes": 207482644,
+          "sha256": "4512adab295ee5a5e02ccd1bdf8d45dccbac88309d9cff1532ffd5de876f02a4"
+        }
+      ]
+    },
+    {
+      "id": "aot_fp16",
+      "stage": "inpainting",
+      "display": "AOT-GAN Manga FP16",
+      "repo": "LunarOilRig/comic-text-onnx-fp16",
+      "kind": "aot",
+      "files": [
+        {
+          "path": "aot-fp16.onnx",
+          "bytes": 11770691,
+          "sha256": "bccfffc100a34f9e75999e6f89d8fe478cc59d663befe58cfd3be3c2df1cc119"
+        }
+      ]
     }
   ]
 }

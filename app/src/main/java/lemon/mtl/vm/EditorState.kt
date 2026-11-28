@@ -88,6 +88,14 @@ data class SettingsState(
     val bubbleThreshold: Float = 0.5f,
     val panelThreshold: Float = 0.4f,
     val threadMode: ThreadMode = ThreadMode.HIGH,
+    /** The selected model for each stage, by catalogue id. */
+    val detectionModel: String = "koharu_rfdetr_tflite",
+    val ocrModel: String = "hayai_v27_int4_int8",
+    val inpaintModel: String = "lama_int8",
+    /** `auto` tries NNAPI per stage; `cpu` forces CPU everywhere. */
+    val hardwareAcceleration: String = "auto",
+    /** Fill flat balloons/boxes without the neural inpainter. */
+    val smartFlatFill: Boolean = true,
     val fontStack: List<String> = Fonts.STACK,
     val brushSize: Float = 48f,
     val brushColor: Long = 0xFFFFFFFF,

@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import lemon.mtl.BuildConfig
 import lemon.mtl.ai.GeminiTranslator
+import lemon.mtl.ai.Hardware
 import lemon.mtl.ai.Pipeline
 import lemon.mtl.ai.Provider
 import lemon.mtl.ai.Translation
@@ -110,12 +111,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // fetched the first time one is used.
         val app = getApplication<Application>()
         FontLibrary.init(app, projects.fontsDir())
-        // Same for the three big models: the index is in the APK, the graphs are
-        // fetched the first time a stage needs them.
+        // Same for the three big models: the catalogue is in the APK, the graphs
+        // are fetched when a run needs the selected one.
         ModelLibrary.init(app, projects.modelsDir(), BuildConfig.MODEL_BASE_URL)
-        // Models fetched before the storage grant sit in the private folder; move
-        // them out rather than ask for the same 708 MB again.
         if (projects.hasPublicAccess()) ModelLibrary.migrateFrom(File(app.filesDir, "models"))
+        Hardware.init(app)
         refreshModelState()
         ColorHistory.attach(settings)
         // Keep Lemon MTL/settings.json current from the first frame, and create
@@ -190,6 +190,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             bubbleThreshold = settings.bubbleThreshold,
             panelThreshold = settings.panelThreshold,
             threadMode = settings.threadMode(),
+            detectionModel = settings.detectionModel,
+            ocrModel = settings.ocrModel,
+            inpaintModel = settings.inpaintModel,
+            hardwareAcceleration = settings.hardwareAcceleration,
+            smartFlatFill = settings.smartFlatFill,
             fontStack = settings.fonts(),
             brushSize = settings.brushSize,
             brushColor = settings.brushColor,
@@ -830,11 +835,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // into the private folder before it stay usable, new ones land in
             // Lemon MTL/Fonts.
             FontLibrary.init(getApplication(), projects.fontsDir())
-            // The download folder follows the grant the same way: already-fetched
-            // models stay usable, new ones land in Lemon MTL/Models.
+            // The download folder follows the grant: models already fetched land
+            // in Lemon MTL/Models from now on.
             ModelLibrary.init(getApplication(), projects.modelsDir(), BuildConfig.MODEL_BASE_URL)
-            // What was fetched while the app could only see its private folder
-            // moves into the shared one here, so the grant costs no re-download.
             ModelLibrary.migrateFrom(File(getApplication<Application>().filesDir, "models"))
             refreshModelState()
         }
@@ -917,11 +920,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** Distinguishes "the banner asked" from "a run is waiting" for the dialog. */
     private var promptStartsDownload = false
 
+    /** The three model specs the current settings select. */
+    private fun selectedSpecs(): List<ModelLibrary.ModelSpec> {
+        val current = _settings.value
+        return ModelLibrary.selected(current.detectionModel, current.ocrModel, current.inpaintModel)
+    }
+
     private fun refreshModelState() {
-        val missing = ModelLibrary.missing()
+        val specs = selectedSpecs()
+        val missing = ModelLibrary.missingModels(specs)
         _state.value = _state.value.copy(
             missingModels = missing.size,
-            missingModelBytes = missing.sumOf { it.bytes },
+            missingModelBytes = ModelLibrary.missingBytes(missing),
         )
     }
 
@@ -932,7 +942,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The project page's "Download now": asks first on a metered connection. */
     fun requestModelDownload() {
         if (downloadJob?.isActive == true) return
-        if (ModelLibrary.missing().isEmpty()) {
+        if (ModelLibrary.missingModels(selectedSpecs()).isEmpty()) {
             refreshModelState()
             return
         }
@@ -969,7 +979,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun startModelDownload() {
         if (downloadJob?.isActive == true) return
         val app = getApplication<Application>()
-        val missing = ModelLibrary.missing()
+        val missing = ModelLibrary.missingModels(selectedSpecs())
         if (missing.isEmpty()) {
             refreshModelState()
             return
@@ -977,14 +987,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val entry = ActivityEntry(newId("a"), "Downloading models", state = ActivityState.RUNNING)
         addActivity(entry)
         ProcessingService.start(app, "Lemon MTL · Models", "Starting the download")
-        _state.value = _state.value.copy(modelDownload = 0f, modelDownloadLabel = missing.first().label)
+        _state.value = _state.value.copy(modelDownload = 0f, modelDownloadLabel = missing.first().display)
         downloadJob = viewModelScope.launch {
             val job = coroutineContext[Job]
             try {
                 val ok = withContext(Dispatchers.IO) {
-                    ModelLibrary.ensureAll(app, missing, isCancelled = { job?.isActive == false }) { label, fraction ->
+                    ModelLibrary.ensureAll(missing, isCancelled = { job?.isActive == false }) { label, fraction ->
                         _state.value = _state.value.copy(modelDownload = fraction, modelDownloadLabel = label)
-                        updateActivity(entry.id) { it.copy(title = "Downloading $label model", progress = fraction) }
+                        updateActivity(entry.id) { it.copy(title = "Downloading $label", progress = fraction) }
                         notifyProgress("Lemon MTL · $label", "${(fraction * 100).toInt()}%", (fraction * 100).toInt())
                     }
                 }
@@ -1021,7 +1031,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * 708 MB is not something to spend silently.
      */
     private suspend fun ensureModelsFor(stages: Set<Stage>, entry: ActivityEntry): Boolean {
-        val needed = ModelLibrary.requiredFor(stages).filter { ModelLibrary.fileFor(it.file) == null }
+        val current = _settings.value
+        val wanted = buildList {
+            if (Stage.DETECTION in stages) ModelLibrary.spec(current.detectionModel)?.let(::add)
+            if (Stage.OCR in stages) ModelLibrary.spec(current.ocrModel)?.let(::add)
+            if (Stage.INPAINTING in stages) ModelLibrary.spec(current.inpaintModel)?.let(::add)
+        }
+        val needed = ModelLibrary.missingModels(wanted)
         if (needed.isEmpty()) return true
         if (metered() && !meteredApproved) {
             promptStartsDownload = false
@@ -1036,11 +1052,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 return false
             }
         }
-        val app = getApplication<Application>()
-        updateActivity(entry.id) { it.copy(title = "Downloading ${needed.first().label} model", progress = 0f) }
+        updateActivity(entry.id) { it.copy(title = "Downloading ${needed.first().display}", progress = 0f) }
         val ok = withContext(Dispatchers.IO) {
-            ModelLibrary.ensureAll(app, needed, { cancelled }) { label, fraction ->
-                updateActivity(entry.id) { it.copy(title = "Downloading $label model", progress = fraction) }
+            ModelLibrary.ensureAll(needed, { cancelled }) { label, fraction ->
+                updateActivity(entry.id) { it.copy(title = "Downloading $label", progress = fraction) }
                 notifyProgress("Lemon MTL · $label", "${(fraction * 100).toInt()}%", (fraction * 100).toInt())
             }
         }
@@ -1802,6 +1817,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         settings.bubbleThreshold = next.bubbleThreshold
         settings.panelThreshold = next.panelThreshold
         settings.threadModeName = next.threadMode.name
+        settings.detectionModel = next.detectionModel
+        settings.ocrModel = next.ocrModel
+        settings.inpaintModel = next.inpaintModel
+        settings.hardwareAcceleration = next.hardwareAcceleration
+        settings.smartFlatFill = next.smartFlatFill
+        if (next.hardwareAcceleration != previous.hardwareAcceleration) {
+            // Switching back to Auto is the user's "try again" for a stage a
+            // previous driver crash blacklisted.
+            if (next.hardwareAcceleration == "auto") Hardware.reset()
+        }
+        if (next.detectionModel != previous.detectionModel ||
+            next.ocrModel != previous.ocrModel ||
+            next.inpaintModel != previous.inpaintModel
+        ) {
+            refreshModelState()
+        }
         settings.fontStack = next.fontStack.joinToString(",")
         settings.brushSize = next.brushSize
         settings.brushColor = next.brushColor

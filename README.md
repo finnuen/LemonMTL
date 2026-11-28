@@ -108,10 +108,15 @@ per-layer font, colour, outline, alignment and writing direction.
   to the top A-Z. **Settings → Fonts → Custom fonts** (at the bottom of the tab)
   adds and removes imported faces. The Text Layer folder also has a trash button
   that deletes every box in one undoable step.
-- **Settings → Pipeline**: detection thresholds with a reset, and a
-  **Threading** choice — High / Medium / Low / Off, each labelled with the core
-  count it uses on this phone (High is capped at six). It applies to the next
-  run; fewer threads run cooler and leave the phone free.
+- **Settings → Pipeline**: one model per stage — detection, OCR and inpainting —
+  each with its quantisation in the name (e.g. *Hayai v2.7 INT4 + INT8*). Only the
+  selected model is downloaded, with its size and download state shown under the
+  dropdown. **Smart flat fill** fills solid balloons and boxes without the neural
+  inpainter. **Hardware acceleration** is Auto or CPU only; Auto tries the
+  GPU/NPU per stage and falls back silently to XNNPACK/CPU. Detection
+  thresholds and a **Threading** choice (High / Medium / Low / Off, each labelled
+  with its core count; High is capped at six) sit below. All of it applies to
+  the next run.
 - **Settings → Fonts**: default colour, border and width for new text - including
   layers detection creates - and a minimum font size for auto-fit (Auto, or
   10-96 px). The defaults are a starting point; any layer can change them in
@@ -172,6 +177,7 @@ Lemon MTL/Exports/Koharu desktop/<project name>.khr
 Lemon MTL/Exports/Lemon MTL project/<project name>.zip
 Lemon MTL/Exports/OCR texts/<project name>.csv
 Lemon MTL/Fonts/      the faces downloaded from the library and the ones you import
+Lemon MTL/Models/<model id>/   the selected detection, OCR and inpainting graphs
 Lemon MTL/settings.json  every preference except API keys
 Lemon MTL/Instructions/<profile>.txt   the translation guidance, one file per profile
 ```
@@ -214,7 +220,9 @@ the background; undo keeps the last 100 edits of the session.
 ## Requirements
 
 - Android 8.0 (API 26) or newer, arm64 or x86_64.
-- ~1 GB free: a 160 MB APK, and 708 MB of models fetched on the first run.
+- ~600 MB–1.5 GB free: a ~110 MB APK, and the selected models fetched on the
+  first run. The default set (528 detection, Hayai INT4+INT8, LaMa INT8) is
+  about 405 MB; the largest choices together are over 1.1 GB.
 - On Android 13+, allow notifications: the processing notification is how a
   long run is kept alive in the background and how its progress is shown.
 - An API key for the translation service, entered once in Settings → Provider.
@@ -222,23 +230,34 @@ the background; undo keeps the last 100 edits of the session.
   a custom OpenAI-compatible endpoint are built in. The
   APK carries no credential unless one is supplied at build time (see below).
   Detection, OCR and inpainting need no key; the first run downloads the
-  detection and OCR models once, then every stage runs offline.
+  selected models once, then every stage runs offline.
 
 ## Models
 
-| Stage | Model | Size | Where |
-|---|---|---|---|
-| Detection | Koharu Layout RF-DETR Seg 2XL (528 px export) | 131 MB | downloaded |
-| OCR | Hayai OCR v2.7 Supernova, split encoder + text decoder | 577 MB | downloaded |
-| Inpainting | LaMa Manga (512 px int8 ONNX export) | 59 MB | in the APK |
+Every model is downloaded from Hugging Face; nothing is bundled in the APK.
+Settings → Pipeline picks one model per stage, and only that model is fetched.
 
-The three downloaded files live in `finnuen/lemon-mtl-models` on Hugging Face and
-land in `Lemon MTL/Models`, verified against the SHA-256 the APK carries, so an
-uninstall does not fetch them again. LaMa, the tokenizer and the patchifier are
-memory-mapped straight out of the APK (`androidResources.noCompress`), not copied
-to storage. The OCR graphs are split so the vision tower runs once per bubble and
-only the decoder repeats per token; the text decoder is re-run per generated
-token because its autoregressive loop is not in the graph.
+| Stage | Default | Other choices | Approx. size |
+|---|---|---|---|
+| Detection | Koharu RF-DETR Seg 2XL 528 TFLite | FP16 / FP32 ONNX at 1152 | 71–142 MB |
+| OCR | Hayai OCR v2.7 INT4 + INT8 | INT4, INT8, FP16, FP32 | 217–817 MB |
+| Inpainting | LaMa Manga INT8 | LaMa FP16/FP32, AOT-GAN Manga FP16 | 11–198 MB |
+
+The catalogue is `assets/models_remote.json`: model id, stage, display name,
+Hugging Face repository and the exact files with their size and SHA-256. A model
+lands in `Lemon MTL/Models/<model id>/`, verified before it is kept, so switching
+models never downloads the same file twice and an uninstall does not lose what
+was already fetched. The 528 TFLite detector is the safe mobile default: it runs
+in tiles and keeps memory low. The 1152 ONNX detectors see the page at full
+resolution and are sharper, but need a high-RAM device. The Hayai OCR graphs are
+split into a vision prefill and a token decoder; the decoder stays on the CPU.
+Smart flat fill (on by default) fills solid balloons and flat boxes from their
+border colour before the neural inpainter runs.
+
+Hardware acceleration (`Auto`, or `CPU only`) is per stage: detection, the OCR
+vision encoder and inpainting try the GPU/NPU, fall back to XNNPACK, then to the
+CPU. A stage that cannot use a driver is blacklisted on its own; the others keep
+trying. The OCR token decoder always stays on the CPU.
 
 ## Build
 
@@ -289,6 +308,23 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
 | Inpainting | ~12 s | text removed, balloons clean |
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
+
+### 1.5 — selectable models and hardware acceleration
+
+- Every model is now downloaded from Hugging Face; the APK carries no weights.
+  Settings → Pipeline selects detection, OCR and inpainting independently, and
+  the catalogue (`assets/models_remote.json`) names each file, size and SHA-256.
+  The default set is 528 TFLite RF-DETR + Hayai v2.7 INT4 + INT8 + LaMa INT8.
+- On the API 35 emulator with the 528 TFLite detector, the same page produced
+  11 text regions, 5 bubbles and 6 panels in 46 s. Hayai ONNX read the 11 bubbles
+  (e.g. `やる気出してるの〜!?`, `コちゃんに勝てるわけないでしょ!!`) in about 14 s.
+- LaMa INT8 inpainted 12 regions in 130 s on the emulator CPU, AOT-GAN FP16 in
+  44 s. Both are per-region 512×512 crops and look correct.
+- The 1152 ONNX detector is a single full-resolution pass, but its attention is
+  too large for the emulator's memory; the emulator was OOM-killed, so the 528
+  TFLite graph is the default and the UI warns that the 1152 options need a
+  high-RAM device. The emulator also stays on CPU by design; NNAPI/GPU is for a
+  real phone.
 
 The first full page took about two minutes on the emulator. A phone with a
 faster CPU will be quicker; the models are fp32 because TFLite's CPU kernels

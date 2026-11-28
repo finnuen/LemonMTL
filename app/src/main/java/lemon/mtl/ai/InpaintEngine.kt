@@ -9,71 +9,47 @@ import android.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import lemon.mtl.model.Box
+import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Pt
-import java.io.File
 import java.nio.FloatBuffer
 import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * LaMa inpainting through ONNX Runtime.
+ * Neural inpainting through ONNX Runtime, one selected engine at a time.
  *
- * The bundled model is `lama_512_int8.onnx`, a fixed 512x512 export of the same
- * LaMa network the desktop runs at native crop sizes. The previous TFLite export
- * was locked to 128x128, which is why any fill that was not a flat balloon came
- * out as a white smear: a 300 px balloon was reconstructed from 128 px of
- * detail. At 512 the network continues screentone and gradients.
+ * LaMa is the 512×512 four-channel export (`masked RGB + mask`); AOT-GAN is the
+ * three-channel export with a separate mask input. Both keep the existing
+ * per-region square crop at one model pixel per page pixel where it fits. The
+ * smart flat-fill pre-filter is a setting: with it on, solid balloons and boxes
+ * are filled from their median colour before the model sees them, which is what
+ * keeps narration on a white margin clean; with it off, every masked region is
+ * reconstructed.
  *
  * The mask is the text lettering itself (the detector's instance masks, or the
- * ink inside a user-drawn box), not the text boxes. Flat balloon interiors are
- * still filled without the model, using the desktop's per-channel deviation
- * test. Each connected region is cropped square and fed at one model pixel per
- * page pixel where it fits; only masked pixels are written back.
+ * ink inside a user-drawn box), not the text boxes.
  */
-class InpaintEngine(private val context: Context, private val threads: Int) {
+class InpaintEngine(
+    private val context: Context,
+    private val spec: ModelLibrary.ModelSpec,
+    private val threads: Int,
+    private val hardware: Boolean,
+    private val smartFlatFill: Boolean,
+) {
 
-    private var environment: OrtEnvironment? = null
-    private var session: OrtSession? = null
-    private var inputName: String = "input"
+    private var holder: Hardware.Holder? = null
 
-    /** The export is fixed at 512x512. */
+    /** Both current engines are exported at 512×512. */
     private val tile = 512
 
-    private fun engine(): OrtSession {
-        session?.let { return it }
-        val model = modelFile()
-        val env = OrtEnvironment.getEnvironment()
-        val options = OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(threads.coerceAtLeast(1))
-            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-        }
-        val started = System.currentTimeMillis()
-        val opened = env.createSession(model.absolutePath, options)
-        environment = env
-        session = opened
-        inputName = opened.inputNames.firstOrNull() ?: "input"
-        PipelineLog.line(
-            "inpaint: onnx ${model.length() / (1024 * 1024)}MB ready in " +
-                "${System.currentTimeMillis() - started}ms, input=$inputName",
-        )
-        return opened
-    }
-
-    /**
-     * ORT loads from a path, so the asset is copied once into filesDir. The
-     * length check makes an updated asset replace the cached copy.
-     */
-    private fun modelFile(): File {
-        val target = File(context.filesDir, "models/$MODEL_NAME")
-        val expected = runCatching {
-            context.assets.openFd("models/$MODEL_NAME").use { it.declaredLength }
-        }.getOrNull() ?: -1L
-        if (target.exists() && expected > 0 && target.length() == expected) return target
-        target.parentFile?.mkdirs()
-        context.assets.open("models/$MODEL_NAME").use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        }
-        return target
+    private fun engine(): Hardware.Holder {
+        holder?.let { return it }
+        val model = ModelLibrary.file(spec, spec.files.first())
+            ?: error("${spec.display} is not downloaded")
+        val created = Hardware.Holder(context, model, "lama_inpaint", threads, hardware)
+        holder = created
+        PipelineLog.line("inpaint: ${spec.display} backend=${created.backend}")
+        return created
     }
 
     data class Request(
@@ -114,12 +90,14 @@ class InpaintEngine(private val context: Context, private val threads: Int) {
             val overlay = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val overlayPixels = IntArray(width * height)
 
-            fillUniformBubbles(sourcePixels, maskBits, width, height, request.bubbles, overlayPixels)
-            // A box sitting on a flat background is filled with that background
-            // outright. This is what keeps narration on a white margin clean
-            // even when the lettering mask misses a fragment: no model, no
-            // residue, and LaMa never runs on it.
-            fillFlatBoxes(sourcePixels, maskBits, width, height, request.boxes, overlayPixels)
+            if (smartFlatFill) {
+                fillUniformBubbles(sourcePixels, maskBits, width, height, request.bubbles, overlayPixels)
+                // A box sitting on a flat background is filled with that
+                // background outright. This is what keeps narration on a white
+                // margin clean even when the lettering mask misses a fragment:
+                // no model, no residue.
+                fillFlatBoxes(sourcePixels, maskBits, width, height, request.boxes, overlayPixels)
+            }
 
             // The mask is lettering, so a bare connected-component pass would
             // cut it into single glyphs and run LaMa once per glyph. The text
@@ -165,7 +143,7 @@ class InpaintEngine(private val context: Context, private val threads: Int) {
 
             overlay.setPixels(overlayPixels, 0, width, 0, 0, width, height)
             PipelineLog.line(
-                "inpaint ${width}x$height regions=$total tile=$tile in " +
+                "inpaint ${spec.display} ${width}x$height regions=$total tile=$tile in " +
                     "${System.currentTimeMillis() - started}ms",
             )
             onProgress(1f)
@@ -196,13 +174,13 @@ class InpaintEngine(private val context: Context, private val threads: Int) {
     }
 
     /**
-     * Runs the model on a square page-space crop of [side] pixels and returns
-     * the tile-sized result. Sampling outside the page repeats the edge pixel,
-     * the same way the desktop pads its crops; masked pixels are zeroed in the
-     * image channels, as the ONNX export expects.
+     * Runs the selected model on a square page-space crop of [side] pixels and
+     * returns the tile-sized result. Sampling outside the page repeats the edge
+     * pixel, the same way the desktop pads its crops. LaMa takes the masked RGB
+     * and mask as four channels; AOT-GAN takes the RGB crop and a separate mask.
      */
     private fun runTile(
-        engine: OrtSession,
+        engine: Hardware.Holder,
         sourcePixels: IntArray,
         maskBits: BooleanArray,
         width: Int,
@@ -212,7 +190,8 @@ class InpaintEngine(private val context: Context, private val threads: Int) {
         side: Int,
     ): IntArray {
         val plane = tile * tile
-        val input = FloatArray(4 * plane)
+        val image = FloatArray(3 * plane)
+        val mask = FloatArray(plane)
         for (ty in 0 until tile) {
             val sy = (top + ty.toFloat() * side / tile).toInt().coerceIn(0, height - 1)
             for (tx in 0 until tile) {
@@ -220,42 +199,85 @@ class InpaintEngine(private val context: Context, private val threads: Int) {
                 val index = ty * tile + tx
                 val masked = maskBits[sy * width + sx]
                 if (masked) {
-                    input[index] = 0f
-                    input[plane + index] = 0f
-                    input[2 * plane + index] = 0f
-                    input[3 * plane + index] = 1f
+                    mask[index] = 1f
                 } else {
                     val color = sourcePixels[sy * width + sx]
-                    input[index] = Color.red(color) / 255f
-                    input[plane + index] = Color.green(color) / 255f
-                    input[2 * plane + index] = Color.blue(color) / 255f
-                    input[3 * plane + index] = 0f
+                    image[index] = Color.red(color) / 255f
+                    image[plane + index] = Color.green(color) / 255f
+                    image[2 * plane + index] = Color.blue(color) / 255f
                 }
             }
         }
 
-        val env = environment ?: OrtEnvironment.getEnvironment()
+        val env = OrtEnvironment.getEnvironment()
         val result = IntArray(plane)
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 4, tile.toLong(), tile.toLong()))
-            .use { tensor ->
-                engine.run(mapOf(inputName to tensor)).use { output ->
-                    @Suppress("UNCHECKED_CAST")
-                    val values = output[0].value as Array<Array<Array<FloatArray>>>
-                    val red = values[0][0]
-                    val green = values[0][1]
-                    val blue = values[0][2]
-                    for (y in 0 until tile) {
-                        val row = y * tile
-                        for (x in 0 until tile) {
-                            val r = (red[y][x].coerceIn(0f, 1f) * 255f).toInt()
-                            val g = (green[y][x].coerceIn(0f, 1f) * 255f).toInt()
-                            val b = (blue[y][x].coerceIn(0f, 1f) * 255f).toInt()
-                            result[row + x] = Color.rgb(r, g, b)
+        val lama = spec.kind == "lama"
+        engine.run(validate = { pixels: IntArray -> validPixels(pixels) }) { session ->
+            if (lama) {
+                val input = FloatArray(4 * plane)
+                System.arraycopy(image, 0, input, 0, 3 * plane)
+                System.arraycopy(mask, 0, input, 3 * plane, plane)
+                OnnxTensor.createTensor(
+                    env,
+                    FloatBuffer.wrap(input),
+                    longArrayOf(1, 4, tile.toLong(), tile.toLong()),
+                ).use { tensor ->
+                    session.run(mapOf("input" to tensor)).use { output ->
+                        val values = (output.get(0) as OnnxTensor).floatBuffer
+                        writePixels(values, plane, result)
+                    }
+                }
+            } else {
+                OnnxTensor.createTensor(
+                    env,
+                    FloatBuffer.wrap(image),
+                    longArrayOf(1, 3, tile.toLong(), tile.toLong()),
+                ).use { imageTensor ->
+                    OnnxTensor.createTensor(
+                        env,
+                        FloatBuffer.wrap(mask),
+                        longArrayOf(1, 1, tile.toLong(), tile.toLong()),
+                    ).use { maskTensor ->
+                        session.run(mapOf("image" to imageTensor, "mask" to maskTensor)).use { output ->
+                            val values = (output.get("inpainted").get() as OnnxTensor).floatBuffer
+                            writePixels(values, plane, result)
                         }
                     }
                 }
             }
+            result
+        }
         return result
+    }
+
+    /** Reads an NCHW [1,3,512,512] output into packed ARGB. */
+    private fun writePixels(values: FloatBuffer, plane: Int, result: IntArray) {
+        for (y in 0 until tile) {
+            val row = y * tile
+            for (x in 0 until tile) {
+                val index = row + x
+                val r = (values.get(index).coerceIn(0f, 1f) * 255f).toInt()
+                val g = (values.get(plane + index).coerceIn(0f, 1f) * 255f).toInt()
+                val b = (values.get(2 * plane + index).coerceIn(0f, 1f) * 255f).toInt()
+                result[index] = Color.rgb(r, g, b)
+            }
+        }
+    }
+
+    /** A NaNs/all-zero tensor is what a broken NNAPI driver returns. */
+    private fun validPixels(pixels: IntArray): Boolean {
+        var coloured = 0
+        val step = (pixels.size / 64).coerceAtLeast(1)
+        var index = 0
+        while (index < pixels.size) {
+            val pixel = pixels[index]
+            val r = Color.red(pixel)
+            val g = Color.green(pixel)
+            val b = Color.blue(pixel)
+            if (r > 2 || g > 2 || b > 2) coloured++
+            index += step
+        }
+        return coloured > 0
     }
 
     /**
@@ -317,7 +339,7 @@ class InpaintEngine(private val context: Context, private val threads: Int) {
             val worst = deviations.maxOrNull() ?: 0.0
             if (worst >= threshold) {
                 PipelineLog.line(
-                    "inpaint: balloon not flat (sigma " + "%.1f".format(worst) + "), using LaMa",
+                    "inpaint: balloon not flat (sigma " + "%.1f".format(worst) + "), using ${spec.display}",
                 )
                 continue
             }
@@ -476,13 +498,11 @@ class InpaintEngine(private val context: Context, private val threads: Int) {
     }
 
     fun close() {
-        runCatching { session?.close() }
-        session = null
-        environment = null
+        holder?.close()
+        holder = null
     }
 
     private companion object {
-        const val MODEL_NAME = "lama_512_int8.onnx"
         const val UNIFORM_MIN_PIXELS = 16
         /** Desktop keeps the flat-fill samples 3 px inside the balloon edge. */
         const val FLAT_FILL_EDGE_MARGIN = 3f

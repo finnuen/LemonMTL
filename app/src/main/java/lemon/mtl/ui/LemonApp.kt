@@ -262,7 +262,7 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                 title = { Text("Download over mobile data?", style = LemonType.heading) },
                 text = {
                     Text(
-                        "Detection and OCR need ${lemon.mtl.model.ModelLibrary.sizeLabel(state.missingModelBytes)} " +
+                        "The selected models need ${lemon.mtl.model.ModelLibrary.sizeLabel(state.missingModelBytes)} " +
                             "of models, and this connection looks metered. You can keep editing and " +
                             "download them later on Wi-Fi.",
                         style = LemonType.body,

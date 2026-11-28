@@ -6,8 +6,13 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import org.tensorflow.lite.Interpreter
+import ai.onnxruntime.OnnxJavaType
+import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
+import ai.onnxruntime.OrtSession
+import ai.onnxruntime.TensorInfo
 import lemon.mtl.model.Box
+import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Pt
 import lemon.mtl.model.Region
 import lemon.mtl.model.RegionKind
@@ -18,6 +23,8 @@ import lemon.mtl.model.WritingMode
 import lemon.mtl.model.newId
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.nio.ShortBuffer
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.max
@@ -25,33 +32,25 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Koharu's layout model: RF-DETR Seg 2XL, exported at 528×528.
+ * Koharu's layout model: RF-DETR Seg 2XL, the ONNX export at 1152×1152.
  *
  * The desktop checkpoint runs at 1152 and sees a whole page at roughly native
- * size. The exported TFLite graph is fixed at 528, which squashes a phone-sized
- * page to under half resolution and loses small text. To get that back the page
- * is also run in overlapping tiles: a 2×3 grid on a portrait page lifts the
- * effective scale from 0.47/0.33 to about 0.85/0.9, close to the desktop, and
- * the text boxes from every pass are merged.
+ * size, so the ONNX graph needs one pass: no tiling, no merge seams. The model
+ * also emits 288×288 instance masks instead of the old 132-cell TFLite masks,
+ * which makes the inpainting mask follow the lettering more closely.
  *
- * Bubbles and panels are taken from the whole-page pass only, so a bubble that
- * crosses a tile seam stays one region.
+ * The graph is chosen in Settings → Pipeline (FP16 or FP32); both have the same
+ * outputs (`dets`, `labels`, `masks`).
  */
 class LayoutDetector(
     private val context: Context,
+    private val spec: ModelLibrary.ModelSpec,
     private val textThreshold: Float,
     private val bubbleThreshold: Float,
     private val panelThreshold: Float,
     private val threads: Int,
-) {
-
-    data class Result(
-        val regions: List<Region>,
-        val texts: List<TextLayer>,
-        val mask: Bitmap?,
-        val maskScale: Float,
-        val millis: Long,
-    )
+    private val hardware: Boolean,
+) : Detector {
 
     /** A crop of the page that is resized to the model input. */
     private data class Pass(val left: Int, val top: Int, val width: Int, val height: Int) {
@@ -66,43 +65,36 @@ class LayoutDetector(
         val pass: Pass,
     )
 
-    private var interpreter: Interpreter? = null
-    private var inputBuffer: ByteBuffer? = null
+    private var holder: Hardware.Holder? = null
+    private var inputNames: List<String> = emptyList()
+    private var outputNames: List<String> = emptyList()
+    /** The FP16 RF-DETR graph takes and returns IEEE half tensors. */
+    private var half = false
 
-    private var boxesOut = Array(1) { Array(QUERIES) { FloatArray(4) } }
-    private var logitsOut = Array(1) { Array(QUERIES) { FloatArray(CLASSES) } }
-    private var masksOut = Array(1) { Array(MASK_SIDE) { Array(MASK_SIDE) { FloatArray(QUERIES) } } }
-
-    private fun engine(): Interpreter {
-        interpreter?.let { return it }
-        val opened = ModelLoader.open(context, "layout.tflite", threads)
-        inputBuffer = ByteBuffer.allocateDirect(1 * SIZE * SIZE * 3 * 4).order(ByteOrder.nativeOrder())
-        boxesOut = Array(1) { Array(QUERIES) { FloatArray(4) } }
-        logitsOut = Array(1) { Array(QUERIES) { FloatArray(CLASSES) } }
-        masksOut = Array(1) { Array(MASK_SIDE) { Array(MASK_SIDE) { FloatArray(QUERIES) } } }
-        interpreter = opened
-        return opened
+    private fun engine(): Hardware.Holder {
+        holder?.let { return it }
+        val model = ModelLibrary.file(spec, spec.files.first())
+            ?: error("${spec.display} is not downloaded")
+        val created = Hardware.Holder(context, model, "layout_detection", threads, hardware)
+        holder = created
+        // Reading the names once avoids depending on the graph's output order.
+        val session = created.session().session
+        inputNames = session.inputNames.toList()
+        outputNames = session.outputNames.toList()
+        half = (session.inputInfo.values.firstOrNull()?.info as? TensorInfo)?.type == OnnxJavaType.FLOAT16
+        return created
     }
 
-    fun detect(source: Bitmap): Result {
+    override fun detect(source: Bitmap): Detection {
         val started = System.currentTimeMillis()
-        engine()
-        val passes = passesFor(source)
-        val hits = ArrayList<Hit>(passes.size * 24)
-        val passTimings = StringBuilder()
-        for (pass in passes) {
-            val passStarted = System.currentTimeMillis()
-            hits += runPass(source, pass)
-            passTimings.append(pass.width).append('x').append(pass.height)
-                .append(':').append(System.currentTimeMillis() - passStarted).append(' ')
-        }
+        val engine = engine()
+        val pass = Pass(0, 0, source.width, source.height)
+        val inferStarted = System.currentTimeMillis()
+        val hits = runModel(source, pass, engine)
+        val inferMs = System.currentTimeMillis() - inferStarted
 
-        // Text: every pass contributes, and a box found partially by one pass
-        // and fully by another is merged into the union. Bubbles are taken from
-        // every pass too: a small balloon the whole-page pass misses is still
-        // caught by the tile that saw it at full scale. Panels and
-        // onomatopoeia stay with the whole-page pass.
-        val fullHits = hits.filter { it.pass.isFull }
+        // One pass at the model's native resolution: no tile merging is needed.
+        val fullHits = hits
         val texts = mergeText(hits.filter { it.label == CLASS_TEXT })
         val bubbles = suppressBubbles(hits.filter { it.label == CLASS_BUBBLE })
         val panels = suppress(fullHits.filter { it.label == CLASS_PANEL })
@@ -173,15 +165,11 @@ class LayoutDetector(
         }
 
         // The inpainting mask is the union of the text instance masks, not the
-        // text boxes: the balloons' own outlines and the artwork around the
-        // lettering must survive. Tile passes give a finer mask than the
-        // whole-page pass (5 px per cell instead of 8.5), so the coarse masks
-        // are only used when the page was not tiled.
-        val tiled = passes.size > 1
+        // The ONNX model emits 288x288 instance masks, so the whole page is one
+        // plane set and every text plane contributes; only the lettering is
+        // masked, not the balloon interior.
         val planes = hits
-            .filter {
-                it.label == CLASS_TEXT && it.mask != null && (!tiled || !it.pass.isFull)
-            }
+            .filter { it.label == CLASS_TEXT && it.mask != null }
             .map {
                 TextMask.Plane(
                     values = it.mask!!,
@@ -204,11 +192,11 @@ class LayoutDetector(
         val maskMillis = System.currentTimeMillis() - maskStarted
         val millis = System.currentTimeMillis() - started
         PipelineLog.line(
-            "layout passes=${passes.size} [$passTimings] text=${layers.size} " +
-                "bubbles=${bubbleRegions.size} panels=${panels.size} ono=${onomatopoeia.size} " +
-                "mask=${maskMillis}ms total=${millis}ms",
+            "layout onnx=${spec.display} backend=${engine.backend} infer=${inferMs}ms " +
+                "text=${layers.size} bubbles=${bubbleRegions.size} panels=${panels.size} " +
+                "ono=${onomatopoeia.size} mask=${maskMillis}ms total=${millis}ms",
         )
-        return Result(
+        return Detection(
             regions = regions,
             texts = linked,
             mask = mask,
@@ -217,106 +205,137 @@ class LayoutDetector(
         )
     }
 
-    // ---- passes ------------------------------------------------------------
+    // ---- inference ---------------------------------------------------------
 
-    private fun passesFor(source: Bitmap): List<Pass> {
-        val width = source.width
-        val height = source.height
-        val full = Pass(0, 0, width, height)
-        if (max(width, height) < TILE_TRIGGER) return listOf(full)
-
-        var columns = (width / TARGET_TILE).let { if (it * TARGET_TILE < width) it + 1 else it }
-            .coerceIn(1, 3)
-        var rows = (height / TARGET_TILE).let { if (it * TARGET_TILE < height) it + 1 else it }
-            .coerceIn(1, 3)
-        while (columns * rows > MAX_TILES) {
-            if (rows > columns) rows-- else columns--
-        }
-        if (columns * rows <= 1) return listOf(full)
-
-        val overlapX = width / 10
-        val overlapY = height / 10
-        val tileWidth = min(width, width / columns + overlapX)
-        val tileHeight = min(height, height / rows + overlapY)
-        val xs = (0 until columns).map { index ->
-            if (index == columns - 1) width - tileWidth else index * (width - tileWidth) / (columns - 1)
-        }.distinct()
-        val ys = (0 until rows).map { index ->
-            if (index == rows - 1) height - tileHeight else index * (height - tileHeight) / (rows - 1)
-        }.distinct()
-        val passes = ArrayList<Pass>()
-        passes += full
-        for (y in ys) for (x in xs) passes += Pass(x, y, tileWidth, tileHeight)
-        return passes
-    }
-
-    private fun runPass(source: Bitmap, pass: Pass): List<Hit> {
-        val crop = if (pass.isFull && pass.width == source.width && pass.height == source.height) {
-            source
-        } else {
-            Bitmap.createBitmap(source, pass.left, pass.top, pass.width, pass.height)
-        }
-        val scaled = Bitmap.createScaledBitmap(crop, SIZE, SIZE, true)
-        if (crop !== source && crop !== scaled) crop.recycle()
+    /**
+     * One forward pass at 1152. Outputs are `dets` [1,300,4] in normalized
+     * cx/cy/w/h, `labels` [1,300,5] as logits, and `masks` [1,300,288,288] as
+     * logits. Only the planes of the selected queries are copied out of the
+     * 100 MB mask tensor, so the post-processing never holds a boxed copy.
+     */
+    private fun runModel(source: Bitmap, pass: Pass, engine: Hardware.Holder): List<Hit> {
+        val scaled = Bitmap.createScaledBitmap(source, SIZE, SIZE, true)
         val pixels = IntArray(SIZE * SIZE)
         scaled.getPixels(pixels, 0, SIZE, 0, 0, SIZE, SIZE)
         if (scaled !== source) scaled.recycle()
 
-        val buffer = inputBuffer!!.also { it.rewind() }
-        for (index in 0 until SIZE * SIZE) {
+        val plane = SIZE * SIZE
+        val input = FloatArray(3 * plane)
+        for (index in 0 until plane) {
             val color = pixels[index]
-            buffer.putFloat(((Color.red(color) / 255f) - 0.485f) / 0.229f)
-            buffer.putFloat(((Color.green(color) / 255f) - 0.456f) / 0.224f)
-            buffer.putFloat(((Color.blue(color) / 255f) - 0.406f) / 0.225f)
+            input[index] = ((Color.red(color) / 255f) - 0.485f) / 0.229f
+            input[plane + index] = ((Color.green(color) / 255f) - 0.456f) / 0.224f
+            input[2 * plane + index] = ((Color.blue(color) / 255f) - 0.406f) / 0.225f
         }
-        buffer.rewind()
 
-        engine().runForMultipleInputsOutputs(
-            arrayOf<Any>(buffer),
-            hashMapOf<Int, Any>(0 to boxesOut, 1 to logitsOut, 2 to masksOut),
-        )
+        val env = OrtEnvironment.getEnvironment()
+        return engine.run(validate = { hits -> hits.all { it.score.isFinite() } }) { session ->
+            val shape = longArrayOf(1, 3, SIZE.toLong(), SIZE.toLong())
+            val tensor = if (half) {
+                val halves = ShortArray(input.size) { toHalf(input[it]) }
+                OnnxTensor.createTensor(
+                    env,
+                    ShortBuffer.wrap(halves),
+                    shape,
+                    OnnxJavaType.FLOAT16,
+                )
+            } else {
+                OnnxTensor.createTensor(env, FloatBuffer.wrap(input), shape)
+            }
+            tensor.use {
+                val inputName = session.inputNames.firstOrNull() ?: "input"
+                session.run(mapOf(inputName to tensor)).use { output ->
+                    val dets = output.get("dets").get() as OnnxTensor
+                    val labels = output.get("labels").get() as OnnxTensor
+                    val masks = output.get("masks").get() as OnnxTensor
 
-        // Desktop takes the best 160 of the 300x5 query/class pairs first, then
-        // applies the per-class threshold. Doing it in that order keeps a weak
-        // text query from being crowded out by background/panel scores.
-        val scores = FloatArray(QUERIES * CLASSES)
-        for (query in 0 until QUERIES) {
-            for (label in 0 until CLASSES) {
-                scores[query * CLASSES + label] = sigmoid(logitsOut[0][query][label])
+                    val detsAt: (Int) -> Float
+                    val labelsAt: (Int) -> Float
+                    val masksAt: (Int) -> Float
+                    if (half) {
+                        val d = dets.shortBuffer
+                        val l = labels.shortBuffer
+                        val m = masks.shortBuffer
+                        detsAt = { fromHalf(d.get(it)) }
+                        labelsAt = { fromHalf(l.get(it)) }
+                        masksAt = { fromHalf(m.get(it)) }
+                    } else {
+                        val d = dets.floatBuffer
+                        val l = labels.floatBuffer
+                        val m = masks.floatBuffer
+                        detsAt = { d.get(it) }
+                        labelsAt = { l.get(it) }
+                        masksAt = { m.get(it) }
+                    }
+
+                    val scores = FloatArray(QUERIES * CLASSES)
+                    for (index in scores.indices) {
+                        scores[index] = sigmoid(labelsAt(index))
+                    }
+                    // Desktop takes the best 160 query/class pairs first, then
+                    // applies the per-class threshold.
+                    val ranked = scores.indices.sortedByDescending { scores[it] }.take(NUM_SELECT)
+                    val hits = ArrayList<Hit>(ranked.size)
+                    for (index in ranked) {
+                        val query = index / CLASSES
+                        val label = index % CLASSES
+                        if (label == CLASS_BACKGROUND) continue
+                        val score = scores[index]
+                        if (score <= thresholdFor(label)) continue
+                        val base = query * 4
+                        val cx = detsAt(base)
+                        val cy = detsAt(base + 1)
+                        val w = detsAt(base + 2)
+                        val h = detsAt(base + 3)
+                        val box = Box(
+                            (pass.left + cx * pass.width - w * pass.width / 2f)
+                                .coerceIn(0f, source.width.toFloat()),
+                            (pass.top + cy * pass.height - h * pass.height / 2f)
+                                .coerceIn(0f, source.height.toFloat()),
+                            (pass.left + cx * pass.width + w * pass.width / 2f)
+                                .coerceIn(0f, source.width.toFloat()),
+                            (pass.top + cy * pass.height + h * pass.height / 2f)
+                                .coerceIn(0f, source.height.toFloat()),
+                        )
+                        if (box.width < 2f || box.height < 2f) continue
+                        val mask = if (label == CLASS_TEXT || label == CLASS_BUBBLE) {
+                            val offset = query * MASK_SIDE * MASK_SIDE
+                            FloatArray(MASK_SIDE * MASK_SIDE) { masksAt(offset + it) }
+                        } else {
+                            null
+                        }
+                        hits += Hit(label, score, box, mask, pass)
+                    }
+                    hits
+                }
             }
         }
-        val ranked = scores.indices.sortedByDescending { scores[it] }.take(NUM_SELECT)
-
-        val hits = ArrayList<Hit>(ranked.size)
-        for (index in ranked) {
-            val query = index / CLASSES
-            val label = index % CLASSES
-            if (label == CLASS_BACKGROUND) continue
-            val score = scores[index]
-            if (score <= thresholdFor(label)) continue
-            val raw = boxesOut[0][query]
-            val box = Box(
-                (pass.left + raw[0] * pass.width - raw[2] * pass.width / 2f).coerceIn(0f, source.width.toFloat()),
-                (pass.top + raw[1] * pass.height - raw[3] * pass.height / 2f).coerceIn(0f, source.height.toFloat()),
-                (pass.left + raw[0] * pass.width + raw[2] * pass.width / 2f).coerceIn(0f, source.width.toFloat()),
-                (pass.top + raw[1] * pass.height + raw[3] * pass.height / 2f).coerceIn(0f, source.height.toFloat()),
-            )
-            if (box.width < 2f || box.height < 2f) continue
-            if (label != CLASS_TEXT && !pass.isFull) continue
-            val mask = if (label == CLASS_TEXT || label == CLASS_BUBBLE) planeOf(query) else null
-            hits += Hit(label, score, box, mask, pass)
-        }
-        return hits
     }
 
-    private fun planeOf(query: Int): FloatArray {
-        val plane = FloatArray(MASK_SIDE * MASK_SIDE)
-        for (y in 0 until MASK_SIDE) {
-            for (x in 0 until MASK_SIDE) {
-                plane[y * MASK_SIDE + x] = masksOut[0][y][x][query]
-            }
+    /** IEEE half, enough for normalized pixels and logits. */
+    private fun toHalf(value: Float): Short {
+        val bits = java.lang.Float.floatToIntBits(value)
+        val sign = (bits ushr 16) and 0x8000
+        val exponent = ((bits ushr 23) and 0xFF) - 127 + 15
+        val mantissa = bits and 0x7FFFFF
+        return when {
+            exponent <= 0 -> sign.toShort()
+            exponent >= 31 -> (sign or 0x7C00).toShort()
+            else -> (sign or (exponent shl 10) or (mantissa ushr 13)).toShort()
         }
-        return plane
+    }
+
+    private fun fromHalf(value: Short): Float {
+        val bits = value.toInt() and 0xFFFF
+        val sign = (bits and 0x8000) shl 16
+        val exponent = (bits ushr 10) and 0x1F
+        val mantissa = bits and 0x3FF
+        val out = when {
+            exponent == 0 -> sign
+            exponent == 31 -> sign or 0x7F800000 or (mantissa shl 13)
+            else -> sign or ((exponent - 15 + 127) shl 23) or (mantissa shl 13)
+        }
+        return java.lang.Float.intBitsToFloat(out)
     }
 
     /**
@@ -418,17 +437,16 @@ class LayoutDetector(
 
     private fun sigmoid(value: Float): Float = 1f / (1f + exp(-value))
 
-    fun close() {
-        interpreter?.close()
-        interpreter = null
-        inputBuffer = null
+    override fun close() {
+        holder?.close()
+        holder = null
     }
 
     private companion object {
-        const val SIZE = 528
+        const val SIZE = 1152
         const val QUERIES = 300
         const val CLASSES = 5
-        const val MASK_SIDE = 132
+        const val MASK_SIDE = 288
         const val NUM_SELECT = 160
 
         const val CLASS_TEXT = 0
@@ -440,13 +458,6 @@ class LayoutDetector(
         /** Desktop's threshold for onomatopoeia; the app does not expose it. */
         const val ONOMATOPOEIA_THRESHOLD = 0.2f
         const val NMS_IOU = 0.5f
-
-        /** Pages smaller than this are run whole; tiling adds nothing. */
-        const val TILE_TRIGGER = 900
-        /** A tile aims at this many page pixels per model pixel (528/700 ~ 0.75). */
-        const val TARGET_TILE = 700
-        /** Six tiles plus the whole page is the ceiling: seven inferences. */
-        const val MAX_TILES = 6
     }
 }
 

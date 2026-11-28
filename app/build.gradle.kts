@@ -15,7 +15,7 @@ val localKeys = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-val appVersion = "1.4"
+val appVersion = "1.5"
 
 // One number to edit: the version drives the code too, so a release cannot be
 // cut with a stale versionCode. 1.0 -> 10000, 1.2.3 -> 10203.
@@ -99,12 +99,10 @@ android {
     }
 
     androidResources {
-        // The models are memory-mapped straight out of the APK, so they must stay
-        // uncompressed; bundling them deflated would force a ~900 MB copy into
-        // filesDir before the first inference. The ONNX file is copied out once
-        // (ORT loads from a path), so it stays uncompressed too and the copy is
-        // a plain read instead of a decompression.
-        noCompress += listOf("tflite", "onnx", "otf", "ttf")
+        // ONNX graphs are read straight from the downloaded file (ORT opens a
+        // path), and the 528 TFLite fallback is memory-mapped; fonts are
+        // memory-mapped from the APK and must stay uncompressed too.
+        noCompress += listOf("onnx", "tflite", "otf", "ttf")
     }
 }
 
@@ -152,9 +150,11 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.documentfile:documentfile:1.1.0")
+    // The 528 RF-DETR fallback is TFLite; every other graph is ONNX.
     implementation("com.google.ai.edge.litert:litert:1.4.2")
-    // LaMa runs through ONNX Runtime: the export is a 512x512 ONNX graph, and
-    // 1.20 is the first version that accepts its IR v10.
+    implementation("com.google.ai.edge.litert:litert-gpu:1.4.2")
+    implementation("com.google.ai.edge.litert:litert-gpu-api:1.4.2")
+    // ONNX Runtime 1.32 supports the INT4 MatMulNBits kernels and NNAPI.
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")

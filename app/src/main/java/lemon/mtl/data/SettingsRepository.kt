@@ -166,6 +166,32 @@ class SettingsRepository(context: Context) {
     fun threadMode(): ThreadMode =
         runCatching { ThreadMode.valueOf(threadModeName) }.getOrDefault(ThreadMode.HIGH)
 
+    /**
+     * The model chosen for each stage, by catalogue id. The files live on
+     * Hugging Face and are downloaded from Settings → Pipeline's choice.
+     */
+    var detectionModel: String
+        get() = prefs.getString("model_detection", "koharu_rfdetr_tflite") ?: "koharu_rfdetr_tflite"
+        set(value) = prefs.edit().putString("model_detection", value).apply()
+
+    var ocrModel: String
+        get() = prefs.getString("model_ocr", "hayai_v27_int4_int8") ?: "hayai_v27_int4_int8"
+        set(value) = prefs.edit().putString("model_ocr", value).apply()
+
+    var inpaintModel: String
+        get() = prefs.getString("model_inpaint", "lama_int8") ?: "lama_int8"
+        set(value) = prefs.edit().putString("model_inpaint", value).apply()
+
+    /** `auto` tries NNAPI per stage; `cpu` forces XNNPACK/CPU everywhere. */
+    var hardwareAcceleration: String
+        get() = prefs.getString("hardware_acceleration", "auto") ?: "auto"
+        set(value) = prefs.edit().putString("hardware_acceleration", value).apply()
+
+    /** Fill flat balloon interiors and flat boxes without the neural model. */
+    var smartFlatFill: Boolean
+        get() = prefs.getBoolean("smart_flat_fill", true)
+        set(value) = prefs.edit().putBoolean("smart_flat_fill", value).apply()
+
     var fontStack: String
         get() = prefs.getString("font_stack", Fonts.STACK.joinToString(",")) ?: Fonts.STACK.joinToString(",")
         set(value) = prefs.edit().putString("font_stack", value).apply()
@@ -277,8 +303,4 @@ class SettingsRepository(context: Context) {
         borderWidth = defaultBorderWidth,
         minFontSize = minFontSize,
     )
-
-    val detectionModel: String get() = "koharu-layout-rfdetr-seg-2xl"
-    val ocrModel: String get() = "hayai-ocr"
-    val inpaintModel: String get() = "lama"
 }
