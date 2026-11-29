@@ -26,7 +26,7 @@ Output: `app/build/outputs/apk/debug/LemonMTL_v<version>.apk`.
 private builds. Install with:
 
 ```powershell
-adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.11.apk
+adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.12.apk
 adb shell am start -n lemon.mtl/.MainActivity
 ```
 
@@ -478,11 +478,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   screenHeightDp)` in `PropertiesSheet` so a long layer list no longer reaches
   the status bar. Use a `Column` with `verticalScroll`, not a `LazyColumn`
   inside the sheet: the two nested scrolls fought and the sheet bounced when a
-  swipe went up at full height. The sheet's own drag gestures are off for the
-  same reason - the title's X, the scrim or Back closes it. Do not put the type
-  block in its own fixed-height scroll pane again - it reads as a window and was
-  rejected. The Cleanup row carries a trash button that clears the page's
-  cleanup overlay; undo restores it because the file is kept.
+  swipe went up at full height; the `Column` fixed that, so the sheet keeps its
+  drag — swipe down to close. The title's X, the scrim and Back also close it.
+  Do not put the type block in its own fixed-height scroll pane again - it reads
+  as a window and was rejected. The Cleanup row carries a trash button that
+  clears the page's cleanup overlay; undo restores it because the file is kept.
 - **Selection size bar.** When Select has a textbox selected, `EditorScreen`
   shows `TextSizeBar` in place of `EditorToolbar`: two `[<] [number] [>]` groups
   — **outline width** first (0.5 steps, 0–32, one decimal) then **font size**

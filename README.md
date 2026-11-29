@@ -299,6 +299,13 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.12 — Properties swipes down to close again
+
+- The `Column` scroll is what removed the full-height bounce, so the modal
+  sheet's own drag is back on: **swipe down** closes the Properties sheet. The
+  title's X, the scrim and Back still close it too. Swiping up leaves the sheet
+  in place; a list long enough to scroll moves the content.
+
 ### 1.11 — the first OCR token, custom boxes and the Properties sheet
 
 - **OCR no longer loses the first one or two characters of a line.** The Hayai
@@ -313,9 +320,9 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
   the blue balloon. *Fit to balloon* is the explicit way back: it sets
   `autoFrame = true` and changes the role to dialogue.
 - **The Properties sheet is a scroll, not a draggable sheet.** It uses a
-  `Column` with `verticalScroll` instead of a `LazyColumn`, and the modal
-  sheet's own drag gestures are off, so a swipe up at full height no longer
-  bounces between states. The title's X, the scrim or Back closes it.
+  `Column` with `verticalScroll` instead of a `LazyColumn`, and 1.11 turned the
+  modal sheet's drag off to stop the bounce at full height. 1.12 brings the drag
+  back now that the `Column` fixed it, so swipe down closes the sheet again.
 
 ### 1.10.2 — detection in parallel
 

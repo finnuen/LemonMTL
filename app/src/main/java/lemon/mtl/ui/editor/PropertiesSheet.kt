@@ -83,10 +83,6 @@ fun PropertiesSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = colors.popover,
-        // The panel is a scroll, not a draggable sheet: letting the sheet take a
-        // vertical swipe at full height made it bounce between expanded states.
-        // Tap the scrim or Back to close it; the content scroll handles the rest.
-        sheetGesturesEnabled = false,
     ) {
         Column(
             Modifier
