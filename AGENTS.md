@@ -498,18 +498,21 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   its left adds or removes it, exactly like a page tick. **Select all** and
   **Deselect all** (layers, and the same control in the pages rail) mean "all
   not ticked -> tick everything, all ticked -> clear", so a partial selection is
-  completed rather than cleared. The sheet has a fixed title row and its body
-  is one scroll sized by its content: type controls above, layer list below,
-  capped with the **same 72 % of the window** as the Processing sheet
-  (`heightIn(max = 0.72 * container height - 38.dp)` in `PropertiesSheet` for the
-  fixed header, the same in `InferenceSheet`), so both sheets behave identically.
-  Use a `Column` with
+  completed rather than cleared. The sheet is one scroll sized by its content:
+  type controls above, layer list below, capped with the **same 72 % of the
+  window** as the Processing sheet (`heightIn(max = 0.72 * container height)` in
+  `PropertiesSheet`, the same in `InferenceSheet`), so both sheets behave
+  identically. Use a `Column` with
   `verticalScroll`, not a `LazyColumn` inside the sheet: the two nested scrolls
   fought and the sheet bounced; at 80 % the Properties content often fit and an
   up-swipe dragged the sheet itself. The 72 % cap keeps it scrollable, so an up
   swipe scrolls and a down swipe at the top closes, with the modal sheet's drag
-  left on. The title's X, the scrim and Back also close it. The X is outside the
-  scroll, so a long layer list cannot take it off the screen. Do not put the type
+  left on. The title's X, the scrim and Back also close it. **Keep the title
+  inside the scroll.** 1.14 moved it into a fixed header above the body; an
+  upward drag that started on the title then reached the sheet instead of the
+  scroll and the bounce came back, so 1.15 put it back. The cost is that the X
+  scrolls out of view with a long layer list, which is cheaper than the jitter.
+  Do not put the type
   block in its own fixed-height scroll pane again - it reads as a window and was
   rejected. The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
@@ -756,10 +759,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `onStart`/`onStop`.
 - **Theme and launch colours.** Palettes live in `ui/theme/Theme.kt`; Lemon's
   light `primary` is deliberately a dark amber (`#A05F00`) so small text on
-  white has contrast — do not brighten it back to `#E0A800`. Launch colours are
+  white has contrast - do not brighten it back to `#E0A800`. Launch colours are
   in `values/themes.xml` and `values-night/themes.xml`; an in-app light/dark
   choice opposite to the system can still flash the system launch colour,
   which is why the window is neutral rather than pure black/white.
+  **The light canvas is a 15 % wash of the palette's `primary` over white**
+  (`canvas = Color(primary).copy(alpha = 0.15f).compositeOver(Color.White)`), not
+  white: a white page on a white canvas has no visible edge, and a fixed grey
+  looked unrelated to the theme. Dark mode keeps a black canvas.
 - **Colour box.** `ColorRow` shows the two fixed defaults (`ColorHistory.DEFAULTS`
   — black and white) then `ColorHistory.recent()`, up to six custom colours,
   newest first. **One palette is shared** by text fill, outline and the brush —

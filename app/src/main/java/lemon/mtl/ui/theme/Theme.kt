@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -74,7 +75,10 @@ private fun light(
     well = Color(0xFFF2F2F2),
     floating = Color(0xFFFFFFFF),
     toolbar = Color(0xFFFFFFFF),
-    canvas = Color(0xFFFFFFFF),
+    // White paper on a white canvas has no visible page edge, and a plain grey
+    // reads as "unstyled". A 15 % wash of the palette's primary is enough to
+    // see the page against it and still belongs to the theme.
+    canvas = Color(primary).copy(alpha = 0.15f).compositeOver(Color.White),
     regionStroke = Color(0xFF1473E6),
 )
 

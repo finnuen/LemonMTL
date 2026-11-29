@@ -94,10 +94,11 @@ per-layer font, colour, outline, alignment and writing direction.
   storage is renamed with it — and a trash that deletes it. *Close Lemon MTL* at
   the bottom ends the app completely - after a confirmation, stopping any
   background work. A run keeps going while the app is merely in the background.
-- **Properties** (bottom sheet): the title and its X stay at the top, and the
-  body below them scrolls — type controls above and the layer list below —
-  capped at 72 % of the window so a long layer list never reaches the top edge.
-  The Processing sheet uses the same header and cap. The textboxes sit under a **Text Layer** folder with a chevron and
+- **Properties** (bottom sheet): one scroll — type controls above and the layer
+  list below — capped at 72 % of the window so a long layer list never reaches
+  the top edge. The title and its X travel with the content (keeping them fixed
+  made an up-swipe on the title drag the sheet and bounce). The Processing sheet
+  uses the same scroll and cap. The textboxes sit under a **Text Layer** folder with a chevron and
   an eye for all of them; the Cleanup row has its own eye and a trash button. A
   layer row selects that layer; the tick on its left adds it, exactly like a page
   tick, and **Select all** / **Deselect all** handles the whole list in one tap.
@@ -320,6 +321,18 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.15 — sheets settle again, and a tinted surround
+
+- The Properties and Processing titles went back inside the scroll. A fixed
+  title row above the body made an up-swipe that started on the title reach the
+  modal sheet instead of the scroll, so the bounce from 1.12 came back; with the
+  title in the scroll the swipe is always the content's. The cost is that the X
+  scrolls out of view in a long layer list, which is the cheaper trade.
+- In light mode the canvas is a 15 % wash of the palette's primary over white
+  rather than white, so a white page has a visible edge and the surround is
+  still theme-coloured instead of a plain grey. Dark mode keeps a black
+  surround.
+
 ### 1.14 — the audit pass
 
 - **Detection tiles are tiles.** The 2×3 grid's top-left crop used to count as
@@ -485,7 +498,10 @@ detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
   1.0; the sections below record the Koharu Mobile builds this fork grew from.
 - **Five colour palettes** — Rose, Lemon, Ocean, Slate and Forest — each with a
   light and a dark surface, picked in Settings → Theme. The mode row (Light,
-  Dark, System) still decides brightness, so a palette works in either.
+  Dark, System) still decides brightness, so a palette works in either. In light
+  mode the area around the page is a 15 % wash of the palette's primary instead
+  of white, so a white page has a visible edge and the surround still belongs to
+  the theme; dark mode keeps a black surround.
 - **An update check.** Every launch asks GitHub for the newest
   `finnuen/LemonMTL` release; a newer tag opens a dialog naming both versions
   with a button to the release page, and **Settings → About → Check for update**
