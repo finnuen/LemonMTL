@@ -25,8 +25,9 @@ For each page, in koharu's stage order:
 1. **Detection** — Koharu Layout RF-DETR Seg 2XL finds text, speech bubbles and
    panels, and writes the page text mask.
 2. **OCR** — Hayai OCR v2.7 Supernova reads each detected text region.
-3. **Translation** — Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI,
-   Together, DeepL or any OpenAI-compatible endpoint translates every selected
+3. **Translation** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI,
+   Together, OpenCode Go, DeepL or any OpenAI-compatible endpoint translates
+   every selected
    page in **one request**, in reading order - a ten-page chapter costs one
    call, not ten.
 4. **Inpainting** — smart fill clears ordinary balloons and text on a plain or
@@ -230,7 +231,8 @@ the background; undo keeps the last 100 edits of the session.
 - On Android 13+, allow notifications: the processing notification is how a
   long run is kept alive in the background and how its progress is shown.
 - An API key for the translation service, entered once in Settings → Provider.
-  Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI, Together, DeepL and
+  Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI, Together,
+  OpenCode Go, DeepL and
   a custom OpenAI-compatible endpoint are built in. The
   APK carries no credential unless one is supplied at build time (see below).
   Detection, OCR and inpainting need no key; the first run downloads the
@@ -320,6 +322,21 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Inpainting | under 1 s (flat page) | text removed, balloons clean; LaMa only for tone |
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
+
+### 1.22 — OpenCode Go
+
+- New provider: **OpenCode Go** (`https://opencode.ai/zen/go/v1`, key hint
+  `oc_sk_…`). Its gateway rejects a request without `x-opencode-session` with
+  `missing_session_id`, so every request now carries a stable per-install
+  session id and a `LemonMTL/<version>` user agent when the base URL is on
+  `opencode.ai`.
+- The default model is the free **Hy4 flash Free** (`hy4-flash-free`); the
+  models refresh button lists the rest, including the paid Go models. A test
+  request to the endpoint with that model now returns translations instead of
+  the routing error.
+- The chat read timeout is **90 s** instead of 20 s. A reasoning model answers
+  only after it has finished thinking — Hy4 flash Free took 26 s for an
+  eleven-line page — and the old limit cut that answer off mid-flight.
 
 ### 1.21 — translation says what it is doing
 

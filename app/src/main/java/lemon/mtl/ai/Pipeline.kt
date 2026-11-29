@@ -327,6 +327,7 @@ class Pipeline(
             settings.key(provider.id),
             settings.model(provider.id),
             settings.base(provider.id),
+            session = settings.opencodeSession(),
         )
         val ordered = pages.sortedBy { candidate ->
             project.pages.indexOfFirst { page -> page.id == candidate.id }

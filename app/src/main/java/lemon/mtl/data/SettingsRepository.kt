@@ -7,6 +7,9 @@ import lemon.mtl.ai.ThreadMode
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.TextDefaults
 
+/** The stable OpenCode Go session id, generated once per install. */
+private const val OPENCODE_SESSION = "opencode_session"
+
 /**
  * Preferences. The Gemini credential is seeded from keys.properties at build
  * time when one is supplied; otherwise Settings holds the only copy.
@@ -84,6 +87,19 @@ class SettingsRepository(context: Context) {
 
     fun setBase(provider: String, value: String) {
         prefs.edit().putString(baseName(provider), value).apply()
+    }
+
+    /**
+     * OpenCode Go wants a stable session id on every request
+     * (`x-opencode-session`) so its gateway can route and cache the
+     * conversation. One id per install, generated the first time it is asked
+     * for and kept with the other preferences.
+     */
+    fun opencodeSession(): String {
+        prefs.getString(OPENCODE_SESSION, null)?.let { return it }
+        val id = java.util.UUID.randomUUID().toString()
+        prefs.edit().putString(OPENCODE_SESSION, id).apply()
+        return id
     }
 
     fun favoriteModels(provider: String): Set<String> =

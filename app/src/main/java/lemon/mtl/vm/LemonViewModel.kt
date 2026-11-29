@@ -1862,6 +1862,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _settings.value.geminiKey,
             _settings.value.geminiModel,
             _settings.value.providerBaseUrl,
+            session = settings.opencodeSession(),
         )
     }
 

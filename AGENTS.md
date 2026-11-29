@@ -760,7 +760,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Translation providers.** `ai/Provider.kt` lists the services;
   `Translation.create` builds `GeminiTranslator` (native API),
   `ChatTranslator` (every OpenAI-compatible endpoint: OpenAI, DeepSeek,
-  OpenRouter, Groq, Mistral, xAI, Together, Custom) or `DeepLTranslator`.
+  OpenRouter, Groq, Mistral, xAI, Together, OpenCode Go, Custom) or
+  `DeepLTranslator`.
   Every client implements `Translator` (`translate`/`listModels`/`test`).
   Keys, models, base URL and favourites are stored **per provider id**
   (`key_<id>`, `model_<id>`, `models_<id>`, `base_<id>`, `fav_models_<id>`;
@@ -771,7 +772,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   default (`sendPageImage` starts `false`); enabling it only affects Gemini.
   `ChatTranslator` leaves out `temperature` for reasoning models (o1/o3/o4,
   GPT-5, DeepSeek reasoner): they reject anything but the default and every
-  translation returned a 400 before. Custom endpoints may be plain HTTP on the
+  translation returned a 400 before. **OpenCode Go**
+  (`https://opencode.ai/zen/go/v1`) answers `missing_session_id` unless every
+  request carries `x-opencode-session`; `ChatTranslator` sends a per-install
+  UUID from `SettingsRepository.opencodeSession()` and a `LemonMTL/<version>`
+  User-Agent when the base URL is on `opencode.ai`. Its free models
+  (`hy4-flash-free`, `beam-free`, …) cost nothing, which is the default here;
+  `/models` works with the same key, so the refresh button lists them. Custom
+  endpoints may be plain HTTP on the
   LAN, which is why the manifest sets `usesCleartextTraffic`.
 - **Reasoning.** A per-provider preset (`reasoning_<id>`, default `off`) shown
   under Send the page image: Off, Low, Medium, High, Max. Off adds nothing to

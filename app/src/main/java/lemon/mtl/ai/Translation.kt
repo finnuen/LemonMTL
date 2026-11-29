@@ -28,7 +28,13 @@ interface Translator {
 /** Builds the backend for the provider the user picked. */
 object Translation {
 
-    fun create(provider: Provider, key: String, model: String, baseUrl: String): Translator =
+    fun create(
+        provider: Provider,
+        key: String,
+        model: String,
+        baseUrl: String,
+        session: String = "",
+    ): Translator =
         when (provider.kind) {
             Provider.Kind.GEMINI ->
                 GeminiTranslator(key, model.ifBlank { provider.defaultModel })
@@ -38,6 +44,7 @@ object Translation {
                     baseUrl = baseUrl.ifBlank { provider.baseUrl },
                     apiKey = key,
                     model = model.ifBlank { provider.defaultModel },
+                    session = session,
                 )
 
             Provider.Kind.DEEPL -> DeepLTranslator(key, baseUrl)

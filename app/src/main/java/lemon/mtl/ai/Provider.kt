@@ -36,6 +36,10 @@ enum class Provider(
         "together", "Together AI", Kind.OPENAI, "https://api.together.xyz/v1",
         "meta-llama/Llama-3.3-70B-Instruct-Turbo", "…",
     ),
+    OPENCODE_GO(
+        "opencode-go", "OpenCode Go", Kind.OPENAI, "https://opencode.ai/zen/go/v1",
+        "hy4-flash-free", "oc_sk_…",
+    ),
     DEEPL("deepl", "DeepL", Kind.DEEPL, "https://api-free.deepl.com/v2", "", "…:fx"),
     CUSTOM("custom", "Custom endpoint", Kind.OPENAI, "", "", ""),
     ;

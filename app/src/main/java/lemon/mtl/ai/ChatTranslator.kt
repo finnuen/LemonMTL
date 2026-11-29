@@ -28,11 +28,23 @@ class ChatTranslator(
     private val baseUrl: String,
     private val apiKey: String,
     private val model: String,
+    private val session: String = "",
 ) : Translator {
 
     override val label: String = "Chat"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    /** OpenCode Go routes by session and asks clients to name themselves. */
+    private val openCode: Boolean
+        get() = baseUrl.contains("opencode.ai", ignoreCase = true)
+
+    private fun prepare(connection: HttpURLConnection) {
+        connection.setRequestProperty("User-Agent", USER_AGENT)
+        if (openCode && session.isNotBlank()) {
+            connection.setRequestProperty("x-opencode-session", session)
+        }
+    }
 
     override suspend fun translate(
         texts: List<String>,
@@ -99,8 +111,9 @@ class ChatTranslator(
         val connection = URL(normalizeBase() + path).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
         if (apiKey.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $apiKey")
-        connection.connectTimeout = TIMEOUT_MS
-        connection.readTimeout = TIMEOUT_MS
+        prepare(connection)
+        connection.connectTimeout = CONNECT_TIMEOUT_MS
+        connection.readTimeout = READ_TIMEOUT_MS
         return readBody(connection)
     }
 
@@ -110,8 +123,9 @@ class ChatTranslator(
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json")
         if (apiKey.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $apiKey")
-        connection.connectTimeout = TIMEOUT_MS
-        connection.readTimeout = TIMEOUT_MS
+        prepare(connection)
+        connection.connectTimeout = CONNECT_TIMEOUT_MS
+        connection.readTimeout = READ_TIMEOUT_MS
         connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         return readBody(connection)
     }
@@ -134,6 +148,15 @@ class ChatTranslator(
     }
 
     private companion object {
-        const val TIMEOUT_MS = 20_000
+        const val CONNECT_TIMEOUT_MS = 15_000
+
+        /**
+         * A page is one request, and a reasoning model can spend the better part
+         * of a minute thinking before it writes the array — measured 26 s for
+         * eleven lines on Hy4 flash Free. The old 20 s read cut that answer off
+         * mid-flight, so the read waits longer than a page should need.
+         */
+        const val READ_TIMEOUT_MS = 90_000
+        val USER_AGENT = "LemonMTL/${lemon.mtl.BuildConfig.VERSION_NAME}"
     }
 }
