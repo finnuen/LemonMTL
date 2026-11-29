@@ -166,7 +166,12 @@ class LayoutDetector(
         return runners
     }
 
-    fun detect(source: Bitmap): Result {
+    /**
+     * Runs the whole-page pass and the tiles, reporting progress as each pass
+     * completes. The passes run on a pool, so the callback is serialised: it
+     * can arrive from any worker and the caller updates shared UI state.
+     */
+    fun detect(source: Bitmap, onProgress: (Float) -> Unit = {}): Result {
         val started = System.currentTimeMillis()
         val passes = passesFor(source)
         val pool = runnersFor(passes.size)
@@ -175,6 +180,8 @@ class LayoutDetector(
         val queue = java.util.concurrent.ArrayBlockingQueue<Runner>(pool.size).apply {
             addAll(pool)
         }
+        val completed = java.util.concurrent.atomic.AtomicInteger(0)
+        val progressLock = Any()
         val executor = java.util.concurrent.Executors.newFixedThreadPool(pool.size)
         try {
             val futures = passes.mapIndexed { index, pass ->
@@ -187,6 +194,10 @@ class LayoutDetector(
                         timings[index] = System.currentTimeMillis() - passStarted
                     } finally {
                         queue.put(runner)
+                        val done = completed.incrementAndGet()
+                        synchronized(progressLock) {
+                            onProgress(done.toFloat() / passes.size)
+                        }
                     }
                 }
             }

@@ -321,6 +321,17 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.17 — detection and OCR report while they run
+
+- **Detection** reports each pass as it finishes: the page is seven passes (the
+  whole page plus six tiles), so the activity bar moves in steps instead of
+  sitting at 0 % and jumping to 100 % after ~20 s.
+- **OCR** reports as crops are read, and inside a batch it follows the token
+  loop (the encoder is the first fifth, the decode the rest), so a page of
+  bubbles no longer looks stuck until the last box.
+- The stage strip and the notification use the same numbers; nothing else about
+  a run changed.
+
 ### 1.16 — the sheet scroll no longer stretches
 
 - The Properties, Processing and Export sheets scroll **without the stretch

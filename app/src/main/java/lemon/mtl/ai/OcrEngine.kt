@@ -94,8 +94,15 @@ class OcrEngine(
      * the batch's longest patch grid and runs the prefill and the token loop
      * once for all of them, so ten bubbles cost one session call per token
      * rather than ten. A batch that fails falls back to the per-crop path.
+     *
+     * [onProgress] receives the share of crops read so far, from 0 to 1. Inside
+     * a batch it follows the token loop, so a slow line still moves the bar.
      */
-    suspend fun recognizePage(source: Bitmap, boxes: List<Box>): List<Result> =
+    suspend fun recognizePage(
+        source: Bitmap,
+        boxes: List<Box>,
+        onProgress: (Float) -> Unit = {},
+    ): List<Result> =
         withContext(Dispatchers.Default) {
             if (boxes.isEmpty()) return@withContext emptyList()
             val results = ArrayList<Result>(boxes.size)
@@ -103,14 +110,24 @@ class OcrEngine(
             while (start < boxes.size) {
                 val end = min(start + MAX_BATCH, boxes.size)
                 val chunk = boxes.subList(start, end)
-                val batch = runCatching { recognizeBatch(source, chunk) }.getOrElse { error ->
+                val base = start
+                val batch = runCatching {
+                    recognizeBatch(source, chunk) { share ->
+                        onProgress((base + share * chunk.size) / boxes.size)
+                    }
+                }.getOrElse { error ->
                     PipelineLog.line(
                         "ocr: batch of ${chunk.size} failed (${error.message}), using one crop at a time",
                     )
-                    chunk.map { box -> recognizeOnce(source, box, System.currentTimeMillis()) }
+                    chunk.mapIndexed { index, box ->
+                        val result = recognizeOnce(source, box, System.currentTimeMillis())
+                        onProgress((base + index + 1).toFloat() / boxes.size)
+                        result
+                    }
                 }
                 results += batch
                 start = end
+                onProgress(end.toFloat() / boxes.size)
             }
             results
         }
@@ -126,7 +143,11 @@ class OcrEngine(
         return Target(size[0], size[1], size[2], size[3])
     }
 
-    private fun recognizeBatch(source: Bitmap, boxes: List<Box>): List<Result> {
+    private fun recognizeBatch(
+        source: Bitmap,
+        boxes: List<Box>,
+        onProgress: (Float) -> Unit = {},
+    ): List<Result> {
         val started = System.currentTimeMillis()
         val crops = boxes.map { crop(source, it) }
         try {
@@ -141,7 +162,11 @@ class OcrEngine(
             // sequential.
             if (targets.maxOf { it.patches } > targets.minOf { it.patches } * 3 / 2) {
                 PipelineLog.line("ocr: crop sizes differ, reading one at a time")
-                return boxes.map { recognizeOnce(source, it, System.currentTimeMillis()) }
+                return boxes.mapIndexed { index, box ->
+                    val result = recognizeOnce(source, box, System.currentTimeMillis())
+                    onProgress((index + 1).toFloat() / count)
+                    result
+                }
             }
             val batchPatches = targets.maxOf { it.patches }
             val lVisMax = targets.maxOf { it.visible }
@@ -157,6 +182,9 @@ class OcrEngine(
                 scaled.getPixels(pixels, 0, target.tw, 0, 0, target.tw, target.th)
                 if (scaled !== crop) scaled.recycle()
                 writePatches(pixels, target, pixelValues, index * batchPatches * PATCH_DIM)
+                // The scaling and patch writing is visible work before the
+                // encoder runs; give it the first tenth of the batch.
+                onProgress(0.1f * (index + 1) / count)
                 val positional = posEmbeds(target.nh, target.nw)
                 System.arraycopy(
                     positional,
@@ -242,6 +270,10 @@ class OcrEngine(
                 val first = next.copyOf()
                 val decoded = Array(count) { ArrayList<Int>() }
                 val done = BooleanArray(count) { first[it] == EOS || first[it] == PAD }
+                // The encoder is the first fifth of a batch's time; the token
+                // loop is the rest, capped at the decode limit. Short lines
+                // finish early and the chunk's exact share lands on top.
+                onProgress(0.2f)
                 // The prefill's logits are the first text token; the decode loop
                 // then produces the second and later ones. Appending only the
                 // decode output silently dropped that first token — one or two
@@ -310,6 +342,7 @@ class OcrEngine(
                     vCache = output.get("v_cache_out").get() as OnnxTensor
                     if (previous !== prefill) runCatching { previous?.close() }
                     step++
+                    onProgress(0.2f + 0.8f * min(step / MAX_TOKENS.toFloat(), 1f))
                 }
 
                 val elapsed = System.currentTimeMillis() - started

@@ -122,7 +122,11 @@ class Pipeline(
                 // Detect first, then commit. The previous boxes, cleanup and
                 // mask stay until the new analysis exists, so a failed
                 // detection cannot leave the page empty on disk.
-                working = detect(project.id, working)
+                working = detect(project.id, working) { fraction ->
+                    onProgress(
+                        Progress(index, ordered.size, Stage.DETECTION, "Detecting ${working.label}", fraction),
+                    )
+                }
                 current = replace(current, working)
                 projects.save(current)
                 onPageUpdated(working)
@@ -194,9 +198,9 @@ class Pipeline(
     private fun replace(project: Project, page: Page): Project =
         project.copy(pages = project.pages.map { if (it.id == page.id) page else it })
 
-    private fun detect(projectId: String, page: Page): Page {
+    private fun detect(projectId: String, page: Page, onProgress: (Float) -> Unit = {}): Page {
         val source = projects.pageBitmap(projectId, page) ?: return page
-        val result = detector().detect(source)
+        val result = detector().detect(source, onProgress)
         val maskName = result.mask?.let { bitmap ->
             val file = projects.newMaskFile(projectId, page.id)
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -231,7 +235,9 @@ class Pipeline(
         val targets = page.text.filter { it.visible && (ids == null || it.id in ids) }
         onProgress(0f, "Reading ${page.label} (${targets.size} boxes)")
         val texts = try {
-            ocr().recognizePage(source, targets.map { it.box })
+            ocr().recognizePage(source, targets.map { it.box }) { fraction ->
+                onProgress(fraction, "Reading ${page.label} (${targets.size} boxes)")
+            }
         } catch (error: Exception) {
             PipelineLog.line("ocr failed: ${error.message}")
             // The caller commits only a page this returns, so letting the
