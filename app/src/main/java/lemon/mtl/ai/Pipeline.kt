@@ -208,7 +208,9 @@ class Pipeline(
                     "Translating ${targets.size} pages"
                 }
                 report(0, Stage.TRANSLATION, label, 0f)
-                current = translatePages(project.id, current, targets, textIds)
+                current = translatePages(project.id, current, targets, textIds) { message, fraction ->
+                    report(0, Stage.TRANSLATION, message, fraction)
+                }
                 projects.save(current)
                 for (page in targets) {
                     current.pages.firstOrNull { it.id == page.id }?.let(onPageUpdated)
@@ -317,6 +319,7 @@ class Pipeline(
         project: Project,
         pages: List<Page>,
         ids: Set<String>? = null,
+        onProgress: (String, Float) -> Unit = { _, _ -> },
     ): Project {
         val provider = Provider.from(settings.providerId)
         val translator = Translation.create(
@@ -344,6 +347,12 @@ class Pipeline(
         } else {
             null
         }
+        // One request has no steps to report, so the strip names the three
+        // things that happen: the call goes out, the provider works, the
+        // answers are written back. The creep in the strip fills the wait.
+        val pagesLabel = if (ordered.size == 1) ordered.first().label else "${ordered.size} pages"
+        onProgress("Sending to ${provider.label}", 0.05f)
+        onProgress("Translating $pagesLabel", 0.2f)
         val translations = translator.translate(
             texts = sources.map { it.second },
             sourceLanguage = settings.sourceLanguage,
@@ -353,6 +362,7 @@ class Pipeline(
             reasoning = settings.reasoning(provider.id),
         )
 
+        onProgress("Applying translations", 0.85f)
         var cursor = 0
         var updated = project
         for (page in ordered) {
@@ -367,6 +377,7 @@ class Pipeline(
             }
             updated = replace(updated, page.copy(text = text, status = PageStatus.TRANSLATED))
         }
+        onProgress("Applied to $pagesLabel", 1f)
         return updated
     }
 

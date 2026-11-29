@@ -321,6 +321,17 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.21 — translation says what it is doing
+
+- The translation stage names its three phases in the strip: **Sending to
+  <provider>**, **Translating N pages** (the request is in flight; the smoothed
+  bar covers the wait), and **Applying translations** when the answers are
+  written back. A translation-only run uses the whole bar for those phases; a
+  full run keeps them in the last 12 %.
+- Importing a translation sheet says **Applying translations** instead of
+  “Importing…”, because that is all it does — no model, no request. A batch with
+  pages or archives keeps “Importing…”, and the bar moves once per file.
+
 ### 1.20 — Ocean by default, and a progress bar that only moves forward
 
 - **Ocean is the default palette** for a new install. An install that already

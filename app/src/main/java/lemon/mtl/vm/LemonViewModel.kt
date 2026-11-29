@@ -451,7 +451,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         if (uris.isEmpty()) return
         viewModelScope.launch {
-            val entry = ActivityEntry(newId("a"), "Importing…", state = ActivityState.RUNNING)
+            // A translation sheet is not an import: the only work is applying
+            // the answers to the project, so the strip says so. Reading the
+            // names is IO, so it happens off the main thread.
+            val applyingOnly = withContext(Dispatchers.IO) { uris.all { imports.isCsv(it) } }
+            val entry = ActivityEntry(
+                newId("a"),
+                if (applyingOnly) "Applying translations" else "Importing…",
+                state = ActivityState.RUNNING,
+            )
             addActivity(entry)
             val result = runCatching {
                 withContext(Dispatchers.IO) {
@@ -461,7 +469,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     var translated = 0
                     var opened: Project? = null
                     var guidance: String? = null
-                    for (uri in uris) {
+                    for ((index, uri) in uris.withIndex()) {
                         when {
                             // A chatbot's translation sheet.
                             imports.isCsv(uri) -> {
@@ -507,6 +515,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 added += pageResult.added
                                 skipped += pageResult.skipped
                             }
+                        }
+                        // Nine tenths for the files; the save and the page
+                        // update that follow take the rest on finish.
+                        updateActivity(entry.id) {
+                            it.copy(progress = 0.9f * (index + 1) / uris.size.coerceAtLeast(1))
                         }
                     }
                     ImportOutcome(current, added, skipped, translated, opened, guidance)

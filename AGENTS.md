@@ -381,7 +381,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   why the translation stage is no longer inside the per-page loop - keep it out,
   or a chapter costs one request per page and a free tier runs dry. A single
   page is still one request, and a failed batch fails the run; there is no
-  retry loop.
+  retry loop. A request has no finer progress than "sent", so the strip names
+  its phases instead: `translatePages` reports **Sending to <provider>** at 5 %,
+  **Translating N pages** at 20 % and **Applying translations** at 85 % of the
+  translation share, then 100 %. A translation-only run owns the whole bar.
 - **Defaults seed, never override.** `Typography.withDefaults` is applied in
   `Pipeline.detect` and `vm.addTextLayer`; `PageRenderer` always uses the
   layer's own colour and border. Do not re-add a render-time override: the
