@@ -323,7 +323,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   log, so closing the app is a pause. **Stop asks first**: the bar and the strip
   call `requestStop`/`requestStopOpenRun`, which set `UiState.stopPrompt`;
   `LemonApp` shows the dialog and `confirmStop` calls `stopRun`. Pause never
-  asks. A model download's Stop in the strip is immediate.
+  asks. A page job, an export and the model download stop at once — none has a
+  place to lose — and an import or a font download carries `stoppable = false`,
+  so its row shows no Stop rather than one that does nothing.
+- **A run visits its plan's pages.** `execute` filters a plan's project pages by
+  `plan.pageIds` as well as the finished keys. Without the first filter a
+  Current-page run worked through the whole project while the strip's total
+  counted only the plan: the bar hit 100 % on the first page and sat there while
+  pages outside the plan were processed, which read as a finished run whose
+  strip never went away. `done` counts finished pages of the plan for the same
+  reason.
 - **Run log and indicators.** `data/RunLog.kt` writes `Lemon MTL/runs.json`
   (plans, stages, the `project/page` keys already finished) on start and after
   every page, so a process killed mid-run leaves a record. `restoreRuns()` at
@@ -331,7 +340,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   Resume replays the unfinished pages (the in-flight page is redone); when only
   translation is left, it reruns that stage over the plan's pages. The log is
   removed only when a run finishes or its Stop is pressed; *Close Lemon MTL*,
-  a swipe from Recents and an OS kill all leave it in place. `UiState.runIndicators`
+  a swipe from Recents and an OS kill all leave it in place. A restored run gets
+  a Paused row in the strip too, and `resumeRun` reuses that row instead of
+  adding a second one. `UiState.runIndicators`
   feeds the row suffix and `runStatus` the
   wide run bar; a textbox-scope run is short and not logged.
 - **Selected textbox scope.** `Scope.SELECTED_TEXT` runs the ticked stages on
@@ -360,7 +371,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   refreshes the list. It must not need the project open — the list is where a
   mis-named import gets fixed.
 - **Running is per stage.** `vm.run()` runs the ticked stages; `vm.runStage()`
-  runs one. Either way a stage *replaces* its data: detection clears regions,
+  runs one. The ticked set may be empty: the Run controls then dim and
+  `runWith`/`validatedStages` refuse with "Tick at least one stage first." Do not
+  keep one stage always ticked — the user asked to be able to clear them all.
+  Either way a stage *replaces* its data: detection clears regions,
   text, the mask and the cleanup overlay; OCR clears the targeted boxes'
   source and translation; inpainting writes a brand-new overlay
   (it must not composite onto the old one, or a re-run fixes nothing);
@@ -556,13 +570,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   to be a fixed red, which looked like the rose theme in every palette; do not
   hardcode it again. It is a view setting, persisted like the other preferences.
 - **Cleanup opacity.** `settings.cleanupOpacity` (default 0.8) is how strongly
-  the cleanup overlay is drawn over the artwork. `BrushBar` shows its slider for
-  the eraser and the remove brush, right of the size, and writes it on release;
-  `EditorCanvas` passes it to `CanvasComposite.render`, which hands it to
-  `PageRenderer.draw` as `cleanupAlpha`. Only the canvas uses it — an export
-  draws the overlay at full strength, so the page a reader gets is the page that
-  was cleaned. The slider's draft is local; do not write the setting on every
-  drag.
+  the cleanup overlay is drawn over the artwork. `BrushBar` shows a divider after
+  the size, then a **Cleanup** slider that takes the rest of the row (weight 1)
+  with its percentage at the end, for the eraser and the remove brush; it writes
+  the setting on release. `EditorCanvas` passes it to `CanvasComposite.render`,
+  which hands it to `PageRenderer.draw` as `cleanupAlpha`. Only the canvas uses
+  it — an export draws the overlay at full strength, so the page a reader gets is
+  the page that was cleaned. The slider's draft is local; do not write the
+  setting on every drag.
 - **Multi-select in Properties.** A layer row selects that layer; the tick on
   its left adds or removes it, exactly like a page tick. **Select all** and
   **Deselect all** (layers, and the same control in the pages rail) mean "all
@@ -939,7 +954,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   single letters. Column order starts at the right for `Align.START`, and
   `Align.END` starts a whole block's width in from the left edge.
 - **Progress strip.** It is an overlay at the top of the canvas, not a row:
-  showing it must not resize the canvas or shift the page.
+  showing it must not resize the canvas or shift the page. Every job that adds an
+  entry settles it in its `finally` (`vm.settleActivity`), so a cancelled job
+  cannot leave a Running line behind; a *Done*/Stopped/Failed line removes
+  itself 6 s later, and its X dismisses it at once. A run entry offers Pause
+  (only when `pausable`) and Stop; an import or font download sets
+  `stoppable = false`, so it shows no Stop it cannot honour.
 - **Text tool.** A tap creates `defaultTextBox` (a quarter of the page's short
   side); a drag over the tap slop creates the drawn rectangle instead.
 

@@ -27,6 +27,8 @@ data class ActivityEntry(
     val durationMs: Long = 0L,
     /** A run: the strip offers Pause next to Stop. Downloads are not pausable. */
     val pausable: Boolean = false,
+    /** The strip offers Stop. A font download has no handle to cancel. */
+    val stoppable: Boolean = true,
 )
 
 /** Languages offered in Settings and the Output row, mirroring koharu's list. */

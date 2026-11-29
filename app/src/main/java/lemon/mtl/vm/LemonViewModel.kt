@@ -517,6 +517,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 newId("a"),
                 if (applyingOnly) "Applying translations" else "Importing…",
                 state = ActivityState.RUNNING,
+                // Reading files has no handle to cancel from here.
+                stoppable = false,
             )
             addActivity(entry)
             val result = runCatching {
@@ -1140,7 +1142,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleStage(stage: Stage) {
         val stages = _state.value.stages.toMutableSet()
         if (!stages.add(stage)) {
-            if (stages.size == 1) return
+            // The last stage can be unticked too: Run then dims, and the run
+            // commands refuse with "Tick at least one stage first."
             stages.remove(stage)
         }
         _state.value = _state.value.copy(stages = stages.sortedBy { it.ordinal }.toSet())
@@ -1320,7 +1323,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         viewModelScope.launch {
             val size = FontLibrary.sizeLabel(font.bytes)
-            val entry = ActivityEntry(newId("a"), "Downloading ${font.name}", size)
+            val entry = ActivityEntry(newId("a"), "Downloading ${font.name}", size, stoppable = false)
             addActivity(entry)
             try {
                 val file = withContext(Dispatchers.IO) {
@@ -1336,8 +1339,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     updateActivity(entry.id) { it.copy(title = "Could not download ${font.name}") }
                     finishActivity(entry.id, ActivityState.FAILED, size)
                 }
+            } catch (error: Throwable) {
+                // A failed transfer must not leave a Running line behind.
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                updateActivity(entry.id) { it.copy(title = "Could not download ${font.name}") }
+                finishActivity(entry.id, ActivityState.FAILED, size)
             } finally {
                 fontsInFlight.remove(id)
+                settleActivity(entry.id)
             }
         }
     }
@@ -1636,11 +1645,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val translationOnly = remainingPages == 0 && session.finished.isNotEmpty() &&
             Stage.TRANSLATION in session.stages
-        var done = if (translationOnly) 0 else session.finished.size
+        // Count only pages this run planned: a run over the current page must not
+        // be credited with the rest of the project's pages.
+        var done = if (translationOnly) 0 else session.plans.sumOf { plan ->
+            plan.pageIds.count { session.key(plan.projectId, it) in session.finished }
+        }
         for (plan in session.plans) {
             if (session.stopped) return
             val project = loadProject(plan.projectId) ?: continue
-            val remaining = project.pages.filter { session.key(plan.projectId, it.id) !in session.finished }
+            // A run's pages are its plan's pages. Without this filter a
+            // Current-page run processed the whole project: the project's
+            // pages were filtered by "not finished" only, so the bar hit
+            // 100 % on the first page and stayed there while pages outside
+            // the plan were worked on.
+            val remaining = project.pages.filter {
+                it.id in plan.pageIds && session.key(plan.projectId, it.id) !in session.finished
+            }
             val stages = if (translationOnly) setOf(Stage.TRANSLATION) else session.stages
             val pages = if (translationOnly) project.pages.filter { it.id in plan.pageIds } else remaining
             if (pages.isEmpty()) continue
@@ -1755,7 +1775,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         // The process was killed: a fresh job over the pages that are left.
         val entry = ActivityEntry(session.id, titleFor(session), state = ActivityState.RUNNING, pausable = true)
-        addActivity(entry)
+        if (_state.value.activity.any { it.id == session.id }) {
+            updateEntryState(session.id, ActivityState.RUNNING)
+        } else {
+            addActivity(entry)
+        }
         session.stopped = false
         session.paused = false
         session.autoPaused = false
@@ -1786,7 +1810,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The band's Stop asks first: stopping loses the place, pausing does not. */
     fun requestStop(entryId: String) {
-        if (entryId == modelActivityId) {
+        // A download or a page/export job has no place to lose, so it stops at
+        // once. Only a run asks first.
+        if (entryId == modelActivityId || entryId == pageActivityId || entryId == exportActivityId) {
             stopActivity(entryId)
             return
         }
@@ -1809,15 +1835,27 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         stopRun(id)
     }
 
-    /** The strip's Stop: a run, or the banner's model download. */
+    /** The strip's Stop: a run, a page job, an export, or the model download. */
     fun stopActivity(entryId: String) {
-        if (entryId == modelActivityId) {
-            cancelModelDownload()
-            finishActivity(entryId, ActivityState.STOPPED, "Stopped")
-            modelActivityId = null
-            return
+        when (entryId) {
+            modelActivityId -> {
+                cancelModelDownload()
+                finishActivity(entryId, ActivityState.STOPPED, "Stopped")
+                modelActivityId = null
+            }
+
+            pageActivityId -> stopProjectWork()
+
+            exportActivityId -> {
+                // The job's own finally clears exportJob/exportActivityId; the
+                // cancellation path does not touch the service, so stop it here.
+                exportJob?.cancel()
+                finishActivity(entryId, ActivityState.STOPPED, "Stopped")
+                ProcessingService.stop(getApplication())
+            }
+
+            else -> stopRun(entryId)
         }
-        stopRun(entryId)
     }
 
     private fun updateEntryState(entryId: String, state: ActivityState) {
@@ -1895,6 +1933,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // nothing to resume.
                 if (remaining == 0 && Stage.TRANSLATION !in stages) continue
                 sessions += session
+                // The strip shows what the log remembered: Resume picks it up.
+                addActivity(
+                    ActivityEntry(
+                        session.id,
+                        titleFor(session),
+                        state = ActivityState.PAUSED,
+                        pausable = true,
+                    ),
+                )
             }
         }
         persistRuns()
@@ -1960,6 +2007,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 if (pageActivityId == entry.id) pageActivityId = null
                 pageJob = null
+                settleActivity(entry.id)
             }
         }
     }
@@ -1990,6 +2038,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 if (pageActivityId == entry.id) pageActivityId = null
                 pageJob = null
+                settleActivity(entry.id)
             }
         }
     }
@@ -2094,6 +2143,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 if (exportActivityId == entry.id) exportActivityId = null
                 exportJob = null
+                settleActivity(entry.id)
             }
         }
     }
@@ -2166,6 +2216,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 if (exportActivityId == entry.id) exportActivityId = null
                 exportJob = null
+                settleActivity(entry.id)
             }
         }
     }
@@ -2455,6 +2506,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             delay(6000)
             _state.value = _state.value.copy(activity = _state.value.activity.filterNot { it.id == id })
         }
+    }
+
+    /**
+     * A job's `finally`: an entry still RUNNING means its job was cancelled
+     * without a finish path, and a strip line that never leaves is worse than
+     * one that says Stopped.
+     */
+    private fun settleActivity(id: String) {
+        val entry = _state.value.activity.firstOrNull { it.id == id } ?: return
+        if (entry.state == ActivityState.RUNNING) finishActivity(id, ActivityState.STOPPED, "Stopped")
     }
 
     fun dismissActivity(id: String) {

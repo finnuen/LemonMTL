@@ -108,13 +108,15 @@ fun ProcessingStrip(
                             )
                             Spacer(Modifier.width(6.dp))
                         }
-                        GhostIconButton(
-                            Icons.Filled.Stop,
-                            "Stop",
-                            size = 28,
-                            tint = colors.mutedForeground,
-                            onClick = { onStop(entry.id) },
-                        )
+                        if (entry.stoppable) {
+                            GhostIconButton(
+                                Icons.Filled.Stop,
+                                "Stop",
+                                size = 28,
+                                tint = colors.mutedForeground,
+                                onClick = { onStop(entry.id) },
+                            )
+                        }
                     }
 
                     ActivityState.PAUSED -> {

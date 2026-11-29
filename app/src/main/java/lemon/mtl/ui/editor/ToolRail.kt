@@ -199,8 +199,15 @@ fun BrushBar(
             Text("Hold to pick", style = LemonType.tiny, color = colors.mutedForeground)
         }
         if (showCleanup) {
-            // Right of the size: how strongly the cleanup layer sits over the
-            // artwork, so the fills can be judged against the page beneath.
+            // Right of the size, behind a divider: how strongly the cleanup
+            // layer sits over the artwork, so the fills can be judged against
+            // the page beneath. The slider takes the rest of the row.
+            Box(
+                Modifier
+                    .width(1.dp)
+                    .height(16.dp)
+                    .background(colors.foreground.copy(alpha = 0.15f)),
+            )
             Text("Cleanup", style = LemonType.tiny, color = colors.mutedForeground)
             var draft by remember(cleanupOpacity) { mutableFloatStateOf(cleanupOpacity) }
             Slider(
@@ -209,7 +216,7 @@ fun BrushBar(
                 onValueChangeFinished = { onCleanupOpacity(draft) },
                 valueRange = 0f..1f,
                 modifier = Modifier
-                    .width(92.dp)
+                    .weight(1f)
                     .height(28.dp),
                 colors = SliderDefaults.colors(
                     thumbColor = colors.primary,

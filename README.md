@@ -325,6 +325,23 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.30 — the cleanup slider fills the row, and the strip tells the truth
+
+- **Cleanup opacity** now takes the whole right side of the brush strip, behind a
+  `|` divider after the size, with its percentage at the end. Same setting, same
+  80 % default, saved the same way.
+- **Every stage can be unticked.** The last one was being held ticked; with none
+  ticked the Run controls dim and say "Tick at least one stage first."
+- **A run only processes the pages it was started for.** A *Current page* run was
+  working through the whole project while the strip's total counted one page, so
+  the bar reached 100 % on the first page and stayed there — it looked like a
+  finished run whose strip never disappeared.
+- **The strip's Stop works everywhere it appears.** A page job, an export and the
+  model download stop at once; a run asks first. Importing and font downloads
+  have nothing to cancel, so their row no longer offers a Stop.
+- **A run interrupted by an app kill** now shows up as **Paused** in the strip on
+  the next launch, ready for Resume.
+
 ### 1.29 — stop asks first, cleanup opacity, a smaller edit zoom
 
 - **Stop asks first.** Stopping loses the run's place, so both Stop buttons raise
