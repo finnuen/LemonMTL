@@ -34,9 +34,12 @@ class Pipeline(
     private val settings: SettingsRepository,
 ) {
 
+    /**
+     * One progress report. [fraction] is already the run's overall share, not
+     * a per-stage one: the pipeline weights the stages and the pages, so the
+     * strip never has to guess and never jumps backwards between stages.
+     */
     data class Progress(
-        val pageIndex: Int,
-        val pageCount: Int,
         val stage: Stage,
         val message: String,
         val fraction: Float,
@@ -113,17 +116,39 @@ class Pipeline(
         applyThreading()
         var current = project
         val ordered = pages.sortedBy { page -> project.pages.indexOfFirst { it.id == page.id } }
+        // A page is one unit of the strip; each selected stage gets an equal
+        // share of it, and the batched translation request keeps the tail so
+        // the bar does not climb to 100 % at the end of detection and drop to 0
+        // for OCR. A translation-only run owns the whole bar.
+        val pageStages = Stage.values().filter { it in stages && it != Stage.TRANSLATION }
+        val translating = Stage.TRANSLATION in stages
+        val tail = when {
+            !translating -> 0f
+            pageStages.isEmpty() -> 1f
+            else -> 0.12f
+        }
+        fun report(index: Int, stage: Stage, message: String, fraction: Float) {
+            val clamped = fraction.coerceIn(0f, 1f)
+            val overall = if (stage == Stage.TRANSLATION) {
+                (1f - tail) + tail * clamped
+            } else {
+                val slot = pageStages.indexOf(stage)
+                val within = if (slot < 0) clamped else (slot + clamped) / pageStages.size
+                (1f - tail) * ((index + within) / ordered.size.coerceAtLeast(1))
+            }
+            onProgress(Progress(stage, message, overall.coerceIn(0f, 1f)))
+        }
         for ((index, page) in ordered.withIndex()) {
             if (isCancelled()) break
             var working = current.pages.first { it.id == page.id }
 
             if (Stage.DETECTION in stages) {
-                onProgress(Progress(index, ordered.size, Stage.DETECTION, "Detecting ${working.label}", 0f))
+                report(index, Stage.DETECTION, "Detecting ${working.label}", 0f)
                 // Detect first, then commit. The previous boxes, cleanup and
                 // mask stay until the new analysis exists, so a failed
                 // detection cannot leave the page empty on disk.
                 working = detect(project.id, working) { fraction, message ->
-                    onProgress(Progress(index, ordered.size, Stage.DETECTION, message, fraction))
+                    report(index, Stage.DETECTION, message, fraction)
                 }
                 current = replace(current, working)
                 projects.save(current)
@@ -138,7 +163,7 @@ class Pipeline(
                     // so a failed read leaves the previous text in place
                     // instead of erasing it on disk.
                     working = recognize(project.id, working, textIds) { fraction, message ->
-                        onProgress(Progress(index, ordered.size, Stage.OCR, message, fraction))
+                        report(index, Stage.OCR, message, fraction)
                     }
                     current = replace(current, working)
                     projects.save(current)
@@ -151,14 +176,14 @@ class Pipeline(
                     // Per-textbox: only the boxes this run targets are filled,
                     // and the result is composited onto the existing overlay.
                     working = inpaintLayers(project.id, working, textIds) { message, fraction ->
-                        onProgress(Progress(index, ordered.size, Stage.INPAINTING, message, fraction))
+                        report(index, Stage.INPAINTING, message, fraction)
                     }
                 } else {
                     // Always a fresh overlay: compositing onto the old one kept
                     // the previous (possibly wrong) fills and made a re-run a no-op.
-                    onProgress(Progress(index, ordered.size, Stage.INPAINTING, "Inpainting ${working.label}", 0f))
+                    report(index, Stage.INPAINTING, "Inpainting ${working.label}", 0f)
                     working = inpaintPage(project.id, working) { fraction ->
-                        onProgress(Progress(index, ordered.size, Stage.INPAINTING, "Inpainting ${working.label}", fraction))
+                        report(index, Stage.INPAINTING, "Inpainting ${working.label}", fraction)
                     }
                 }
                 current = replace(current, working)
@@ -182,7 +207,7 @@ class Pipeline(
                 } else {
                     "Translating ${targets.size} pages"
                 }
-                onProgress(Progress(0, targets.size, Stage.TRANSLATION, label, 0f))
+                report(0, Stage.TRANSLATION, label, 0f)
                 current = translatePages(project.id, current, targets, textIds)
                 projects.save(current)
                 for (page in targets) {

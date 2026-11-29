@@ -63,7 +63,7 @@ data class UiState(
 /** Persisted preferences, mirrored into Compose state. */
 data class SettingsState(
     val theme: String = "system",
-    val palette: String = "rose",
+    val palette: String = "ocean",
     val sourceLanguage: String = "Japanese",
     val targetLanguage: String = "English",
     val instructions: String = "",
@@ -77,7 +77,8 @@ data class SettingsState(
     /** Off, low, medium, high or max; Off sends no reasoning setting. */
     val reasoning: String = "off",
     /** The selected AI service; the three fields above belong to it. */
-    val provider: String = "gemini",    /** Base URL used by the Custom provider. */
+    val provider: String = "gemini",
+    /** Base URL used by the Custom provider. */
     val providerBaseUrl: String = "",
     val favoriteModels: Set<String> = emptySet(),
     /** Completion chime: system sound URI or `default`, and 0..1 volume. */

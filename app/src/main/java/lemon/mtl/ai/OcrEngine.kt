@@ -106,6 +106,17 @@ class OcrEngine(
         withContext(Dispatchers.Default) {
             if (boxes.isEmpty()) return@withContext emptyList()
             val results = ArrayList<Result>(boxes.size)
+            // A batch that fails after reporting its own share falls back to
+            // reading the same crops one at a time from the chunk's start; the
+            // guard keeps the bar from slipping backwards in that case.
+            var reported = 0f
+            fun report(value: Float) {
+                val clamped = value.coerceIn(0f, 1f)
+                if (clamped > reported) {
+                    reported = clamped
+                    onProgress(clamped)
+                }
+            }
             var start = 0
             while (start < boxes.size) {
                 val end = min(start + MAX_BATCH, boxes.size)
@@ -113,7 +124,7 @@ class OcrEngine(
                 val base = start
                 val batch = runCatching {
                     recognizeBatch(source, chunk) { share ->
-                        onProgress((base + share * chunk.size) / boxes.size)
+                        report((base + share * chunk.size) / boxes.size)
                     }
                 }.getOrElse { error ->
                     PipelineLog.line(
@@ -121,13 +132,13 @@ class OcrEngine(
                     )
                     chunk.mapIndexed { index, box ->
                         val result = recognizeOnce(source, box, System.currentTimeMillis())
-                        onProgress((base + index + 1).toFloat() / boxes.size)
+                        report((base + index + 1).toFloat() / boxes.size)
                         result
                     }
                 }
                 results += batch
                 start = end
-                onProgress(end.toFloat() / boxes.size)
+                report(end.toFloat() / boxes.size)
             }
             results
         }

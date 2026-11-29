@@ -154,15 +154,15 @@ object LemonThemes {
     )
 
     fun colors(palette: String, dark: Boolean): LemonColors {
-        val paletteColors = palettes[palette] ?: palettes.getValue("rose")
+        val paletteColors = palettes[palette] ?: palettes.getValue("ocean")
         return if (dark) paletteColors.dark else paletteColors.light
     }
 }
 
-val LocalLemon = staticCompositionLocalOf { LemonThemes.colors("rose", true) }
+val LocalLemon = staticCompositionLocalOf { LemonThemes.colors("ocean", true) }
 
 @Composable
-fun LemonTheme(theme: String, palette: String = "rose", content: @Composable () -> Unit) {
+fun LemonTheme(theme: String, palette: String = "ocean", content: @Composable () -> Unit) {
     val dark = when (theme) {
         "light" -> false
         "dark" -> true

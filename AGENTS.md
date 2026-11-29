@@ -360,9 +360,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   reports `0.2 + 0.8 * step / MAX_TOKENS` of that chunk (the encoder is the
   first fifth). `Pipeline.inpaintPage` gets the engine's own fractions: mask
   3 %, flat fills 6 %, tiers 6–42 % per component, specks 50 %, then each LaMa
-  tile. The strip's fraction is
-  `(pageIndex + fraction) / pageCount` in `LemonViewModel`; keep every callback
-  monotonic or the bar jumps backwards.
+  tile. `Pipeline.run` weights the selected stages inside each page equally and
+  keeps the last 12 % of the bar for the batched translation request, so
+  `Progress.fraction` is already the run's overall share and the view model uses
+  it directly. Keep every callback monotonic or the bar jumps backwards;
+  `recognizePage` guards its own shares because a failed batch restarts the
+  chunk one crop at a time.
   **The strip smooths between updates.** `displayedProgress` in
   `ui/editor/ActivityCenter.kt` creeps ahead of the last real value by a random
   0.15-0.5 % every 110-260 ms, capped 8 points ahead and at 97 %, and catches up
@@ -783,7 +786,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   (ID 42) when `AppVisibility.visible` is false, so a background finish is
   visible even with the chime muted; `MainActivity` sets that flag in
   `onStart`/`onStop`.
-- **Theme and launch colours.** Palettes live in `ui/theme/Theme.kt`; Lemon's
+- **Theme and launch colours.** Palettes live in `ui/theme/Theme.kt`; the
+  default palette is **ocean** (`SettingsRepository.palette`, `SettingsState`),
+  and an install that already saved a palette keeps it. Lemon's
   light `primary` is deliberately a dark amber (`#A05F00`) so small text on
   white has contrast - do not brighten it back to `#E0A800`. Launch colours are
   in `values/themes.xml` and `values-night/themes.xml`; an in-app light/dark
@@ -862,9 +867,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   not `produceState`: a new page starts at null, so the previous page's artwork
   or cleanup overlay can never be composited onto it while the new bitmap
   decodes.
-- **Processing sheet.** Scope, stages (each with Run), *Run selected*, then the
+- **Processing sheet.** Scope, stages (each with Run), *Run ticked stages*, then the
   translation output, expanded on one scroll — no sub-pages. Its content column
-  is capped with `heightIn(max = 0.72 * screenHeight)` because a modal sheet
+  is capped with `heightIn(max = 0.72 * window height)` because a modal sheet
   measures content unbounded; without the cap the Run button falls off the
   screen with no way to scroll to it.
 - **Vertical text.** CJK keeps upright glyphs in right-to-left columns; Latin in

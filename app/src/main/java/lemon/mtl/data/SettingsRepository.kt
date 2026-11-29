@@ -37,7 +37,7 @@ class SettingsRepository(context: Context) {
 
     /** Colour palette: rose, lemon, ocean, slate or forest. */
     var palette: String
-        get() = prefs.getString("palette", "rose") ?: "rose"
+        get() = prefs.getString("palette", "ocean") ?: "ocean"
         set(value) = prefs.edit().putString("palette", value).apply()
 
     /** The AI service selected for translation. */

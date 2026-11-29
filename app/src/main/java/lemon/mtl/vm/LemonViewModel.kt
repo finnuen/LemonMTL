@@ -1416,13 +1416,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     stages = stages,
                     textIds = textIds,
                     onProgress = { progress ->
+                        val fraction = progress.fraction.coerceIn(0f, 1f)
                         updateActivity(entry.id) {
                             it.copy(
                                 title = "${progress.stage.label} · ${progress.message}",
-                                progress = ((progress.pageIndex + progress.fraction) / progress.pageCount.coerceAtLeast(1)),
+                                progress = fraction,
                             )
                         }
-                        val fraction = (progress.pageIndex + progress.fraction) / progress.pageCount.coerceAtLeast(1)
                         notifyProgress(
                             title = "Lemon MTL · ${progress.stage.label}",
                             text = progress.message,

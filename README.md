@@ -321,6 +321,23 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.20 — Ocean by default, and a progress bar that only moves forward
+
+- **Ocean is the default palette** for a new install. An install that already
+  saved a palette keeps it; Settings → Theme switches.
+- **The bar is weighted across stages and pages.** Each selected stage gets an
+  equal share of its page, and the batched translation request keeps the last
+  12 %. A run that does detection, OCR and inpainting on one page now moves
+  0 → 33 → 66 → 100 % instead of reaching 100 % at the end of detection and
+  dropping to 0 % for OCR. Detection's loading phase and pass count sit inside
+  its share.
+- **OCR progress cannot slip back** if a batch fails after reporting part of its
+  chunk and the crops are then read one at a time.
+- A sound-effect layer reads **Sound effect** in the Properties layer list,
+  not "Free text".
+- The README's model sizes were stale: three files (~350 MB), one TFLite layout
+  graph and two ONNX OCR graphs, not 708 MB of LiteRT graphs.
+
 ### 1.19 — inpainting reports, and the bar never sits still
 
 - **Inpainting** reports its phases: the mask build, the flat-balloon and
@@ -539,8 +556,10 @@ detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
   About screen reads **Lemon MTL for Android**. The version line restarted at
   1.0; the sections below record the Koharu Mobile builds this fork grew from.
 - **Five colour palettes** — Rose, Lemon, Ocean, Slate and Forest — each with a
-  light and a dark surface, picked in Settings → Theme. The mode row (Light,
-  Dark, System) still decides brightness, so a palette works in either. In light
+  light and a dark surface, picked in Settings → Theme. **Ocean is the default**
+  for a new install; an existing install keeps the palette it saved. The mode
+  row (Light, Dark, System) still decides brightness, so a palette works in
+  either. In light
   mode the area around the page is a 15 % wash of the palette's primary instead
   of white, so a white page has a visible edge and the surround still belongs to
   the theme; dark mode keeps a black surround.
@@ -617,17 +636,19 @@ detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
   "komika" narrowed the list, starring put Komika Hand first in Properties,
   and choosing it downloaded `hf-Komika Hand.ttf` and redrew the layer in it.
 - **Detection and OCR download instead of shipping.** The APK carries LaMa, the
-  tokenizer and the patchifier (~59 MB); the three LiteRT graphs (708 MB) come
-  from `finnuen/lemon-mtl-models` into `Lemon MTL/Models` on first use, each
-  verified against the SHA-256 in the APK and named by content
-  (`layout-97745889.tflite`). The project page shows a dismissible banner —
-  "3 models are not downloaded … Pages, text boxes, fonts and exports work now" —
-  with **Download now · 708 MB** and a progress bar; a run downloads what it
-  needs the same way, asking first on a metered connection. Verified on the
-  emulator end to end: banner → 708 MB over the emulator's host link → files
-  landed at their exact sizes (hash-checked) → banner gone → the detection stage
+  tokenizer and the position table (~61 MB); the layout graph (131 MB, TFLite)
+  and the two Hayai OCR graphs (228 MB, ONNX) come from
+  `finnuen/lemon-mtl-models` and
+  `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx` into `Lemon MTL/Models` on
+  first use, each verified against the SHA-256 in `models_remote.json` and named
+  by content (`layout-97745889.tflite`). The project page shows a dismissible
+  banner — "3 files are not downloaded … Pages, text boxes, fonts and exports
+  work now" — with **Download now · ~350 MB** and a progress bar; a run
+  downloads what it needs the same way, asking first on a metered connection.
+  Verified on the emulator end to end: banner → the files over the emulator's
+  host link → exact sizes (hash-checked) → banner gone → the detection stage
   ran on the page with `model layout.tflite threads=4` from the download folder.
-  The APK that did this is ~160 MB.
+  The APK is ~168 MB.
 - **Projects rename from the list.** A pencil beside the trash opens a name
   dialog; the project *folder* is renamed with it (verified: "04 (2)" became
   `Neko chapter1` on disk), and a clash still gets " (2)".
@@ -1052,15 +1073,15 @@ conversion scripts and validation notes live with the Lemon MTL project under
   the APK, the previews and the faces themselves come from koharu's Hugging Face
   dataset. A face already in `Lemon MTL/Fonts/` works offline, and the catalog
   is a snapshot — `tools/build_font_catalog.mjs` refreshes it.
-- Behaviour on a 3 GB phone is untested: the bundled models are ~770 MB, the app
-  asks for a large heap, and a busy page keeps several page-sized bitmaps, so
-  memory is the most likely thing to run out first.
+- Behaviour on a 3 GB phone is untested: the app bundles LaMa (~61 MB) and
+  downloads the detection and OCR graphs (~350 MB); a busy page keeps several
+  page-sized bitmaps, so memory is the most likely thing to run out first.
 - The app allows cleartext HTTP app-wide, because a Custom provider on the LAN
   (Ollama, LM Studio) usually speaks plain `http://`. Every hosted provider is
   HTTPS; nothing else the app does uses cleartext.
-- A model download cannot resume: if the connection drops at 600 MB of 708, it
-  starts that file again. Files are verified against the SHA-256 in the APK, so a
-  bad download is rejected rather than kept.
+- A model download cannot resume: if the connection drops at 120 MB of the
+  131 MB layout graph, it starts that file again. Files are verified against the
+  SHA-256 in the manifest, so a bad download is rejected rather than kept.
 - No PSD export and no Agent panel.
 
 ## Layout

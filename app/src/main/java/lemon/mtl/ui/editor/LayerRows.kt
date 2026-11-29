@@ -74,7 +74,11 @@ fun LayerRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                if (layer.role == TextRole.DIALOGUE) "Dialogue" else "Free text",
+                when (layer.role) {
+                    TextRole.DIALOGUE -> "Dialogue"
+                    TextRole.FREE_TEXT -> "Free text"
+                    TextRole.SOUND_EFFECT -> "Sound effect"
+                },
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
             )
