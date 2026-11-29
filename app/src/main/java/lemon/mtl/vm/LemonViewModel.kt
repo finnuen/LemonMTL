@@ -23,6 +23,7 @@ import lemon.mtl.ai.Provider
 import lemon.mtl.ai.Translation
 import lemon.mtl.ai.Translator
 import lemon.mtl.ai.PipelineLog
+import lemon.mtl.ai.cleanCredential
 import lemon.mtl.data.ColorHistory
 import lemon.mtl.data.ImportRepository
 import lemon.mtl.data.ProjectRepository
@@ -1859,9 +1860,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val provider = Provider.from(_settings.value.provider)
         return Translation.create(
             provider,
-            _settings.value.geminiKey,
+            _settings.value.geminiKey.cleanCredential(),
             _settings.value.geminiModel,
-            _settings.value.providerBaseUrl,
+            _settings.value.providerBaseUrl.cleanCredential(),
             session = settings.opencodeSession(),
         )
     }

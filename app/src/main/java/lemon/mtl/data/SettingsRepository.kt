@@ -4,6 +4,7 @@ import android.content.Context
 import lemon.mtl.BuildConfig
 import lemon.mtl.ai.Provider
 import lemon.mtl.ai.ThreadMode
+import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.TextDefaults
 
@@ -60,10 +61,11 @@ class SettingsRepository(context: Context) {
     private fun favoritesName(provider: String) = "fav_models_$provider"
 
     fun key(provider: String): String =
-        prefs.getString(keyName(provider), if (provider == "gemini") BuildConfig.GEMINI_API_KEY else "") ?: ""
+        (prefs.getString(keyName(provider), if (provider == "gemini") BuildConfig.GEMINI_API_KEY else "") ?: "")
+            .cleanCredential()
 
     fun setKey(provider: String, value: String) {
-        prefs.edit().putString(keyName(provider), value).apply()
+        prefs.edit().putString(keyName(provider), value.cleanCredential()).apply()
     }
 
     fun model(provider: String): String {

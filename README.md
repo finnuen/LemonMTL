@@ -323,6 +323,17 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.23 — a pasted key with a line break no longer breaks the request
+
+- A key copied from a console can carry a `\r` or newline where the page
+  wrapped; the single-line field kept it and the HTTP client refused to send
+  the request with `Unexpected char 0x0d in header value`. Keys are now cleaned
+  when they are saved, when they are read back, and when a request is built:
+  control characters are dropped and the ends trimmed. The base URL gets the
+  same treatment.
+- Verified with the OpenCode Go entry: the same key that failed now passes the
+  provider test, and the custom endpoint pointed at the same URL still works.
+
 ### 1.22 — OpenCode Go
 
 - New provider: **OpenCode Go** (`https://opencode.ai/zen/go/v1`, key hint

@@ -55,3 +55,11 @@ enum class Provider(
         fun from(id: String): Provider = entries.firstOrNull { it.id == id } ?: GEMINI
     }
 }
+
+/**
+ * A pasted credential as it should be used: no line breaks or other control
+ * characters and no outer space. A key copied from a console often carries a
+ * `\r` or a newline where the page wrapped, and an HTTP header rejects it with
+ * "Unexpected char 0x0d in header value" before the request is even sent.
+ */
+fun String.cleanCredential(): String = filterNot { it.isISOControl() }.trim()

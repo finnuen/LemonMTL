@@ -138,7 +138,7 @@ class ChatTranslator(
         return text
     }
 
-    private fun normalizeBase(): String = baseUrl.trimEnd('/')
+    private fun normalizeBase(): String = baseUrl.cleanCredential().trimEnd('/')
 
     private fun isReasoningModel(id: String): Boolean {
         val name = id.lowercase()

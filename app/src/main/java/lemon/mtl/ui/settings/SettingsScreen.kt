@@ -54,6 +54,7 @@ import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.Provider
 import lemon.mtl.ai.Reasoning
 import lemon.mtl.ai.Threading
+import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Languages
 import lemon.mtl.service.CompletionSound
 import lemon.mtl.ui.components.ColorRow
@@ -242,11 +243,11 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlineButton("Save key") {
-                                vm.updateSettings { it.copy(geminiKey = key.trim()) }
+                                vm.updateSettings { it.copy(geminiKey = key.cleanCredential()) }
                                 testResult = "Saved."
                             }
                             OutlineButton("Test") {
-                                vm.updateSettings { it.copy(geminiKey = key.trim()) }
+                                vm.updateSettings { it.copy(geminiKey = key.cleanCredential()) }
                                 scope.launch {
                                     testResult = "Testing…"
                                     vm.testProvider { result -> testResult = result }

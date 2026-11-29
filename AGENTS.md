@@ -781,6 +781,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `/models` works with the same key, so the refresh button lists them. Custom
   endpoints may be plain HTTP on the
   LAN, which is why the manifest sets `usesCleartextTraffic`.
+  **Keys are sanitised.** `String.cleanCredential()` drops control characters
+  and trims, and is applied in `SettingsRepository.key`/`setKey`, in the
+  Settings field, and when `ChatTranslator` normalises its base URL. A key
+  pasted with a line break otherwise reaches the HTTP client as
+  `Unexpected char 0x0d in header value` and the request is never sent.
 - **Reasoning.** A per-provider preset (`reasoning_<id>`, default `off`) shown
   under Send the page image: Off, Low, Medium, High, Max. Off adds nothing to
   the request; the levels map to Gemini's `thinkingConfig` (budget on 2.5, level
