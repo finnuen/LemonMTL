@@ -58,7 +58,9 @@ per-layer font, colour, outline, alignment and writing direction.
   with the zoom control kept at the right. The
   canvas zooms the box above the chat-style input that sits on the keyboard;
   Done is at the right of the field, Enter starts a new row, and the view
-  returns to what you had when you finish. Drag the box to move, drag any of its
+  returns to what you had when you finish. While the card is open the box can
+  still be dragged, resized, turned or long-pressed for its menu; a tap
+  anywhere else commits and closes. Drag the box to move, drag any of its
   four corner grips to resize, and drag the round grip above the box to turn it.
   Rotation is free, with soft snap points at 0, 90, 180 and 270 degrees.
   Double-tap empty canvas to zoom in around the finger; long-press a box for
@@ -322,6 +324,15 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Inpainting | under 1 s (flat page) | text removed, balloons clean; LaMa only for tone |
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
+
+### 1.25 — the edited box stays editable
+
+- While a textbox's inline editor is open, touching **that box** no longer ends
+  the edit: drag it to move, use a corner grip to resize, the rotate grip to
+  turn, tap it to reselect, or hold it for the Select/Hide/Delete menu. Only a
+  tap elsewhere (empty canvas or another box), Done or Back commits and closes.
+- A second tap on the box no longer restarts the editor and takes a fresh
+  viewport snapshot.
 
 ### 1.24 — audit before release
 

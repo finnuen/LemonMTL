@@ -439,11 +439,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   by accident; the release, if it did not travel, still selects the box. Press
   it again once selected to drag it. `Mode.DRAG` keeps `hitWasSelected` for
   exactly this rule in both the move loop and the release.
-- **Resizing keeps the inline editor open.** The gesture host carries
-  `editingId`, not a boolean. A canvas press closes the editor and does not run
-  its own action, *except* a press on that layer's resize or rotate grip, which
-  proceeds so the box can be adjusted while the card is open. Tapping empty
-  canvas, another box, Done or Back still commits and closes.
+- **The edited box can be adjusted while its editor is open.** The gesture host
+  carries `editingId`, not a boolean. A canvas press that lands on the edited
+  box keeps the card open and runs its gesture: drag to move, a corner grip to
+  resize, the rotate grip to turn, a tap to reselect, a long press for
+  Select/Hide/Delete. A press anywhere else — empty canvas, another box —
+  commits and closes without being interpreted, since it was aimed at the
+  zoomed-in view. Done and Back commit too. A second tap on the edited box must
+  not re-open (and re-snapshot) its editor: `CanvasGestures` checks
+  `host.editingId` before calling `onEditText`.
 - **A committed action happens on release.** Buttons, rows, swatches, dropdowns
   and checkboxes use Compose `clickable`, which fires on release; the canvas
   commits selection, text creation, strokes, resize and rotate on release. A

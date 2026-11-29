@@ -51,7 +51,8 @@ class CanvasGestureHost(
     /** Layer whose drawn text is at a page point, or null; see [hitText]. */
     var textAt: (Float, Float, Float) -> String? = { _, _, _ -> null }
     /** The layer whose inline editor is open, or null. A touch on the canvas
-     *  closes it first — except on that layer's own resize/rotate grips. */
+     *  closes it first — except on that box itself, which can be dragged,
+     *  resized, rotated or long-pressed while its text is typed. */
     var editingId: String? = null
     var onExitEdit: () -> Unit = {}
     var onEditText: (String) -> Unit = {}
@@ -215,15 +216,15 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                 }
             }
 
-            // A touch on the canvas finishes an open inline editor, except on
-            // the edited box's own resize or rotate grip: that is how the box
-            // is adjusted while its text is being typed. A tap that does close
-            // the editor is not interpreted at all — it was aimed at the
-            // zoomed-in view, and the viewport snaps back on the way out.
+            // A touch on the canvas finishes an open inline editor unless it
+            // lands on the box being edited: dragging, resizing, rotating,
+            // tapping or long-pressing that box is how it is adjusted while the
+            // text is typed, so the card stays open. A press anywhere else
+            // closes the editor and is not interpreted at all — it was aimed at
+            // the zoomed-in view, and the viewport snaps back on the way out.
             val editedId = host.editingId
-            val onEditedGrip = editedId != null && layerId == editedId &&
-                (mode == Mode.RESIZE || mode == Mode.ROTATE)
-            if (editedId != null && !onEditedGrip) {
+            val onEditedBox = editedId != null && layerId == editedId
+            if (editedId != null && !onEditedBox) {
                 host.editingId = null
                 host.onExitEdit()
                 mode = Mode.NONE
@@ -434,7 +435,10 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         // a zoom, like a map: the first tap selected it on
                         // release, so the zoom puts that selection back.
                         if (host.lastTapWasSelected) {
-                            host.onEditText(tappedLayer)
+                            // A tap or drag on the edited box keeps its editor
+                            // open, so a second tap must neither restart it nor
+                            // take a new viewport snapshot.
+                            if (host.editingId != tappedLayer) host.onEditText(tappedLayer)
                         } else {
                             host.onSelectMany(host.lastTapBeforeSelection)
                             host.onZoomAt(down.position)
