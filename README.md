@@ -299,6 +299,16 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.13 — Properties uses the Processing sheet's backend
+
+- The Properties cap is **72 %** of the window, exactly the Processing sheet's
+  cap, instead of 80 %. At 80 % the layer list often fits without scrolling, so
+  an up-swipe fell through to the sheet itself and bounced; at 72 % the content
+  scrolls, the scroll consumes the gesture, and the modal sheet keeps its drag.
+- Both sheets are now the same `Column` + `verticalScroll` + 72 % cap: swipe up
+  scrolls, swipe down at the top closes, and the title's X, the scrim and Back
+  close Properties too.
+
 ### 1.12 — Properties swipes down to close again
 
 - The `Column` scroll is what removed the full-height bounce, so the modal

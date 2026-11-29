@@ -72,7 +72,7 @@ fun PropertiesSheet(
     val windowHeight = with(LocalDensity.current) {
         LocalWindowInfo.current.containerSize.height.toDp()
     }
-    val maxSheetHeight = windowHeight * 0.80f
+    val maxSheetHeight = windowHeight * 0.72f
     val page = state.page
     val selected = state.selectedLayers
     val primary = selected.firstOrNull()

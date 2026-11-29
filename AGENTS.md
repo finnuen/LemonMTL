@@ -26,7 +26,7 @@ Output: `app/build/outputs/apk/debug/LemonMTL_v<version>.apk`.
 private builds. Install with:
 
 ```powershell
-adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.12.apk
+adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.13.apk
 adb shell am start -n lemon.mtl/.MainActivity
 ```
 
@@ -474,15 +474,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   **Deselect all** (layers, and the same control in the pages rail) mean "all
   not ticked -> tick everything, all ticked -> clear", so a partial selection is
   completed rather than cleared. The sheet is one scroll sized by its content:
-  type controls above, layer list below, capped with `heightIn(max = 80% of
-  screenHeightDp)` in `PropertiesSheet` so a long layer list no longer reaches
-  the status bar. Use a `Column` with `verticalScroll`, not a `LazyColumn`
-  inside the sheet: the two nested scrolls fought and the sheet bounced when a
-  swipe went up at full height; the `Column` fixed that, so the sheet keeps its
-  drag — swipe down to close. The title's X, the scrim and Back also close it.
-  Do not put the type block in its own fixed-height scroll pane again - it reads
-  as a window and was rejected. The Cleanup row carries a trash button that
-  clears the page's cleanup overlay; undo restores it because the file is kept.
+  type controls above, layer list below, capped with the **same 72 % of the
+  window** as the Processing sheet (`heightIn(max = 0.72 * container height)` in
+  `PropertiesSheet`), so both sheets behave identically. Use a `Column` with
+  `verticalScroll`, not a `LazyColumn` inside the sheet: the two nested scrolls
+  fought and the sheet bounced; at 80 % the Properties content often fit and an
+  up-swipe dragged the sheet itself. The 72 % cap keeps it scrollable, so an up
+  swipe scrolls and a down swipe at the top closes, with the modal sheet's drag
+  left on. The title's X, the scrim and Back also close it. Do not put the type
+  block in its own fixed-height scroll pane again - it reads as a window and was
+  rejected. The Cleanup row carries a trash button that clears the page's
+  cleanup overlay; undo restores it because the file is kept.
 - **Selection size bar.** When Select has a textbox selected, `EditorScreen`
   shows `TextSizeBar` in place of `EditorToolbar`: two `[<] [number] [>]` groups
   — **outline width** first (0.5 steps, 0–32, one decimal) then **font size**
