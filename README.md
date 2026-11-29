@@ -323,6 +323,16 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.24 — audit before release
+
+- The page image is decoded only for **Gemini**. The chat clients ignore it, so
+  translating on OpenCode Go, OpenAI and the rest no longer allocates a
+  full-page bitmap for nothing.
+- An import that only applies a translation sheet reports **Applied N
+  translation(s)** instead of “Imported”, which was the wrong verb for it.
+- Housekeeping: one JSON parser for provider answers instead of one per call,
+  and the credential test uses a fake key instead of a prefix of a real one.
+
 ### 1.23 — a pasted key with a line break no longer breaks the request
 
 - A key copied from a console can carry a `\r` or newline where the page
@@ -331,8 +341,10 @@ The numbers at the first release, before tiling and the ONNX OCR path:
   when they are saved, when they are read back, and when a request is built:
   control characters are dropped and the ends trimmed. The base URL gets the
   same treatment.
-- Verified with the OpenCode Go entry: the same key that failed now passes the
-  provider test, and the custom endpoint pointed at the same URL still works.
+- That is a separate thing from the `401 Invalid credential` that followed: the
+  pasted key itself was short (the field showed it ending early), so no amount
+  of cleaning could make it valid. The cleaning only joins a key a line break
+  split; check the end of the field if a key is rejected.
 
 ### 1.22 — OpenCode Go
 

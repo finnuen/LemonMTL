@@ -99,7 +99,7 @@ fun parseTranslations(content: String, expected: Int): List<String> {
     val end = content.lastIndexOf(']')
     if (start >= 0 && end > start) {
         val parsed = runCatching {
-            Json { isLenient = true }
+            LENIENT_JSON
                 .parseToJsonElement(content.substring(start, end + 1))
                 .jsonArray
                 .map { it.jsonPrimitive.content }
@@ -111,3 +111,6 @@ fun parseTranslations(content: String, expected: Int): List<String> {
         .filter { it.isNotEmpty() }
     return if (expected > 0) lines.take(expected) else lines
 }
+
+/** One parser for every provider answer; a Json instance per call is wasteful. */
+private val LENIENT_JSON = Json { isLenient = true }

@@ -343,7 +343,11 @@ class Pipeline(
         if (sources.isEmpty()) return project
         PipelineLog.line("translate: ${sources.size} segment(s) from ${ordered.size} page(s) in one request")
 
-        val pageImage = if (settings.sendPageImage && ordered.size == 1) {
+        // Only the Gemini client takes an image. Decoding a whole page for a
+        // chat provider was wasted memory: ChatTranslator ignores the argument.
+        val pageImage = if (provider.kind == Provider.Kind.GEMINI &&
+            settings.sendPageImage && ordered.size == 1
+        ) {
             projects.pageBitmap(projectId, ordered.first())
         } else {
             null

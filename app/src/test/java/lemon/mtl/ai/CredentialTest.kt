@@ -19,7 +19,7 @@ class CredentialTest {
 
     @Test
     fun `a clean key is unchanged`() {
-        assertEquals("oc_sk_15c719", "oc_sk_15c719".cleanCredential())
+        assertEquals("oc_sk_example_123", "oc_sk_example_123".cleanCredential())
     }
 
     @Test

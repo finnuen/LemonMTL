@@ -552,6 +552,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     _state.value = _state.value.copy(
                         message = when {
                             parts.isEmpty() -> "Nothing new was imported."
+                            // A sheet-only import applies answers; it adds no
+                            // pages, so "Imported" would be the wrong verb.
+                            outcome.added == 0 && outcome.translated > 0 ->
+                                "Applied ${outcome.translated} translation(s)" +
+                                    if (outcome.skipped > 0) " · ${outcome.skipped} skipped" else ""
+
                             else -> "Imported ${parts.joinToString(" and ")}" +
                                 if (outcome.skipped > 0) " · ${outcome.skipped} skipped" else ""
                         },
