@@ -351,12 +351,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openProject(project: Project) {
         history.clear()
+        // A model download is not project work: it keeps running when a project
+        // opens, so its strip entry stays (the editor has no banner for it).
+        val download = _state.value.activity.firstOrNull { it.id == modelActivityId }
         _state.value = _state.value.copy(
             project = project,
             activePageId = project.pages.firstOrNull()?.id,
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
-            activity = emptyList(),
+            activity = listOfNotNull(download),
             error = null,
         )
         syncHistory()
@@ -370,14 +373,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Back to the project list. The confirmation in the rail says so, and this
      * keeps that promise: a running pipeline is cancelled and its notification
-     * removed before the project goes away.
+     * removed before the project goes away. A banner model download is not
+     * project work and keeps running; it is visible again on the list's banner.
      */
     fun closeProject() {
-        stop()
+        stopProjectWork()
         exportJob?.cancel()
         exportJob = null
         exportActivityId?.let { finishActivity(it, ActivityState.STOPPED, "Stopped") }
         exportActivityId = null
+        if (downloadJob?.isActive != true) ProcessingService.stop(getApplication())
         saveNow()
         _state.value = _state.value.copy(project = null, activePageId = null, selectedPages = emptySet(), selectedTexts = emptySet())
         history.clear()
@@ -398,6 +403,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         pageJob = null
         exportJob?.cancel()
         exportJob = null
+        downloadJob?.cancel()
+        downloadJob = null
+        modelActivityId = null
         runActivityId = null
         pageActivityId = null
         exportActivityId = null
@@ -931,6 +939,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }.getOrDefault(false)
 
     private var downloadJob: Job? = null
+    /** The activity entry of a banner-started model download, kept across projects. */
+    private var modelActivityId: String? = null
     /** Set once the user agreed to a metered download; a second ask is noise. */
     private var meteredApproved = false
     /** Waits for the confirmation when a run needs the models on mobile data. */
@@ -996,6 +1006,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val entry = ActivityEntry(newId("a"), "Downloading models", state = ActivityState.RUNNING)
+        modelActivityId = entry.id
         addActivity(entry)
         ProcessingService.start(app, "Lemon MTL · Models", "Starting the download")
         _state.value = _state.value.copy(modelDownload = 0f, modelDownloadLabel = missing.first().label)
@@ -1024,6 +1035,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 finishActivity(entry.id, ActivityState.STOPPED, "Stopped")
                 throw cancelled
             } finally {
+                modelActivityId = null
                 ProcessingService.stop(app)
                 _state.value = _state.value.copy(modelDownload = null, modelDownloadLabel = "")
             }
@@ -1042,6 +1054,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * 708 MB is not something to spend silently.
      */
     private suspend fun ensureModelsFor(stages: Set<Stage>, entry: ActivityEntry): Boolean {
+        // A banner download already fetching these files finishes first: two
+        // transfers of one graph would fight over the same temporary file.
+        downloadJob?.join()
         val needed = ModelLibrary.requiredFor(stages).filter { ModelLibrary.fileFor(it.file) == null }
         if (needed.isEmpty()) return true
         if (metered() && !meteredApproved) {
@@ -1494,19 +1509,29 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stop() {
+        stopProjectWork()
+        downloadJob?.cancel()
+        downloadJob = null
+        modelActivityId = null
+        _state.value = _state.value.copy(modelDownload = null)
+        ProcessingService.stop(getApplication())
+    }
+
+    /**
+     * Cancels the project's work — a run, a page job, the metered prompt — and
+     * leaves a banner model download running. Closing a project or the editor
+     * must not lose a transfer the start screen asked for.
+     */
+    private fun stopProjectWork() {
         cancelled = true
         runJob?.cancel()
         runJob = null
-        downloadJob?.cancel()
-        downloadJob = null
         promptGate?.complete(false)
         promptGate = null
-        _state.value = _state.value.copy(modelDownload = null)
         pageJob?.cancel()
         pageJob = null
         pageActivityId?.let { finishActivity(it, ActivityState.STOPPED, "Stopped") }
         pageActivityId = null
-        ProcessingService.stop(getApplication())
         runActivityId?.let { finishActivity(it, ActivityState.STOPPED, "Stopped") }
         runActivityId = null
         _state.value = _state.value.copy(running = false)

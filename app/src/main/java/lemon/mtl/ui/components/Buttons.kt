@@ -70,7 +70,15 @@ fun PrimaryButton(
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = colors.primaryForeground, modifier = Modifier.size(14.dp))
+            // The fill is the primary colour only while the button is enabled;
+            // disabled it is `muted`, so the primary foreground would be a dark
+            // icon on a dark button. Follow the label instead.
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (enabled) colors.primaryForeground else colors.mutedForeground,
+                modifier = Modifier.size(14.dp),
+            )
             Spacer(Modifier.width(6.dp))
         }
         Text(

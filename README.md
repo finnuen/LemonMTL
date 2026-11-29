@@ -325,6 +325,20 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.26 — the model download survives the project
+
+- A model download started from the project page's banner keeps running when a
+  project opens: its entry moves into the editor's strip with the usual Stop,
+  and closing the project leaves it running, so the banner returns with live
+  progress. Before, `closeProject` cancelled it and opening a project cleared
+  the strip entry, which made it look stopped.
+- A run started while that download is active waits for it instead of starting
+  a second transfer of the same file.
+- **Disabled buttons show their icon.** A disabled `PrimaryButton` (Create and
+  Export before anything is typed or ticked) kept the primary foreground for its
+  icon, which is white in light palettes and near-black in dark ones — invisible
+  on the muted fill. The icon now uses the muted foreground, like the label.
+
 ### 1.25 — the edited box stays editable
 
 - While a textbox's inline editor is open, touching **that box** no longer ends

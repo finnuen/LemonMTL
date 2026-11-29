@@ -156,6 +156,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   foreground service); on a metered connection that waits for the confirmation
   dialog, and a refusal stops the run with an explanation instead of spending
   ~350 MB silently. The banner's X hides it for that launch only.
+  **A banner download is not project work.** It runs in the view model, so it
+  survives opening and closing a project: `openProject` keeps its activity
+  entry (the editor strip shows it, with Stop), and `closeProject` calls
+  `stopProjectWork()` rather than `stop()`, so the transfer and its
+  notification continue and the banner comes back with live progress. Only
+  Stop, the banner's Cancel and Close Lemon MTL end it. `ensureModelsFor` joins
+  an active download before checking what is missing, so a run cannot start a
+  second transfer of the same graph.
 - **Projects live in phone storage.** `ProjectRepository.root()` is
   `Lemon MTL/Projects` when "All files access" is granted and the private
   stand-in otherwise; the first public access copies legacy projects across
