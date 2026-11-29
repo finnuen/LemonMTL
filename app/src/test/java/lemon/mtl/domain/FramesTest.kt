@@ -1,13 +1,14 @@
 package lemon.mtl.domain
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
-import org.junit.Test
 import lemon.mtl.model.Box
 import lemon.mtl.model.Page
 import lemon.mtl.model.Region
 import lemon.mtl.model.RegionKind
 import lemon.mtl.model.TextLayer
+import lemon.mtl.model.TextRole
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Test
 
 class FramesTest {
 
@@ -24,8 +25,19 @@ class FramesTest {
         text = layers,
     )
 
-    private fun layer(id: String = "t1", autoFrame: Boolean = true) =
-        TextLayer(id = id, bubbleId = "b1", box = box, autoFrame = autoFrame)
+    private fun layer(
+        id: String = "t1",
+        autoFrame: Boolean = true,
+        role: TextRole = TextRole.DIALOGUE,
+        box: Box = this.box,
+        bubbleId: String? = "b1",
+    ) = TextLayer(
+        id = id,
+        bubbleId = bubbleId,
+        box = box,
+        role = role,
+        autoFrame = autoFrame,
+    )
 
     @Test
     fun `a lone dialogue layer fills its balloon`() {
@@ -51,5 +63,20 @@ class FramesTest {
         val page = page(listOf(first, second))
         assertEquals(box, Frames.resolve(first, page))
         assertEquals(box, Frames.resolve(second, page))
+    }
+
+    @Test
+    fun `a custom free text box stays the box it was drawn in`() {
+        // A user-drawn box has no bubbleId and is FREE_TEXT; the balloon under
+        // it must not become its frame when it is selected.
+        val custom = layer(role = TextRole.FREE_TEXT, bubbleId = null)
+        assertEquals(box, Frames.resolve(custom, page(listOf(custom))))
+    }
+
+    @Test
+    fun `dialogue outside any balloon keeps its box`() {
+        val free = Box(400f, 400f, 500f, 500f)
+        val outside = layer(box = free, bubbleId = null)
+        assertEquals(free, Frames.resolve(outside, page(listOf(outside))))
     }
 }

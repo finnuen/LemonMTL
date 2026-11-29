@@ -4,6 +4,7 @@ import lemon.mtl.model.Box
 import lemon.mtl.model.Page
 import lemon.mtl.model.RegionKind
 import lemon.mtl.model.TextLayer
+import lemon.mtl.model.TextRole
 
 /**
  * Decides which rectangle a text layer is fitted into.
@@ -17,6 +18,9 @@ object Frames {
 
     fun resolve(layer: TextLayer, page: Page): Box {
         if (!layer.autoFrame) return layer.box
+        // A box the user drew is never a balloon's frame, even if it sits in
+        // one: selecting it used to jump from the drawn box to the whole bubble.
+        if (layer.role == TextRole.FREE_TEXT) return layer.box
         return balloon(layer, page) ?: layer.box
     }
 

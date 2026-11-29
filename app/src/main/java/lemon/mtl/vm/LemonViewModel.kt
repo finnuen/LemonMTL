@@ -1123,6 +1123,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // favourites only affect glyph fallback.
             typography = Typography().withDefaults(settings.textDefaults()),
             role = TextRole.FREE_TEXT,
+            // A box the user drew is the frame they drew. Only detected balloon
+            // text is fitted to its balloon.
+            autoFrame = false,
         )
         mutatePage(page.id) { it.copy(text = it.text + layer) }
         _state.value = _state.value.copy(selectedTexts = setOf(layer.id))

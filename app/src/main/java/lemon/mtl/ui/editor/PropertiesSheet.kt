@@ -1,6 +1,7 @@
 ﻿package lemon.mtl.ui.editor
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,10 +10,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -80,189 +83,185 @@ fun PropertiesSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = colors.popover,
+        // The panel is a scroll, not a draggable sheet: letting the sheet take a
+        // vertical swipe at full height made it bounce between expanded states.
+        // Tap the scrim or Back to close it; the content scroll handles the rest.
+        sheetGesturesEnabled = false,
     ) {
-        LazyColumn(
+        Column(
             Modifier
                 .padding(horizontal = 16.dp)
-                .heightIn(max = maxSheetHeight),
+                .heightIn(max = maxSheetHeight)
+                .verticalScroll(rememberScrollState()),
         ) {
-            item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Properties", style = LemonType.heading, color = colors.foreground)
+                Spacer(Modifier.weight(1f))
+                GhostIconButton(
+                    Icons.Filled.Close,
+                    "Close properties",
+                    size = 30,
+                    tint = colors.mutedForeground,
+                    onClick = onDismiss,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+
+            // ---- type -----------------------------------------------------
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.TextFields,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(13.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("Type", style = LemonType.label, color = colors.foreground)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    when {
+                        selected.isEmpty() -> "no layer"
+                        selected.size > 1 -> "${selected.size} layers"
+                        else -> "1 layer"
+                    },
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+
+            if (primary == null) {
+                Text(
+                    "Tick a layer below to edit its text and type.",
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
+                )
+                Spacer(Modifier.height(10.dp))
+            } else {
+                TextProperties(
+                    vm = vm,
+                    primary = primary,
+                    favorites = favorites,
+                )
+                Spacer(Modifier.height(8.dp))
+                Divider()
+                Spacer(Modifier.height(8.dp))
+
+                // The box drawn by the same renderer as the canvas, above
+                // the fields so a font or colour change shows immediately.
+                TextboxPreview(layer = primary, fontStack = fontStack)
+                Spacer(Modifier.height(10.dp))
+                FieldLabel("Source text")
+                Spacer(Modifier.height(3.dp))
+                CommitTextField(
+                    value = primary.source,
+                    onCommit = { text -> vm.setSourceText(primary.id, text) },
+                    modifier = Modifier.fillMaxWidth(),
+                    minHeight = 40,
+                )
+                Spacer(Modifier.height(8.dp))
+                FieldLabel("Translation")
+                Spacer(Modifier.height(3.dp))
+                CommitTextField(
+                    value = primary.translation,
+                    onCommit = { text -> vm.setTranslation(primary.id, text) },
+                    modifier = Modifier.fillMaxWidth(),
+                    minHeight = 44,
+                )
+                if (!primary.autoFrame) {
+                    Spacer(Modifier.height(8.dp))
+                    PropertyChip("Fit to balloon", selected = false) { vm.fitLayerToBalloon(primary.id) }
+                }
+                Spacer(Modifier.height(10.dp))
+                Divider()
                 Spacer(Modifier.height(8.dp))
             }
 
-            // ---- type -----------------------------------------------------
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Filled.TextFields,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(13.dp),
+            // ---- layers ---------------------------------------------------
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Layers", style = LemonType.label, color = colors.foreground)
+                Spacer(Modifier.weight(1f))
+                if (layers.isNotEmpty()) {
+                    // One tick for the lot; the same control clears them again.
+                    val allTicked = state.selectedTexts.containsAll(layers.map { it.id })
+                    Text(
+                        if (allTicked) "Deselect all" else "Select all",
+                        style = LemonType.tiny,
+                        color = colors.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { vm.toggleAllTextSelection() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text("Type", style = LemonType.label, color = colors.foreground)
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        when {
-                            selected.isEmpty() -> "no layer"
-                            selected.size > 1 -> "${selected.size} layers"
-                            else -> "1 layer"
-                        },
-                        style = LemonType.tiny,
-                        color = colors.mutedForeground,
-                    )
                 }
-                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${layers.size} text",
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                )
             }
-
-            if (primary == null) {
-                item {
-                    Text(
-                        "Tick a layer below to edit its text and type.",
-                        style = LemonType.small,
-                        color = colors.mutedForeground,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                }
-            } else {
-                item {
-                    TextProperties(
-                        vm = vm,
-                        primary = primary,
-                        favorites = favorites,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Divider()
-                    Spacer(Modifier.height(8.dp))
-                }
-
-                item {
-                    // The box drawn by the same renderer as the canvas, above
-                    // the fields so a font or colour change shows immediately.
-                    TextboxPreview(layer = primary, fontStack = fontStack)
-                    Spacer(Modifier.height(10.dp))
-                    FieldLabel("Source text")
-                    Spacer(Modifier.height(3.dp))
-                    CommitTextField(
-                        value = primary.source,
-                        onCommit = { text -> vm.setSourceText(primary.id, text) },
-                        modifier = Modifier.fillMaxWidth(),
-                        minHeight = 40,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    FieldLabel("Translation")
-                    Spacer(Modifier.height(3.dp))
-                    CommitTextField(
-                        value = primary.translation,
-                        onCommit = { text -> vm.setTranslation(primary.id, text) },
-                        modifier = Modifier.fillMaxWidth(),
-                        minHeight = 44,
-                    )
-                    if (!primary.autoFrame) {
-                        Spacer(Modifier.height(8.dp))
-                        PropertyChip("Fit to balloon", selected = false) { vm.fitLayerToBalloon(primary.id) }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Divider()
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
-
-            // ---- layers ---------------------------------------------------
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Layers", style = LemonType.label, color = colors.foreground)
-                    Spacer(Modifier.weight(1f))
-                    if (layers.isNotEmpty()) {
-                        // One tick for the lot; the same control clears them again.
-                        val allTicked = state.selectedTexts.containsAll(layers.map { it.id })
-                        Text(
-                            if (allTicked) "Deselect all" else "Select all",
-                            style = LemonType.tiny,
-                            color = colors.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { vm.toggleAllTextSelection() }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        "${layers.size} text",
-                        style = LemonType.tiny,
-                        color = colors.mutedForeground,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-            }
+            Spacer(Modifier.height(6.dp))
 
             if (page == null) {
-                item {
-                    Text(
-                        "Select a page to inspect its layers.",
-                        style = LemonType.small,
-                        color = colors.mutedForeground,
+                Text(
+                    "Select a page to inspect its layers.",
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
+                )
+            } else {
+                StaticLayerRow("Original artwork", Icons.Filled.Image, locked = true)
+                if (page.cleanupFile != null) {
+                    StaticLayerRow(
+                        "Cleanup",
+                        Icons.Filled.Brush,
+                        visible = page.cleanupVisible,
+                        onToggleVisible = { vm.setCleanupVisible(!page.cleanupVisible) },
+                        onDelete = { vm.removeCleanup(page.id) },
                     )
                 }
-            } else {
-                item {
-                    StaticLayerRow("Original artwork", Icons.Filled.Image, locked = true)
-                    if (page.cleanupFile != null) {
-                        StaticLayerRow(
-                            "Cleanup",
-                            Icons.Filled.Brush,
-                            visible = page.cleanupVisible,
-                            onToggleVisible = { vm.setCleanupVisible(!page.cleanupVisible) },
-                            onDelete = { vm.removeCleanup(page.id) },
-                        )
-                    }
-                }
-                item {
-                    // The textboxes live in one folder, with an eye for the lot.
-                    val anyVisible = layers.any { it.visible }
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { textExpanded = !textExpanded }
-                            .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            if (textExpanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
-                            contentDescription = if (textExpanded) "Collapse text layers" else "Expand text layers",
-                            tint = colors.mutedForeground,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Text Layer", style = LemonType.label, color = colors.foreground)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "${layers.size}",
-                            style = LemonType.tiny,
-                            color = colors.mutedForeground,
-                            modifier = Modifier.weight(1f),
-                        )
-                        GhostIconButton(
-                            if (anyVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                            if (anyVisible) "Hide all text layers" else "Show all text layers",
-                            size = 28,
-                            tint = if (anyVisible) colors.mutedForeground else colors.primary,
-                            onClick = { vm.toggleAllTextVisibility() },
-                        )
-                        GhostIconButton(
-                            Icons.Filled.Delete,
-                            "Delete all text layers",
-                            size = 28,
-                            tint = colors.mutedForeground,
-                            onClick = { vm.deleteLayers(layers.map { it.id }.toSet()) },
-                        )
-                    }
+                // The textboxes live in one folder, with an eye for the lot.
+                val anyVisible = layers.any { it.visible }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { textExpanded = !textExpanded }
+                        .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        if (textExpanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
+                        contentDescription = if (textExpanded) "Collapse text layers" else "Expand text layers",
+                        tint = colors.mutedForeground,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Text Layer", style = LemonType.label, color = colors.foreground)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${layers.size}",
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                        modifier = Modifier.weight(1f),
+                    )
+                    GhostIconButton(
+                        if (anyVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                        if (anyVisible) "Hide all text layers" else "Show all text layers",
+                        size = 28,
+                        tint = if (anyVisible) colors.mutedForeground else colors.primary,
+                        onClick = { vm.toggleAllTextVisibility() },
+                    )
+                    GhostIconButton(
+                        Icons.Filled.Delete,
+                        "Delete all text layers",
+                        size = 28,
+                        tint = colors.mutedForeground,
+                        onClick = { vm.deleteLayers(layers.map { it.id }.toSet()) },
+                    )
                 }
                 if (textExpanded) {
-                    items(page.text.size) { index ->
-                        val layer = page.text[index]
+                    page.text.forEachIndexed { index, layer ->
                         LayerRow(
                             layer = layer,
                             index = index,
@@ -280,7 +279,7 @@ fun PropertiesSheet(
                 }
             }
 
-            item { Spacer(Modifier.height(24.dp)) }
+            Spacer(Modifier.height(24.dp))
         }
     }
 }

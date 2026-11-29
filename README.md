@@ -299,6 +299,24 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.11 — the first OCR token, custom boxes and the Properties sheet
+
+- **OCR no longer loses the first one or two characters of a line.** The Hayai
+  prefill's logits are the first text token; the first decode step returns the
+  second. Both the per-crop and the batched paths used to append only the decode
+  output, so the first token quietly vanished. `ようやく…`, `メルセデス…`,
+  `ピーコ…`, `何やる気…`, `棄権…` and the rest now start correctly, on detected
+  boxes and on a box the user drew.
+- **A custom text box keeps its own frame.** `addTextLayer` marks it
+  `autoFrame = false`, and `Frames.resolve` returns the drawn box for a
+  free-text layer even inside a balloon; selecting a red box no longer jumps to
+  the blue balloon. *Fit to balloon* is the explicit way back: it sets
+  `autoFrame = true` and changes the role to dialogue.
+- **The Properties sheet is a scroll, not a draggable sheet.** It uses a
+  `Column` with `verticalScroll` instead of a `LazyColumn`, and the modal
+  sheet's own drag gestures are off, so a swipe up at full height no longer
+  bounces between states. The title's X, the scrim or Back closes it.
+
 ### 1.10.2 — detection in parallel
 
 - **The seven detection passes now run at once on independent model

@@ -245,6 +245,13 @@ class OcrEngine(
 
                 val pieces = Array(count) { ArrayList<String>() }
                 val done = BooleanArray(count) { next[it] == EOS || next[it] == PAD }
+                // The prefill's logits are the first text token; the decode loop
+                // then produces the second and later ones. Appending only the
+                // decode output silently dropped that first token — one or two
+                // characters, depending on how the tokenizer split them.
+                for (index in 0 until count) {
+                    if (!done[index]) pieces[index] += vocabulary.getOrNull(next[index]).orEmpty()
+                }
                 var step = 1
                 while (step < MAX_TOKENS && done.any { !it }) {
                     val ids = LongArray(count) { if (done[it]) PAD.toLong() else next[it].toLong() }
@@ -447,6 +454,10 @@ class OcrEngine(
             last = prefill
 
             val pieces = ArrayList<String>()
+            // The prefill predicts the first text token; the first decode step
+            // predicts the second. Appending only the decode output dropped the
+            // first token, one or two characters of every line.
+            if (next != EOS && next != PAD) pieces += vocabulary.getOrNull(next).orEmpty()
             var step = 1
             while (step < MAX_TOKENS && next != EOS && next != PAD) {
                 val ids = OnnxTensor.createTensor(
@@ -702,10 +713,11 @@ class OcrEngine(
 
     /** Crop with a 2 px ring so descenders and furigana are not clipped. */
     private fun crop(source: Bitmap, box: Box): Bitmap {
-        val left = (box.left - 2f).toInt().coerceIn(0, source.width - 1)
-        val top = (box.top - 2f).toInt().coerceIn(0, source.height - 1)
-        val right = (box.right + 2f).toInt().coerceIn(left + 1, source.width)
-        val bottom = (box.bottom + 2f).toInt().coerceIn(top + 1, source.height)
+        val margin = CROP_MARGIN
+        val left = (box.left - margin).toInt().coerceIn(0, source.width - 1)
+        val top = (box.top - margin).toInt().coerceIn(0, source.height - 1)
+        val right = (box.right + margin).toInt().coerceIn(left + 1, source.width)
+        val bottom = (box.bottom + margin).toInt().coerceIn(top + 1, source.height)
         return Bitmap.createBitmap(source, left, top, right - left, bottom - top)
     }
 
@@ -775,6 +787,8 @@ class OcrEngine(
         const val VOCAB_SIZE = 16004
         /** Crops one prefill/decode batch holds. */
         const val MAX_BATCH = 8
+        /** Air around a textbox; descenders and furigana sit just outside it. */
+        const val CROP_MARGIN = 2f
 
         const val BOS = 16001L
         const val EOS = 16002

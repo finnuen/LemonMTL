@@ -3,6 +3,7 @@ package lemon.mtl.domain
 import lemon.mtl.model.Box
 import lemon.mtl.model.Page
 import lemon.mtl.model.TextLayer
+import lemon.mtl.model.TextRole
 import lemon.mtl.model.Typography
 
 /**
@@ -29,7 +30,9 @@ object LayerEdits {
     /** Hands the frame back to the balloon it belongs to. */
     fun fitToBalloon(page: Page, layerId: String): Page {
         val layer = page.text.firstOrNull { it.id == layerId } ?: return page
-        return replace(page, layer.copy(autoFrame = true))
+        // A custom free-text box is pinned to its own rectangle; fitting it to
+        // the balloon is the explicit way to make it balloon text again.
+        return replace(page, layer.copy(autoFrame = true, role = TextRole.DIALOGUE))
     }
 
     /**

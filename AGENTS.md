@@ -26,7 +26,7 @@ Output: `app/build/outputs/apk/debug/LemonMTL_v<version>.apk`.
 private builds. Install with:
 
 ```powershell
-adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.9.apk
+adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.11.apk
 adb shell am start -n lemon.mtl/.MainActivity
 ```
 
@@ -201,10 +201,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   eight crops padded to the longest patch grid), and one crop at a time when
   one long strip would pad the rest. The ONNX Hayai path reads a textbox in
   about one second at INT4 + INT8 on the emulator; the token decode is serial,
-  so do not promise linear speedups for it. Detection is the exception: on a
-  High setting with six or more cores its runner pool opens four models and may
-  use eight threads briefly, because pass-level parallelism scales where a
-  single pass's threads stop. Medium and below keep the configured count.
+  so do not promise linear speedups for it. The prefill's logits are the first
+  text token and the first decode step returns the second, so both paths append
+  the prefill token before the loop; appending only the decode output silently
+  dropped one or two characters from the head of every line. Detection is the
+  exception: on a High setting with six or more cores its runner pool opens four
+  models and may use eight threads briefly, because pass-level parallelism
+  scales where a single pass's threads stop. Medium and below keep the
+  configured count.
 - **No gallery spam.** `ProjectRepository` writes `.nomedia` into the public
   root and drops any MediaStore rows already indexed under it; the files stay.
   Exported PNGs are outside that root and still show in the gallery.
@@ -434,6 +438,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   midpoints were removed on request, so do not add them back. The release calls
   `vm.resizeLayerBox`. Moving or resizing sets `autoFrame = false`, because
   `Frames.resolve` otherwise overrides the box with the balloon.
+- **A custom box is its own frame.** `vm.addTextLayer` sets `autoFrame = false`
+  and `role = FREE_TEXT`; `Frames.resolve` returns the drawn box for a
+  free-text layer even when it sits inside a balloon, so selecting it no longer
+  jumps to the bubble. The *Fit to balloon* chip sets `autoFrame = true` and
+  changes the role back to `DIALOGUE`; only then does the balloon frame apply.
 - **Long press, double tap, edges.** A 500 ms hold on a box runs
   `host.onLongPress` and opens `LayerMenuOverlay` (Select / Hide / Delete) at the
   press point; the gesture then skips its release action. Any travel past
@@ -467,10 +476,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   completed rather than cleared. The sheet is one scroll sized by its content:
   type controls above, layer list below, capped with `heightIn(max = 80% of
   screenHeightDp)` in `PropertiesSheet` so a long layer list no longer reaches
-  the status bar. Do not put the type block in its own fixed-height scroll pane
-  again - it reads as a window and was rejected. The Cleanup row carries a
-  trash button that clears the page's cleanup overlay; undo restores it because
-  the file is kept.
+  the status bar. Use a `Column` with `verticalScroll`, not a `LazyColumn`
+  inside the sheet: the two nested scrolls fought and the sheet bounced when a
+  swipe went up at full height. The sheet's own drag gestures are off for the
+  same reason - the title's X, the scrim or Back closes it. Do not put the type
+  block in its own fixed-height scroll pane again - it reads as a window and was
+  rejected. The Cleanup row carries a trash button that clears the page's
+  cleanup overlay; undo restores it because the file is kept.
 - **Selection size bar.** When Select has a textbox selected, `EditorScreen`
   shows `TextSizeBar` in place of `EditorToolbar`: two `[<] [number] [>]` groups
   — **outline width** first (0.5 steps, 0–32, one decimal) then **font size**
