@@ -35,6 +35,7 @@ import lemon.mtl.model.Languages
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
 import lemon.mtl.ui.components.CommitTextField
+import lemon.mtl.ui.components.NoOverscroll
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.DropdownField
 import lemon.mtl.ui.components.FieldLabel
@@ -87,138 +88,140 @@ fun InferenceSheet(
         sheetState = sheetState,
         containerColor = colors.popover,
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxContentHeight)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            Text("Processing", style = LemonType.heading, color = colors.foreground)
-            Spacer(Modifier.height(12.dp))
+        NoOverscroll {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = maxContentHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+            ) {
+                Text("Processing", style = LemonType.heading, color = colors.foreground)
+                Spacer(Modifier.height(12.dp))
 
-            FieldLabel("Scope")
-            Spacer(Modifier.height(4.dp))
-            Scope.values().forEach { option ->
-                val detail = when (option) {
-                    Scope.SELECTED_PAGES -> "${state.selectedPages.size} ticked in the rail"
-                    Scope.SELECTED_TEXT -> when {
-                        state.selectedTexts.isEmpty() -> "select a textbox in Properties"
-                        else -> "${state.selectedTexts.size} selected on this page"
+                FieldLabel("Scope")
+                Spacer(Modifier.height(4.dp))
+                Scope.values().forEach { option ->
+                    val detail = when (option) {
+                        Scope.SELECTED_PAGES -> "${state.selectedPages.size} ticked in the rail"
+                        Scope.SELECTED_TEXT -> when {
+                            state.selectedTexts.isEmpty() -> "select a textbox in Properties"
+                            else -> "${state.selectedTexts.size} selected on this page"
+                        }
+                        else -> option.description
                     }
-                    else -> option.description
+                    val enabled = when (option) {
+                        Scope.SELECTED_PAGES -> state.selectedPages.isNotEmpty()
+                        Scope.SELECTED_TEXT -> state.page != null && state.selectedTexts.isNotEmpty()
+                        else -> true
+                    }
+                    RadioRow(
+                        label = option.label,
+                        detail = detail,
+                        selected = state.scope == option,
+                        enabled = enabled,
+                        onClick = { vm.setScope(option) },
+                    )
                 }
-                val enabled = when (option) {
-                    Scope.SELECTED_PAGES -> state.selectedPages.isNotEmpty()
-                    Scope.SELECTED_TEXT -> state.page != null && state.selectedTexts.isNotEmpty()
-                    else -> true
+
+                Spacer(Modifier.height(10.dp))
+                Divider()
+                Spacer(Modifier.height(10.dp))
+
+                FieldLabel("Stages")
+                Spacer(Modifier.height(4.dp))
+                Stage.values().forEach { stage ->
+                    StageOption(
+                        number = stage.ordinal + 1,
+                        label = stage.label,
+                        detail = if (stage == Stage.DETECTION && !detectionAllowed) {
+                            "Not needed: the textbox is already placed."
+                        } else {
+                            stage.description
+                        },
+                        selected = stage in state.stages,
+                        enabled = detectionAllowed || stage != Stage.DETECTION,
+                        runEnabled = !state.running && pagesForScope > 0 && (detectionAllowed || stage != Stage.DETECTION),
+                        onClick = { vm.toggleStage(stage) },
+                        onRun = { onRunStage(stage) },
+                    )
                 }
-                RadioRow(
-                    label = option.label,
-                    detail = detail,
-                    selected = state.scope == option,
-                    enabled = enabled,
-                    onClick = { vm.setScope(option) },
-                )
-            }
 
-            Spacer(Modifier.height(10.dp))
-            Divider()
-            Spacer(Modifier.height(10.dp))
-
-            FieldLabel("Stages")
-            Spacer(Modifier.height(4.dp))
-            Stage.values().forEach { stage ->
-                StageOption(
-                    number = stage.ordinal + 1,
-                    label = stage.label,
-                    detail = if (stage == Stage.DETECTION && !detectionAllowed) {
-                        "Not needed: the textbox is already placed."
-                    } else {
-                        stage.description
+                Spacer(Modifier.height(12.dp))
+                PrimaryButton(
+                    text = if (state.running) "Running…" else "Run ticked stages",
+                    icon = Icons.Filled.PlayArrow,
+                    enabled = canRun,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        onDismiss()
+                        vm.run()
                     },
-                    selected = stage in state.stages,
-                    enabled = detectionAllowed || stage != Stage.DETECTION,
-                    runEnabled = !state.running && pagesForScope > 0 && (detectionAllowed || stage != Stage.DETECTION),
-                    onClick = { vm.toggleStage(stage) },
-                    onRun = { onRunStage(stage) },
                 )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    when {
+                        state.running -> "A run is in progress."
+                        runnableStages.isEmpty() && state.scope == Scope.SELECTED_TEXT ->
+                            "Detection is not available for a textbox; tick OCR, Inpainting or Translation."
+                        runnableStages.isEmpty() -> "Tick at least one stage."
+                        pagesForScope == 0 && state.scope == Scope.SELECTED_TEXT ->
+                            "Select a textbox on the canvas or in Properties."
+                        pagesForScope == 0 -> "The chosen scope has no pages."
+                        state.scope == Scope.SELECTED_TEXT ->
+                            "Runs the ticked stages on ${state.selectedTexts.size} " +
+                                if (state.selectedTexts.size == 1) "textbox." else "textboxes."
+                        else -> "Runs the ticked stages on $pagesForScope page(s)."
+                    },
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                )
+
+                Spacer(Modifier.height(14.dp))
+                Divider()
+                Spacer(Modifier.height(10.dp))
+
+                FieldLabel("Output")
+                Spacer(Modifier.height(6.dp))
+                FieldLabel("Target language")
+                Spacer(Modifier.height(5.dp))
+                DropdownField(
+                    value = settings.targetLanguage,
+                    options = Languages.TARGETS.map { it to it },
+                    modifier = Modifier.fillMaxWidth(),
+                    onSelect = { language -> vm.updateSettings { s -> s.copy(targetLanguage = language) } },
+                )
+
+                Spacer(Modifier.height(10.dp))
+                FieldLabel("Translator model")
+                Spacer(Modifier.height(5.dp))
+                ModelPicker(
+                    value = settings.geminiModel,
+                    models = settings.geminiModels,
+                    favorites = settings.favoriteModels,
+                    modifier = Modifier.fillMaxWidth(),
+                    onSelect = { model -> vm.updateSettings { s -> s.copy(geminiModel = model) } },
+                    onToggleFavorite = vm::toggleFavoriteModel,
+                    onRefresh = { vm.listModels { _, _ -> } },
+                )
+                Text(
+                    "The list comes from the provider in Settings → Provider.",
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+
+                Spacer(Modifier.height(10.dp))
+                FieldLabel("Instructions")
+                Spacer(Modifier.height(5.dp))
+                CommitTextField(
+                    value = settings.instructions,
+                    onCommit = { text -> vm.updateSettings { s -> s.copy(instructions = text) } },
+                    placeholder = "Optional guidance for tone, names, and formatting.",
+                    minHeight = 64,
+                )
+                Spacer(Modifier.height(28.dp))
             }
-
-            Spacer(Modifier.height(12.dp))
-            PrimaryButton(
-                text = if (state.running) "Running…" else "Run ticked stages",
-                icon = Icons.Filled.PlayArrow,
-                enabled = canRun,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    onDismiss()
-                    vm.run()
-                },
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                when {
-                    state.running -> "A run is in progress."
-                    runnableStages.isEmpty() && state.scope == Scope.SELECTED_TEXT ->
-                        "Detection is not available for a textbox; tick OCR, Inpainting or Translation."
-                    runnableStages.isEmpty() -> "Tick at least one stage."
-                    pagesForScope == 0 && state.scope == Scope.SELECTED_TEXT ->
-                        "Select a textbox on the canvas or in Properties."
-                    pagesForScope == 0 -> "The chosen scope has no pages."
-                    state.scope == Scope.SELECTED_TEXT ->
-                        "Runs the ticked stages on ${state.selectedTexts.size} " +
-                            if (state.selectedTexts.size == 1) "textbox." else "textboxes."
-                    else -> "Runs the ticked stages on $pagesForScope page(s)."
-                },
-                style = LemonType.tiny,
-                color = colors.mutedForeground,
-            )
-
-            Spacer(Modifier.height(14.dp))
-            Divider()
-            Spacer(Modifier.height(10.dp))
-
-            FieldLabel("Output")
-            Spacer(Modifier.height(6.dp))
-            FieldLabel("Target language")
-            Spacer(Modifier.height(5.dp))
-            DropdownField(
-                value = settings.targetLanguage,
-                options = Languages.TARGETS.map { it to it },
-                modifier = Modifier.fillMaxWidth(),
-                onSelect = { language -> vm.updateSettings { s -> s.copy(targetLanguage = language) } },
-            )
-
-            Spacer(Modifier.height(10.dp))
-            FieldLabel("Translator model")
-            Spacer(Modifier.height(5.dp))
-            ModelPicker(
-                value = settings.geminiModel,
-                models = settings.geminiModels,
-                favorites = settings.favoriteModels,
-                modifier = Modifier.fillMaxWidth(),
-                onSelect = { model -> vm.updateSettings { s -> s.copy(geminiModel = model) } },
-                onToggleFavorite = vm::toggleFavoriteModel,
-                onRefresh = { vm.listModels { _, _ -> } },
-            )
-            Text(
-                "The list comes from the provider in Settings → Provider.",
-                style = LemonType.tiny,
-                color = colors.mutedForeground,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-
-            Spacer(Modifier.height(10.dp))
-            FieldLabel("Instructions")
-            Spacer(Modifier.height(5.dp))
-            CommitTextField(
-                value = settings.instructions,
-                onCommit = { text -> vm.updateSettings { s -> s.copy(instructions = text) } },
-                placeholder = "Optional guidance for tone, names, and formatting.",
-                minHeight = 64,
-            )
-            Spacer(Modifier.height(28.dp))
         }
     }
 }

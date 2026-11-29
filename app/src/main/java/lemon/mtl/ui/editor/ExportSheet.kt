@@ -43,6 +43,7 @@ import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.DropdownField
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.NoOverscroll
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RadioRow
@@ -83,146 +84,148 @@ fun ExportSheet(
         sheetState = sheetState,
         containerColor = colors.popover,
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxContentHeight)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            Text("Export", style = LemonType.heading, color = colors.foreground)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "Rendered pages, written to the folder below.",
-                style = LemonType.small,
-                color = colors.mutedForeground,
-            )
-            Spacer(Modifier.height(14.dp))
-
-            FieldLabel("Pages")
-            Spacer(Modifier.height(4.dp))
-            ExportScope.values().forEach { option ->
-                val available = ExportSelection.available(state.project, state.page, state.selectedPages, option)
-                RadioRow(
-                    label = option.label,
-                    detail = when (option) {
-                        ExportScope.CURRENT_PAGE -> state.page?.label ?: "No page open"
-                        ExportScope.SELECTED_PAGES -> "${state.selectedPages.size} ticked in the rail"
-                        ExportScope.ALL_PAGES -> "${state.project?.pages?.size ?: 0} in this project"
-                    },
-                    selected = scope == option,
-                    enabled = available,
-                    onClick = { scope = option },
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Divider()
-            Spacer(Modifier.height(10.dp))
-
-            FieldLabel("Format")
-            Spacer(Modifier.height(4.dp))
-            ExportFormat.values().forEach { option ->
-                RadioRow(
-                    label = option.label,
-                    detail = option.detail,
-                    selected = format == option,
-                    onClick = { format = option },
-                )
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Divider()
-            Spacer(Modifier.height(10.dp))
-
-            FieldLabel("Save location")
-            Spacer(Modifier.height(6.dp))
-            // The reset sits inside the folder card, at its right end: one row
-            // for the whole choice, as the reference layout has it.
-            Row(
+        NoOverscroll {
+            Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.background)
-                    .border(1.dp, colors.input, RoundedCornerShape(8.dp))
-                    .clickable { onPickFolder() }
-                    .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .heightIn(max = maxContentHeight)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
             ) {
-                Icon(
-                    Icons.Filled.Folder,
-                    contentDescription = null,
-                    tint = colors.mutedForeground,
-                    modifier = Modifier.size(16.dp),
+                Text("Export", style = LemonType.heading, color = colors.foreground)
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "Rendered pages, written to the folder below.",
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
                 )
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        ExportLocation.label(settings.exportTreeUri, format),
-                        style = LemonType.body,
-                        color = colors.foreground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        if (settings.exportTreeUri.isBlank()) {
-                            "Tap to choose a folder"
-                        } else {
-                            "Tap to change"
+                Spacer(Modifier.height(14.dp))
+
+                FieldLabel("Pages")
+                Spacer(Modifier.height(4.dp))
+                ExportScope.values().forEach { option ->
+                    val available = ExportSelection.available(state.project, state.page, state.selectedPages, option)
+                    RadioRow(
+                        label = option.label,
+                        detail = when (option) {
+                            ExportScope.CURRENT_PAGE -> state.page?.label ?: "No page open"
+                            ExportScope.SELECTED_PAGES -> "${state.selectedPages.size} ticked in the rail"
+                            ExportScope.ALL_PAGES -> "${state.project?.pages?.size ?: 0} in this project"
                         },
-                        style = LemonType.tiny,
-                        color = colors.mutedForeground,
+                        selected = scope == option,
+                        enabled = available,
+                        onClick = { scope = option },
                     )
                 }
-                GhostIconButton(
-                    icon = Icons.Filled.Refresh,
-                    contentDescription = "Reset to default",
-                    enabled = settings.exportTreeUri.isNotBlank(),
-                    onClick = onResetFolder,
-                )
-            }
 
-            if (format == ExportFormat.IMAGES || format == ExportFormat.CBZ) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    DropdownField(
-                        value = imageFormat.label,
-                        options = ExportImageFormat.entries.map { it to it.label },
-                        modifier = Modifier.weight(1f),
-                        onSelect = { imageFormat = it },
+                Spacer(Modifier.height(10.dp))
+                Divider()
+                Spacer(Modifier.height(10.dp))
+
+                FieldLabel("Format")
+                Spacer(Modifier.height(4.dp))
+                ExportFormat.values().forEach { option ->
+                    RadioRow(
+                        label = option.label,
+                        detail = option.detail,
+                        selected = format == option,
+                        onClick = { format = option },
                     )
-                    if (imageFormat == ExportImageFormat.PNG) {
-                        // A PNG has no quality: Android ignores the number and
-                        // writes the same bytes, so say so instead of showing a
-                        // control that does nothing.
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Divider()
+                Spacer(Modifier.height(10.dp))
+
+                FieldLabel("Save location")
+                Spacer(Modifier.height(6.dp))
+                // The reset sits inside the folder card, at its right end: one row
+                // for the whole choice, as the reference layout has it.
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.background)
+                        .border(1.dp, colors.input, RoundedCornerShape(8.dp))
+                        .clickable { onPickFolder() }
+                        .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Filled.Folder,
+                        contentDescription = null,
+                        tint = colors.mutedForeground,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            "lossless",
+                            ExportLocation.label(settings.exportTreeUri, format),
+                            style = LemonType.body,
+                            color = colors.foreground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            if (settings.exportTreeUri.isBlank()) {
+                                "Tap to choose a folder"
+                            } else {
+                                "Tap to change"
+                            },
                             style = LemonType.tiny,
                             color = colors.mutedForeground,
                         )
-                    } else {
-                        NumberField(
-                            value = quality.toFloat(),
-                            onCommit = { quality = it.toInt().coerceIn(1, 100) },
-                            modifier = Modifier.width(64.dp),
-                            min = 1f,
-                            max = 100f,
+                    }
+                    GhostIconButton(
+                        icon = Icons.Filled.Refresh,
+                        contentDescription = "Reset to default",
+                        enabled = settings.exportTreeUri.isNotBlank(),
+                        onClick = onResetFolder,
+                    )
+                }
+
+                if (format == ExportFormat.IMAGES || format == ExportFormat.CBZ) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DropdownField(
+                            value = imageFormat.label,
+                            options = ExportImageFormat.entries.map { it to it.label },
+                            modifier = Modifier.weight(1f),
+                            onSelect = { imageFormat = it },
                         )
-                        Text("%", style = LemonType.tiny, color = colors.mutedForeground)
+                        if (imageFormat == ExportImageFormat.PNG) {
+                            // A PNG has no quality: Android ignores the number and
+                            // writes the same bytes, so say so instead of showing a
+                            // control that does nothing.
+                            Text(
+                                "lossless",
+                                style = LemonType.tiny,
+                                color = colors.mutedForeground,
+                            )
+                        } else {
+                            NumberField(
+                                value = quality.toFloat(),
+                                onCommit = { quality = it.toInt().coerceIn(1, 100) },
+                                modifier = Modifier.width(64.dp),
+                                min = 1f,
+                                max = 100f,
+                            )
+                            Text("%", style = LemonType.tiny, color = colors.mutedForeground)
+                        }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(14.dp))
-            PrimaryButton(
-                text = "Export",
-                enabled = ExportSelection.available(state.project, state.page, state.selectedPages, scope),
-                onClick = { onExport(format, scope, imageFormat, quality) },
-            )
-            Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(14.dp))
+                PrimaryButton(
+                    text = "Export",
+                    enabled = ExportSelection.available(state.project, state.page, state.selectedPages, scope),
+                    onClick = { onExport(format, scope, imageFormat, quality) },
+                )
+                Spacer(Modifier.height(28.dp))
+            }
         }
     }
 }

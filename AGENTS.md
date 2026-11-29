@@ -510,8 +510,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   left on. The title's X, the scrim and Back also close it. **Keep the title
   inside the scroll.** 1.14 moved it into a fixed header above the body; an
   upward drag that started on the title then reached the sheet instead of the
-  scroll and the bounce came back, so 1.15 put it back. The cost is that the X
+  scroll. The cost is that the X
   scrolls out of view with a long layer list, which is cheaper than the jitter.
+  **Sheet content scrolls without overscroll.** `NoOverscroll` (in
+  `ui/components`) provides `LocalOverscrollFactory = null` around each sheet's
+  `Column`: the Android 12+ stretch looks like the sheet fighting its own drag,
+  and it appears exactly when the content is scrollable — the type block with a
+  textbox selected is what made it reproducible. Do not remove that wrapper.
   Do not put the type
   block in its own fixed-height scroll pane again - it reads as a window and was
   rejected. The Cleanup row carries a trash button that clears the page's

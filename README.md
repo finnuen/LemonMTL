@@ -321,13 +321,22 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.16 — the sheet scroll no longer stretches
+
+- The Properties, Processing and Export sheets scroll **without the stretch
+  overscroll**. On Android 12+ the stretch is what the swipe felt like: with a
+  textbox selected the type block makes the content scrollable, so a swipe that
+  ran past the end stretched and sprang back while the sheet stayed put. With
+  nothing selected the content fits and there is nothing to stretch, which is
+  why it only happened then. `NoOverscroll` sets `LocalOverscrollFactory` to
+  null inside the sheet, so a scroll that ends simply stops.
+
 ### 1.15 — sheets settle again, and a tinted surround
 
 - The Properties and Processing titles went back inside the scroll. A fixed
   title row above the body made an up-swipe that started on the title reach the
-  modal sheet instead of the scroll, so the bounce from 1.12 came back; with the
-  title in the scroll the swipe is always the content's. The cost is that the X
-  scrolls out of view in a long layer list, which is the cheaper trade.
+  modal sheet instead of the scroll. The cost is that the X scrolls out of view
+  in a long layer list, which is the cheaper trade.
 - In light mode the canvas is a 15 % wash of the palette's primary over white
   rather than white, so a white page has a visible edge and the surround is
   still theme-coloured instead of a plain grey. Dark mode keeps a black
