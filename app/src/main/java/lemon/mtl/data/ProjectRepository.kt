@@ -361,8 +361,11 @@ class ProjectRepository(private val context: Context) {
     }
 
     fun create(name: String): Project {
-        val project = Project(id = newId("p"), name = name.ifBlank { "Untitled" }, createdAt = System.currentTimeMillis())
-        val dir = uniqueFolder(root(), safeName(project.name))
+        // The folder name is the project's name, so a clash gets " (2)" in both
+        // places; two projects with the same display name were otherwise
+        // indistinguishable in the list.
+        val dir = uniqueFolder(root(), safeName(name.ifBlank { "Untitled" }))
+        val project = Project(id = newId("p"), name = dir.name, createdAt = System.currentTimeMillis())
         folders[project.id] = dir
         save(project)
         return project

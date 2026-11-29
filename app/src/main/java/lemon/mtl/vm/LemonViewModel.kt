@@ -2489,7 +2489,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.bubbleThreshold != previous.bubbleThreshold) settings.bubbleThreshold = next.bubbleThreshold
         if (next.panelThreshold != previous.panelThreshold) settings.panelThreshold = next.panelThreshold
         if (next.threadMode != previous.threadMode) settings.threadModeName = next.threadMode.name
-        if (next.fontStack != previous.fontStack) settings.fontStack = next.fontStack.joinToString(",")
+        if (next.fontStack != previous.fontStack) {
+            // The state holds the derived chain (favourites + tail + system);
+            // only the tail is stored, or an unstarred favourite would stay in
+            // the fallback chain for ever.
+            val tail = next.fontStack.filter { it !in next.favoriteFonts && it != Fonts.SYSTEM }
+            settings.fontStack = tail.joinToString(",")
+        }
         if (next.brushSize != previous.brushSize) settings.brushSize = next.brushSize
         if (next.brushColor != previous.brushColor) settings.brushColor = next.brushColor
         if (next.exportTreeUri != previous.exportTreeUri) settings.exportTreeUri = next.exportTreeUri
