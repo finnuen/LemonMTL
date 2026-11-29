@@ -216,6 +216,28 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                 }
             }
         }
+        if (state.stopPrompt != null) {
+            AlertDialog(
+                onDismissRequest = vm::dismissStopPrompt,
+                title = { Text("Stop processing?", style = LemonType.heading) },
+                text = {
+                    Text(
+                        "Pages finished so far are kept. A stopped run cannot be resumed — " +
+                            "pause it instead if you want to come back later.",
+                        style = LemonType.body,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = vm::confirmStop) {
+                        Text("Stop", color = colors.destructive)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = vm::dismissStopPrompt) { Text("Cancel") }
+                },
+                containerColor = colors.popover,
+            )
+        }
         update.available?.let { available ->
             AlertDialog(
                 onDismissRequest = vm::dismissUpdate,

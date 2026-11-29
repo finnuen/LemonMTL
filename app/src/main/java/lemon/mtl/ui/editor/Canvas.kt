@@ -99,6 +99,8 @@ fun EditorCanvas(
     brushColor: Long,
     brushSize: Float,
     showBorders: Boolean,
+    /** Opacity of the cleanup overlay on the canvas (a view setting). */
+    cleanupOpacity: Float = 1f,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
@@ -119,6 +121,7 @@ fun EditorCanvas(
         interaction.hiddenLayerId,
         state.hideAllLayers,
         page.cleanupVisible,
+        cleanupOpacity,
         fontRevision,
     ) {
         // Hide-all is a peek at the artwork: the composite is built without
@@ -135,6 +138,7 @@ fun EditorCanvas(
                 fontStack,
                 interaction.hiddenLayerId,
                 textDefaults,
+                cleanupOpacity,
             )
         }
         composite.publish(rendered)

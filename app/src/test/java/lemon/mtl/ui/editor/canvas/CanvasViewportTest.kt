@@ -67,11 +67,11 @@ class CanvasViewportTest {
     }
 
     @Test
-    fun `focusOn centres the box and never zooms out for a small box`() {
+    fun `focusOn caps a small box at 250 percent`() {
         val viewport = viewport()
         viewport.focusOn(Rect(100f, 100f, 200f, 200f))
-        // Fitting a 100 px box into the view would need more than the 4x cap.
-        assertEquals(4f, viewport.scale, 0.001f)
+        // Fitting a 100 px box into the view would need more than the 2.5x cap.
+        assertEquals(2.5f, viewport.scale, 0.001f)
         val centre = viewport.toScreen(Offset(150f, 150f))
         assertEquals(500f, centre.x, 0.5f)
         assertEquals(500f, centre.y, 0.5f)

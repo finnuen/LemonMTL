@@ -245,7 +245,7 @@ fun EditorScreen(
                 onRun = vm::run,
                 onPause = vm::pauseOpenRun,
                 onResume = vm::resumeOpenRun,
-                onStop = vm::stop,
+                onStop = vm::requestStopOpenRun,
             )
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -262,6 +262,7 @@ fun EditorScreen(
                         textDefaults = textDefaults,
                         viewport = viewport,
                         editingId = editingId,
+    cleanupOpacity = settings.cleanupOpacity,
                         onSelect = { id, additive -> vm.selectText(id, additive) },
                         onStartEdit = { id ->
                             val current = state.page
@@ -297,7 +298,7 @@ fun EditorScreen(
                 // must not resize the canvas or nudge the page.
                 ProcessingStrip(
                     entries = state.activity,
-                    onStop = vm::stopActivity,
+                    onStop = vm::requestStop,
                     onPause = vm::pauseRun,
                     onResume = vm::resumeRun,
                     onDismiss = vm::dismissActivity,
@@ -352,6 +353,10 @@ fun EditorScreen(
                         color = settings.brushColor,
                         onSize = { size -> vm.updateSettings { it.copy(brushSize = size) } },
                         onColor = vm::setBrushColor,
+                        cleanupOpacity = settings.cleanupOpacity,
+                        onCleanupOpacity = { value ->
+                            vm.updateSettings { it.copy(cleanupOpacity = value) }
+                        },
                     )
                 }
 
@@ -551,14 +556,25 @@ private fun RunBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        RunControl(runStatus, onRun, onPause, onResume, onStop)
+        RunControl(
+            status = runStatus,
+            enabled = stages.isNotEmpty(),
+            onRun = onRun,
+            onPause = onPause,
+            onResume = onResume,
+            onStop = onStop,
+        )
     }
 }
 
-/** Run, or Stop | Pause / Stop | Paused, at twice a normal button's width. */
+/**
+ * Run, or Stop | Pause / Stop | Paused, at twice a normal button's width.
+ * [enabled] is false when no stage is ticked: there is nothing to run.
+ */
 @Composable
 private fun RunControl(
     status: RunStatus,
+    enabled: Boolean,
     onRun: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -615,19 +631,22 @@ private fun RunControl(
                 .width(width)
                 .height(30.dp)
                 .clip(shape)
-                .background(colors.primary.copy(alpha = 0.85f))
-                .clickable { onRun() },
+                .background(if (enabled) colors.primary.copy(alpha = 0.85f) else colors.muted)
+                .then(
+                    if (enabled) Modifier.clickable { onRun() } else Modifier,
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
+            val foreground = if (enabled) colors.primaryForeground else colors.mutedForeground
             Icon(
                 Icons.Filled.PlayArrow,
                 contentDescription = "Run",
-                tint = colors.primaryForeground,
+                tint = foreground,
                 modifier = Modifier.size(14.dp),
             )
             Spacer(Modifier.width(4.dp))
-            Text("Run", style = LemonType.label, color = colors.primaryForeground)
+            Text("Run", style = LemonType.label, color = foreground)
         }
     }
 }

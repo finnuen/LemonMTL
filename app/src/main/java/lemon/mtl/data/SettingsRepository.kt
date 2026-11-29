@@ -250,6 +250,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean("show_text_borders", false)
         set(value) = prefs.edit().putBoolean("show_text_borders", value).apply()
 
+    /** Opacity of the cleanup overlay on the canvas; 0.8 by default. */
+    var cleanupOpacity: Float
+        get() = prefs.getFloat("cleanup_opacity", 0.8f)
+        set(value) = prefs.edit().putFloat("cleanup_opacity", value).apply()
+
     /** Fill solid balloons and flat boxes from their background before LaMa. */
     var smartFlatFill: Boolean
         get() = prefs.getBoolean("smart_flat_fill", true)

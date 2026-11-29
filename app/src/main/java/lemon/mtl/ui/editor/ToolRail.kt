@@ -22,8 +22,14 @@ import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -159,11 +165,14 @@ fun BrushBar(
     color: Long,
     onSize: (Float) -> Unit,
     onColor: (Long) -> Unit,
+    cleanupOpacity: Float = 0.8f,
+    onCleanupOpacity: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
     val showSize = tool != Tool.PICKER
     val showColor = tool == Tool.BRUSH || tool == Tool.PICKER
+    val showCleanup = tool == Tool.ERASER || tool == Tool.REMOVE
     val index = BRUSH_STEPS.indexOfFirst { it >= size }.let { if (it < 0) BRUSH_STEPS.lastIndex else it }
     Row(
         modifier
@@ -188,6 +197,33 @@ fun BrushBar(
         }
         if (tool == Tool.PICKER) {
             Text("Hold to pick", style = LemonType.tiny, color = colors.mutedForeground)
+        }
+        if (showCleanup) {
+            // Right of the size: how strongly the cleanup layer sits over the
+            // artwork, so the fills can be judged against the page beneath.
+            Text("Cleanup", style = LemonType.tiny, color = colors.mutedForeground)
+            var draft by remember(cleanupOpacity) { mutableFloatStateOf(cleanupOpacity) }
+            Slider(
+                value = draft,
+                onValueChange = { draft = it },
+                onValueChangeFinished = { onCleanupOpacity(draft) },
+                valueRange = 0f..1f,
+                modifier = Modifier
+                    .width(92.dp)
+                    .height(28.dp),
+                colors = SliderDefaults.colors(
+                    thumbColor = colors.primary,
+                    activeTrackColor = colors.primary,
+                    inactiveTrackColor = colors.muted,
+                ),
+            )
+            Text(
+                "${(draft * 100).toInt()}%",
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+                modifier = Modifier.width(34.dp),
+                textAlign = TextAlign.End,
+            )
         }
         if (showColor) {
             ColorRow(

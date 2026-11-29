@@ -144,7 +144,7 @@ fun StartScreen(
         if (state.activity.isNotEmpty()) {
             ProcessingStrip(
                 entries = state.activity,
-                onStop = vm::stopActivity,
+                onStop = vm::requestStop,
                 onPause = vm::pauseRun,
                 onResume = vm::resumeRun,
                 onDismiss = vm::dismissActivity,
@@ -265,7 +265,7 @@ fun StartScreen(
                     PrimaryButton(
                         text = "Run",
                         icon = Icons.Filled.PlayArrow,
-                        enabled = selected.isNotEmpty(),
+                        enabled = selected.isNotEmpty() && state.stages.isNotEmpty(),
                         modifier = Modifier.weight(1f),
                         onClick = { showRunSheet = true },
                     )

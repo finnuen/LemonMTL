@@ -249,6 +249,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             defaultBorderWidth = settings.defaultBorderWidth,
             minFontSize = settings.minFontSize,
             showTextBorders = settings.showTextBorders,
+        cleanupOpacity = settings.cleanupOpacity,
             smartFlatFill = settings.smartFlatFill,
             favoriteFonts = settings.favoriteFontList(),
             localFonts = settings.localFontList(),
@@ -1783,6 +1784,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         finishSession(session, ActivityState.STOPPED)
     }
 
+    /** The band's Stop asks first: stopping loses the place, pausing does not. */
+    fun requestStop(entryId: String) {
+        if (entryId == modelActivityId) {
+            stopActivity(entryId)
+            return
+        }
+        if (synchronized(sessions) { sessions.none { it.id == entryId } }) return
+        _state.value = _state.value.copy(stopPrompt = entryId)
+    }
+
+    /** The run bar's Stop: the open project's session, confirmed first. */
+    fun requestStopOpenRun() {
+        _state.value.project?.id?.let { sessionFor(it) }?.let { requestStop(it.id) }
+    }
+
+    fun dismissStopPrompt() {
+        _state.value = _state.value.copy(stopPrompt = null)
+    }
+
+    fun confirmStop() {
+        val id = _state.value.stopPrompt ?: return
+        _state.value = _state.value.copy(stopPrompt = null)
+        stopRun(id)
+    }
+
     /** The strip's Stop: a run, or the banner's model download. */
     fun stopActivity(entryId: String) {
         if (entryId == modelActivityId) {
@@ -1882,16 +1908,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (_state.value.selectedTexts.isEmpty()) emptyList() else listOfNotNull(_state.value.page)
         Scope.SELECTED_PAGES -> project.pages.filter { it.id in _state.value.selectedPages }
         Scope.PROJECT -> project.pages
-    }
-
-    /** The run bar's Stop: the open project's run, if it has one. */
-    fun stop() {
-        val session = _state.value.project?.id?.let { sessionFor(it) }
-        if (session != null) {
-            stopRun(session.id)
-        } else {
-            stopProjectWork()
-        }
     }
 
     /** The wide button's Pause half. */
@@ -2252,6 +2268,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         settings.defaultBorderWidth = next.defaultBorderWidth
         settings.minFontSize = next.minFontSize
         settings.showTextBorders = next.showTextBorders
+        settings.cleanupOpacity = next.cleanupOpacity
         settings.smartFlatFill = next.smartFlatFill
         settings.favoriteFonts = next.favoriteFonts.joinToString(",")
         settings.localFonts = next.localFonts.joinToString("\n") {

@@ -65,6 +65,7 @@ class CanvasComposite(val width: Int, val height: Int) {
         fontStack: List<String>,
         hiddenTextId: String?,
         defaults: TextDefaults,
+        cleanupAlpha: Float = 1f,
     ): Rendered {
         val back = if (front == 0) 1 else 0
         val target = buffer(back)
@@ -81,6 +82,7 @@ class CanvasComposite(val width: Int, val height: Int) {
             hiddenTextId,
             defaults = defaults,
             hits = hits,
+            cleanupAlpha = cleanupAlpha,
         )
         return Rendered(back, hits)
     }

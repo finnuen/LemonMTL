@@ -320,7 +320,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   project does too. Starting or resuming a run marks the one that was running
   `autoPaused`, and finishing it resumes that session automatically (a queue).
   `stopRun`/`stop` are per session; `shutdown` cancels the jobs but leaves the
-  log, so closing the app is a pause.
+  log, so closing the app is a pause. **Stop asks first**: the bar and the strip
+  call `requestStop`/`requestStopOpenRun`, which set `UiState.stopPrompt`;
+  `LemonApp` shows the dialog and `confirmStop` calls `stopRun`. Pause never
+  asks. A model download's Stop in the strip is immediate.
 - **Run log and indicators.** `data/RunLog.kt` writes `Lemon MTL/runs.json`
   (plans, stages, the `project/page` keys already finished) on start and after
   every page, so a process killed mid-run leaves a record. `restoreRuns()` at
@@ -430,6 +433,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   text editor. `focusOn(rect)` centres a box; the width may use 78% of the
   view, but the height is capped at 80% and the cap wins even when that means
   zooming out, so a tall box never reaches the title bar or the inline editor.
+  It also caps the zoom at **2.5 (250 %)**: a small box used to jump to 400 %
+  and fill the screen.
 - **Tap selects the drawn text.** The canvas asks `host.textAt` before
   `Selection.hitTest`: `hitText` tests the finger against the line/column
   rectangles in `CanvasComposite.textHits`, which `PageRenderer.draw` records
@@ -550,6 +555,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   visible textbox; the selected layer keeps the solid chrome and grips. It used
   to be a fixed red, which looked like the rose theme in every palette; do not
   hardcode it again. It is a view setting, persisted like the other preferences.
+- **Cleanup opacity.** `settings.cleanupOpacity` (default 0.8) is how strongly
+  the cleanup overlay is drawn over the artwork. `BrushBar` shows its slider for
+  the eraser and the remove brush, right of the size, and writes it on release;
+  `EditorCanvas` passes it to `CanvasComposite.render`, which hands it to
+  `PageRenderer.draw` as `cleanupAlpha`. Only the canvas uses it — an export
+  draws the overlay at full strength, so the page a reader gets is the page that
+  was cleaned. The slider's draft is local; do not write the setting on every
+  drag.
 - **Multi-select in Properties.** A layer row selects that layer; the tick on
   its left adds or removes it, exactly like a page tick. **Select all** and
   **Deselect all** (layers, and the same control in the pages rail) mean "all

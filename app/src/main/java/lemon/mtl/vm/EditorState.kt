@@ -43,6 +43,8 @@ data class UiState(
     val runStatus: RunStatus = RunStatus.IDLE,
     /** Projects that have a run, for the row indicator on the project list. */
     val runIndicators: Map<String, RunStatus> = emptyMap(),
+    /** A run waiting for the "Stop processing?" confirmation. */
+    val stopPrompt: String? = null,
     val undoDepth: Int = 0,
     val redoDepth: Int = 0,
     val message: String? = null,
@@ -114,6 +116,8 @@ data class SettingsState(
     val minFontSize: Float = 0f,
     /** Draw an outline around every textbox, not only the selected one. */
     val showTextBorders: Boolean = false,
+    /** How strongly the cleanup overlay is drawn on the canvas; 0.8 by default. */
+    val cleanupOpacity: Float = 0.8f,
     /** Fill solid balloons and flat boxes without running the neural inpainter. */
     val smartFlatFill: Boolean = true,
     /** Fonts starred in the font picker; they sort to the top. */

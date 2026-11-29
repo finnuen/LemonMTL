@@ -67,7 +67,7 @@ class CanvasViewport {
      * than the cap is never zoomed out (a box bigger than the view stays at its
      * current scale). Used by the inline text editor.
      */
-    fun focusOn(rect: Rect, maxScale: Float = 4f) {
+    fun focusOn(rect: Rect, maxScale: Float = 2.5f) {
         if (viewSize.width <= 0f || viewSize.height <= 0f) return
         val width = rect.width.coerceAtLeast(1f)
         val height = rect.height.coerceAtLeast(1f)

@@ -325,23 +325,53 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.29 — stop asks first, cleanup opacity, a smaller edit zoom
+
+- **Stop asks first.** Stopping loses the run's place, so both Stop buttons raise
+  a "Stop processing?" dialog (Cancel / Stop); Pause needs none. The prompt is
+  `UiState.stopPrompt`, shown by `LemonApp`.
+- **The Run button dims when no stage is ticked** — on the canvas and on the
+  project list — because there would be nothing to run.
+- **Cleanup opacity.** With the eraser or the remove brush selected, the strip
+  shows a **Cleanup** slider right of the size: how strongly the cleanup layer
+  is drawn over the artwork. Default **80 %**, saved with the other settings and
+  applied on screen only (exports use the overlay at full strength).
+- **The inline editor zooms at most to 250 %** (`CanvasViewport.focusOn`'s
+  `maxScale = 2.5f`); a small box no longer fills the screen when it opens.
+
+### 1.28 — only Stop stops
+
+- **Close project** no longer warns: leaving a project keeps its run, so the
+  drawer and the system Back button return to the list immediately. Only Stop
+  ends a run.
+- **Close Lemon MTL** still confirms, and closing the app **pauses** rather than
+  stops: the run log stays and the project comes back as Paused.
+- **Runs queue.** Opening another project does not disturb a run. Starting a run
+  there pauses the running one, and finishing it resumes that one automatically.
+- **The project page's buttons** are two rows of two (Create/Import, then
+  Export/Run); four in a row cropped the labels.
+- **Resuming a paused run** marks it Running immediately, instead of showing
+  Paused until the next page boundary.
+- **The strip's Stop** is a square Stop glyph, spaced from Pause/Resume, so it is
+  not a mis-tap on the button beside it.
+
 ### 1.27 — pause, resume, and running from the project list
 
 - **Pause.** The run bar's right side is twice as wide as before and reads
   **Run**, then **Stop | Pause** while a run goes, and **Stop | Paused** when it
   is paused. A pause lands at the next page boundary, so no native inference is
   cut in half. The strip's Pause/Play and Stop do the same per run.
-- **Close project** no longer warns: leaving a project keeps its run, so the
-  drawer and the system Back button return to the list immediately. **Close
-  Lemon MTL** still confirms, and closing the app **pauses** rather than stops:
-  the run log stays and the project comes back as Paused. Only Stop ends a run.
-- **Runs queue.** Opening another project does not disturb a run. Starting a run
-  there pauses the running one, and finishing it resumes that one automatically.
-- **Run from the project list.** A **Run** button (two rows of two with Create,
-  Import, Export) opens
-  the processing sheet without Scope; the ticked stages run on every ticked
-  project, one after another, and the sheet's button reads **Run ticked stages
-  on selected projects**. Rows show Running / Paused / Queued while it goes.
+- **Runs live on.** Leaving a project does not end its run; the project list
+  shows it in the strip and the row says Running / Paused. Any number of runs may
+  stay paused; one runs at a time.
+- **The run log.** Every finished page is written to `Lemon MTL/runs.json`. If
+  Android kills the app, the next launch shows the project as **Paused** and
+  Resume continues from the first unfinished page (the page in flight is
+  redone).
+- **Run from the project list.** A **Run** button opens the processing sheet
+  without Scope; the ticked stages run on every ticked project, one after
+  another, and the sheet's button reads **Run ticked stages on selected
+  projects**. Rows show Running / Paused / Queued while it goes.
 - **The Border switch moved** to the page bar, opposite the hide eye, as a
   dashed-square toggle; the run bar is now the scope, the stages and the wide
   run control.

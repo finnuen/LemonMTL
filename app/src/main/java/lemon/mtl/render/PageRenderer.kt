@@ -56,12 +56,16 @@ object PageRenderer {
         overflow: MutableSet<String>? = null,
         defaults: TextDefaults = TextDefaults(),
         hits: MutableMap<String, TextHit>? = null,
+        /** Opacity of the cleanup overlay on screen; 1 for an export. */
+        cleanupAlpha: Float = 1f,
     ) {
         if (source != null) {
             canvas.drawBitmap(source, null, RectF(0f, 0f, page.width.toFloat(), page.height.toFloat()), null)
         }
         if (cleanup != null) {
-            canvas.drawBitmap(cleanup, null, RectF(0f, 0f, page.width.toFloat(), page.height.toFloat()), null)
+            val alpha = (cleanupAlpha.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
+            val paint = Paint().apply { this.alpha = alpha }
+            canvas.drawBitmap(cleanup, null, RectF(0f, 0f, page.width.toFloat(), page.height.toFloat()), paint)
         }
         for (layer in page.text) {
             if (!layer.visible || layer.id == hiddenTextId) continue
