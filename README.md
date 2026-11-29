@@ -325,6 +325,30 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.27 — pause, resume, and running from the project list
+
+- **Pause.** The run bar's right side is twice as wide as before and reads
+  **Run**, then **Stop | Pause** while a run goes, and **Stop | Paused** when it
+  is paused. A pause lands at the next page boundary, so no native inference is
+  cut in half. The strip's Pause/Play and Stop do the same per run.
+- **Runs live on.** Leaving a project no longer ends its run; the project list
+  shows it in the strip and the row says Running / Paused. Opening another
+  project pauses the running one, and starting another run pauses it too — one
+  run touches the models at a time, any number may stay paused.
+- **The run log.** Every finished page is written to `Lemon MTL/runs.json`. If
+  Android kills the app, the next launch shows the project as **Paused** and
+  Resume continues from the first unfinished page (the page in flight is
+  redone). *Close Lemon MTL* clears the log and stops everything.
+- **Run from the project list.** A **Run** button beside Import/Export opens
+  the processing sheet without Scope; the ticked stages run on every ticked
+  project, one after another, and the sheet's button reads **Run ticked stages
+  on selected projects**. Rows show Running / Paused / Queued while it goes.
+- **The Border switch moved** to the page bar, opposite the hide eye, as a
+  dashed-square toggle; the run bar is now the scope, the stages and the wide
+  run control.
+- Scope still selects what the editor's Run processes; a selected-textbox run
+  is short and is not written to the log.
+
 ### 1.26 — the model download survives the project
 
 - A model download started from the project page's banner keeps running when a

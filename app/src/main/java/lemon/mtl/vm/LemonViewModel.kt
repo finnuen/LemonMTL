@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import lemon.mtl.BuildConfig
@@ -27,6 +28,9 @@ import lemon.mtl.ai.cleanCredential
 import lemon.mtl.data.ColorHistory
 import lemon.mtl.data.ImportRepository
 import lemon.mtl.data.ProjectRepository
+import lemon.mtl.data.RunLog
+import lemon.mtl.data.SavedPlan
+import lemon.mtl.data.SavedRun
 import lemon.mtl.data.SettingsRepository
 import lemon.mtl.data.StrokePainter
 import lemon.mtl.data.UpdateChecker
@@ -83,6 +87,36 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** A project edit plus the text selection that was in force at the time. */
     private data class EditSnapshot(val project: Project, val selected: Set<String>)
 
+    /** One project's share of a run. */
+    private class RunPlan(
+        val projectId: String,
+        val projectName: String,
+        val pageIds: List<String>,
+        val textIds: Set<String>? = null,
+    )
+
+    /**
+     * A run and everything needed to pause it or pick it up after Android killed
+     * the process. One session may run; others stay paused. The page in flight
+     * when a pause is requested finishes — the native engines are never held
+     * across a pause point.
+     */
+    private class RunSession(
+        val id: String,
+        val plans: List<RunPlan>,
+        val stages: Set<Stage>,
+        @Volatile var paused: Boolean = false,
+        @Volatile var stopped: Boolean = false,
+        @Volatile var atGate: Boolean = false,
+        var job: Job? = null,
+        val finished: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
+    ) {
+        val total: Int get() = plans.sumOf { it.pageIds.size }
+        /** A textbox run is short and not worth a log entry to resume. */
+        val loggable: Boolean get() = plans.all { it.textIds == null }
+        fun key(projectId: String, pageId: String): String = "$projectId/$pageId"
+    }
+
     private val history = History<EditSnapshot>(limit = 100)
 
     private val _state = MutableStateFlow(UiState())
@@ -95,8 +129,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     val update: StateFlow<UpdateState> = _update.asStateFlow()
 
     private var saveJob: Job? = null
-    private var runJob: Job? = null
-    private var runActivityId: String? = null
+    private val sessions = mutableListOf<RunSession>()
+    @Volatile
+    private var activeSessionId: String? = null
+    /** Serialises starting and resuming, so two runs cannot begin together. */
+    private val runGate = kotlinx.coroutines.sync.Mutex()
     private var pageJob: Job? = null
     private var pageActivityId: String? = null
     private var exportJob: Job? = null
@@ -126,6 +163,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // ever shown, and a failure stays silent.
         checkForUpdate()
         refreshProjects()
+        // A run the process died in becomes a paused session, so the project
+        // row says Paused and it can resume from the first unfinished page.
+        viewModelScope.launch(Dispatchers.IO) { restoreRuns() }
         // Restores Lemon MTL/Fonts/fonts.txt from a previous install, if any.
         migrateLocalFonts()
         // Nothing is bundled, so the two faces a fresh install typesets with
@@ -351,17 +391,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openProject(project: Project) {
         history.clear()
-        // A model download is not project work: it keeps running when a project
-        // opens, so its strip entry stays (the editor has no banner for it).
-        val download = _state.value.activity.firstOrNull { it.id == modelActivityId }
         _state.value = _state.value.copy(
             project = project,
             activePageId = project.pages.firstOrNull()?.id,
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
-            activity = listOfNotNull(download),
             error = null,
         )
+        // Opening another project pauses the run that was going: only one run
+        // touches the models at a time, and this is the project on screen now.
+        // Leaving to the list does not pause anything.
+        sessions.firstOrNull { session ->
+            session.job?.isActive == true && session.plans.none { plan -> plan.projectId == project.id }
+        }?.let { pauseRun(it.id) }
+        publishRuns()
         syncHistory()
         // Overlays replaced during the last session are no longer reachable by
         // undo (history is cleared above), so this is the moment to drop them.
@@ -382,9 +425,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         exportJob = null
         exportActivityId?.let { finishActivity(it, ActivityState.STOPPED, "Stopped") }
         exportActivityId = null
-        if (downloadJob?.isActive != true) ProcessingService.stop(getApplication())
+        val runActive = synchronized(sessions) { sessions.any { it.job?.isActive == true } }
+        if (downloadJob?.isActive != true && !runActive) ProcessingService.stop(getApplication())
         saveNow()
         _state.value = _state.value.copy(project = null, activePageId = null, selectedPages = emptySet(), selectedTexts = emptySet())
+        publishRuns()
         history.clear()
         syncHistory()
         refreshProjects()
@@ -397,8 +442,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun shutdown(onDone: () -> Unit) {
         cancelled = true
-        runJob?.cancel()
-        runJob = null
+        synchronized(sessions) {
+            for (session in sessions) {
+                session.stopped = true
+                session.paused = false
+                session.job?.cancel()
+            }
+            sessions.clear()
+        }
+        activeSessionId = null
         pageJob?.cancel()
         pageJob = null
         exportJob?.cancel()
@@ -406,14 +458,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         downloadJob?.cancel()
         downloadJob = null
         modelActivityId = null
-        runActivityId = null
         pageActivityId = null
         exportActivityId = null
         ProcessingService.stop(getApplication())
         saveJob?.cancel()
         val project = _state.value.project
         viewModelScope.launch {
-            if (project != null) withContext(Dispatchers.IO) { projects.save(project) }
+            withContext(Dispatchers.IO) {
+                if (project != null) projects.save(project)
+                // A deliberate close is not a pause: nothing is left to resume.
+                RunLog.write(projects.storageRoot(), emptyList())
+            }
             onDone()
         }
     }
@@ -1429,74 +1484,385 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         note?.let { _state.value = _state.value.copy(message = it) }
         recordUndo()
         cancelled = false
-        val entry = ActivityEntry(newId("a"), "Processing ${pages.size} page(s)", state = ActivityState.RUNNING)
-        addActivity(entry)
-        runActivityId = entry.id
-        _state.value = _state.value.copy(running = true)
-        // Foreground service: keeps the process alive in the background and
-        // shows the same progress the activity card does.
-        ProcessingService.start(
-            getApplication(),
-            "Lemon MTL · Processing",
-            "${pages.size} page(s) queued",
-        )
-        runJob = viewModelScope.launch {
-            val result = runCatching {
-                if (!ensureModelsFor(stages, entry)) {
-                    throw IllegalStateException("Run stopped: the models it needs are not downloaded yet.")
-                }
-                pipeline.run(
-                    project = _state.value.project ?: project,
-                    pages = pages,
-                    stages = stages,
-                    textIds = textIds,
-                    onProgress = { progress ->
-                        val fraction = progress.fraction.coerceIn(0f, 1f)
-                        updateActivity(entry.id) {
-                            it.copy(
-                                title = "${progress.stage.label} · ${progress.message}",
-                                progress = fraction,
-                            )
-                        }
-                        notifyProgress(
-                            title = "Lemon MTL · ${progress.stage.label}",
-                            text = progress.message,
-                            progress = (fraction * 100).toInt(),
-                        )
-                    },
-                    isCancelled = { cancelled },
-                    onPageUpdated = { page ->
-                        _state.value.project?.let { current ->
-                            _state.value = _state.value.copy(
-                                project = current.copy(pages = current.pages.map { if (it.id == page.id) page else it }),
-                            )
-                        }
-                    },
+        launchRun(listOf(RunPlan(project.id, project.name, pages.map { it.id }, textIds)), stages)
+    }
+
+    // ---- runs -------------------------------------------------------------
+
+    private fun sessionFor(projectId: String): RunSession? =
+        synchronized(sessions) { sessions.firstOrNull { session -> session.plans.any { it.projectId == projectId } } }
+
+    private fun titleFor(session: RunSession): String =
+        if (session.plans.size == 1) {
+            "Processing ${session.plans.first().projectName}"
+        } else {
+            "Processing ${session.plans.size} projects"
+        }
+
+    /** The project page's Run: every ticked project, one after another. */
+    fun runProjects(projectIds: Set<String>) {
+        if (projectIds.isEmpty()) {
+            _state.value = _state.value.copy(error = "Tick at least one project first.")
+            return
+        }
+        val stages = validatedStages(_state.value.stages) ?: return
+        val plans = projects.list()
+            .filter { it.id in projectIds }
+            .map { RunPlan(it.id, it.name, it.pages.map { page -> page.id }) }
+            .filter { it.pageIds.isNotEmpty() }
+        if (plans.isEmpty()) {
+            _state.value = _state.value.copy(error = "The ticked projects have no pages yet.")
+            return
+        }
+        launchRun(plans, stages)
+    }
+
+    /**
+     * The missing-key rule for the project page's Run. The canvas Run applies
+     * the same rule inline, with a message about the open project.
+     */
+    private fun validatedStages(requested: Set<Stage>): Set<Stage>? {
+        if (requested.isEmpty()) {
+            _state.value = _state.value.copy(error = "Tick at least one stage first.")
+            return null
+        }
+        val provider = Provider.from(_settings.value.provider)
+        var stages = requested
+        if (Stage.TRANSLATION in stages && provider != Provider.CUSTOM && _settings.value.geminiKey.isBlank()) {
+            stages = stages - Stage.TRANSLATION
+            if (stages.isEmpty()) {
+                _state.value = _state.value.copy(
+                    error = "${provider.label} API key is missing, so there is nothing to run. Add one in Settings → Provider.",
                 )
+                return null
             }
-            result.onSuccess { updated ->
-                ProcessingService.stop(getApplication())
-                runActivityId = null
-                if (!cancelled) playCompletion("Processing finished")
-                val open = _state.value.project
-                if (open != null && open.id == updated.id) {
-                    _state.value = _state.value.copy(project = updated, running = false)
-                    saveNow()
-                } else {
-                    // The run outlived the project view (the user went back to
-                    // the start screen); refresh the list instead of reopening.
-                    _state.value = _state.value.copy(running = false)
-                    refreshProjects()
-                }
-                finishActivity(entry.id, if (cancelled) ActivityState.STOPPED else ActivityState.DONE, "")
-            }.onFailure { error ->
-                ProcessingService.stop(getApplication())
-                runActivityId = null
-                if (error is kotlinx.coroutines.CancellationException) return@launch
-                _state.value = _state.value.copy(running = false, error = error.message ?: "Processing failed")
-                finishActivity(entry.id, ActivityState.FAILED, error.message ?: "Processing failed")
+            _state.value = _state.value.copy(
+                message = "${provider.label} API key is missing; running the selected stages except translation.",
+            )
+        }
+        return stages
+    }
+
+    private fun launchRun(plans: List<RunPlan>, stages: Set<Stage>) {
+        val session = RunSession(newId("run"), plans, stages)
+        synchronized(sessions) { sessions += session }
+        persistRuns()
+        val entry = ActivityEntry(session.id, titleFor(session), state = ActivityState.RUNNING, pausable = true)
+        addActivity(entry)
+        publishRuns()
+        session.job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                startWhenFree(session)
+                if (session.stopped) return@launch
+                execute(session, entry)
+                finishSession(session, ActivityState.DONE)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                finishSession(session, ActivityState.STOPPED)
+                throw cancel
+            } catch (error: Throwable) {
+                _state.value = _state.value.copy(error = error.message ?: "Processing failed")
+                finishSession(session, ActivityState.FAILED, error.message ?: "Processing failed")
             }
         }
+        // Start only once the Job is stored: startWhenFree publishes the run
+        // state and must see a non-null job, or the bar reads Paused at once.
+        session.job?.start()
+    }
+
+    /**
+     * Waits until no other session is running, pausing it first. Only one run
+     * touches the shared native engines at a time; a paused run waits at a
+     * page boundary, not inside one.
+     */
+    private suspend fun startWhenFree(session: RunSession) {
+        runGate.withLock {
+            pauseActive(session.id)
+            if (session.stopped) return@withLock
+            activeSessionId = session.id
+            session.paused = false
+            updateEntryState(session.id, ActivityState.RUNNING)
+            publishRuns()
+        }
+    }
+
+    /**
+     * Asks the running session to stop at its next page and waits until it is
+     * there (or gone). Called from the start/resume coroutines, never the UI.
+     */
+    private suspend fun pauseActive(exceptSessionId: String) {
+        val active = activeSessionId?.let { id ->
+            synchronized(sessions) { sessions.firstOrNull { it.id == id } }
+        }
+        if (active == null || active.id == exceptSessionId || active.job?.isActive != true) return
+        active.paused = true
+        updateEntryState(active.id, ActivityState.PAUSED)
+        publishRuns()
+        while (active.job?.isActive == true && !active.atGate) delay(50)
+    }
+
+    /**
+     * The pause gate inside the pipeline: blocks between pages and before the
+     * batched translation, so no native session is held while paused.
+     */
+    private suspend fun pausePoint(session: RunSession) {
+        if (!session.paused) return
+        session.atGate = true
+        if (activeSessionId == session.id) activeSessionId = null
+        updateEntryState(session.id, ActivityState.PAUSED)
+        publishRuns()
+        try {
+            while (session.paused && !session.stopped) delay(150)
+        } finally {
+            session.atGate = false
+        }
+        if (!session.stopped) {
+            activeSessionId = session.id
+            updateEntryState(session.id, ActivityState.RUNNING)
+            publishRuns()
+        }
+    }
+
+    private fun loadProject(projectId: String): Project? {
+        val open = _state.value.project
+        if (open?.id == projectId) return open
+        return projects.list().firstOrNull { it.id == projectId }
+    }
+
+    private suspend fun execute(session: RunSession, entry: ActivityEntry) {
+        val app = getApplication<Application>()
+        ProcessingService.start(app, "Lemon MTL · Processing", titleFor(session))
+        if (!ensureModelsFor(session.stages, entry)) {
+            throw IllegalStateException("Run stopped: the models it needs are not downloaded yet.")
+        }
+        val total = session.total.coerceAtLeast(1)
+        // Everything finished but translation left over: resume only that.
+        val remainingPages = session.plans.sumOf { plan ->
+            plan.pageIds.count { session.key(plan.projectId, it) !in session.finished }
+        }
+        val translationOnly = remainingPages == 0 && session.finished.isNotEmpty() &&
+            Stage.TRANSLATION in session.stages
+        var done = if (translationOnly) 0 else session.finished.size
+        for (plan in session.plans) {
+            if (session.stopped) return
+            val project = loadProject(plan.projectId) ?: continue
+            val remaining = project.pages.filter { session.key(plan.projectId, it.id) !in session.finished }
+            val stages = if (translationOnly) setOf(Stage.TRANSLATION) else session.stages
+            val pages = if (translationOnly) project.pages.filter { it.id in plan.pageIds } else remaining
+            if (pages.isEmpty()) continue
+            val updated = pipeline.run(
+                project = project,
+                pages = pages,
+                stages = stages,
+                textIds = if (translationOnly) null else plan.textIds,
+                onProgress = { progress ->
+                    val fraction = progress.fraction.coerceIn(0f, 1f)
+                    val overall = ((done + fraction * pages.size) / total).coerceIn(0f, 1f)
+                    updateActivity(entry.id) {
+                        it.copy(
+                            title = if (session.plans.size > 1) {
+                                "${plan.projectName} · ${progress.stage.label}"
+                            } else {
+                                "${progress.stage.label} · ${progress.message}"
+                            },
+                            progress = overall,
+                        )
+                    }
+                    notifyProgress(
+                        title = "Lemon MTL · ${progress.stage.label}",
+                        text = progress.message,
+                        progress = (overall * 100).toInt(),
+                    )
+                },
+                isCancelled = { session.stopped },
+                onPageUpdated = { page ->
+                    session.finished += session.key(plan.projectId, page.id)
+                    persistRuns()
+                    val open = _state.value.project
+                    if (open != null && open.id == plan.projectId) {
+                        _state.value = _state.value.copy(
+                            project = open.copy(pages = open.pages.map { if (it.id == page.id) page else it }),
+                        )
+                    }
+                },
+                onPausePoint = { pausePoint(session) },
+            )
+            done += pages.size
+            val open = _state.value.project
+            if (open != null && open.id == plan.projectId) {
+                _state.value = _state.value.copy(project = updated)
+                saveNow()
+            }
+        }
+        if (session.stopped) return
+        if (_state.value.project == null) refreshProjects()
+    }
+
+    private fun finishSession(session: RunSession, state: ActivityState, detail: String = "") {
+        val removed = synchronized(sessions) { sessions.remove(session) }
+        if (!removed) return
+        if (activeSessionId == session.id) activeSessionId = null
+        session.job = null
+        persistRuns()
+        when (state) {
+            ActivityState.DONE -> {
+                finishActivity(session.id, ActivityState.DONE, "")
+                playCompletion("Processing finished")
+                _state.value = _state.value.copy(message = "Processing finished")
+            }
+
+            ActivityState.STOPPED -> finishActivity(session.id, ActivityState.STOPPED, "Stopped")
+            else -> finishActivity(session.id, ActivityState.FAILED, detail)
+        }
+        if (synchronized(sessions) { sessions.none { it.job?.isActive == true } }) {
+            ProcessingService.stop(getApplication())
+        }
+        publishRuns()
+    }
+
+    /** The strip's Pause. The page in flight finishes first. */
+    fun pauseRun(entryId: String) {
+        val session = synchronized(sessions) { sessions.firstOrNull { it.id == entryId } } ?: return
+        if (session.job?.isActive != true) return
+        session.paused = true
+        updateEntryState(session.id, ActivityState.PAUSED)
+        publishRuns()
+    }
+
+    /** The strip's Pause button when it reads Paused, and the run bar's. */
+    fun resumeRun(entryId: String) {
+        val session = synchronized(sessions) { sessions.firstOrNull { it.id == entryId } } ?: return
+        if (session.job?.isActive == true) {
+            // Paused at the gate: pause whoever runs now, then release it.
+            viewModelScope.launch {
+                runGate.withLock {
+                    pauseActive(session.id)
+                    if (session.stopped) return@withLock
+                    session.paused = false
+                    publishRuns()
+                }
+            }
+            return
+        }
+        // The process was killed: a fresh job over the pages that are left.
+        val entry = ActivityEntry(session.id, titleFor(session), state = ActivityState.RUNNING, pausable = true)
+        addActivity(entry)
+        session.stopped = false
+        session.paused = false
+        session.job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            try {
+                startWhenFree(session)
+                if (session.stopped) return@launch
+                execute(session, entry)
+                finishSession(session, ActivityState.DONE)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                finishSession(session, ActivityState.STOPPED)
+                throw cancel
+            } catch (error: Throwable) {
+                _state.value = _state.value.copy(error = error.message ?: "Processing failed")
+                finishSession(session, ActivityState.FAILED, error.message ?: "Processing failed")
+            }
+        }
+        session.job?.start()
+    }
+
+    fun stopRun(entryId: String) {
+        val session = synchronized(sessions) { sessions.firstOrNull { it.id == entryId } } ?: return
+        session.stopped = true
+        session.paused = false
+        session.job?.cancel()
+        finishSession(session, ActivityState.STOPPED)
+    }
+
+    /** The strip's Stop: a run, or the banner's model download. */
+    fun stopActivity(entryId: String) {
+        if (entryId == modelActivityId) {
+            cancelModelDownload()
+            finishActivity(entryId, ActivityState.STOPPED, "Stopped")
+            modelActivityId = null
+            return
+        }
+        stopRun(entryId)
+    }
+
+    private fun updateEntryState(entryId: String, state: ActivityState) {
+        updateActivity(entryId) { it.copy(state = state) }
+    }
+
+    /** Recomputes the run indicators and the open project's bar. */
+    private fun publishRuns() {
+        val indicators = HashMap<String, RunStatus>()
+        synchronized(sessions) {
+            for (session in sessions) {
+                val status = when {
+                    session.paused || session.atGate -> RunStatus.PAUSED
+                    session.job?.isActive == true && activeSessionId == session.id -> RunStatus.RUNNING
+                    session.job == null -> RunStatus.PAUSED
+                    else -> RunStatus.QUEUED
+                }
+                for (plan in session.plans) indicators[plan.projectId] = status
+            }
+        }
+        val open = _state.value.project?.id
+        _state.value = _state.value.copy(
+            runIndicators = indicators,
+            runStatus = open?.let { indicators[it] } ?: RunStatus.IDLE,
+            // A small page job also holds the pipeline; keep the run guards on.
+            running = (open != null && indicators.containsKey(open)) || pageJob?.isActive == true,
+        )
+    }
+
+    /** Writes the resumable runs to `Lemon MTL/runs.json`. */
+    private fun persistRuns() {
+        val root = projects.storageRoot()
+        val snapshot = synchronized(sessions) {
+            sessions.filter { it.loggable }.map { session ->
+                SavedRun(
+                    id = session.id,
+                    plans = session.plans.map { plan ->
+                        SavedPlan(plan.projectId, plan.projectName, plan.pageIds, plan.textIds?.toList())
+                    },
+                    stages = session.stages.map { it.name },
+                    finished = synchronized(session.finished) { session.finished.toList() },
+                    updatedAt = System.currentTimeMillis(),
+                )
+            }
+        }
+        viewModelScope.launch(Dispatchers.IO) { RunLog.write(root, snapshot) }
+    }
+
+    /**
+     * Reads the run log at launch. A run the process died in becomes a paused
+     * session: the project row shows Paused and Resume continues from the first
+     * page that was not finished.
+     */
+    private fun restoreRuns() {
+        val saved = RunLog.read(projects.storageRoot())
+        if (saved.isEmpty()) {
+            publishRuns()
+            return
+        }
+        synchronized(sessions) {
+            val known = projects.list().map { it.id }.toSet()
+            for (run in saved) {
+                val stages = run.stages.mapNotNull { name -> Stage.entries.firstOrNull { it.name == name } }.toSet()
+                if (stages.isEmpty()) continue
+                val plans = run.plans
+                    .filter { it.projectId in known }
+                    .map { RunPlan(it.projectId, it.projectName, it.pages, it.textIds?.toSet()) }
+                if (plans.isEmpty()) continue
+                val session = RunSession(run.id, plans, stages, paused = true)
+                session.finished += run.finished
+                val remaining = plans.sumOf { plan ->
+                    plan.pageIds.count { session.key(plan.projectId, it) !in session.finished }
+                }
+                // A run that finished every page and had no translation left has
+                // nothing to resume.
+                if (remaining == 0 && Stage.TRANSLATION !in stages) continue
+                sessions += session
+            }
+        }
+        persistRuns()
+        publishRuns()
     }
 
     private fun pagesForScope(project: Project): List<Page> = when (_state.value.scope) {
@@ -1508,33 +1874,39 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         Scope.PROJECT -> project.pages
     }
 
+    /** The run bar's Stop: the open project's run, if it has one. */
     fun stop() {
-        stopProjectWork()
-        downloadJob?.cancel()
-        downloadJob = null
-        modelActivityId = null
-        _state.value = _state.value.copy(modelDownload = null)
-        ProcessingService.stop(getApplication())
+        val session = _state.value.project?.id?.let { sessionFor(it) }
+        if (session != null) {
+            stopRun(session.id)
+        } else {
+            stopProjectWork()
+        }
+    }
+
+    /** The wide button's Pause half. */
+    fun pauseOpenRun() {
+        _state.value.project?.id?.let { sessionFor(it) }?.let { pauseRun(it.id) }
+    }
+
+    /** The wide button when it reads Paused, and the strip's play. */
+    fun resumeOpenRun() {
+        _state.value.project?.id?.let { sessionFor(it) }?.let { resumeRun(it.id) }
     }
 
     /**
-     * Cancels the project's work — a run, a page job, the metered prompt — and
-     * leaves a banner model download running. Closing a project or the editor
-     * must not lose a transfer the start screen asked for.
+     * Cancels the project's small work — a page job, the metered prompt — and
+     * leaves runs and a banner model download alone. Leaving a project keeps
+     * its run going; opening another project pauses it instead.
      */
     private fun stopProjectWork() {
-        cancelled = true
-        runJob?.cancel()
-        runJob = null
         promptGate?.complete(false)
         promptGate = null
         pageJob?.cancel()
         pageJob = null
         pageActivityId?.let { finishActivity(it, ActivityState.STOPPED, "Stopped") }
         pageActivityId = null
-        runActivityId?.let { finishActivity(it, ActivityState.STOPPED, "Stopped") }
-        runActivityId = null
-        _state.value = _state.value.copy(running = false)
+        publishRuns()
     }
 
     fun removeRegion(boxes: List<Pair<Box, Float>>) {
@@ -2087,9 +2459,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // would never run; write directly. Closing the TFLite interpreters
         // while a native inference is still returning would crash, so they are
         // left to the process when a run was interrupted.
-        val wasRunning = _state.value.running
+        val wasRunning = synchronized(sessions) { sessions.any { it.job?.isActive == true } }
         cancelled = true
-        runJob?.cancel()
+        synchronized(sessions) { for (session in sessions) session.job?.cancel() }
         pageJob?.cancel()
         exportJob?.cancel()
         ProcessingService.stop(getApplication())

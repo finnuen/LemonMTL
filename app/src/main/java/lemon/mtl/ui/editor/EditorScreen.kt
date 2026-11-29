@@ -66,6 +66,7 @@ import lemon.mtl.ui.editor.canvas.CanvasViewport
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
+import lemon.mtl.vm.RunStatus
 import lemon.mtl.vm.SettingsState
 import lemon.mtl.vm.Tool
 import lemon.mtl.vm.UiState
@@ -239,11 +240,11 @@ fun EditorScreen(
             RunBar(
                 scope = state.scope,
                 stages = state.stages,
-                running = state.running,
-                showBorders = settings.showTextBorders,
-                onToggleBorders = { vm.updateSettings { it.copy(showTextBorders = !it.showTextBorders) } },
+                runStatus = state.runStatus,
                 onOpenProcessing = { showProcessing = true },
                 onRun = vm::run,
+                onPause = vm::pauseOpenRun,
+                onResume = vm::resumeOpenRun,
                 onStop = vm::stop,
             )
 
@@ -296,7 +297,9 @@ fun EditorScreen(
                 // must not resize the canvas or nudge the page.
                 ProcessingStrip(
                     entries = state.activity,
-                    onStop = vm::stop,
+                    onStop = vm::stopActivity,
+                    onPause = vm::pauseRun,
+                    onResume = vm::resumeRun,
                     onDismiss = vm::dismissActivity,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
@@ -361,6 +364,10 @@ fun EditorScreen(
                         onSelect = { target -> pages.getOrNull(target)?.let { vm.selectPage(it.id) } },
                         hidden = state.hideAllLayers,
                         onToggleHidden = vm::toggleHideAllLayers,
+                        bordersShown = settings.showTextBorders,
+                        onToggleBorders = {
+                            vm.updateSettings { it.copy(showTextBorders = !it.showTextBorders) }
+                        },
                     )
                 }
 
@@ -479,16 +486,20 @@ private fun TitleBar(
 /**
  * Scope plus the enabled stages, numbered in pipeline order:
  * 1 Detection, 2 OCR, 3 Inpainting, 4 Translation.
+ *
+ * The run control is deliberately twice a normal button's width: while a run
+ * is going it is the stop-and-pause control, and a small target there is a
+ * mis-tap waiting to happen.
  */
 @Composable
 private fun RunBar(
     scope: Scope,
     stages: Set<Stage>,
-    running: Boolean,
-    showBorders: Boolean,
-    onToggleBorders: () -> Unit,
+    runStatus: RunStatus,
     onOpenProcessing: () -> Unit,
     onRun: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     onStop: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -540,79 +551,84 @@ private fun RunBar(
             }
         }
         Spacer(Modifier.weight(1f))
-        BorderToggle(checked = showBorders, onToggle = onToggleBorders)
-        Spacer(Modifier.width(6.dp))
-        if (running) {
-            Row(
-                Modifier
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.primary)
-                    .clickable { onStop() }
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.Stop, contentDescription = "Stop", tint = colors.primaryForeground, modifier = Modifier.size(12.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("Stop", style = LemonType.label, color = colors.primaryForeground)
-            }
-        } else {
-            Row(
-                Modifier
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.primary.copy(alpha = 0.85f))
-                    .clickable { onRun() }
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = "Run", tint = colors.primaryForeground, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Run", style = LemonType.label, color = colors.primaryForeground)
-            }
-        }
+        RunControl(runStatus, onRun, onPause, onResume, onStop)
     }
 }
 
-/** Small switch in the run bar: outline every textbox, selected or not. */
+/** Run, or Stop | Pause / Stop | Paused, at twice a normal button's width. */
 @Composable
-private fun BorderToggle(checked: Boolean, onToggle: () -> Unit) {
+private fun RunControl(
+    status: RunStatus,
+    onRun: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onStop: () -> Unit,
+) {
     val colors = LocalLemon.current
-    Row(
-        Modifier
-            .height(28.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .clickable { onToggle() }
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
+    val width = 128.dp
+    val shape = RoundedCornerShape(8.dp)
+    if (status == RunStatus.RUNNING || status == RunStatus.PAUSED || status == RunStatus.QUEUED) {
+        Row(
             Modifier
-                .size(15.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (checked) colors.primary else Color.Transparent)
-                .border(
-                    1.dp,
-                    if (checked) colors.primary else colors.mutedForeground.copy(alpha = 0.55f),
-                    RoundedCornerShape(4.dp),
-                ),
-            contentAlignment = Alignment.Center,
+                .width(width)
+                .height(30.dp)
+                .clip(shape)
+                .background(colors.primary.copy(alpha = 0.85f)),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (checked) {
-                Icon(
-                    Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = colors.primaryForeground,
-                    modifier = Modifier.size(11.dp),
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable { onStop() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Stop", style = LemonType.label, color = colors.primaryForeground)
+            }
+            Box(
+                Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(colors.primaryForeground.copy(alpha = 0.35f)),
+            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clickable {
+                        if (status == RunStatus.PAUSED) onResume() else onPause()
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (status == RunStatus.PAUSED) "Paused" else "Pause",
+                    style = LemonType.label,
+                    color = colors.primaryForeground.copy(
+                        alpha = if (status == RunStatus.PAUSED) 0.7f else 1f,
+                    ),
                 )
             }
         }
-        Spacer(Modifier.width(5.dp))
-        Text(
-            "Border",
-            style = LemonType.tiny,
-            color = if (checked) colors.foreground else colors.mutedForeground,
-        )
+    } else {
+        Row(
+            Modifier
+                .width(width)
+                .height(30.dp)
+                .clip(shape)
+                .background(colors.primary.copy(alpha = 0.85f))
+                .clickable { onRun() },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                Icons.Filled.PlayArrow,
+                contentDescription = "Run",
+                tint = colors.primaryForeground,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text("Run", style = LemonType.label, color = colors.primaryForeground)
+        }
     }
 }
 

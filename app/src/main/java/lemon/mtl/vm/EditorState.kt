@@ -21,6 +21,9 @@ enum class Tool(val label: String) {
     REMOVE("Remove"),
 }
 
+/** A run's state for the open project, or for a project row on the list. */
+enum class RunStatus { IDLE, QUEUED, RUNNING, PAUSED }
+
 /** Everything the editor screen draws from. */
 data class UiState(
     val loading: Boolean = true,
@@ -36,6 +39,10 @@ data class UiState(
     val stages: Set<Stage> = setOf(Stage.DETECTION, Stage.OCR, Stage.INPAINTING, Stage.TRANSLATION),
     val activity: List<ActivityEntry> = emptyList(),
     val running: Boolean = false,
+    /** The open project's run, for the wide Run/Pause button. */
+    val runStatus: RunStatus = RunStatus.IDLE,
+    /** Projects that have a run, for the row indicator on the project list. */
+    val runIndicators: Map<String, RunStatus> = emptyMap(),
     val undoDepth: Int = 0,
     val redoDepth: Int = 0,
     val message: String? = null,

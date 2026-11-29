@@ -47,6 +47,7 @@ import lemon.mtl.ui.components.RadioRow
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
+import lemon.mtl.vm.RunStatus
 import lemon.mtl.vm.SettingsState
 import lemon.mtl.vm.UiState
 
@@ -62,6 +63,10 @@ fun InferenceSheet(
     settings: SettingsState,
     onRunStage: (Stage) -> Unit,
     onDismiss: () -> Unit,
+    /** The project page's Run: no scope, no per-stage Run, a project-wide label. */
+    forProjects: Boolean = false,
+    projectCount: Int = 0,
+    onRun: (() -> Unit)? = null,
 ) {
     val colors = LocalLemon.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -70,18 +75,24 @@ fun InferenceSheet(
     val maxContentHeight = with(LocalDensity.current) {
         (LocalWindowInfo.current.containerSize.height * 0.72f).toDp()
     }
-    val pagesForScope = when (state.scope) {
-        Scope.PAGE -> if (state.page != null) 1 else 0
-        Scope.SELECTED_TEXT ->
-            if (state.page != null && state.selectedTexts.isNotEmpty()) 1 else 0
-        Scope.SELECTED_PAGES -> state.selectedPages.size
-        Scope.PROJECT -> state.project?.pages?.size ?: 0
+    val pagesForScope = if (forProjects) {
+        projectCount
+    } else {
+        when (state.scope) {
+            Scope.PAGE -> if (state.page != null) 1 else 0
+            Scope.SELECTED_TEXT ->
+                if (state.page != null && state.selectedTexts.isNotEmpty()) 1 else 0
+            Scope.SELECTED_PAGES -> state.selectedPages.size
+            Scope.PROJECT -> state.project?.pages?.size ?: 0
+        }
     }
     // Detection places boxes, and a textbox scope already has one, so it is
     // not part of a textbox run even if it is ticked.
-    val detectionAllowed = state.scope != Scope.SELECTED_TEXT
+    val detectionAllowed = forProjects || state.scope != Scope.SELECTED_TEXT
     val runnableStages = if (detectionAllowed) state.stages else state.stages - Stage.DETECTION
-    val canRun = !state.running && pagesForScope > 0 && runnableStages.isNotEmpty()
+    val runActive = state.runStatus == RunStatus.RUNNING || state.runStatus == RunStatus.QUEUED
+    val canRun = (forProjects || state.runStatus == RunStatus.IDLE) &&
+        pagesForScope > 0 && runnableStages.isNotEmpty()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -97,36 +108,46 @@ fun InferenceSheet(
                     .padding(horizontal = 16.dp),
             ) {
                 Text("Processing", style = LemonType.heading, color = colors.foreground)
-                Spacer(Modifier.height(12.dp))
-
-                FieldLabel("Scope")
-                Spacer(Modifier.height(4.dp))
-                Scope.values().forEach { option ->
-                    val detail = when (option) {
-                        Scope.SELECTED_PAGES -> "${state.selectedPages.size} ticked in the rail"
-                        Scope.SELECTED_TEXT -> when {
-                            state.selectedTexts.isEmpty() -> "select a textbox in Properties"
-                            else -> "${state.selectedTexts.size} selected on this page"
-                        }
-                        else -> option.description
-                    }
-                    val enabled = when (option) {
-                        Scope.SELECTED_PAGES -> state.selectedPages.isNotEmpty()
-                        Scope.SELECTED_TEXT -> state.page != null && state.selectedTexts.isNotEmpty()
-                        else -> true
-                    }
-                    RadioRow(
-                        label = option.label,
-                        detail = detail,
-                        selected = state.scope == option,
-                        enabled = enabled,
-                        onClick = { vm.setScope(option) },
+                if (forProjects) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Runs the ticked stages on every ticked project, one after another.",
+                        style = LemonType.small,
+                        color = colors.mutedForeground,
                     )
                 }
+                Spacer(Modifier.height(12.dp))
 
-                Spacer(Modifier.height(10.dp))
-                Divider()
-                Spacer(Modifier.height(10.dp))
+                if (!forProjects) {
+                    FieldLabel("Scope")
+                    Spacer(Modifier.height(4.dp))
+                    Scope.values().forEach { option ->
+                        val detail = when (option) {
+                            Scope.SELECTED_PAGES -> "${state.selectedPages.size} ticked in the rail"
+                            Scope.SELECTED_TEXT -> when {
+                                state.selectedTexts.isEmpty() -> "select a textbox in Properties"
+                                else -> "${state.selectedTexts.size} selected on this page"
+                            }
+                            else -> option.description
+                        }
+                        val enabled = when (option) {
+                            Scope.SELECTED_PAGES -> state.selectedPages.isNotEmpty()
+                            Scope.SELECTED_TEXT -> state.page != null && state.selectedTexts.isNotEmpty()
+                            else -> true
+                        }
+                        RadioRow(
+                            label = option.label,
+                            detail = detail,
+                            selected = state.scope == option,
+                            enabled = enabled,
+                            onClick = { vm.setScope(option) },
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Divider()
+                    Spacer(Modifier.height(10.dp))
+                }
 
                 FieldLabel("Stages")
                 Spacer(Modifier.height(4.dp))
@@ -141,26 +162,33 @@ fun InferenceSheet(
                         },
                         selected = stage in state.stages,
                         enabled = detectionAllowed || stage != Stage.DETECTION,
-                        runEnabled = !state.running && pagesForScope > 0 && (detectionAllowed || stage != Stage.DETECTION),
+                        runEnabled = (forProjects || !state.running) &&
+                            pagesForScope > 0 && (detectionAllowed || stage != Stage.DETECTION),
                         onClick = { vm.toggleStage(stage) },
-                        onRun = { onRunStage(stage) },
+                        onRun = if (forProjects) null else ({ onRunStage(stage) }),
                     )
                 }
 
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
-                    text = if (state.running) "Running…" else "Run ticked stages",
+                    text = when {
+                        forProjects -> "Run ticked stages on selected projects"
+                        runActive -> "Running…"
+                        state.runStatus == RunStatus.PAUSED -> "Paused — resume from the run bar"
+                        else -> "Run ticked stages"
+                    },
                     icon = Icons.Filled.PlayArrow,
                     enabled = canRun,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         onDismiss()
-                        vm.run()
+                        if (forProjects) onRun?.invoke() else vm.run()
                     },
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     when {
+                        forProjects -> "Runs the ticked stages on $projectCount project(s), in order."
                         state.running -> "A run is in progress."
                         runnableStages.isEmpty() && state.scope == Scope.SELECTED_TEXT ->
                             "Detection is not available for a textbox; tick OCR, Inpainting or Translation."
@@ -235,7 +263,7 @@ private fun StageOption(
     enabled: Boolean,
     runEnabled: Boolean,
     onClick: () -> Unit,
-    onRun: () -> Unit,
+    onRun: (() -> Unit)?,
 ) {
     val colors = LocalLemon.current
     val labelColor = if (enabled) colors.foreground else colors.mutedForeground.copy(alpha = 0.55f)
@@ -269,6 +297,10 @@ private fun StageOption(
             Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
         }
-        OutlineButton("Run", enabled = runEnabled, onClick = onRun)
+        // The project page runs everything at once, so its stage rows carry no
+        // Run of their own.
+        if (onRun != null) {
+            OutlineButton("Run", enabled = runEnabled, onClick = { onRun() })
+        }
     }
 }

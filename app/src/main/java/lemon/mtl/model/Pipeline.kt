@@ -15,7 +15,7 @@ enum class Scope(val label: String, val description: String) {
     PROJECT("Entire project", "Process every page in this project."),
 }
 
-enum class ActivityState { RUNNING, DONE, FAILED, STOPPED }
+enum class ActivityState { RUNNING, PAUSED, DONE, FAILED, STOPPED }
 
 data class ActivityEntry(
     val id: String,
@@ -25,6 +25,8 @@ data class ActivityEntry(
     val progress: Float = 0f,
     val startedAt: Long = System.currentTimeMillis(),
     val durationMs: Long = 0L,
+    /** A run: the strip offers Pause next to Stop. Downloads are not pausable. */
+    val pausable: Boolean = false,
 )
 
 /** Languages offered in Settings and the Output row, mirroring koharu's list. */

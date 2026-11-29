@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,7 +46,9 @@ import kotlin.random.Random
 @Composable
 fun ProcessingStrip(
     entries: List<ActivityEntry>,
-    onStop: () -> Unit,
+    onStop: (String) -> Unit,
+    onPause: (String) -> Unit,
+    onResume: (String) -> Unit,
     onDismiss: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -67,6 +71,7 @@ fun ProcessingStrip(
                         .background(
                             when (entry.state) {
                                 ActivityState.RUNNING -> colors.primary
+                                ActivityState.PAUSED -> colors.primary.copy(alpha = 0.55f)
                                 ActivityState.DONE -> colors.primary.copy(alpha = 0.45f)
                                 ActivityState.FAILED -> colors.destructive
                                 ActivityState.STOPPED -> colors.mutedForeground
@@ -83,46 +88,83 @@ fun ProcessingStrip(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
-                if (entry.state == ActivityState.RUNNING) {
-                    Text(
-                        "${(display * 100).toInt()}%",
-                        style = LemonType.tiny,
-                        color = colors.mutedForeground,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    GhostIconButton(
-                        Icons.Filled.Cancel,
-                        "Stop",
-                        size = 28,
-                        tint = colors.mutedForeground,
-                        onClick = onStop,
-                    )
-                } else {
-                    Text(
-                        when (entry.state) {
-                            ActivityState.DONE -> "Done"
-                            ActivityState.FAILED -> "Failed"
-                            ActivityState.STOPPED -> "Stopped"
-                            ActivityState.RUNNING -> ""
-                        },
-                        style = LemonType.tiny,
-                        color = colors.mutedForeground,
-                    )
-                    GhostIconButton(
-                        Icons.Filled.Close,
-                        "Dismiss",
-                        size = 28,
-                        onClick = { onDismiss(entry.id) },
-                    )
+                when (entry.state) {
+                    ActivityState.RUNNING -> {
+                        Text(
+                            "${(display * 100).toInt()}%",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        // The page in flight finishes before the pause lands.
+                        if (entry.pausable) {
+                            GhostIconButton(
+                                Icons.Filled.Pause,
+                                "Pause",
+                                size = 28,
+                                tint = colors.mutedForeground,
+                                onClick = { onPause(entry.id) },
+                            )
+                        }
+                        GhostIconButton(
+                            Icons.Filled.Cancel,
+                            "Stop",
+                            size = 28,
+                            tint = colors.mutedForeground,
+                            onClick = { onStop(entry.id) },
+                        )
+                    }
+
+                    ActivityState.PAUSED -> {
+                        Text(
+                            "Paused",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.width(2.dp))
+                        GhostIconButton(
+                            Icons.Filled.PlayArrow,
+                            "Resume",
+                            size = 28,
+                            tint = colors.primary,
+                            onClick = { onResume(entry.id) },
+                        )
+                        GhostIconButton(
+                            Icons.Filled.Cancel,
+                            "Stop",
+                            size = 28,
+                            tint = colors.mutedForeground,
+                            onClick = { onStop(entry.id) },
+                        )
+                    }
+
+                    else -> {
+                        Text(
+                            when (entry.state) {
+                                ActivityState.DONE -> "Done"
+                                ActivityState.FAILED -> "Failed"
+                                ActivityState.STOPPED -> "Stopped"
+                                else -> ""
+                            },
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                        GhostIconButton(
+                            Icons.Filled.Close,
+                            "Dismiss",
+                            size = 28,
+                            onClick = { onDismiss(entry.id) },
+                        )
+                    }
                 }
             }
-            if (entry.state == ActivityState.RUNNING) {
+            if (entry.state == ActivityState.RUNNING || entry.state == ActivityState.PAUSED) {
                 LinearProgressIndicator(
                     progress = { display },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.dp),
-                    color = colors.primary,
+                    color = if (entry.state == ActivityState.RUNNING) colors.primary else colors.mutedForeground,
                     trackColor = colors.muted,
                 )
             }

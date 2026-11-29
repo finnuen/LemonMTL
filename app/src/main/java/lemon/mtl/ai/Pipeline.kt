@@ -112,6 +112,12 @@ class Pipeline(
         onProgress: (Progress) -> Unit = {},
         isCancelled: () -> Boolean = { false },
         onPageUpdated: (Page) -> Unit = {},
+        /**
+         * Called where the run may stop safely — before each page and before the
+         * batched translation. Suspends while the run is paused; the native
+         * engines are never held across it.
+         */
+        onPausePoint: suspend () -> Unit = {},
     ): Project = withContext(Dispatchers.Default) {
         applyThreading()
         var current = project
@@ -140,6 +146,7 @@ class Pipeline(
         }
         for ((index, page) in ordered.withIndex()) {
             if (isCancelled()) break
+            onPausePoint()
             var working = current.pages.first { it.id == page.id }
 
             if (Stage.DETECTION in stages) {
@@ -197,6 +204,7 @@ class Pipeline(
         // segments, so a free tier with a few requests a minute should not
         // spend one per page on a chapter.
         if (Stage.TRANSLATION in stages && !isCancelled()) {
+            onPausePoint()
             val targets = ordered.mapNotNull { page -> current.pages.firstOrNull { it.id == page.id } }
                 .filter { page ->
                     page.text.any { it.source.isNotBlank() && (textIds == null || it.id in textIds) }

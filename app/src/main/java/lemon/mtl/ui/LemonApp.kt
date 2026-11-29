@@ -147,6 +147,8 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                     else -> StartScreen(
                         projects = state.projects,
                         settings = settings,
+                        vm = vm,
+                        state = state,
                         onOpen = { vm.openProject(it) },
                         onCreate = { vm.createProject(it) },
                         onImportProject = { uris -> vm.importProject(uris) },

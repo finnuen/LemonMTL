@@ -307,14 +307,26 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   hides the images from the gallery on purpose. `ExportLocation.label(uri,
   format)` builds the card's text and `describe()` the banner's, both pure and
   unit-tested.
-- **One operation at a time.** `runWith` refuses while an export is active,
-  `export` refuses while a run or page job is active, and
-  `removeRegion`/`inpaintPage` refuse while either is. Each keeps its job and
-  activity id (`runJob`, `pageJob`, `exportJob`), so Stop and
-  `closeProject()` cancel the right work: closing a project also cancels an
-  export, because the confirmation says all processing stops. They used to
-  share the one foreground service, so stopping an export killed a live run's
-  notification and wake lock.
+- **One operation at a time.** `runWith` refuses while the open project already
+  has a run or an export is active; `export` refuses while a run or page job is
+  active; `removeRegion`/`inpaintPage` refuse while either is. A run is a
+  *session* (`RunSession` in the view model), not a single `runJob`: one session
+  runs and any number may stay paused. Starting or resuming takes `runGate` and
+  pauses the session that is running, so only one calls into the shared
+  `Pipeline` at a time; a paused session waits at the pipeline's `onPausePoint`
+  (the top of each page and before the translation request), never inside a
+  native inference. `closeProject()` stops the page job and the export but
+  leaves sessions alone: leaving a project keeps its run, opening another
+  project pauses it. `stopRun`/`stop` are per session; `shutdown` ends them all.
+- **Run log and indicators.** `data/RunLog.kt` writes `Lemon MTL/runs.json`
+  (plans, stages, the `project/page` keys already finished) on start and after
+  every page, so a process killed mid-run leaves a record. `restoreRuns()` at
+  launch turns it into a paused session: the project row reads Paused and
+  Resume replays the unfinished pages (the in-flight page is redone); when only
+  translation is left, it reruns that stage over the plan's pages. The log is
+  removed when a run finishes, is stopped, or the app is closed with *Close
+  Lemon MTL*. `UiState.runIndicators` feeds the row suffix and `runStatus` the
+  wide run bar; a textbox-scope run is short and not logged.
 - **Selected textbox scope.** `Scope.SELECTED_TEXT` runs the ticked stages on
   the layers ticked in Properties, not on the page: `vm.runWith` passes
   `textIds` to `Pipeline.run`, which blanks and re-reads only those layers,
@@ -528,8 +540,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   corner grips, and a resize drag is rotated back into the box's axes first.
   `interaction.rotateAngle` is the live angle while the grip is held; the layer
   is hidden from the composite and drawn live, like a drag.
-- **Borders on demand.** `settings.showTextBorders` (the *Border* switch in the
-  run bar) draws a dashed outline in the palette's `primary` around every
+- **Borders on demand.** `settings.showTextBorders` (the dashed-square toggle at
+  the right of the page bar, opposite the hide eye) draws a dashed outline in
+  the palette's `primary` around every
   visible textbox; the selected layer keeps the solid chrome and grips. It used
   to be a fixed red, which looked like the rose theme in every palette; do not
   hardcode it again. It is a view setting, persisted like the other preferences.
@@ -896,10 +909,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   or cleanup overlay can never be composited onto it while the new bitmap
   decodes.
 - **Processing sheet.** Scope, stages (each with Run), *Run ticked stages*, then the
-  translation output, expanded on one scroll — no sub-pages. Its content column
+  translation output, expanded on one scroll - no sub-pages. Its content column
   is capped with `heightIn(max = 0.72 * window height)` because a modal sheet
   measures content unbounded; without the cap the Run button falls off the
-  screen with no way to scroll to it.
+  screen with no way to scroll to it. From the project list the same sheet is
+  opened with `forProjects = true`: no Scope, no per-stage Run, and the primary
+  button reads *Run ticked stages on selected projects* and calls
+  `vm.runProjects(ticked)`; the ticked projects become one session's plans and
+  run in order.
 - **Vertical text.** CJK keeps upright glyphs in right-to-left columns; Latin in
   a vertical layer is rotated 90° in a transposed frame instead of stacking
   single letters. Column order starts at the right for `Align.START`, and

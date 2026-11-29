@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -58,14 +59,21 @@ import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.ui.editor.InferenceSheet
+import lemon.mtl.ui.editor.ProcessingStrip
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.LemonViewModel
+import lemon.mtl.vm.RunStatus
 import lemon.mtl.vm.SettingsState
+import lemon.mtl.vm.UiState
 
 @Composable
 fun StartScreen(
     projects: List<Project>,
     settings: SettingsState,
+    vm: LemonViewModel,
+    state: UiState,
     onOpen: (Project) -> Unit,
     onCreate: (String) -> Unit,
     onImportProject: (List<Uri>) -> Unit,
@@ -97,6 +105,7 @@ fun StartScreen(
     var confirmingClose by remember { mutableStateOf(false) }
     var selectedProjects by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showExport by remember { mutableStateOf(false) }
+    var showRunSheet by remember { mutableStateOf(false) }
 
     // A batch pick imports everything and stays here; a single file opens.
     val importLauncher = rememberLauncherForActivityResult(
@@ -129,6 +138,18 @@ fun StartScreen(
                 onDismiss = onDismissModelBanner,
             )
             Spacer(Modifier.height(16.dp))
+        }
+        // Runs keep going on the list; the strip is how they are paused or
+        // stopped without opening the project.
+        if (state.activity.isNotEmpty()) {
+            ProcessingStrip(
+                entries = state.activity,
+                onStop = vm::stopActivity,
+                onPause = vm::pauseRun,
+                onResume = vm::resumeRun,
+                onDismiss = vm::dismissActivity,
+            )
+            Spacer(Modifier.height(8.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -212,9 +233,10 @@ fun StartScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
-                // Create, Import and Export share one row: they are the three
-                // things the list is for. Import takes a batch; Export acts on
-                // the projects ticked below and is dimmed until there are some.
+                // Create, Import, Export and Run share one row: they are the
+                // things the list is for. Import takes a batch; Export and Run
+                // act on the projects ticked below and are dimmed until there
+                // are some.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryButton(
                         text = "Create",
@@ -238,6 +260,13 @@ fun StartScreen(
                         enabled = selected.isNotEmpty(),
                         modifier = Modifier.weight(1f),
                         onClick = { showExport = true },
+                    )
+                    PrimaryButton(
+                        text = "Run",
+                        icon = Icons.Filled.PlayArrow,
+                        enabled = selected.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        onClick = { showRunSheet = true },
                     )
                 }
                 Spacer(Modifier.height(10.dp))
@@ -328,6 +357,7 @@ fun StartScreen(
                         ProjectRow(
                             project = project,
                             ticked = project.id in selected,
+                            runStatus = state.runIndicators[project.id],
                             onOpen = { onOpen(project) },
                             onTick = {
                                 selectedProjects = if (project.id in selected) {
@@ -456,6 +486,18 @@ fun StartScreen(
             },
         )
     }
+    if (showRunSheet) {
+        InferenceSheet(
+            vm = vm,
+            state = state,
+            settings = settings,
+            onRunStage = {},
+            onDismiss = { showRunSheet = false },
+            forProjects = true,
+            projectCount = selected.size,
+            onRun = { vm.runProjects(selected) },
+        )
+    }
 }
 
 private fun projectListHeight(count: Int) = (count.coerceAtMost(6) * 60 + 8).dp
@@ -557,6 +599,7 @@ private fun ModelBanner(
 private fun ProjectRow(
     project: Project,
     ticked: Boolean,
+    runStatus: RunStatus?,
     onOpen: () -> Unit,
     onTick: () -> Unit,
     onDelete: () -> Unit,
@@ -584,9 +627,15 @@ private fun ProjectRow(
         Column(Modifier.weight(1f)) {
             Text(project.name, style = LemonType.label, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "${project.pages.size} page(s) · ${project.targetLanguage}",
+                "${project.pages.size} page(s) · ${project.targetLanguage}" +
+                    when (runStatus) {
+                        RunStatus.RUNNING -> " · Running"
+                        RunStatus.PAUSED -> " · Paused"
+                        RunStatus.QUEUED -> " · Queued"
+                        else -> ""
+                    },
                 style = LemonType.tiny,
-                color = colors.mutedForeground,
+                color = if (runStatus != null && runStatus != RunStatus.IDLE) colors.primary else colors.mutedForeground,
             )
         }
         GhostIconButton(

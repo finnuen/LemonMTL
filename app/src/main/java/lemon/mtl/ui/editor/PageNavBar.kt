@@ -1,5 +1,6 @@
 package lemon.mtl.ui.editor
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +35,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
@@ -60,6 +67,8 @@ fun PageNavBar(
     modifier: Modifier = Modifier,
     hidden: Boolean = false,
     onToggleHidden: () -> Unit = {},
+    bordersShown: Boolean = false,
+    onToggleBorders: () -> Unit = {},
 ) {
     if (count <= 0) return
     val colors = LocalLemon.current
@@ -138,6 +147,35 @@ fun PageNavBar(
             iconSize = 14.dp,
             compact = true,
         ) { onSelect(last) }
+        }
+        // The textbox outline switch lives here now, opposite the hide eye: a
+        // dashed square, the same size as the page buttons' glyphs.
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 6.dp)
+                .size(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onToggleBorders() }
+                .semantics {
+                    contentDescription = if (bordersShown) "Hide text borders" else "Show text borders"
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(17.dp)) {
+                val stroke = 1.4.dp.toPx()
+                drawRect(
+                    color = if (bordersShown) colors.primary else colors.mutedForeground,
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    style = Stroke(
+                        width = stroke,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(3.dp.toPx(), 2.dp.toPx()),
+                        ),
+                    ),
+                )
+            }
         }
     }
 
