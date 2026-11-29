@@ -120,16 +120,6 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                     .systemBarsPadding(),
             ) {
                 when {
-                    settingsOpen -> SettingsScreen(
-                        vm = vm,
-                        settings = settings,
-                        update = update,
-                        version = BuildConfig.VERSION_NAME,
-                        projectName = state.project?.name,
-                        textCount = state.project?.pages?.sumOf { it.text.size } ?: 0,
-                        onBack = { settingsOpen = false },
-                    )
-
                     state.project != null -> EditorScreen(
                         vm = vm,
                         state = state,
@@ -158,7 +148,7 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                             runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
                             vm.updateSettings { it.copy(exportTreeUri = uri.toString()) }
                         },
-                        onResetExportFolder = { vm.updateSettings { it.copy(exportTreeUri = "") } },
+                        onResetExportFolder = { vm.resetExportFolder() },
                         onDelete = { vm.deleteProject(it) },
                         onRename = { project, name -> vm.renameProject(project.id, name) },
                         onSettings = { settingsOpen = true },
@@ -190,6 +180,22 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         onDownloadModels = vm::requestModelDownload,
                         onCancelModelDownload = vm::cancelModelDownload,
                         onDismissModelBanner = vm::dismissModelBanner,
+                    )
+                }
+
+                // Settings sits over the screen rather than replacing it: an
+                // open inline editor, its draft and the canvas zoom all survive
+                // a trip to Settings, and the project list keeps its ticks.
+                if (settingsOpen) {
+                    SettingsScreen(
+                        vm = vm,
+                        settings = settings,
+                        update = update,
+                        version = BuildConfig.VERSION_NAME,
+                        projectName = state.project?.name,
+                        textCount = state.project?.pages?.sumOf { it.text.size } ?: 0,
+                        onBack = { settingsOpen = false },
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
 

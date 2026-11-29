@@ -37,6 +37,7 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import lemon.mtl.domain.RunScope
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
 import lemon.mtl.ui.components.GhostIconButton
@@ -100,22 +102,16 @@ fun EditorScreen(
     // zoom the user set (it used to re-fit at 49 % on every page change).
     val viewport = remember(state.project?.id) { CanvasViewport() }
     val textDefaults = settings.textDefaults
-    // What the bar's Run has to know: the scope has pages to work on and at
-    // least one stage that applies. The sheet computes the same thing, and the
-    // two used to disagree — a text box scope with nothing selected dimmed the
-    // sheet's primary but not the corner Run.
-    val scopeHasPages = when (state.scope) {
-        Scope.PAGE -> page != null
-        Scope.SELECTED_TEXT -> page != null && state.selectedTexts.isNotEmpty()
-        Scope.SELECTED_PAGES -> state.selectedPages.isNotEmpty()
-        Scope.PROJECT -> !state.project?.pages.isNullOrEmpty()
-    }
-    val runnableStages = if (state.scope == Scope.SELECTED_TEXT) {
-        state.stages - Stage.DETECTION
-    } else {
-        state.stages
-    }
-    val canRun = scopeHasPages && runnableStages.isNotEmpty()
+    // What the bar's Run has to know, from the same rule the sheet and the run
+    // itself use: the scope has pages to work on and at least one stage that
+    // applies.
+    val canRun = RunScope.pageCount(
+        project = state.project,
+        page = page,
+        scope = state.scope,
+        selectedPages = state.selectedPages,
+        selectedTexts = state.selectedTexts,
+    ) > 0 && RunScope.stages(state.scope, state.stages).isNotEmpty()
 
     // The inline editor's state lives here, not in the canvas: the card is a
     // row under the canvas (so the keyboard cannot cover the zoomed box), and
@@ -142,6 +138,13 @@ fun EditorScreen(
         editingPageId = null
         editSnapshot = null
         keyboard?.hide()
+    }
+
+    // The card can go away without Done or Back — closing the project, the app,
+    // or the editor leaving composition for any reason — and the last keystrokes
+    // are only in the draft until the typing debounce. Commit them here.
+    DisposableEffect(Unit) {
+        onDispose { commitDraft() }
     }
 
     /**
@@ -404,6 +407,21 @@ fun EditorScreen(
                         index = pageIndex,
                         count = pages.size,
                         onSelect = { target -> pages.getOrNull(target)?.let { vm.selectPage(it.id) } },
+                        onGoTo = { target ->
+                            pages.getOrNull(target)?.let {
+                                if (it.id == state.activePageId) {
+                                    // The same page: no page change to hang the
+                                    // fit on, so fit now.
+                                    viewport.fit()
+                                } else {
+                                    // Choosing a page by number is a jump: show
+                                    // the whole page, unlike the next/previous
+                                    // arrows, which keep the zoom.
+                                    viewport.fitRequested = true
+                                    vm.selectPage(it.id)
+                                }
+                            }
+                        },
                         hidden = state.hideAllLayers,
                         onToggleHidden = vm::toggleHideAllLayers,
                         bordersShown = settings.showTextBorders,
@@ -464,7 +482,7 @@ fun EditorScreen(
             settings = settings,
             onDismiss = { showExport = false },
             onPickFolder = { folderPicker.launch(null) },
-            onResetFolder = { vm.updateSettings { it.copy(exportTreeUri = "") } },
+            onResetFolder = { vm.resetExportFolder() },
             onExport = { format, exportScope, imageFormat, quality ->
                 showExport = false
                 vm.export(format, exportScope, imageFormat, quality)

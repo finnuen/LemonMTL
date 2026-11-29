@@ -20,6 +20,7 @@ import lemon.mtl.model.Stage
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.WritingMode
 import lemon.mtl.model.withDefaults
+import kotlin.math.abs
 
 /**
  * Runs koharu's four stages over the selected pages.
@@ -159,7 +160,6 @@ class Pipeline(
                     report(index, Stage.DETECTION, message, fraction)
                 }
                 current = replace(current, working)
-                projects.save(current)
                 onPageUpdated(working)
             }
 
@@ -174,7 +174,6 @@ class Pipeline(
                         report(index, Stage.OCR, message, fraction)
                     }
                     current = replace(current, working)
-                    projects.save(current)
                     onPageUpdated(working)
                 }
             }
@@ -195,7 +194,6 @@ class Pipeline(
                     }
                 }
                 current = replace(current, working)
-                projects.save(current)
                 onPageUpdated(working)
             }
         }
@@ -220,7 +218,6 @@ class Pipeline(
                 current = translatePages(project.id, current, targets, textIds) { message, fraction ->
                     report(0, Stage.TRANSLATION, message, fraction)
                 }
-                projects.save(current)
                 for (page in targets) {
                     current.pages.firstOrNull { it.id == page.id }?.let(onPageUpdated)
                 }
@@ -285,9 +282,44 @@ class Pipeline(
         // so its source and translation are left alone.
         val targets = page.text.filter { it.visible && (ids == null || it.id in ids) }
         onProgress(0f, "Reading ${page.label} (${targets.size} boxes)")
-        val texts = try {
-            ocr().recognizePage(source, targets.map { it.box }) { fraction ->
-                onProgress(fraction, "Reading ${page.label} (${targets.size} boxes)")
+        val texts = HashMap<String, String>(targets.size)
+        val straight = targets.filter { abs(it.angle) < 0.5f }
+        val angled = targets.filter { abs(it.angle) >= 0.5f }
+        val total = targets.size.coerceAtLeast(1)
+        // Straight boxes first, then one turned batch per angle. The share is
+        // scaled across every group, so the OCR stage never restarts at 0 when
+        // the rotated batch begins.
+        var base = 0
+        fun report(fraction: Float, groupSize: Int) {
+            val overall = (base + fraction.coerceIn(0f, 1f) * groupSize) / total
+            onProgress(overall.coerceIn(0f, 1f), "Reading ${page.label} (${targets.size} boxes)")
+        }
+        try {
+            if (straight.isNotEmpty()) {
+                val read = ocr().recognizePage(source, straight.map { it.box }) { fraction ->
+                    report(fraction, straight.size)
+                }
+                for ((index, layer) in straight.withIndex()) {
+                    texts[layer.id] = read.getOrNull(index)?.text.orEmpty()
+                }
+                base += straight.size
+            }
+            // A turned box is read from a copy of the page turned upright, so
+            // the recogniser sees straight lines instead of a diagonal.
+            for ((angle, group) in angled.groupBy { it.angle }) {
+                val rotated = rotatePage(source, -angle)
+                val boxes = group.map { rotateBox(it.box, -angle, source.width, source.height) }
+                val read = try {
+                    ocr().recognizePage(rotated, boxes) { fraction ->
+                        report(fraction, group.size)
+                    }
+                } finally {
+                    rotated.recycle()
+                }
+                for ((index, layer) in group.withIndex()) {
+                    texts[layer.id] = read.getOrNull(index)?.text.orEmpty()
+                }
+                base += group.size
             }
         } catch (error: Exception) {
             PipelineLog.line("ocr failed: ${error.message}")
@@ -296,8 +328,8 @@ class Pipeline(
             throw error
         }
         val updated = HashMap<String, TextLayer>(targets.size)
-        for ((index, layer) in targets.withIndex()) {
-            val text = texts.getOrNull(index)?.text.orEmpty()
+        for (layer in targets) {
+            val text = texts[layer.id].orEmpty()
             val direction = when {
                 layer.direction != WritingMode.AUTO -> layer.direction
                 layer.box.height >= layer.box.width * 1.15f -> WritingMode.VERTICAL
@@ -312,6 +344,46 @@ class Pipeline(
         return page.copy(
             text = page.text.map { updated[it.id] ?: it },
             status = PageStatus.READ,
+        )
+    }
+
+    /** A copy of the page turned about its centre; same size, corners clipped. */
+    private fun rotatePage(source: Bitmap, degrees: Float): Bitmap {
+        val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(Color.WHITE)
+        canvas.translate(source.width / 2f, source.height / 2f)
+        canvas.rotate(degrees)
+        canvas.translate(-source.width / 2f, -source.height / 2f)
+        canvas.drawBitmap(source, 0f, 0f, Paint())
+        return out
+    }
+
+    /** A box's corners turned about the page centre, as their bounding box. */
+    private fun rotateBox(box: Box, degrees: Float, width: Int, height: Int): Box {
+        val cx = width / 2f
+        val cy = height / 2f
+        var left = Float.MAX_VALUE
+        var top = Float.MAX_VALUE
+        var right = -Float.MAX_VALUE
+        var bottom = -Float.MAX_VALUE
+        for ((x, y) in listOf(
+            box.left to box.top,
+            box.right to box.top,
+            box.right to box.bottom,
+            box.left to box.bottom,
+        )) {
+            val point = lemon.mtl.domain.Rotation.point(x, y, cx, cy, degrees)
+            if (point.x < left) left = point.x
+            if (point.x > right) right = point.x
+            if (point.y < top) top = point.y
+            if (point.y > bottom) bottom = point.y
+        }
+        return Box(
+            left.coerceIn(0f, width.toFloat()),
+            top.coerceIn(0f, height.toFloat()),
+            right.coerceIn(0f, width.toFloat()),
+            bottom.coerceIn(0f, height.toFloat()),
         )
     }
 
@@ -377,6 +449,15 @@ class Pipeline(
             page = pageImage,
             reasoning = settings.reasoning(provider.id),
         )
+        // One answer per segment, or nothing: a short array used to put the
+        // source text into the translation, which looked translated but was
+        // not; an extra one would shift every following line.
+        if (translations.size != sources.size) {
+            error(
+                "The translator returned ${translations.size} segment(s) " +
+                    "for ${sources.size}; nothing was applied.",
+            )
+        }
 
         onProgress("Applying translations", 0.85f)
         var cursor = 0
@@ -386,7 +467,7 @@ class Pipeline(
                 if (layer.source.isBlank() || (ids != null && layer.id !in ids)) {
                     layer
                 } else {
-                    val translated = translations.getOrNull(cursor) ?: layer.source
+                    val translated = translations.getOrNull(cursor).orEmpty()
                     cursor++
                     layer.copy(translation = translated)
                 }

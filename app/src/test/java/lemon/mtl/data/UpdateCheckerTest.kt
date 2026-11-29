@@ -21,4 +21,10 @@ class UpdateCheckerTest {
         assertFalse(UpdateChecker.isNewer("1.9", "1.10"))
         assertFalse(UpdateChecker.isNewer("0.9", "1.0"))
     }
+
+    @Test
+    fun `the leading v and a suffix are ignored`() {
+        assertTrue(UpdateChecker.isNewer("v1.34", "1.33"))
+        assertFalse(UpdateChecker.isNewer("v1.33-beta", "1.33"))
+    }
 }

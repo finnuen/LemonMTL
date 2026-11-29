@@ -98,14 +98,14 @@ object FontProvider {
     }
 
     /** Number of characters in [text] the face can draw. */
-    private fun coverage(face: Typeface, text: String): Int {
+    private fun coverage(face: Typeface, text: String): Int = synchronized(glyphPaint) {
         glyphPaint.typeface = face
         var covered = 0
         for (char in text) {
             if (char.isWhitespace()) continue
             if (glyphPaint.hasGlyph(char.toString())) covered++
         }
-        return covered
+        covered
     }
 }
 

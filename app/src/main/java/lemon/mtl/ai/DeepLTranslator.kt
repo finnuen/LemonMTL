@@ -49,8 +49,11 @@ class DeepLTranslator(private val apiKey: String, baseUrl: String = "") : Transl
             sourceCode(sourceLanguage)?.let { put("source_lang", it) }
         }
         val response = post("/translate", body.toString())
-        json.parseToJsonElement(response).jsonObject["translations"]!!.jsonArray
-            .map { it.jsonObject["text"]!!.jsonPrimitive.content }
+        val translations = runCatching {
+            json.parseToJsonElement(response).jsonObject["translations"]!!.jsonArray
+                .map { it.jsonObject["text"]!!.jsonPrimitive.content }
+        }.getOrNull() ?: throw IllegalStateException("DeepL returned an unexpected response.")
+        translations
     }
 
     override suspend fun listModels(): List<String> = emptyList()

@@ -22,7 +22,10 @@ fun unionBoxIndices(boxes: List<Box>): Set<Int> {
         val contained = boxes.indices.filter { other ->
             val inner = boxes[other]
             val innerArea = inner.width * inner.height
-            innerArea < area * 0.9f && containment(box, inner) >= 0.95f
+            // 90 %, not 95: the union box is drawn a few pixels tighter than
+            // the pieces on one side (a real 18.jpg case sat at 94 %), and a
+            // threshold that strict let the union survive.
+            innerArea < area * 0.9f && containment(box, inner) >= 0.9f
         }
         if (contained.size < 2) continue
         var union: Box? = null

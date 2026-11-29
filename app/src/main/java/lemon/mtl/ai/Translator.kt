@@ -40,31 +40,15 @@ class GeminiTranslator(
         if (apiKey.isBlank()) throw IllegalStateException("No Gemini API key is configured.")
         val pageImage = page?.let { downscale(it, MAX_IMAGE_EDGE) }
 
-        val prompt = buildString {
-            append("You are a professional manga translator.\n\n")
-            append("Translation requirements:\n")
-            append("- Translate every input segment from ").append(sourceLanguage)
-            append(" into natural ").append(targetLanguage).append(".\n")
-            append("- Preserve meaning, character voice, emotional tone, relationship nuance, emphasis, and sound effects.\n")
-            append("- Localize idioms and sound effects naturally while keeping wording concise enough for speech bubbles.\n")
-            append("- Use surrounding segments only for disambiguation and continuity; never merge or split segments.\n")
-            append("- Write every translated value only in ").append(targetLanguage)
-            append("; do not include source text, notes, explanations, or alternatives.\n")
-            append("- Never preserve or repeat original-language text; translate names, terms, and sound effects.\n\n")
-            if (pageImage != null) {
-                append("An image of the page is attached. Use the artwork, speakers, and balloons to disambiguate the segments, ")
-                append("but return a translation for every numbered segment only.\n\n")
-            }
-            if (instructions.isNotBlank()) {
-                append("Additional instructions:\n").append(instructions.trim()).append("\n\n")
-            }
-            append("Output requirements:\n")
-            append("- Each input segment has a numeric id.\n")
-            append("- Return only a JSON array of strings, one translated string per segment, in the same order.\n")
-            append("- Never merge, split, omit, duplicate, or add segments.\n\n")
-            append("Segments:\n")
-            texts.forEachIndexed { index, text -> append(index).append(": ").append(text.replace("\n", " ")).append('\n') }
-        }
+        // The same prompt every prompt-based provider gets; a second copy here
+        // had already drifted from the shared one.
+        val prompt = TranslationPrompt.build(
+            texts = texts,
+            sourceLanguage = sourceLanguage,
+            targetLanguage = targetLanguage,
+            instructions = instructions,
+            withImage = pageImage != null,
+        )
 
         val parts = buildJsonArray {
             add(buildJsonObject { put("text", prompt) })

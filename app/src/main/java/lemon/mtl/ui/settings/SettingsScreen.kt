@@ -84,6 +84,7 @@ fun SettingsScreen(
     projectName: String? = null,
     textCount: Int = 0,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
     var tab by remember { mutableStateOf(SettingsTab.PROVIDERS) }
@@ -112,7 +113,7 @@ fun SettingsScreen(
     }
 
     Column(
-        Modifier
+        modifier
             .fillMaxSize()
             .background(colors.titlebar),
     ) {

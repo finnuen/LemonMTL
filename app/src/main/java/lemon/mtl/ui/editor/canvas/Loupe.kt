@@ -12,11 +12,76 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.min
 import lemon.mtl.ui.theme.LemonColors
 
 /** How much the loupe magnifies what is on screen. */
 private const val LOUPE_ZOOM = 3f
 private val LOUPE_RADIUS = 56.dp
+
+/** The brush loupe: no smaller than this, and no larger than 45 % of the view. */
+private val BRUSH_LOUPE_MIN = 62.dp
+private const val BRUSH_LOUPE_ZOOM = 2.5f
+
+/**
+ * The brush-side loupe: one disc centred on the finger, not a disc moved above
+ * it. The disc carries the artwork around the finger at [BRUSH_LOUPE_ZOOM], an
+ * outer ring for the loupe itself, and the brush's true size drawn over it, so
+ * the brush edge is seen at a size where it can be aimed.
+ */
+fun DrawScope.drawBrushLoupe(
+    image: ImageBitmap?,
+    at: Offset,
+    pagePoint: Offset,
+    pageScale: Float,
+    brushRadius: Float,
+    colors: LemonColors,
+) {
+    if (pageScale <= 0f) return
+    val maxRadius = min(size.width, size.height) * 0.45f
+    val outer = (brushRadius * 1.9f).coerceAtLeast(BRUSH_LOUPE_MIN.toPx()).coerceAtMost(maxRadius)
+    if (outer <= 0f) return
+    val disc = Path().apply {
+        addOval(Rect(at.x - outer, at.y - outer, at.x + outer, at.y + outer))
+    }
+    val half = (outer / (BRUSH_LOUPE_ZOOM * pageScale)).coerceAtLeast(1f)
+    val span = (half * 2f).toInt().coerceAtLeast(1)
+    clipPath(disc) {
+        drawCircle(colors.canvas, outer, at)
+        if (image != null) {
+            val sx = (pagePoint.x - half).toInt().coerceIn(0, (image.width - span).coerceAtLeast(0))
+            val sy = (pagePoint.y - half).toInt().coerceIn(0, (image.height - span).coerceAtLeast(0))
+            drawImage(
+                image = image,
+                srcOffset = IntOffset(sx, sy),
+                srcSize = IntSize(span, span),
+                dstOffset = IntOffset((at.x - outer).toInt(), (at.y - outer).toInt()),
+                dstSize = IntSize((outer * 2f).toInt(), (outer * 2f).toInt()),
+                filterQuality = FilterQuality.None,
+            )
+        }
+    }
+    // The loupe itself: a dark under-stroke and a white over-stroke, so the
+    // edge reads on white paper and on black tone alike.
+    drawCircle(Color.Black.copy(alpha = 0.5f), outer, at, style = Stroke(5f))
+    drawCircle(Color.White, outer, at, style = Stroke(2f))
+    // The brush, at its true size, over the magnified view.
+    if (brushRadius > 0.5f && brushRadius < outer - 4f) {
+        drawCircle(Color.Black.copy(alpha = 0.55f), brushRadius, at, style = Stroke(3.5f))
+        drawCircle(Color.White, brushRadius, at, style = Stroke(1.8f))
+    }
+    // A small cross at the centre marks the exact pixel being painted.
+    val tick = outer * 0.07f
+    for (from in listOf(
+        Offset(at.x - tick, at.y) to Offset(at.x - tick * 0.35f, at.y),
+        Offset(at.x + tick * 0.35f, at.y) to Offset(at.x + tick, at.y),
+        Offset(at.x, at.y - tick) to Offset(at.x, at.y - tick * 0.35f),
+        Offset(at.x, at.y + tick * 0.35f) to Offset(at.x, at.y + tick),
+    )) {
+        drawLine(Color.Black.copy(alpha = 0.5f), from.first, from.second, strokeWidth = 4f)
+        drawLine(Color.White, from.first, from.second, strokeWidth = 1.6f)
+    }
+}
 
 /**
  * The eyedropper's loupe: a magnified disc above the finger, a crosshair on

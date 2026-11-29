@@ -72,6 +72,8 @@ class LayoutDetector(
         val box: Box,
         val mask: FloatArray?,
         val pass: TilePass,
+        /** The text's rotation in the page, degrees; 0 for a straight pass. */
+        val angle: Float = 0f,
     )
 
     private val runners = ArrayList<Runner>()
@@ -200,6 +202,9 @@ class LayoutDetector(
         }
         val hits = java.util.Collections.synchronizedList(ArrayList<Hit>(passes.size * 24))
         val timings = LongArray(passes.size)
+        // The two turned passes belong to the same bar, or it sat at 100 %
+        // while they ran.
+        val totalPasses = passes.size + ANGLED_PASSES.size
         val queue = java.util.concurrent.ArrayBlockingQueue<Runner>(pool.size).apply {
             addAll(pool)
         }
@@ -222,7 +227,7 @@ class LayoutDetector(
                         val done = completed.incrementAndGet()
                         if (!isCancelled()) {
                             synchronized(progressLock) {
-                                onProgress(Phase.PASSES, done, passes.size)
+                                onProgress(Phase.PASSES, done, totalPasses)
                             }
                         }
                     }
@@ -231,6 +236,27 @@ class LayoutDetector(
             futures.forEach { it.get() }
         } finally {
             executor.shutdown()
+        }
+        // A page whose text is turned (a diagonal caption, a slanted banner) is
+        // read at a quarter turn by the model's usual orientation. Two whole
+        // passes on the page turned +30 and -30 degrees catch text within about
+        // 30 degrees either way; their boxes are mapped back and their angle is
+        // stored, so OCR and filling can follow the turn.
+        if (!isCancelled()) {
+            val angledRunner = queue.take()
+            try {
+                for ((index, degrees) in ANGLED_PASSES.withIndex()) {
+                    if (isCancelled()) break
+                    hits += angledTextHits(angledRunner, source, degrees)
+                    if (!isCancelled()) {
+                        synchronized(progressLock) {
+                            onProgress(Phase.PASSES, passes.size + index + 1, totalPasses)
+                        }
+                    }
+                }
+            } finally {
+                queue.put(angledRunner)
+            }
         }
         if (isCancelled()) throw CancellationException("Detection stopped")
         val passTimings = StringBuilder()
@@ -246,7 +272,15 @@ class LayoutDetector(
         // from the whole-page pass, so a clipped copy from a tile cannot slip
         // into the full-page set.
         val fullHits = hits.filter { it.pass.full }
-        val texts = mergeText(hits.filter { it.label == CLASS_TEXT })
+        // Straight boxes first; a turned box is only kept when it is a text the
+        // straight passes did not already find, so the extra passes cannot add
+        // duplicates of upright lettering.
+        val straightTexts = mergeText(hits.filter { it.label == CLASS_TEXT && it.angle == 0f })
+        val angledTexts = suppressAngled(
+            hits.filter { it.label == CLASS_TEXT && it.angle != 0f },
+            straightTexts,
+        )
+        val texts = mergeText(straightTexts + angledTexts)
         val bubbles = suppressBubbles(hits.filter { it.label == CLASS_BUBBLE })
         val panels = suppress(fullHits.filter { it.label == CLASS_PANEL })
         val onomatopoeia = suppress(fullHits.filter { it.label == CLASS_ONO })
@@ -292,7 +326,13 @@ class LayoutDetector(
                 score = hit.score,
             )
             regions += region
-            val direction = if (box.height >= box.width * 1.15f) WritingMode.VERTICAL else WritingMode.HORIZONTAL
+            val direction = when {
+                // A turned box was upright in its own frame; the mapped AABB's
+                // shape says nothing about whether the text runs in columns.
+                hit.angle != 0f -> WritingMode.HORIZONTAL
+                box.height >= box.width * 1.15f -> WritingMode.VERTICAL
+                else -> WritingMode.HORIZONTAL
+            }
             layers += TextLayer(
                 id = newId("tx"),
                 regionId = region.id,
@@ -300,6 +340,7 @@ class LayoutDetector(
                 typography = TypographySampler.sample(source, box),
                 role = TextRole.DIALOGUE,
                 direction = direction,
+                angle = hit.angle,
             )
         }
 
@@ -323,7 +364,8 @@ class LayoutDetector(
         val tiled = passes.size > 1
         val planes = hits
             .filter {
-                it.label == CLASS_TEXT && it.mask != null && (!tiled || !it.pass.full)
+                it.label == CLASS_TEXT && it.mask != null && it.angle == 0f &&
+                    (!tiled || !it.pass.full)
             }
             .map {
                 TextMask.Plane(
@@ -343,6 +385,11 @@ class LayoutDetector(
             planes,
             bubbleRegions.map { it.box to it.polygon },
             source = source,
+            // Turned text has no instance plane in page space; its lettering is
+            // masked from the ink inside its own turned box instead.
+            inkBoxes = layers
+                .filter { it.angle != 0f }
+                .map { it.box to it.angle },
         )
         val maskMillis = System.currentTimeMillis() - maskStarted
         val millis = System.currentTimeMillis() - started
@@ -364,6 +411,52 @@ class LayoutDetector(
 
     private fun passesFor(source: Bitmap): List<TilePass> =
         LayoutTiling.passes(source.width, source.height)
+
+    /**
+     * One whole-page pass on the page turned by [degrees], with each text box
+     * mapped back and its angle set. Only text is taken: a bubble or panel seen
+     * at a turn adds nothing the straight passes did not already have.
+     */
+    private fun angledTextHits(runner: Runner, source: Bitmap, degrees: Float): List<Hit> {
+        val width = source.width
+        val height = source.height
+        val rotated = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(rotated)
+        canvas.translate(width / 2f, height / 2f)
+        canvas.rotate(degrees)
+        canvas.translate(-width / 2f, -height / 2f)
+        canvas.drawBitmap(source, 0f, 0f, null)
+        val pass = TilePass(0, 0, width, height, full = true)
+        val found = runPass(runner, rotated, pass)
+        rotated.recycle()
+        val cx = width / 2f
+        val cy = height / 2f
+        return found.filter { it.label == CLASS_TEXT && it.score >= ANGLED_TEXT_SCORE }.map { hit ->
+            var left = Float.MAX_VALUE
+            var top = Float.MAX_VALUE
+            var right = -Float.MAX_VALUE
+            var bottom = -Float.MAX_VALUE
+            for ((x, y) in listOf(
+                hit.box.left to hit.box.top,
+                hit.box.right to hit.box.top,
+                hit.box.right to hit.box.bottom,
+                hit.box.left to hit.box.bottom,
+            )) {
+                val point = Rotation.point(x, y, cx, cy, -degrees)
+                if (point.x < left) left = point.x
+                if (point.x > right) right = point.x
+                if (point.y < top) top = point.y
+                if (point.y > bottom) bottom = point.y
+            }
+            val box = Box(
+                left.coerceIn(0f, width.toFloat()),
+                top.coerceIn(0f, height.toFloat()),
+                right.coerceIn(0f, width.toFloat()),
+                bottom.coerceIn(0f, height.toFloat()),
+            )
+            hit.copy(box = box, mask = null, angle = -degrees)
+        }.filter { it.box.width >= 8f && it.box.height >= 8f }
+    }
 
     private fun runPass(runner: Runner, source: Bitmap, pass: TilePass): List<Hit> {
         val crop = if (pass.full && pass.width == source.width && pass.height == source.height) {
@@ -500,13 +593,42 @@ class LayoutDetector(
     }
 
     /** Per-class greedy NMS at 0.5, as the desktop detector does. */
-    private fun suppress(hits: List<Hit>): List<Hit> {        val accepted = ArrayList<Hit>(hits.size)
+    private fun suppress(hits: List<Hit>): List<Hit> {
+        val accepted = ArrayList<Hit>(hits.size)
         for (hit in hits.sortedByDescending { it.score }) {
             if (accepted.any { it.label == hit.label && Polygons.iou(it.box, hit.box) >= NMS_IOU }) continue
             accepted += hit
             if (accepted.size >= NUM_SELECT) break
         }
         return accepted
+    }
+
+    /**
+     * Turned-text hits that are not already covered by a straight box, and not
+     * duplicates of each other. The ±30 passes see upright lettering at an
+     * angle too, so without this every text box would gain a second copy.
+     */
+    private fun suppressAngled(angled: List<Hit>, straight: List<Hit>): List<Hit> {
+        if (angled.isEmpty()) return emptyList()
+        val kept = ArrayList<Hit>(angled.size)
+        for (hit in angled.sortedByDescending { it.score }) {
+            val area = Polygons.area(hit.box)
+            if (area <= 0f) continue
+            val known = straight.any { other ->
+                val intersection = intersectionArea(hit.box, other.box)
+                intersection > 0f &&
+                    intersection / min(area, Polygons.area(other.box)) >= 0.35f
+            }
+            if (known) continue
+            val duplicate = kept.any { other ->
+                val intersection = intersectionArea(hit.box, other.box)
+                val smaller = min(area, Polygons.area(other.box))
+                intersection > 0f &&
+                    (Polygons.iou(hit.box, other.box) >= 0.45f || intersection / smaller >= 0.7f)
+            }
+            if (!duplicate) kept += hit
+        }
+        return kept
     }
 
     private fun intersectionArea(a: Box, b: Box): Float {
@@ -564,6 +686,16 @@ class LayoutDetector(
     }
 }
 
+/** The page is turned this far for the diagonal-text passes. */
+private val ANGLED_PASSES = listOf(-30f, 30f)
+
+/**
+ * A turned pass is a second chance at any page, so it takes a confident hit
+ * only: at the ordinary text threshold it added a 0.26 box over artwork on
+ * 18.jpg, which no straight pass had claimed.
+ */
+private const val ANGLED_TEXT_SCORE = 0.4f
+
 /** Builds the page-sized text mask that inpainting consumes. */
 object TextMask {
     const val SCALE = 0.5f
@@ -604,8 +736,10 @@ object TextMask {
         planes: List<Plane>,
         bubbles: List<Pair<Box, List<Pt>>> = emptyList(),
         source: Bitmap? = null,
+        /** Turned text without an instance plane: ink inside (box, angle). */
+        inkBoxes: List<Pair<Box, Float>> = emptyList(),
     ): Bitmap? {
-        if (planes.isEmpty()) return null
+        if (planes.isEmpty() && inkBoxes.isEmpty()) return null
         val width = (pageWidth * SCALE).roundToInt().coerceAtLeast(1)
         val height = (pageHeight * SCALE).roundToInt().coerceAtLeast(1)
         val bits = BooleanArray(width * height)
@@ -677,6 +811,25 @@ object TextMask {
                         stamped = true
                     }
                 }
+            }
+        }
+        if (source != null && pagePixels != null && inkBoxes.isNotEmpty()) {
+            for ((box, angle) in inkBoxes) {
+                val inked = if (angle == 0f) {
+                    stampBoxInk(pagePixels, source.width, source.height, box, bits, width, height)
+                } else {
+                    stampRotatedBoxInk(
+                        pagePixels,
+                        source.width,
+                        source.height,
+                        box,
+                        angle,
+                        bits,
+                        width,
+                        height,
+                    )
+                }
+                if (inked) stamped = true
             }
         }
         if (!stamped) return null
@@ -900,6 +1053,8 @@ object TextMask {
             }
             val span = maxOf(maxX - minX + 1, maxY - minY + 1)
             if (members.size < MIN_STROKE_CELLS || span < MIN_STROKE_SPAN) continue
+            val shorter = minOf(maxX - minX + 1, maxY - minY + 1)
+            if (span >= 40 && span >= shorter * 4) continue
             for (cell in members) keep[cell] = true
         }
 
@@ -1040,6 +1195,11 @@ object TextMask {
             val size = members.size
             val span = maxOf(maxX - minX + 1, maxY - minY + 1)
             if (size < MIN_STROKE_CELLS || span < MIN_STROKE_SPAN) continue
+            // A long, thin component is a drawn line — an arrow shaft, a panel
+            // rule — not lettering. Masking it filled the graphic white, which
+            // is the "smart fill on a non-text area" report.
+            val shorter = minOf(maxX - minX + 1, maxY - minY + 1)
+            if (span >= 40 && span >= shorter * 4) continue
             for (index in members) keep[index] = true
         }
 

@@ -312,7 +312,7 @@ confirmed on a phone. Every stage runs locally except translation.
 
 | Page | Time | What it costs |
 |---|---|---|
-| Mercedes 27.1 `04.jpg` (1125×1600) | ~25 s | detection ~17 s (seven 528 px passes), OCR ~4 s, inpainting ~7 s |
+| Mercedes 27.1 `04.jpg` (1125×1600) | ~30 s | detection ~17 s for the seven tiled passes plus ~5 s for the two turned passes, OCR ~4 s, inpainting ~7 s |
 | Arte 109 `152.jpg` | ~20 s | every balloon is flat, so the fills need no LaMa pass |
 
 Detection is the expensive stage: the page is run once whole and once per tile
@@ -331,6 +331,50 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Inpainting | under 1 s (flat page) | text removed, balloons clean; LaMa only for tone |
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
+
+### 1.33 — the tuning round
+
+- **The union box is gone for good.** The rule that drops a box which is just
+  two smaller ones together now accepts a piece sitting a few pixels outside it
+  (90 % instead of 95 %). On `18.jpg` detection went from 16 boxes to the 15
+  real ones; the box that spanned two separate text blocks is no longer there.
+- **Diagonal text is read.** Two extra whole-page detection passes (the page
+  turned ±30°) catch turned *text* a straight pass misses: their boxes are
+  mapped back with the angle they were found at, the turning is undone before
+  OCR, and the fill follows the same angle. A turned pass must be confident
+  (0.4), because a second look at every page also sees a little art. Sound-effect
+  banners (like `戻る力`) are labelled *onomatopoeia* by the model and are still
+  not text layers; translating SFX is a separate feature.
+- **The brush loupe is one disc centred on the finger**, as drawn: the artwork
+  around the brush at 2.5×, a ring for the loupe, and the brush's true size over
+  it, with a small cross at the pixel being painted. It no longer sits above the
+  finger where it was hard to use.
+- **First/last page show a faint ring all the time**, so the hold gesture is
+  visible on both ends; the ring fills while held.
+- **Go to page fits the page to the screen**, since picking a page by number is
+  a jump; the next/previous arrows still keep the zoom you set.
+- **The font-size field shows a decimal** and steps 2 px without rounding:
+  24.5 goes to 26.5, and the number you see is the number stored.
+- **A run can no longer overwrite your edits.** It used to save its whole copy
+  of the project after every page, so a translation typed in another page while
+  it ran was lost; now only the page the stage produced is written, over the
+  scene as it stands on disk. Importing is refused while a run, page job or
+  export is active for the same reason.
+- **Settings no longer closes the editor.** It draws over the screen instead of
+  replacing it, so an open text card, its draft and the canvas zoom survive the
+  trip.
+- **A translation is applied only whole.** If a provider returns a different
+  number of segments than were sent, the batch fails with the counts instead of
+  putting the source text into the translation.
+- **Failed file work says so.** Creating, deleting, renaming or listing projects
+  and saving a scene report an error instead of crashing the app; a failed
+  foreground-service start is logged rather than thrown.
+- **Typing is cheaper.** A settings change writes only the keys that changed,
+  and the instructions profile file is written once the typing pauses (and
+  flushed when the app closes).
+- **One rule for a run's scope.** The corner Run button, the processing sheet
+  and the run itself all ask `domain/RunScope` what the scope covers and which
+  stages apply, so they cannot disagree again.
 
 ### 1.32 — the editing round
 

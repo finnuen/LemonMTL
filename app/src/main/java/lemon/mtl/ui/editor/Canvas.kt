@@ -47,6 +47,7 @@ import lemon.mtl.ui.editor.canvas.canvasGestures
 import lemon.mtl.ui.editor.canvas.drawBrushCursor
 import lemon.mtl.ui.editor.canvas.drawDashedRect
 import lemon.mtl.ui.editor.canvas.drawDraft
+import lemon.mtl.ui.editor.canvas.drawBrushLoupe
 import lemon.mtl.ui.editor.canvas.drawLoupe
 import lemon.mtl.ui.editor.canvas.LayerMenuOverlay
 import lemon.mtl.ui.editor.canvas.drawRotateGrip
@@ -201,9 +202,11 @@ fun EditorCanvas(
                 viewport.attachView(Size(viewWidth, viewHeight), page.width, page.height)
                 // Fit once per project, not once per page: turning the page
                 // keeps the zoom the user set instead of snapping back to 49 %.
-                if (!viewport.hasFitted) {
+                // A page picked in *Go to page* is the exception and fits.
+                if (!viewport.hasFitted || viewport.fitRequested) {
                     viewport.fit()
                     viewport.hasFitted = true
+                    viewport.fitRequested = false
                 }
             }
         }
@@ -405,22 +408,21 @@ fun EditorCanvas(
                 )
             }
 
-            // A brush-side loupe: while the finger is down, a magnified disc
-            // sits just above the size ring, so the stroke's edge can be seen
-            // under the finger. Same optics as the eyedropper's.
+            // A brush-side loupe: while the finger is down, one disc centred on
+            // it shows the artwork around the brush at 2.5x, with the loupe ring
+            // and the brush's true size drawn over it.
             val brushAt = interaction.brushAt
             if (brushAt != null &&
                 (state.tool == Tool.BRUSH || state.tool == Tool.ERASER || state.tool == Tool.REMOVE)
             ) {
                 val pagePoint = viewport.toPage(brushAt)
-                drawLoupe(
+                drawBrushLoupe(
                     image = composite.image,
-                    pickAt = brushAt,
+                    at = brushAt,
                     pagePoint = pagePoint,
                     pageScale = viewport.scale,
-                    sample = null,
+                    brushRadius = brushSize * scale / 2f,
                     colors = colors,
-                    ringRadius = brushSize * scale / 2f,
                 )
             }
 

@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -38,6 +39,7 @@ import lemon.mtl.data.UpdateResult
 import lemon.mtl.data.UpdateState
 import lemon.mtl.domain.History
 import lemon.mtl.domain.LayerEdits
+import lemon.mtl.domain.RunScope
 import lemon.mtl.domain.pluralize
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportScope
@@ -261,15 +263,28 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshProjects() {
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) { projects.list() }
-            _state.value = _state.value.copy(projects = list, loading = false)
+            val list = runCatching { withContext(Dispatchers.IO) { projects.list() } }
+            _state.update { state ->
+                state.copy(
+                    projects = list.getOrElse { state.projects },
+                    loading = false,
+                    error = list.exceptionOrNull()?.let { "Could not read the project list: ${it.message}" }
+                        ?: state.error,
+                )
+            }
         }
     }
 
     fun createProject(name: String) {
         viewModelScope.launch {
-            val project = withContext(Dispatchers.IO) { projects.create(name) }
-            openProject(project)
+            val project = runCatching { withContext(Dispatchers.IO) { projects.create(name) } }
+            val created = project.getOrElse {
+                _state.update { state ->
+                    state.copy(error = "Could not create the project: ${it.message}")
+                }
+                return@launch
+            }
+            openProject(created)
         }
     }
 
@@ -284,6 +299,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun importProject(uris: List<Uri>) {
         if (uris.isEmpty()) return
+        // A run saves a whole project after each page; importing into one while
+        // it is being written would lose the import or the page.
+        if (pipelineBusy()) {
+            _state.value = _state.value.copy(error = "Wait for the current work to finish.")
+            return
+        }
         viewModelScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
@@ -469,14 +490,26 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         saveJob?.cancel()
         val project = _state.value.project
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { if (project != null) projects.save(project) }
+            withContext(Dispatchers.IO) {
+                if (project != null) runCatching { projects.save(project) }
+                writeInstructionsNow()
+            }
             onDone()
         }
     }
 
     fun deleteProject(project: Project) {
+        // Stop its run before the folder goes: a page in flight would otherwise
+        // save into the folder being deleted, recreating it.
+        sessionFor(project.id)?.let { stopRun(it.id) }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { projects.delete(project) }
+            val result = runCatching { withContext(Dispatchers.IO) { projects.delete(project) } }
+            if (result.isFailure) {
+                _state.value = _state.value.copy(
+                    error = "Could not delete the project: ${result.exceptionOrNull()?.message}",
+                )
+                return@launch
+            }
             if (_state.value.project?.id == project.id) closeProject()
             refreshProjects()
         }
@@ -493,12 +526,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val clean = name.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
-            val renamed = withContext(Dispatchers.IO) {
-                val project = projects.read(projectId) ?: return@withContext null
-                val updated = project.copy(name = clean)
-                projects.save(updated)
-                updated
-            }
+            val renamed = runCatching {
+                withContext(Dispatchers.IO) {
+                    val project = projects.read(projectId) ?: return@withContext null
+                    val updated = project.copy(name = clean)
+                    projects.save(updated)
+                    updated
+                }
+            }.getOrNull()
             if (renamed == null) {
                 _state.value = _state.value.copy(error = "Could not rename that project.")
                 return@launch
@@ -515,6 +550,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun importUris(uris: List<Uri>) {
         val project = _state.value.project ?: return
         if (uris.isEmpty()) return
+        // Pages and translations are written into the project the run is also
+        // saving whole; an import in the middle of that can lose the run's page.
+        if (pipelineBusy()) {
+            _state.value = _state.value.copy(error = "Wait for the current work to finish.")
+            return
+        }
         viewModelScope.launch {
             // A translation sheet is not an import: the only work is applying
             // the answers to the project, so the strip says so. Reading the
@@ -595,13 +636,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             result.onSuccess { outcome ->
                 // A fresh project has no page selected; an import must put the
                 // new page on the canvas instead of leaving it blank until the
-                // user taps the rail.
-                val project = outcome.project
-                val active = _state.value.activePageId
-                    ?.takeIf { id -> project.pages.any { it.id == id } }
-                    ?: project.pages.firstOrNull()?.id
-                _state.value = _state.value.copy(project = project, activePageId = active)
-                saveNow()
+                // user taps the rail. Only when the same project is still open:
+                // the user may have left it while the files were read, and the
+                // import must not pull them back into it.
+                val imported = outcome.project
+                val stillOpen = _state.value.project?.id == imported.id
+                if (stillOpen) {
+                    val active = _state.value.activePageId
+                        ?.takeIf { id -> imported.pages.any { it.id == id } }
+                        ?: imported.pages.firstOrNull()?.id
+                    _state.value = _state.value.copy(project = imported, activePageId = active)
+                    saveNow()
+                } else {
+                    // The repository already saved it on disk; the list needs
+                    // the new counts.
+                    refreshProjects()
+                }
                 // After the state holds the imported project: adopting the
                 // sheet's guidance must not write the pre-import copy over it.
                 adoptCsvInstructions(outcome.guidance)
@@ -657,8 +707,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val active = _settings.value.instructionProfile
         _settings.value = _settings.value.copy(instructions = text)
         settings.instructions = text
+        // Adopting an import's guidance is not an edit of the page: it must not
+        // push an undo snapshot.
         _state.value.project?.let { project ->
-            if (project.instructions != text) mutateProject { it.copy(instructions = text) }
+            if (project.instructions != text) {
+                val updated = project.copy(instructions = text)
+                _state.value = _state.value.copy(project = updated)
+                scheduleSave(updated)
+            }
         }
         viewModelScope.launch(Dispatchers.IO) { projects.writeInstructions(active, text) }
     }
@@ -906,23 +962,30 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun restoreSettings() {
         if (!projects.hasPublicAccess()) return
-        viewModelScope.launch(Dispatchers.IO) {
-            settings.restoreFromPhoneStorage()
-            settings.mirrorToPhoneStorage()
-            ColorHistory.attach(settings)
-            val restored = readSettings()
+        viewModelScope.launch {
+            // Read off the main thread; the state writes stay on it, so a
+            // setting changed at the same moment is not lost.
+            val restored = withContext(Dispatchers.IO) {
+                settings.restoreFromPhoneStorage()
+                settings.mirrorToPhoneStorage()
+                ColorHistory.attach(settings)
+                readSettings()
+            }
             _settings.value = restored
             FontCatalog.update(restored.localFonts)
-            // The font library follows the storage grant: faces already fetched
-            // into the private folder before it stay usable, new ones land in
-            // Lemon MTL/Fonts.
-            FontLibrary.init(getApplication(), projects.fontsDir())
-            // The download folder follows the grant the same way: already-fetched
-            // models stay usable, new ones land in Lemon MTL/Models.
-            ModelLibrary.init(getApplication(), projects.modelsDir(), BuildConfig.MODEL_BASE_URL)
-            // What was fetched while the app could only see its private folder
-            // moves into the shared one here, so the grant costs no re-download.
-            ModelLibrary.migrateFrom(File(getApplication<Application>().filesDir, "models"))
+            withContext(Dispatchers.IO) {
+                // The font library follows the storage grant: faces already
+                // fetched into the private folder before it stay usable, new
+                // ones land in Lemon MTL/Fonts.
+                FontLibrary.init(getApplication(), projects.fontsDir())
+                // The download folder follows the grant the same way: already
+                // fetched models stay usable, new ones land in Lemon MTL/Models.
+                ModelLibrary.init(getApplication(), projects.modelsDir(), BuildConfig.MODEL_BASE_URL)
+                // What was fetched while the app could only see its private
+                // folder moves into the shared one here, so the grant costs no
+                // re-download.
+                ModelLibrary.migrateFrom(File(getApplication<Application>().filesDir, "models"))
+            }
             refreshModelState()
         }
     }
@@ -1039,7 +1102,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         promptStartsDownload = false
         meteredApproved = true
         _state.value = _state.value.copy(modelPrompt = false)
-        if (download) startModelDownload() else promptGate?.complete(true)
+        if (download) {
+            startModelDownload()
+            // A run was waiting on the same approval: let it continue once the
+            // banner's transfer is done, instead of starting a second one.
+            val gate = promptGate
+            if (gate != null) {
+                promptGate = null
+                viewModelScope.launch {
+                    downloadJob?.join()
+                    gate.complete(true)
+                }
+            }
+        } else {
+            promptGate?.complete(true)
+            promptGate = null
+        }
     }
 
     /** "Not now": the banner stays, a run that was waiting stops. */
@@ -1406,9 +1484,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val file = withContext(Dispatchers.IO) {
                 StrokePainter.paint(projects, project.id, page, boxes, erase, _settings.value.brushColor)
             }
-            // Back on the main thread: the state is read by the UI.
-            mutateActivePage { it.copy(cleanupFile = file) }
-            saveNow()
+            // The stroke belongs to the page it was drawn on. If the user has
+            // turned the page (or left the project) while the overlay was
+            // written, attaching it to whatever is active would hand it to the
+            // wrong page.
+            if (_state.value.project?.id == project.id) {
+                mutatePage(page.id) { it.copy(cleanupFile = file) }
+                saveNow()
+            } else {
+                withContext(Dispatchers.IO) {
+                    val stored = projects.read(project.id) ?: return@withContext
+                    projects.save(
+                        stored.copy(
+                            pages = stored.pages.map {
+                                if (it.id == page.id) it.copy(cleanupFile = file) else it
+                            },
+                        ),
+                    )
+                }
+            }
         }
     }
 
@@ -1501,7 +1595,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     // ---- runs -------------------------------------------------------------
 
     private fun sessionFor(projectId: String): RunSession? =
-        synchronized(sessions) { sessions.firstOrNull { session -> session.plans.any { it.projectId == projectId } } }
+        synchronized(sessions) { sessions.lastOrNull { session -> session.plans.any { it.projectId == projectId } } }
 
     private fun titleFor(session: RunSession): String =
         if (session.plans.size == 1) {
@@ -1598,15 +1692,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     private suspend fun startWhenFree(session: RunSession) {
         runGate.withLock {
-            pauseActive(session.id)
-            if (session.stopped) return@withLock
+            // Paused while it was queued: keep that. Taking the gate first
+            // would pause the run that is going for a session that is not
+            // starting yet.
             if (session.paused) {
-                // Paused while it was queued: keep that, and the pipeline's
-                // first pause point stops it before any page is touched.
                 updateEntryState(session.id, ActivityState.PAUSED)
                 publishRuns()
                 return@withLock
             }
+            pauseActive(session.id)
+            if (session.stopped) return@withLock
             activeSessionId = session.id
             updateEntryState(session.id, ActivityState.RUNNING)
             publishRuns()
@@ -1692,7 +1787,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val stages = if (translationOnly) setOf(Stage.TRANSLATION) else session.stages
             val pages = if (translationOnly) project.pages.filter { it.id in plan.pageIds } else remaining
             if (pages.isEmpty()) continue
-            val updated = pipeline.run(
+            pipeline.run(
                 project = project,
                 pages = pages,
                 stages = stages,
@@ -1722,23 +1817,34 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 isCancelled = { session.stopped },
                 onPageUpdated = { page ->
+                    // Write this page over the stored scene, then mark it
+                    // finished: a run must not save its whole (possibly stale)
+                    // copy over an edit made in another page meanwhile.
+                    projects.savePage(plan.projectId, page)
                     session.finished += session.key(plan.projectId, page.id)
                     persistRuns()
                     val open = _state.value.project
                     if (open != null && open.id == plan.projectId) {
-                        _state.value = _state.value.copy(
-                            project = open.copy(pages = open.pages.map { if (it.id == page.id) page else it }),
-                        )
+                        _state.update { state ->
+                            val current = state.project
+                            if (current == null || current.id != plan.projectId) {
+                                state
+                            } else {
+                                state.copy(
+                                    project = current.copy(
+                                        pages = current.pages.map { if (it.id == page.id) page else it },
+                                    ),
+                                )
+                            }
+                        }
                     }
                 },
                 onPausePoint = { pausePoint(session) },
             )
             done += pages.size
-            val open = _state.value.project
-            if (open != null && open.id == plan.projectId) {
-                _state.value = _state.value.copy(project = updated)
-                saveNow()
-            }
+            // The pages were written one by one above; flush any edit the user
+            // has pending rather than replacing the state with the run's copy.
+            if (_state.value.project?.id == plan.projectId) saveNow()
         }
         if (session.stopped) return
         if (_state.value.project == null) refreshProjects()
@@ -2007,14 +2113,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         publishRuns()
     }
 
-    private fun pagesForScope(project: Project): List<Page> = when (_state.value.scope) {
-        Scope.PAGE -> listOfNotNull(_state.value.page)
-        // A textbox lives on the page in the canvas, and it has to exist.
-        Scope.SELECTED_TEXT ->
-            if (_state.value.selectedTexts.isEmpty()) emptyList() else listOfNotNull(_state.value.page)
-        Scope.SELECTED_PAGES -> project.pages.filter { it.id in _state.value.selectedPages }
-        Scope.PROJECT -> project.pages
-    }
+    private fun pagesForScope(project: Project): List<Page> = RunScope.pages(
+        project = project,
+        page = _state.value.page,
+        scope = _state.value.scope,
+        selectedPages = _state.value.selectedPages,
+        selectedTexts = _state.value.selectedTexts,
+    )
 
     /** The wide button's Pause half. */
     fun pauseOpenRun() {
@@ -2335,63 +2440,126 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- settings ---------------------------------------------------------
 
+    private var instructionsJob: Job? = null
+
     fun updateSettings(transform: (SettingsState) -> SettingsState) {
         val previous = _settings.value
         val next = transform(previous)
         _settings.value = next
-        settings.theme = next.theme
-        settings.palette = next.palette
-        settings.sourceLanguage = next.sourceLanguage
-        settings.targetLanguage = next.targetLanguage
-        settings.instructions = next.instructions
-        settings.instructionProfile = next.instructionProfile
+        // Only what changed is written: a field that updates per keystroke used
+        // to rewrite every preference (and the instructions file) each time.
+        if (next.theme != previous.theme) settings.theme = next.theme
+        if (next.palette != previous.palette) settings.palette = next.palette
+        if (next.sourceLanguage != previous.sourceLanguage) settings.sourceLanguage = next.sourceLanguage
+        if (next.targetLanguage != previous.targetLanguage) settings.targetLanguage = next.targetLanguage
         if (next.instructions != previous.instructions) {
-            // Keep the active profile's file in step with the field; it is the
-            // copy that survives a reinstall.
-            projects.writeInstructions(next.instructionProfile, next.instructions)
+            settings.instructions = next.instructions
+            // The field is the one setting typed character by character; the
+            // profile file is written once the typing pauses.
+            instructionsJob?.cancel()
+            instructionsJob = viewModelScope.launch {
+                delay(300)
+                withContext(Dispatchers.IO) {
+                    projects.writeInstructions(next.instructionProfile, next.instructions)
+                }
+            }
         }
-        settings.providerId = next.provider
-        settings.setKey(next.provider, next.geminiKey)
-        settings.setModel(next.provider, next.geminiModel)
-        settings.setModels(next.provider, next.geminiModels)
-        settings.setBase(next.provider, next.providerBaseUrl)
-        settings.setFavoriteModels(next.provider, next.favoriteModels)
-        settings.setReasoning(next.provider, next.reasoning)
-        settings.notificationSound = next.notificationSound
-        settings.notificationVolume = next.notificationVolume
-        settings.sendPageImage = next.sendPageImage
-        settings.textThreshold = next.textThreshold
-        settings.bubbleThreshold = next.bubbleThreshold
-        settings.panelThreshold = next.panelThreshold
-        settings.threadModeName = next.threadMode.name
-        settings.fontStack = next.fontStack.joinToString(",")
-        settings.brushSize = next.brushSize
-        settings.brushColor = next.brushColor
-        settings.exportTreeUri = next.exportTreeUri
-        settings.exportFormat = next.exportFormat
-        settings.exportImageFormat = next.exportImageFormat
-        settings.exportQuality = next.exportQuality
-        settings.forceTextStyle = next.forceTextStyle
-        settings.defaultFont = next.defaultFont
-        settings.defaultTextColor = next.defaultTextColor
-        settings.defaultBorderColor = next.defaultBorderColor
-        settings.defaultBorderWidth = next.defaultBorderWidth
-        settings.minFontSize = next.minFontSize
-        settings.showTextBorders = next.showTextBorders
-        settings.cleanupOpacity = next.cleanupOpacity
-        settings.smartFlatFill = next.smartFlatFill
-        settings.favoriteFonts = next.favoriteFonts.joinToString(",")
-        settings.localFonts = next.localFonts.joinToString("\n") {
-            "${it.id}|${it.label}|${it.file}"
+        if (next.instructionProfile != previous.instructionProfile) {
+            settings.instructionProfile = next.instructionProfile
+        }
+        if (next.provider != previous.provider) settings.providerId = next.provider
+        if (next.geminiKey != previous.geminiKey) settings.setKey(next.provider, next.geminiKey)
+        if (next.geminiModel != previous.geminiModel) settings.setModel(next.provider, next.geminiModel)
+        if (next.geminiModels != previous.geminiModels) settings.setModels(next.provider, next.geminiModels)
+        if (next.providerBaseUrl != previous.providerBaseUrl) {
+            settings.setBase(next.provider, next.providerBaseUrl)
+        }
+        if (next.favoriteModels != previous.favoriteModels) {
+            settings.setFavoriteModels(next.provider, next.favoriteModels)
+        }
+        if (next.reasoning != previous.reasoning) settings.setReasoning(next.provider, next.reasoning)
+        if (next.notificationSound != previous.notificationSound) {
+            settings.notificationSound = next.notificationSound
+        }
+        if (next.notificationVolume != previous.notificationVolume) {
+            settings.notificationVolume = next.notificationVolume
+        }
+        if (next.sendPageImage != previous.sendPageImage) settings.sendPageImage = next.sendPageImage
+        if (next.textThreshold != previous.textThreshold) settings.textThreshold = next.textThreshold
+        if (next.bubbleThreshold != previous.bubbleThreshold) settings.bubbleThreshold = next.bubbleThreshold
+        if (next.panelThreshold != previous.panelThreshold) settings.panelThreshold = next.panelThreshold
+        if (next.threadMode != previous.threadMode) settings.threadModeName = next.threadMode.name
+        if (next.fontStack != previous.fontStack) settings.fontStack = next.fontStack.joinToString(",")
+        if (next.brushSize != previous.brushSize) settings.brushSize = next.brushSize
+        if (next.brushColor != previous.brushColor) settings.brushColor = next.brushColor
+        if (next.exportTreeUri != previous.exportTreeUri) settings.exportTreeUri = next.exportTreeUri
+        if (next.exportFormat != previous.exportFormat) settings.exportFormat = next.exportFormat
+        if (next.exportImageFormat != previous.exportImageFormat) {
+            settings.exportImageFormat = next.exportImageFormat
+        }
+        if (next.exportQuality != previous.exportQuality) settings.exportQuality = next.exportQuality
+        if (next.forceTextStyle != previous.forceTextStyle) settings.forceTextStyle = next.forceTextStyle
+        if (next.defaultFont != previous.defaultFont) settings.defaultFont = next.defaultFont
+        if (next.defaultTextColor != previous.defaultTextColor) {
+            settings.defaultTextColor = next.defaultTextColor
+        }
+        if (next.defaultBorderColor != previous.defaultBorderColor) {
+            settings.defaultBorderColor = next.defaultBorderColor
+        }
+        if (next.defaultBorderWidth != previous.defaultBorderWidth) {
+            settings.defaultBorderWidth = next.defaultBorderWidth
+        }
+        if (next.minFontSize != previous.minFontSize) settings.minFontSize = next.minFontSize
+        if (next.showTextBorders != previous.showTextBorders) {
+            settings.showTextBorders = next.showTextBorders
+        }
+        if (next.cleanupOpacity != previous.cleanupOpacity) {
+            settings.cleanupOpacity = next.cleanupOpacity
+        }
+        if (next.smartFlatFill != previous.smartFlatFill) settings.smartFlatFill = next.smartFlatFill
+        if (next.favoriteFonts != previous.favoriteFonts) {
+            settings.favoriteFonts = next.favoriteFonts.joinToString(",")
         }
         if (next.localFonts != previous.localFonts) {
+            settings.localFonts = next.localFonts.joinToString("\n") {
+                "${it.id}|${it.label}|${it.file}"
+            }
             val fonts = next.localFonts
             viewModelScope.launch(Dispatchers.IO) { projects.writeFontManifest(fonts) }
         }
         FontCatalog.update(next.localFonts)
+        // The open project follows the language and instructions, but this is a
+        // settings change, not an edit: it must not land on the undo stack (the
+        // instructions field alone would push one snapshot per keystroke).
         _state.value.project?.let { project ->
             if (project.targetLanguage != next.targetLanguage || project.instructions != next.instructions) {
-                mutateProject { it.copy(targetLanguage = next.targetLanguage, instructions = next.instructions) }
+                val updated = project.copy(
+                    targetLanguage = next.targetLanguage,
+                    instructions = next.instructions,
+                )
+                _state.value = _state.value.copy(project = updated)
+                scheduleSave(updated)
+            }
+        }
+    }
+
+    /** Writes the active instructions profile now, skipping the typing debounce. */
+    private fun writeInstructionsNow() {
+        val state = _settings.value
+        runCatching { projects.writeInstructions(state.instructionProfile, state.instructions) }
+    }
+
+    /** Clears the export folder and gives up the persisted URI grant with it. */
+    fun resetExportFolder() {
+        val previous = _settings.value.exportTreeUri
+        updateSettings { it.copy(exportTreeUri = "") }
+        if (previous.isNotBlank()) {
+            runCatching {
+                getApplication<Application>().contentResolver.releasePersistableUriPermission(
+                    android.net.Uri.parse(previous),
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
             }
         }
     }
@@ -2507,21 +2675,48 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun scheduleSave(project: Project) {
+        val id = project.id
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(350)
-            withContext(Dispatchers.IO) { projects.save(project) }
+            // Write the newest state for the same project: a snapshot taken
+            // before a run's page arrived would undo that page when it fired.
+            val current = _state.value.project
+            writeProject(if (current?.id == id) current else project)
         }
     }
 
     fun saveNow() {
         val project = _state.value.project ?: return
         saveJob?.cancel()
-        saveJob = viewModelScope.launch(Dispatchers.IO) { projects.save(project) }
+        saveProject(project)
+    }
+
+    private fun saveProject(project: Project) {
+        saveJob = viewModelScope.launch { writeProject(project) }
+    }
+
+    /** Writes the scene; a failure is reported once instead of crashing. */
+    private suspend fun writeProject(project: Project) {
+        withContext(Dispatchers.IO) {
+            runCatching { projects.save(project) }.onFailure { error ->
+                PipelineLog.line("save ${project.name} failed: ${error.message}")
+                _state.update { state ->
+                    if (state.error == null) {
+                        state.copy(error = "Could not save the project: ${error.message}")
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
     }
 
     private fun addActivity(entry: ActivityEntry) {
-        _state.value = _state.value.copy(activity = _state.value.activity + entry)
+        // Progress callbacks arrive from the pipeline's threads: a read-copy-
+        // write could lose a page update made on the main thread at the same
+        // moment, so every activity edit is an atomic CAS.
+        _state.update { state -> state.copy(activity = state.activity + entry) }
     }
 
     private var lastNotificationAt = 0L
@@ -2554,7 +2749,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateActivity(id: String, transform: (ActivityEntry) -> ActivityEntry) {
-        _state.value = _state.value.copy(activity = _state.value.activity.map { if (it.id == id) transform(it) else it })
+        _state.update { state ->
+            state.copy(activity = state.activity.map { if (it.id == id) transform(it) else it })
+        }
     }
 
     private fun finishActivity(id: String, state: ActivityState, detail: String) {
@@ -2563,7 +2760,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             delay(6000)
-            _state.value = _state.value.copy(activity = _state.value.activity.filterNot { it.id == id })
+            _state.update { current ->
+                current.copy(activity = current.activity.filterNot { it.id == id })
+            }
         }
     }
 
@@ -2578,7 +2777,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissActivity(id: String) {
-        _state.value = _state.value.copy(activity = _state.value.activity.filterNot { it.id == id })
+        _state.update { state -> state.copy(activity = state.activity.filterNot { it.id == id }) }
     }
 
     fun consumeMessage() {
@@ -2616,6 +2815,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         ProcessingService.stop(getApplication())
         settings.close()
         _state.value.project?.let { runCatching { projects.save(it) } }
+        runCatching { writeInstructionsNow() }
         if (!wasRunning) pipeline.close()
         super.onCleared()
     }

@@ -357,7 +357,20 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         Mode.STROKE -> {
                             val point = viewport.toPage(change.position)
                             interaction.brushAt = change.position
-                            interaction.strokeBoxes = interaction.strokeBoxes + boxAt(point, host.brushSize)
+                            // One circle per minimum step, not per move event: a
+                            // long stroke made thousands of overlapping boxes,
+                            // all drawn and written on release. A third of the
+                            // radius still overlaps enough to look solid.
+                            val last = interaction.strokeBoxes.lastOrNull()?.first
+                            val radius = host.brushSize / 2f
+                            val far = last == null ||
+                                kotlin.math.hypot(
+                                    point.x - last.centerX,
+                                    point.y - last.centerY,
+                                ) >= radius * 0.3f
+                            if (far) {
+                                interaction.strokeBoxes = interaction.strokeBoxes + boxAt(point, host.brushSize)
+                            }
                         }
                         // The loupe follows the finger; the release picks the
                         // colour under the crosshair, not under where it began.

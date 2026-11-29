@@ -40,6 +40,8 @@ class CanvasViewport {
      * turning the page does not re-fit and throw away the zoom.
      */
     var hasFitted by mutableStateOf(false)
+    /** The next page should be fitted to the screen (a *Go to page* jump). */
+    var fitRequested by mutableStateOf(false)
 
     val zoomPercent: Int get() = (scale * 100).roundToInt()
 

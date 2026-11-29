@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.Languages
+import lemon.mtl.domain.RunScope
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
 import lemon.mtl.ui.components.CommitTextField
@@ -79,18 +80,18 @@ fun InferenceSheet(
     val pagesForScope = if (forProjects) {
         projectCount
     } else {
-        when (state.scope) {
-            Scope.PAGE -> if (state.page != null) 1 else 0
-            Scope.SELECTED_TEXT ->
-                if (state.page != null && state.selectedTexts.isNotEmpty()) 1 else 0
-            Scope.SELECTED_PAGES -> state.selectedPages.size
-            Scope.PROJECT -> state.project?.pages?.size ?: 0
-        }
+        RunScope.pageCount(
+            project = state.project,
+            page = state.page,
+            scope = state.scope,
+            selectedPages = state.selectedPages,
+            selectedTexts = state.selectedTexts,
+        )
     }
     // Detection places boxes, and a textbox scope already has one, so it is
     // not part of a textbox run even if it is ticked.
     val detectionAllowed = forProjects || state.scope != Scope.SELECTED_TEXT
-    val runnableStages = if (detectionAllowed) state.stages else state.stages - Stage.DETECTION
+    val runnableStages = if (forProjects) state.stages else RunScope.stages(state.scope, state.stages)
     val runActive = state.runStatus == RunStatus.RUNNING || state.runStatus == RunStatus.QUEUED
     val canRun = (forProjects || state.runStatus == RunStatus.IDLE) &&
         pagesForScope > 0 && runnableStages.isNotEmpty()

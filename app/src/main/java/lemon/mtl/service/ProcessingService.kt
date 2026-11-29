@@ -201,7 +201,12 @@ class ProcessingService : Service() {
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_TEXT, text)
                 .putExtra(EXTRA_PROGRESS, 0)
-            context.startForegroundService(intent)
+            // A start from the background is refused on Android 12+; that must
+            // not crash a run the user started.
+            runCatching { context.startForegroundService(intent) }.onFailure {
+                alive = false
+                PipelineLog.line("processing service start failed: ${it.message}")
+            }
         }
 
         fun update(context: Context, title: String, text: String, progress: Int) {

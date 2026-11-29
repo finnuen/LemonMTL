@@ -329,6 +329,9 @@ fun TextSizeBar(
                 modifier = Modifier.width(54.dp),
                 min = 6f,
                 max = 300f,
+                // One decimal: 24.5 shows as 24.5, and a 2 px step lands on
+                // 26.5 instead of being rounded away.
+                decimals = 1,
             )
             StepButton(
                 label = ">",

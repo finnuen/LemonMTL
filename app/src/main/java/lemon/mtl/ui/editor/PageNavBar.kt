@@ -75,6 +75,8 @@ fun PageNavBar(
     onToggleHidden: () -> Unit = {},
     bordersShown: Boolean = false,
     onToggleBorders: () -> Unit = {},
+    /** A page chosen in the Go-to dialog fits the page to the screen. */
+    onGoTo: ((Int) -> Unit)? = null,
 ) {
     if (count <= 0) return
     val colors = LocalLemon.current
@@ -196,7 +198,7 @@ fun PageNavBar(
                         keyboardActions = KeyboardActions(
                             onDone = {
                                 goTo = false
-                                value.toIntOrNull()?.let { onSelect((it - 1).coerceIn(0, last)) }
+                                value.toIntOrNull()?.let { (onGoTo ?: onSelect)((it - 1).coerceIn(0, last)) }
                             },
                         ),
                     )
@@ -205,7 +207,7 @@ fun PageNavBar(
             confirmButton = {
                 TextButton(onClick = {
                     goTo = false
-                    value.toIntOrNull()?.let { onSelect((it - 1).coerceIn(0, last)) }
+                    value.toIntOrNull()?.let { (onGoTo ?: onSelect)((it - 1).coerceIn(0, last)) }
                 }) { Text("Go") }
             },
             dismissButton = {
@@ -255,23 +257,38 @@ private fun HoldPageButton(
                                     delay(16)
                                 }
                             }
-                            tryAwaitRelease()
-                            ticker.cancel()
-                            progress = 0f
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                // A page change can disable this button mid-hold
+                                // and cancel the gesture; the ring must not stay
+                                // half filled on the new page.
+                                ticker.cancel()
+                                progress = 0f
+                            }
                         }
                     },
                 )
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (progress > 0f) {
-            Canvas(Modifier.size(28.dp)) {
+        Canvas(Modifier.size(28.dp)) {
+            // The track sits on both buttons all the time, so the hold gesture
+            // is discoverable on first *and* last page; the arc fills on hold.
+            drawArc(
+                color = colors.mutedForeground.copy(alpha = if (enabled) 0.28f else 0.1f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(width = 1.5.dp.toPx()),
+            )
+            if (progress > 0f) {
                 drawArc(
                     color = colors.primary,
                     startAngle = -90f,
                     sweepAngle = 360f * progress,
                     useCenter = false,
-                    style = Stroke(width = 2.dp.toPx()),
+                    style = Stroke(width = 2.5.dp.toPx()),
                 )
             }
         }

@@ -212,7 +212,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap
   design the user asked for. They are also **hold-to-jump** (`HoldPageButton`):
   2 s with a ring filling, and a tap does nothing, because a thumb aiming for
-  "next" kept landing on "last". The counter opens the go-to dialog.
+  "next" kept landing on "last". A faint track ring is drawn on *both* end
+  buttons all the time, so the gesture is visible where it is needed and not
+  only under the finger. The counter opens the go-to dialog, and a page chosen
+  there fits to the screen (that is the one page change that does not keep the
+  zoom).
 - **Threading.** `ai/Threading.kt` maps High/Medium/Low/Off to a core count
   (capped at six); `ModelLoader` passes it to the TFLite interpreter and
   `OcrEngine` to the two ONNX sessions, and the pipeline reopens its engines
@@ -411,6 +415,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   touches only its layers and composites its inpaint. A missing Gemini key does
   not block the run - the translation stage is dropped, the rest runs, and a
   banner says so.
+  **The scope rule lives in one place.** `domain/RunScope` answers what a scope
+  covers and which stages apply; the corner Run, the sheet and `runWith` all use
+  it, so a text box scope with nothing selected dims both buttons.
+  **A page is written on its own.** `onPageUpdated` calls
+  `ProjectRepository.savePage`, which reads the scene from disk and replaces
+  only that page. `Pipeline.run` no longer saves its whole copy, because that
+  overwrote anything typed in another page while the run worked; an import is
+  refused while a run, page job or export is active for the same reason.
+  **State from the pipeline is atomic.** Progress callbacks run off the main
+  thread, so activity updates go through `_state.update` (a CAS), never a
+  read-copy-write that could drop a page edit made at the same moment.
   **A stage commits only what it produced.** `detect()` and `recognize()`
   build the new page and `Pipeline.run` saves it afterwards, so a detector or
   OCR failure leaves the previous boxes, text, overlay and mask on disk. Do not
@@ -421,7 +436,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the new analysis no longer matches it.
   **Detection and OCR report real progress.** `LayoutDetector.detect` has two
   phases: `LOADING` while the interpreter pool is opened (once per process, one
-  callback per runner) and `PASSES` after each pass (seven on a tiled page).
+  callback per runner) and `PASSES` after each pass (nine on a tiled page: seven tiles plus the two turned passes).
   Passes run on a thread pool, so the callback is serialised with a lock before
   it reaches the view model. `Pipeline.detect` maps `LOADING` onto the first
   tenth of the stage and the passes onto the rest, so the bar never resets and
@@ -455,6 +470,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   its phases instead: `translatePages` reports **Sending to <provider>** at 5 %,
   **Translating N pages** at 20 % and **Applying translations** at 85 % of the
   translation share, then 100 %. A translation-only run owns the whole bar.
+  **A short answer is an error.** When the provider returns a number of strings
+  different from the segments sent, the batch fails with both counts; it used to
+  put the source text into the translation, which looked translated and was not.
 - **Defaults seed, never override.** `Typography.withDefaults` is applied in
   `Pipeline.detect` and `vm.addTextLayer`; `PageRenderer` always uses the
   layer's own colour and border. Do not re-add a render-time override: the
@@ -480,9 +498,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   and fill the screen.
   **One viewport per project.** `EditorScreen` keeps it with
   `remember(state.project?.id)`, not per page, and `CanvasViewport.hasFitted`
-  lives on the viewport: turning the page (or using *Go to page*) keeps the zoom
-  instead of re-fitting at 49 %. `attachView` re-reads the page size and
-  constrains the existing offset.
+  lives on the viewport: turning the page keeps the zoom instead of re-fitting
+  at 49 %. `attachView` re-reads the page size and constrains the existing
+  offset. **Go to page is the exception**: it sets `fitRequested`, and the
+  canvas fits the new page once, because choosing a page by number is a jump.
 - **Tap selects the drawn text.** The canvas asks `host.textAt` before
   `Selection.hitTest`: `hitText` tests the finger against the line/column
   rectangles in `CanvasComposite.textHits`, which `PageRenderer.draw` records
@@ -829,10 +848,24 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   **A union box is dropped.** One pass sometimes reports two close sentences as
   a single text instance next to the two real ones. `mergeText` finishes with
   `domain/unionBoxIndices`: a box that contains two or more smaller boxes
-  (≥95 % of each inside) which together fill ≥75 % of it is that union and is
+  (≥90 % of each inside) which together fill ≥75 % of it is that union and is
   removed; a big box that merely contains two boxes in its corners is kept.
-  `TextBoxesTest` pins both cases.
-  The seven passes now run on a pool of independent `Interpreter`s (each pass
+  The 90 % matters: the 18.jpg union sat at 94 % on one side and a 95 % test let
+  it through. `TextBoxesTest` pins both cases.
+  **Diagonal text gets two extra passes.** After the tiled passes,
+  `angledTextHits` runs the whole page turned by -30° and +30°, maps each text
+  box back (its AABB) and stores `angle`, so a slanted caption the straight
+  passes ignored becomes a text layer. Only text is taken from those passes, a
+  turned hit is dropped when a straight box already covers it (`suppressAngled`)
+  and it must score ≥0.4: at the ordinary threshold a 0.26 false box over
+  artwork on 18.jpg appeared. The model labels a sound-effect banner (18.jpg's
+  `戻る力`) as **onomatopoeia**, not text, so it stays a region and not a text
+  layer; SFX translation is a separate feature. Planes are not built from
+  turned hits; `TextMask.build` masks their ink with `inkBoxes` instead. OCR
+  reads such a layer from a copy of the page turned back upright
+  (`Pipeline.rotatePage`), and the renderer lays the translation out in the
+  largest upright frame whose turn fits the box (`PageRenderer.uprightWithin`).
+  The seven tiled passes run on a pool of independent `Interpreter`s (each pass
   has its own tensors, so they cannot share one): four runners two threads each
   on a High 6+ core device, fewer below, capped by `ActivityManager` free memory
   because four 131 MB models on a 2 GB emulator got the process killed. The
@@ -868,8 +901,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the local background is the box border, or for a detected box the ring just
   outside it (a detected box hugs its lettering, so its own border is ink and
   would invert the test); cells whose 3x3 luma differs by more than 32 are ink;
-  components under 10 cells / span 3 are screentone dots and are dropped; what
-  remains is dilated by two half-scale pixels. `ink` takes one angle per box and
+  components under 10 cells / span 3 are screentone dots and are dropped; a very
+  long, thin component (span ≥ 40 half-scale cells and 4× its short side) is a
+  drawn line — an arrow shaft, a rule — and is dropped too, or masking it filled
+  the graphic white. What remains is dilated by two half-scale pixels. `ink`
+  takes one angle per box and
   `stampRotatedBoxInk` does the same test with the sample turned into the box's
   frame, so a rotated custom box is masked where its glyphs are. A box with no
   strokes returns null and the caller leaves the page alone — masking the whole
@@ -963,11 +999,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   crosshair, colour swatch) over the canvas; the release samples
   `composite.sample(viewport.toPage(last))`, and `vm.setBrushColor` remembers
   the colour in the shared palette. **Brush, eraser and remove get the same
-  loupe** from `interaction.brushAt`, lifted above the size ring (`ringRadius`
-  in `drawLoupe`); the ring itself is a black under-stroke plus a white
-  over-stroke and a thin colour edge, because a white-only ring vanished on
-  paper and a colour-only one on black tone. The `+` at the end of the compact
-  row opens the full colour box.
+  loupe**, drawn by `drawBrushLoupe`: one disc centred on the finger, not lifted
+  above it, with the artwork at 2.5x, an outer loupe ring, the brush's true size
+  over it and a small centre cross. The size ring is a black under-stroke plus a
+  white over-stroke, because a white-only ring vanished on paper and a
+  colour-only one on black tone. The `+` at the end of the compact row opens the
+  full colour box.
 - **Settings are mirrored to phone storage.** `data/SettingsMirror.kt` snapshots
   the whole preference map to `Lemon MTL/settings.json` — debounced after a change
   and once at startup — so an uninstall does not take the theme, favourites,
@@ -980,6 +1017,21 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   credential in preferences, because the file is on shared storage; a `base_*`
   URL has `user:pass@` stripped before it is written. `SettingsMirror.close()`
   unregisters the listener and shuts the writer down from `onCleared`.
+- **A settings change writes only what changed.** `updateSettings` compares the
+  new state with the previous one and sets just the keys that differ; a field
+  that updates per keystroke used to rewrite every preference. The instructions
+  profile file is written 300 ms after typing stops (`writeInstructionsNow`
+  flushes it in `shutdown`/`onCleared`), and a settings change never pushes an
+  undo snapshot: typing in the instructions field would otherwise fill the undo
+  stack with the project.
+- **Settings draws over the screen, it does not replace it.** `LemonApp` keeps
+  the editor (or the project list) composed and draws `SettingsScreen` on top
+  with `fillMaxSize`, so an open inline editor, its draft, the canvas zoom and
+  the list's ticks all survive a trip to Settings.
+- **File work reports instead of crashing.** Project create/delete/rename/list,
+  the debounced save and the foreground-service start are wrapped: a failure
+  becomes a banner (or a log line for the service) rather than an uncaught
+  exception on a coroutine.
 - **Update check.** `data/UpdateChecker.kt` asks
   `github.com/finnuen/LemonMTL/releases/latest` with redirects disabled, reads
   the tag from `Location` and compares the numbers. `LemonViewModel` runs it
@@ -1101,6 +1153,12 @@ implementing `Translator` and a branch in `Translation.create`.
 
 ## Known debts
 
+- Sound effects are not text. The layout model labels a SFX banner as an
+  onomatopoeia region, and only text instances become text layers, so a
+  rotated SFX like 18.jpg's `戻る力` is neither OCR'd, translated nor filled by
+  a page run. Turning ONO regions into `SOUND_EFFECT` layers is the next step;
+  it needs a tighter box than the region and a decision about adding three or
+  four SFX segments to every page's translation.
 - Swiping the app from Recents cancels the run by design and `onTaskRemoved`
   stops the service; Home and screen-off keep it running. Moving the pipeline
   into the service would let it survive a swipe, but the UI would then have to
@@ -1133,10 +1191,11 @@ implementing `Translator` and a branch in `Translation.create`.
   model. The model is still fixed at 512, so a component larger than that is
   scaled inside its tile, and koharu's 800 px whole-window quality would need a
   dynamic-shape LaMa export (pad to a few sizes, or ORT re-plans per shape).
-- Detection is seven 528 inferences per page once tiling kicks in; the runner
+- Detection is nine 528 inferences per page once tiling kicks in (seven tiles
+  and the two turned passes); the runner
   pool brings a 6-core/4 GB emulator from ~45 s to ~17.5 s. A 4-core/2 GB device
   still uses two runners and stays near 30 s, and a page of very small text can
-  need all seven passes. The model is float32, so a quantized 528 export is the
+  need all nine passes. The model is float32, so a quantized 528 export is the
   next large lever; a 1152 single pass is a GPU-class shape, not a CPU win.
 - Vertical CJK is a simple column layout, not full HarfBuzz shaping.
 - The Hayai ONNX repo's `tokenizer.json` answers `EntryNotFound` even with

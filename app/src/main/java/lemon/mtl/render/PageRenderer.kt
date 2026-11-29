@@ -108,7 +108,14 @@ object PageRenderer {
         // ladder of single letters, so it is rotated instead: horizontal lines
         // laid out in a transposed frame, then turned 90 degrees.
         val rotateLatin = vertical && !TextLayoutEngine.isCjk(text)
-        val layoutFrame = if (rotateLatin) transposed(frame) else frame
+        val layoutFrame = when {
+            rotateLatin -> transposed(frame)
+            // A turned layer is laid out in a frame whose own turn fits the
+            // box it occupies; laying it out in the whole box and then turning
+            // it made the text overflow by the rotation's own growth.
+            layer.angle != 0f -> uprightWithin(frame, layer.angle)
+            else -> frame
+        }
 
         // Colours are per layer; the app defaults only seed new text, so a
         // layer edited in Properties keeps what the user chose. The readability
@@ -177,6 +184,38 @@ object PageRenderer {
             frame.centerY - halfHeight,
             frame.centerX + halfWidth,
             frame.centerY + halfHeight,
+        )
+    }
+
+    /**
+     * The largest upright rectangle that, turned by [angle] about its centre,
+     * still fits [frame]. A turned drawing of a `w x h` rectangle has a
+     * bounding box of `w|cos| + h|sin|` by `w|sin| + h|cos|`; solving that for
+     * `w, h` gives the size the text can be laid out in before it is turned.
+     * Near 45° the two solutions collapse, and a square is used.
+     */
+    private fun uprightWithin(frame: Box, angle: Float): Box {
+        val radians = Math.toRadians(angle.toDouble())
+        val c = kotlin.math.abs(kotlin.math.cos(radians)).toFloat()
+        val s = kotlin.math.abs(kotlin.math.sin(radians)).toFloat()
+        val width = frame.width.coerceAtLeast(1f)
+        val height = frame.height.coerceAtLeast(1f)
+        val denominator = c * c - s * s
+        val upright = if (kotlin.math.abs(denominator) < 0.2f) {
+            val side = (width + height) / (2f * (c + s).coerceAtLeast(0.1f))
+            side to side
+        } else {
+            val a = (width * c - height * s) / denominator
+            val b = (height * c - width * s) / denominator
+            a.coerceIn(width * 0.25f, width) to b.coerceIn(height * 0.25f, height)
+        }
+        val cx = frame.centerX
+        val cy = frame.centerY
+        return Box(
+            cx - upright.first / 2f,
+            cy - upright.second / 2f,
+            cx + upright.first / 2f,
+            cy + upright.second / 2f,
         )
     }
 

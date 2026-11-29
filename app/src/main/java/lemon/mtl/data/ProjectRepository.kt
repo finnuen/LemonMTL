@@ -347,6 +347,19 @@ class ProjectRepository(private val context: Context) {
 
     fun read(projectId: String): Project? = read(directory(projectId))
 
+    /**
+     * Saves one page into the project as it stands on disk.
+     *
+     * A run works on its own copy of the project; writing that whole copy back
+     * after every page would overwrite anything the user typed in another page
+     * while the run was going. Only the page the stage produced is written.
+     */
+    fun savePage(projectId: String, page: Page) {
+        val stored = read(projectId) ?: return
+        if (stored.pages.none { it.id == page.id }) return
+        save(stored.copy(pages = stored.pages.map { if (it.id == page.id) page else it }))
+    }
+
     fun create(name: String): Project {
         val project = Project(id = newId("p"), name = name.ifBlank { "Untitled" }, createdAt = System.currentTimeMillis())
         val dir = uniqueFolder(root(), safeName(project.name))
