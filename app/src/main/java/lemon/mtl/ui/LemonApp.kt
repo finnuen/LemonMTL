@@ -36,7 +36,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import lemon.mtl.BuildConfig
-import lemon.mtl.ui.editor.CloseProjectDialog
 import lemon.mtl.ui.editor.EditorScreen
 import lemon.mtl.ui.settings.SettingsScreen
 import lemon.mtl.ui.start.StartScreen
@@ -56,7 +55,6 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
     val settings by vm.settingsState.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
     var settingsOpen by remember { mutableStateOf(false) }
-    var confirmingClose by remember { mutableStateOf(false) }
     var banner by remember { mutableStateOf<String?>(null) }
 
     val context = LocalContext.current
@@ -107,15 +105,12 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
 
     LemonTheme(settings.theme, settings.palette) {
         val colors = LocalLemon.current
-        androidx.activity.compose.BackHandler(
-            enabled = settingsOpen || state.project != null || confirmingClose,
-        ) {
+        androidx.activity.compose.BackHandler(enabled = settingsOpen || state.project != null) {
             when {
-                // Back closes the dialog it raised, then Settings, and only
-                // then asks whether to leave the project.
-                confirmingClose -> confirmingClose = false
+                // Back closes Settings; leaving a project needs no warning now
+                // that the run keeps going and only an explicit Stop ends it.
                 settingsOpen -> settingsOpen = false
-                state.project != null -> confirmingClose = true
+                state.project != null -> vm.closeProject()
             }
         }
         Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
@@ -141,7 +136,7 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         settings = settings,
                         version = BuildConfig.VERSION_NAME,
                         onOpenSettings = { settingsOpen = true },
-                        onRequestCloseProject = { confirmingClose = true },
+                        onRequestCloseProject = vm::closeProject,
                     )
 
                     else -> StartScreen(
@@ -220,15 +215,6 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                     }
                 }
             }
-        }
-        if (confirmingClose) {
-            CloseProjectDialog(
-                onDismiss = { confirmingClose = false },
-                onConfirm = {
-                    confirmingClose = false
-                    vm.closeProject()
-                },
-            )
         }
         update.available?.let { available ->
             AlertDialog(

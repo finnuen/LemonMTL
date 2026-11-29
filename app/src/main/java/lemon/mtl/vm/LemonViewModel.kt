@@ -108,6 +108,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         @Volatile var paused: Boolean = false,
         @Volatile var stopped: Boolean = false,
         @Volatile var atGate: Boolean = false,
+        /** Paused only because another run took the pipeline; resumes after it. */
+        @Volatile var autoPaused: Boolean = false,
         var job: Job? = null,
         val finished: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
     ) {
@@ -139,6 +141,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var exportJob: Job? = null
     private var exportActivityId: String? = null
     private var cancelled = false
+    /** The process is going away: leave runs paused in the log, never stopped. */
+    private var closing = false
 
     init {
         // Keep the renderer able to resolve imported fonts by id, and the
@@ -398,12 +402,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             selectedTexts = emptySet(),
             error = null,
         )
-        // Opening another project pauses the run that was going: only one run
-        // touches the models at a time, and this is the project on screen now.
-        // Leaving to the list does not pause anything.
-        sessions.firstOrNull { session ->
-            session.job?.isActive == true && session.plans.none { plan -> plan.projectId == project.id }
-        }?.let { pauseRun(it.id) }
+        // A run for another project keeps going; starting a run pauses it and
+        // resumes it when the new one finishes. Merely opening a project does
+        // not disturb anything.
         publishRuns()
         syncHistory()
         // Overlays replaced during the last session are no longer reachable by
@@ -441,16 +442,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * process. Nothing of Lemon MTL is left running behind.
      */
     fun shutdown(onDone: () -> Unit) {
+        closing = true
         cancelled = true
-        synchronized(sessions) {
-            for (session in sessions) {
-                session.stopped = true
-                session.paused = false
-                session.job?.cancel()
-            }
-            sessions.clear()
-        }
-        activeSessionId = null
+        // A deliberate close is a pause, not a stop: cancel the jobs but leave
+        // the session log alone, so the next launch offers to resume from the
+        // first unfinished page. Only Stop removes a run from the log.
+        synchronized(sessions) { for (session in sessions) session.job?.cancel() }
         pageJob?.cancel()
         pageJob = null
         exportJob?.cancel()
@@ -464,11 +461,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         saveJob?.cancel()
         val project = _state.value.project
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                if (project != null) projects.save(project)
-                // A deliberate close is not a pause: nothing is left to resume.
-                RunLog.write(projects.storageRoot(), emptyList())
-            }
+            withContext(Dispatchers.IO) { if (project != null) projects.save(project) }
             onDone()
         }
     }
@@ -1595,6 +1588,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (active == null || active.id == exceptSessionId || active.job?.isActive != true) return
         active.paused = true
+        active.autoPaused = true
         updateEntryState(active.id, ActivityState.PAUSED)
         publishRuns()
         while (active.job?.isActive == true && !active.atGate) delay(50)
@@ -1698,6 +1692,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun finishSession(session: RunSession, state: ActivityState, detail: String = "") {
+        // The app is going away: leave the run in the log so the next launch
+        // offers to resume it, instead of recording it as stopped.
+        if (closing) return
         val removed = synchronized(sessions) { sessions.remove(session) }
         if (!removed) return
         if (activeSessionId == session.id) activeSessionId = null
@@ -1717,6 +1714,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             ProcessingService.stop(getApplication())
         }
         publishRuns()
+        // A run that was paused only because this one took the pipeline goes on.
+        val next = synchronized(sessions) { sessions.lastOrNull { it.autoPaused && !it.stopped } }
+        if (next != null) {
+            next.autoPaused = false
+            resumeRun(next.id)
+        }
     }
 
     /** The strip's Pause. The page in flight finishes first. */
@@ -1724,6 +1727,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val session = synchronized(sessions) { sessions.firstOrNull { it.id == entryId } } ?: return
         if (session.job?.isActive != true) return
         session.paused = true
+        session.autoPaused = false
         updateEntryState(session.id, ActivityState.PAUSED)
         publishRuns()
     }
@@ -1732,12 +1736,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun resumeRun(entryId: String) {
         val session = synchronized(sessions) { sessions.firstOrNull { it.id == entryId } } ?: return
         if (session.job?.isActive == true) {
-            // Paused at the gate: pause whoever runs now, then release it.
+            // Paused at the gate, or merely marked paused while the page in
+            // flight continues. Pause whoever runs now, then mark this running;
+            // the gate releases on its own when it is reached.
+            session.autoPaused = false
             viewModelScope.launch {
                 runGate.withLock {
                     pauseActive(session.id)
                     if (session.stopped) return@withLock
                     session.paused = false
+                    activeSessionId = session.id
+                    updateEntryState(session.id, ActivityState.RUNNING)
                     publishRuns()
                 }
             }
@@ -1748,6 +1757,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         addActivity(entry)
         session.stopped = false
         session.paused = false
+        session.autoPaused = false
         session.job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 startWhenFree(session)
@@ -2458,8 +2468,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // The view-model scope is already cancelled here, so a launched save
         // would never run; write directly. Closing the TFLite interpreters
         // while a native inference is still returning would crash, so they are
-        // left to the process when a run was interrupted.
+        // left to the process when a run was interrupted. The run log is left
+        // as it is: the app went away, it did not stop the run.
         val wasRunning = synchronized(sessions) { sessions.any { it.job?.isActive == true } }
+        closing = true
         cancelled = true
         synchronized(sessions) { for (session in sessions) session.job?.cancel() }
         pageJob?.cancel()

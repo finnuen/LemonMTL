@@ -316,16 +316,20 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `Pipeline` at a time; a paused session waits at the pipeline's `onPausePoint`
   (the top of each page and before the translation request), never inside a
   native inference. `closeProject()` stops the page job and the export but
-  leaves sessions alone: leaving a project keeps its run, opening another
-  project pauses it. `stopRun`/`stop` are per session; `shutdown` ends them all.
+  leaves sessions alone: leaving a project keeps its run, and opening another
+  project does too. Starting or resuming a run marks the one that was running
+  `autoPaused`, and finishing it resumes that session automatically (a queue).
+  `stopRun`/`stop` are per session; `shutdown` cancels the jobs but leaves the
+  log, so closing the app is a pause.
 - **Run log and indicators.** `data/RunLog.kt` writes `Lemon MTL/runs.json`
   (plans, stages, the `project/page` keys already finished) on start and after
   every page, so a process killed mid-run leaves a record. `restoreRuns()` at
   launch turns it into a paused session: the project row reads Paused and
   Resume replays the unfinished pages (the in-flight page is redone); when only
   translation is left, it reruns that stage over the plan's pages. The log is
-  removed when a run finishes, is stopped, or the app is closed with *Close
-  Lemon MTL*. `UiState.runIndicators` feeds the row suffix and `runStatus` the
+  removed only when a run finishes or its Stop is pressed; *Close Lemon MTL*,
+  a swipe from Recents and an OS kill all leave it in place. `UiState.runIndicators`
+  feeds the row suffix and `runStatus` the
   wide run bar; a textbox-scope run is short and not logged.
 - **Selected textbox scope.** `Scope.SELECTED_TEXT` runs the ticked stages on
   the layers ticked in Properties, not on the page: `vm.runWith` passes
@@ -335,17 +339,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   disabled, because the box already exists. This replaced the old per-layer
   "Redo translate" button; a free-text box the user placed can be OCR'd,
   filled and translated the same way. Keep detection out of this path.
-- **Two exits, both deliberate.** *Close project* (drawer, left icon) asks for
-  confirmation — "Closing the project stops all processing" — then
-  `vm.closeProject()` cancels the run, stops the service and returns to the
-  list. *Close Lemon MTL* (bottom of the project list) asks again and then runs
-  `vm.shutdown`: stop everything, save synchronously, `finishAffinity()` +
-  `Process.killProcess`. No process may remain after it. The system back button
-  and back gesture are a third route to the first exit and must raise the same
-  dialog: `ui/editor/CloseProjectDialog.kt` is hosted by `ui/LemonApp.kt`
-  because the drawer may be shut, `EditorScreen`'s `BackHandler` only closes an
-  open drawer, and the root handler raises the confirmation. Never call
-  `vm.closeProject()` straight from a back handler.
+- **Two exits, no warnings.** *Close project* (drawer, left icon, or the system
+  back button/gesture) runs `vm.closeProject()` straight away: it saves, stops
+  the page job and the export, and returns to the list. It does **not** cancel a
+  run — leaving a project keeps it going, and there is nothing to warn about.
+  *Close Lemon MTL* (bottom of the project list) still asks, then runs
+  `vm.shutdown`: cancel the jobs, save synchronously, `finishAffinity()` +
+  `Process.killProcess`. Closing the app is a **pause**, not a stop: the run log
+  stays, so the next launch lists the project as Paused and Resume continues
+  from the first unfinished page. Only the explicit Stop buttons take a run out
+  of the log. `EditorScreen`'s `BackHandler` only closes an open drawer; the
+  root handler in `ui/LemonApp.kt` closes the project.
 - **Renaming from the list renames the folder.** The pencil in a project row
   opens a name dialog; `vm.renameProject(id, name)` reads the project by id,
   saves the new name and lets `ProjectRepository.save()` move the folder (a

@@ -331,15 +331,14 @@ The numbers at the first release, before tiling and the ONNX OCR path:
   **Run**, then **Stop | Pause** while a run goes, and **Stop | Paused** when it
   is paused. A pause lands at the next page boundary, so no native inference is
   cut in half. The strip's Pause/Play and Stop do the same per run.
-- **Runs live on.** Leaving a project no longer ends its run; the project list
-  shows it in the strip and the row says Running / Paused. Opening another
-  project pauses the running one, and starting another run pauses it too — one
-  run touches the models at a time, any number may stay paused.
-- **The run log.** Every finished page is written to `Lemon MTL/runs.json`. If
-  Android kills the app, the next launch shows the project as **Paused** and
-  Resume continues from the first unfinished page (the page in flight is
-  redone). *Close Lemon MTL* clears the log and stops everything.
-- **Run from the project list.** A **Run** button beside Import/Export opens
+- **Close project** no longer warns: leaving a project keeps its run, so the
+  drawer and the system Back button return to the list immediately. **Close
+  Lemon MTL** still confirms, and closing the app **pauses** rather than stops:
+  the run log stays and the project comes back as Paused. Only Stop ends a run.
+- **Runs queue.** Opening another project does not disturb a run. Starting a run
+  there pauses the running one, and finishing it resumes that one automatically.
+- **Run from the project list.** A **Run** button (two rows of two with Create,
+  Import, Export) opens
   the processing sheet without Scope; the ticked stages run on every ticked
   project, one after another, and the sheet's button reads **Run ticked stages
   on selected projects**. Rows show Running / Paused / Queued while it goes.

@@ -233,10 +233,8 @@ fun StartScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
-                // Create, Import, Export and Run share one row: they are the
-                // things the list is for. Import takes a batch; Export and Run
-                // act on the projects ticked below and are dimmed until there
-                // are some.
+                // Create, Import, Export and Run in two rows of two: four in a
+                // row cropped the labels at the small widths.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryButton(
                         text = "Create",
@@ -254,6 +252,9 @@ fun StartScreen(
                         modifier = Modifier.weight(1f),
                         onClick = { importLauncher.launch(arrayOf("*/*")) },
                     )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PrimaryButton(
                         text = "Export",
                         icon = Icons.Filled.IosShare,
@@ -378,7 +379,8 @@ fun StartScreen(
         }
 
         // Second way out, and the only one that ends the process: closing a
-        // project returns to this list, closing the app stops everything.
+        // The project list returns here; closing the app pauses a run instead
+        // of stopping it, so leaving needs no warning.
         Spacer(Modifier.height(20.dp))
         OutlineButton(
             "Close Lemon MTL",
@@ -387,7 +389,8 @@ fun StartScreen(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Closes the app completely. Any processing in progress stops.",
+            "Closes the app. A run in progress is paused, not stopped, and can be " +
+                "resumed the next time you open the project.",
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
@@ -400,7 +403,8 @@ fun StartScreen(
             title = { Text("Close Lemon MTL?", style = LemonType.heading) },
             text = {
                 Text(
-                    "The app will be closed completely, including any background processing.",
+                    "The app will close. A run in progress is paused, not stopped, and can be " +
+                        "resumed the next time you open the project.",
                     style = LemonType.body,
                 )
             },

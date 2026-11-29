@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,7 +96,7 @@ fun ProcessingStrip(
                             style = LemonType.tiny,
                             color = colors.mutedForeground,
                         )
-                        Spacer(Modifier.width(2.dp))
+                        Spacer(Modifier.width(4.dp))
                         // The page in flight finishes before the pause lands.
                         if (entry.pausable) {
                             GhostIconButton(
@@ -105,9 +106,10 @@ fun ProcessingStrip(
                                 tint = colors.mutedForeground,
                                 onClick = { onPause(entry.id) },
                             )
+                            Spacer(Modifier.width(6.dp))
                         }
                         GhostIconButton(
-                            Icons.Filled.Cancel,
+                            Icons.Filled.Stop,
                             "Stop",
                             size = 28,
                             tint = colors.mutedForeground,
@@ -121,7 +123,7 @@ fun ProcessingStrip(
                             style = LemonType.tiny,
                             color = colors.mutedForeground,
                         )
-                        Spacer(Modifier.width(2.dp))
+                        Spacer(Modifier.width(6.dp))
                         GhostIconButton(
                             Icons.Filled.PlayArrow,
                             "Resume",
@@ -129,8 +131,10 @@ fun ProcessingStrip(
                             tint = colors.primary,
                             onClick = { onResume(entry.id) },
                         )
+                        // A gap, so Stop is not a mis-tap on Resume.
+                        Spacer(Modifier.width(6.dp))
                         GhostIconButton(
-                            Icons.Filled.Cancel,
+                            Icons.Filled.Stop,
                             "Stop",
                             size = 28,
                             tint = colors.mutedForeground,
