@@ -321,6 +321,20 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.19 — inpainting reports, and the bar never sits still
+
+- **Inpainting** reports its phases: the mask build, the flat-balloon and
+  flat-box fills, each tier component, the speck pass, then each LaMa tile. A
+  page the tiers fill completely no longer jumps 0 % → 100 %.
+- **The strip smooths between real updates.** A single native call (a 528 px
+  detection pass, an OCR encoder, a LaMa tile) can block for seconds, and a bar
+  that stops reads as a hung app. While the real value is unchanged the strip
+  creeps forward by a random 0.15–0.5 % every 110–260 ms, never more than 8
+  points past the last real value and never past 97 %, and it snaps to the real
+  value the moment one arrives. A stage that restarts (detection → OCR) snaps
+  back down instead of lying.
+- The notification keeps the real numbers; only the in-app strip is smoothed.
+
 ### 1.18 — a loading phase for detection
 
 - The first detection in a process opens its TFLite interpreters before any

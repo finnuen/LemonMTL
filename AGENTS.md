@@ -358,9 +358,18 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   never sits still while a model opens.
   `OcrEngine.recognizePage` reports the share of crops done, and inside a batch
   reports `0.2 + 0.8 * step / MAX_TOKENS` of that chunk (the encoder is the
-  first fifth). The strip's fraction is
+  first fifth). `Pipeline.inpaintPage` gets the engine's own fractions: mask
+  3 %, flat fills 6 %, tiers 6–42 % per component, specks 50 %, then each LaMa
+  tile. The strip's fraction is
   `(pageIndex + fraction) / pageCount` in `LemonViewModel`; keep every callback
   monotonic or the bar jumps backwards.
+  **The strip smooths between updates.** `displayedProgress` in
+  `ui/editor/ActivityCenter.kt` creeps ahead of the last real value by a random
+  0.15-0.5 % every 110-260 ms, capped 8 points ahead and at 97 %, and catches up
+  in a frame when a real value arrives. It is display-only: the model's value
+  still drives the notification, and a stage change snaps the strip down. Do not
+  move the smoothing into the view model or the run will report fake progress to
+  everything else.
 - **Translation is batched.** `Pipeline.run` finishes detection, OCR and
   inpainting for every page, then calls `translatePages` with the whole target:
   one provider request for all selected pages or the whole project, split back

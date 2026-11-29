@@ -126,6 +126,10 @@ class InpaintEngine(
             // later ring or Telea reads the paper an earlier tier already
             // rebuilt instead of the lettering it replaced.
             val working = sourcePixels.copyOf()
+            // The mask build and the fills are a real share of the stage: on a
+            // tone page the tiers do most of the work and no tile is left, which
+            // used to make the bar jump 0 -> 100.
+            onProgress(0.03f)
 
             if (smartFlatFill) {
                 // A brushed "remove" area goes through the same tiers as
@@ -151,6 +155,7 @@ class InpaintEngine(
                 // The remaining lettering gets 0.102's tiers: one colour,
                 // piecewise paper, then a fitted plane and Telea before the
                 // model. A smooth gradient no longer costs a 512x512 pass.
+                onProgress(0.06f)
                 fillTiers(
                     working,
                     maskBits,
@@ -160,8 +165,11 @@ class InpaintEngine(
                     request.bubbles,
                     request.panels,
                     overlayPixels,
-                )
+                ) { share ->
+                    onProgress(0.06f + 0.36f * share)
+                }
             }
+            onProgress(0.44f)
 
             var labels = labelAll(maskBits, width, height)
             var specks = 0
@@ -187,6 +195,7 @@ class InpaintEngine(
                 }
             }
             if (specks > 0) PipelineLog.line("inpaint: $specks speck(s) filled locally")
+            onProgress(0.5f)
             if (remaining == 0) {
                 // The smart fill's pixels live in overlayPixels; returning a
                 // fresh bitmap here would throw them away.
@@ -245,7 +254,7 @@ class InpaintEngine(
                     }
                 }
                 done++
-                onProgress(done.toFloat() / total)
+                onProgress(0.5f + 0.5f * done / total)
             }
 
             overlay.setPixels(overlayPixels, 0, width, 0, 0, width, height)
@@ -727,11 +736,14 @@ class InpaintEngine(
         bubbles: List<List<Pt>>,
         panels: List<Box>,
         overlayPixels: IntArray,
+        onProgress: (Float) -> Unit = {},
     ) {
         val labels = labelAll(maskBits, width, height)
         var colors = 0
         var smooth = 0
-        for (component in labels.components) {
+        val total = labels.components.size.coerceAtLeast(1)
+        for ((index, component) in labels.components.withIndex()) {
+            onProgress(index.toFloat() / total)
             val pixels = pixelsOf(component, labels.labels, width)
             if (pixels.isEmpty()) continue
             val bubble = bubbleFor(pixels, bubbles, width)

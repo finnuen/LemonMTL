@@ -17,16 +17,24 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.ActivityState
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
+import kotlin.random.Random
 
 /**
  * The run's progress as a strip directly under the processing bar, not a
@@ -44,6 +52,7 @@ fun ProcessingStrip(
     val colors = LocalLemon.current
     Column(modifier.fillMaxWidth().background(colors.toolbar)) {
         entries.forEach { entry ->
+            val display = displayedProgress(entry)
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -76,7 +85,7 @@ fun ProcessingStrip(
                 Spacer(Modifier.width(8.dp))
                 if (entry.state == ActivityState.RUNNING) {
                     Text(
-                        "${(entry.progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                        "${(display * 100).toInt()}%",
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )
@@ -109,7 +118,7 @@ fun ProcessingStrip(
             }
             if (entry.state == ActivityState.RUNNING) {
                 LinearProgressIndicator(
-                    progress = { entry.progress.coerceIn(0f, 1f) },
+                    progress = { display },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(2.dp),
@@ -119,4 +128,45 @@ fun ProcessingStrip(
             }
         }
     }
+}
+
+/**
+ * The value the strip shows, which is the model's [ActivityEntry.progress] with
+ * a small randomised creep ahead of it.
+ *
+ * A single native call can block for seconds — one 528 px detection pass, the
+ * ONNX encoder of an OCR batch, one LaMa tile — and a bar that sits still reads
+ * as a hung app. While the real value is unchanged this walks forward by a
+ * random 0.15-0.5 % every 110-260 ms, never more than 8 points past the last
+ * real value and never past 97 %, so it still finishes where the run finishes.
+ * A new real value is caught up with in a couple of frames, and a stage that
+ * restarts (detection 100 % -> OCR 0 %) snaps back down rather than lying.
+ *
+ * Display only: the notification keeps the real numbers.
+ */
+@Composable
+private fun displayedProgress(entry: ActivityEntry): Float {
+    val real by rememberUpdatedState(entry.progress.coerceIn(0f, 1f))
+    var shown by remember(entry.id) { mutableFloatStateOf(entry.progress.coerceIn(0f, 1f)) }
+    LaunchedEffect(entry.id, entry.state) {
+        if (entry.state != ActivityState.RUNNING) {
+            shown = real
+            return@LaunchedEffect
+        }
+        val random = Random(entry.id.hashCode())
+        while (true) {
+            delay(110L + random.nextLong(0, 150))
+            val target = real
+            shown = when {
+                target >= 1f -> 1f
+                // A stage reset: the real value fell well below what was shown.
+                target + 0.08f < shown -> target
+                // A real update: close most of the gap this tick.
+                shown < target -> minOf(target, shown + (target - shown) * 0.45f + 0.002f)
+                // Nothing new: creep toward the cap, never past it.
+                else -> minOf(0.97f, target + 0.08f, shown + 0.0015f + random.nextFloat() * 0.0035f)
+            }
+        }
+    }
+    return shown
 }
