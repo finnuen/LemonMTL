@@ -50,6 +50,51 @@ object BoxMath {
         return Box(left, top, right, bottom)
     }
 
+    /**
+     * Resize for a box drawn at [angleDegrees], in its own axes.
+     *
+     * The frame stays axis-aligned and is turned around its own centre, so the
+     * corner opposite the dragged grip must not move on screen. Growing the
+     * box alone moves the centre; the result is shifted by the rotated
+     * half-size change, which pins that corner. Without it a turned box slid
+     * out from under the finger while it was being resized.
+     */
+    fun resizeRotated(
+        box: Box,
+        handle: ResizeHandle,
+        dx: Float,
+        dy: Float,
+        angleDegrees: Float,
+        minSize: Float = MIN_SIZE,
+    ): Box {
+        val resized = resize(box, handle, dx, dy, minSize)
+        if (angleDegrees == 0f) return resized
+        // The anchor is the edge or corner the handle does not move: a left
+        // handle anchors the right edge, and so on.
+        val sx = when {
+            handle.movesLeft -> 1f
+            handle.movesRight -> -1f
+            else -> 0f
+        }
+        val sy = when {
+            handle.movesTop -> 1f
+            handle.movesBottom -> -1f
+            else -> 0f
+        }
+        val shiftX = sx * (box.width - resized.width) / 2f
+        val shiftY = sy * (box.height - resized.height) / 2f
+        val radians = Math.toRadians(angleDegrees.toDouble())
+        val cos = kotlin.math.cos(radians).toFloat()
+        val sin = kotlin.math.sin(radians).toFloat()
+        val baseCenterX = (box.left + box.right) / 2f
+        val baseCenterY = (box.top + box.bottom) / 2f
+        val resizedCenterX = (resized.left + resized.right) / 2f
+        val resizedCenterY = (resized.top + resized.bottom) / 2f
+        val tx = baseCenterX - resizedCenterX + (shiftX * cos - shiftY * sin)
+        val ty = baseCenterY - resizedCenterY + (shiftX * sin + shiftY * cos)
+        return translate(resized, tx, ty)
+    }
+
     /** Keeps a box inside the page; used after a resize so a grip cannot leave the artwork. */
     fun clamp(box: Box, pageWidth: Int, pageHeight: Int): Box {
         val width = pageWidth.toFloat().coerceAtLeast(MIN_SIZE)

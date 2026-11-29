@@ -34,10 +34,12 @@ fun DrawScope.drawLoupe(
     pageScale: Float,
     sample: Long?,
     colors: LemonColors,
+    /** Radius of a ring around the finger (a brush); the disc sits above it. */
+    ringRadius: Float = 0f,
 ) {
     if (pageScale <= 0f) return
     val radius = LOUPE_RADIUS.toPx()
-    val lift = radius * 1.55f
+    val lift = if (ringRadius > 0f) ringRadius + radius + 10f else radius * 1.55f
     val margin = radius + 8f
     val cx = pickAt.x.coerceIn(margin, (size.width - margin).coerceAtLeast(margin))
     // Above the finger, unless there is no room there.

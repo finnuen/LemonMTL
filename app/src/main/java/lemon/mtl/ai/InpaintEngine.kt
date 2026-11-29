@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import lemon.mtl.domain.Rotation
 import lemon.mtl.model.Box
 import lemon.mtl.model.Pt
 import java.io.File
@@ -89,6 +90,8 @@ class InpaintEngine(
         val mask: Bitmap?,
         val maskScale: Float,
         val boxes: List<Box> = emptyList(),
+        /** Rotation of each box in [boxes], degrees; missing entries are 0. */
+        val angles: List<Float> = emptyList(),
         val bubbles: List<List<Pt>> = emptyList(),
         /** Panel boxes, so a fill ring never reads across a gutter. */
         val panels: List<Box> = emptyList(),
@@ -145,13 +148,25 @@ class InpaintEngine(
                     height,
                     request.bubbles,
                     request.boxes,
+                    request.angles,
                     overlayPixels,
                 )
                 // A box sitting on a flat background is filled with that
                 // background outright. This is what keeps narration on a white
                 // margin clean even when the lettering mask misses a fragment:
-                // no model, no residue, and LaMa never runs on it.
-                fillFlatBoxes(working, maskBits, width, height, request.boxes, overlayPixels)
+                // no model, no residue, and LaMa never runs on it. Only inside
+                // a balloon is the whole box painted; elsewhere just the masked
+                // ink, so a box over artwork cannot become a plain rectangle.
+                fillFlatBoxes(
+                    working,
+                    maskBits,
+                    width,
+                    height,
+                    request.boxes,
+                    request.angles,
+                    request.bubbles,
+                    overlayPixels,
+                )
                 // The remaining lettering gets 0.102's tiers: one colour,
                 // piecewise paper, then a fitted plane and Telea before the
                 // model. A smooth gradient no longer costs a 512x512 pass.
@@ -162,6 +177,7 @@ class InpaintEngine(
                     width,
                     height,
                     request.boxes,
+                    request.angles,
                     request.bubbles,
                     request.panels,
                     overlayPixels,
@@ -379,6 +395,7 @@ class InpaintEngine(
         height: Int,
         bubbles: List<List<Pt>>,
         boxes: List<Box>,
+        angles: List<Float>,
         overlayPixels: IntArray,
     ) {
         for (polygon in bubbles) {
@@ -425,7 +442,7 @@ class InpaintEngine(
 
             var filled = 0
             var boxCount = 0
-            for (box in boxes) {
+            for ((index, box) in boxes.withIndex()) {
                 if (!Polygons.contains(polygon, box.centerX, box.centerY)) continue
                 filled += fillBox(
                     sourcePixels,
@@ -436,6 +453,11 @@ class InpaintEngine(
                     box,
                     FLAT_BOX_PAD,
                     fill,
+                    angle = angles.getOrElse(index) { 0f },
+                    // The box may stick out of the balloon; painting its whole
+                    // rectangle left a square patch over the outline and the art
+                    // beside it.
+                    clip = polygon,
                 )
                 boxCount++
             }
@@ -569,37 +591,73 @@ class InpaintEngine(
         padding: Int,
         fill: Int,
         margin: Int = FLAT_BOX_MARGIN,
+        /** The box's rotation, degrees; the fill follows it instead of its AABB. */
+        angle: Float = 0f,
+        /** A balloon: only pixels inside it are painted. */
+        clip: List<Pt>? = null,
+        /** Paint only the masked pixels inside the box (artwork is left alone). */
+        onlyMasked: Boolean = false,
     ): Int {
-        val left = (box.left.toInt() - padding).coerceIn(0, width - 1)
-        val top = (box.top.toInt() - padding).coerceIn(0, height - 1)
-        val right = (box.right.toInt() + padding).coerceIn(left + 1, width)
-        val bottom = (box.bottom.toInt() + padding).coerceIn(top + 1, height)
+        val coreLeft = box.left - padding
+        val coreTop = box.top - padding
+        val coreRight = box.right + padding
+        val coreBottom = box.bottom + padding
+        val outerLeft = coreLeft - margin
+        val outerTop = coreTop - margin
+        val outerRight = coreRight + margin
+        val outerBottom = coreBottom + margin
+        val cx = box.centerX
+        val cy = box.centerY
+        // The axis-aligned bounds of the (possibly turned) outer rectangle.
+        val corners = listOf(
+            Rotation.point(outerLeft, outerTop, cx, cy, angle),
+            Rotation.point(outerRight, outerTop, cx, cy, angle),
+            Rotation.point(outerRight, outerBottom, cx, cy, angle),
+            Rotation.point(outerLeft, outerBottom, cx, cy, angle),
+        )
+        val minX = corners.minOf { it.x }
+        val minY = corners.minOf { it.y }
+        val maxX = corners.maxOf { it.x }
+        val maxY = corners.maxOf { it.y }
+        if (maxX <= 0f || maxY <= 0f || minX >= width || minY >= height) return 0
+        val x0 = minX.toInt().coerceIn(0, width - 1)
+        val y0 = minY.toInt().coerceIn(0, height - 1)
+        val x1 = (maxX.toInt() + 1).coerceIn(x0 + 1, width)
+        val y1 = (maxY.toInt() + 1).coerceIn(y0 + 1, height)
         var count = 0
-        for (y in top until bottom) {
+        for (y in y0 until y1) {
             val row = y * width
-            for (x in left until right) {
-                overlayPixels[row + x] = fill
-                sourcePixels[row + x] = fill
-                maskBits[row + x] = false
-                count++
-            }
-        }
-        // The lettering mask is dilated and clipped, so a thin rim of it can sit
-        // just outside the box. Left there it becomes a connected region of its
-        // own and LaMa runs once per rim — the leftover that made a page of
-        // flat-filled balloons take minutes. Paint what is masked in the margin
-        // and drop it instead.
-        if (margin <= 0) return count
-        val outerLeft = (left - margin).coerceIn(0, width - 1)
-        val outerTop = (top - margin).coerceIn(0, height - 1)
-        val outerRight = (right + margin).coerceIn(left + 1, width)
-        val outerBottom = (bottom + margin).coerceIn(top + 1, height)
-        for (y in outerTop until outerBottom) {
-            val row = y * width
-            for (x in outerLeft until outerRight) {
-                if (x in left until right && y in top until bottom) continue
+            for (x in x0 until x1) {
+                val px = x + 0.5f
+                val py = y + 0.5f
+                if (clip != null) {
+                    if (!Polygons.contains(clip, px, py)) continue
+                    // Stay off the balloon's line: a fill that reached the
+                    // polygon edge erased the outline, which is what made a
+                    // bubble look like a white rectangle.
+                    if (Polygons.edgeDistanceSquared(clip, px, py) < CLIP_EDGE * CLIP_EDGE) continue
+                }
+                val local = if (angle == 0f) Pt(px, py) else Rotation.point(px, py, cx, cy, -angle)
+                val inCore = local.x >= coreLeft && local.x < coreRight &&
+                    local.y >= coreTop && local.y < coreBottom
                 val index = row + x
-                if (!maskBits[index]) continue
+                if (inCore) {
+                    if (onlyMasked && !maskBits[index]) continue
+                    overlayPixels[index] = fill
+                    sourcePixels[index] = fill
+                    maskBits[index] = false
+                    count++
+                    continue
+                }
+                if (margin <= 0 || !maskBits[index]) continue
+                val inOuter = local.x >= outerLeft && local.x < outerRight &&
+                    local.y >= outerTop && local.y < outerBottom
+                if (!inOuter) continue
+                // The lettering mask is dilated and clipped, so a thin rim of it
+                // can sit just outside the box. Left there it becomes a
+                // connected region of its own and LaMa runs once per rim — the
+                // leftover that made a page of flat-filled balloons take
+                // minutes. Paint what is masked in the margin and drop it.
                 overlayPixels[index] = fill
                 sourcePixels[index] = fill
                 maskBits[index] = false
@@ -607,6 +665,49 @@ class InpaintEngine(
             }
         }
         return count
+    }
+
+    /**
+     * A flat-textured box: whole inside its balloon (clipped to the outline),
+     * but only the masked ink outside one. Painting the whole rectangle on
+     * artwork left a plain square over the page.
+     */
+    private fun fillFlatBox(
+        sourcePixels: IntArray,
+        overlayPixels: IntArray,
+        maskBits: BooleanArray,
+        width: Int,
+        height: Int,
+        box: Box,
+        bubble: List<Pt>?,
+        fill: Int,
+    ) {
+        if (bubble != null) {
+            fillBox(
+                sourcePixels,
+                overlayPixels,
+                maskBits,
+                width,
+                height,
+                box,
+                FLAT_BOX_PAD,
+                fill,
+                clip = bubble,
+            )
+        } else {
+            fillBox(
+                sourcePixels,
+                overlayPixels,
+                maskBits,
+                width,
+                height,
+                box,
+                1,
+                fill,
+                margin = 0,
+                onlyMasked = true,
+            )
+        }
     }
 
     /**
@@ -626,9 +727,18 @@ class InpaintEngine(
         width: Int,
         height: Int,
         boxes: List<Box>,
+        angles: List<Float>,
+        bubbles: List<List<Pt>>,
         overlayPixels: IntArray,
     ) {
-        for (box in boxes) {
+        for ((index, box) in boxes.withIndex()) {
+            val angle = angles.getOrElse(index) { 0f }
+            // A rotated box is left to the ink mask and the tiers: its whole
+            // rectangle would otherwise be painted straight across the page.
+            if (angle != 0f) continue
+            val bubble = bubbles.firstOrNull {
+                it.size >= 3 && Polygons.contains(it, box.centerX, box.centerY)
+            }
             val left = box.left.toInt().coerceIn(0, width - 1)
             val top = box.top.toInt().coerceIn(0, height - 1)
             val right = box.right.toInt().coerceIn(left + 1, width)
@@ -658,14 +768,14 @@ class InpaintEngine(
             }
             val ring = robustFill(ringReds, ringGreens, ringBlues)
             if (ring.fill != null) {
-                fillBox(
+                fillFlatBox(
                     sourcePixels,
                     overlayPixels,
                     maskBits,
                     width,
                     height,
                     box,
-                    FLAT_BOX_PAD,
+                    bubble,
                     ring.fill,
                 )
                 PipelineLog.line(
@@ -694,14 +804,14 @@ class InpaintEngine(
             }
             val inside = robustFill(insideReds, insideGreens, insideBlues)
             if (inside.fill != null) {
-                fillBox(
+                fillFlatBox(
                     sourcePixels,
                     overlayPixels,
                     maskBits,
                     width,
                     height,
                     box,
-                    FLAT_BOX_PAD,
+                    bubble,
                     inside.fill,
                 )
                 PipelineLog.line(
@@ -733,6 +843,7 @@ class InpaintEngine(
         width: Int,
         height: Int,
         boxes: List<Box>,
+        angles: List<Float>,
         bubbles: List<List<Pt>>,
         panels: List<Box>,
         overlayPixels: IntArray,
@@ -749,12 +860,24 @@ class InpaintEngine(
             val bubble = bubbleFor(pixels, bubbles, width)
             if (bubble != null && insideRatio(pixels, bubble, width) < TIER_INSIDE) continue
             val box = boxFor(pixels, boxes, width)
+            val boxAngle = box?.let { angles.getOrElse(boxes.indexOf(it)) { 0f } } ?: 0f
             val panel = panelFor(pixels, panels, width)
             val ring = ringFor(pixels, maskBits, bubble, panel, width, height)
             if (ring.size < UNIFORM_MIN_PIXELS) continue
             val median = medianColor(ring, sourcePixels)
             if (allWithin(ring, sourcePixels, median, TIER_PLAIN)) {
-                fillTier(pixels, box, bubble, median, sourcePixels, maskBits, width, height, overlayPixels)
+                fillTier(
+                    pixels,
+                    box,
+                    bubble,
+                    boxAngle,
+                    median,
+                    sourcePixels,
+                    maskBits,
+                    width,
+                    height,
+                    overlayPixels,
+                )
                 colors++
                 continue
             }
@@ -765,6 +888,7 @@ class InpaintEngine(
                             pixels,
                             box,
                             bubble,
+                            boxAngle,
                             verdict.color,
                             sourcePixels,
                             maskBits,
@@ -812,6 +936,7 @@ class InpaintEngine(
         pixels: IntArray,
         box: Box?,
         bubble: List<Pt>?,
+        angle: Float,
         color: Int,
         sourcePixels: IntArray,
         maskBits: BooleanArray,
@@ -822,6 +947,8 @@ class InpaintEngine(
         if (box != null && bubble != null) {
             // A dialogue box is filled whole, as the flat-balloon pass does:
             // the mask can miss a stroke fragment, and the box is one paper.
+            // Clipped to the balloon and turned with the box, so a box that
+            // sticks out of the outline cannot paint a square over it.
             fillBox(
                 sourcePixels,
                 overlayPixels,
@@ -831,6 +958,8 @@ class InpaintEngine(
                 box,
                 FLAT_BOX_PAD,
                 color,
+                angle = angle,
+                clip = bubble,
             )
             return
         }
@@ -1306,6 +1435,10 @@ class InpaintEngine(
         /** A flat box is filled this many pixels beyond its edge. */
         const val FLAT_BOX_PAD = 2
         /**
+         * A clipped fill stops this far inside the balloon's outline, so the
+         * line itself survives; the same idea as `TextMask.build`'s margin.
+         */
+        const val CLIP_EDGE = 2f        /**
          * Mask pixels this far outside a flat-filled box belong to that box's
          * lettering and are painted over with the same fill instead of being
          * left as a region for LaMa.

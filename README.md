@@ -332,6 +332,33 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.32 — the editing round
+
+- **Cleanup opacity only while cleaning.** The overlay is drawn at the chosen
+  transparency with the **eraser** or the **remove** brush in hand; every other
+  tool shows the page at full strength, the way an export does.
+- **A loupe for the brushes.** Brush, eraser and remove now show the same
+  magnified disc the eyedropper has, sitting just above the size ring while the
+  finger is down; the ring itself is drawn black-under-white, so it reads on
+  paper and on black tone alike.
+- **A rotated box resizes from the corner opposite the grip.** Its corner used
+  to slide away under the finger; the resize now keeps that corner still.
+- **Smart fill is rotation-aware and stays inside its balloon.** A whole-box
+  fill is clipped to the balloon outline, a box outside a balloon gets only its
+  lettering repainted (no plain rectangle over artwork), and a tilted custom box
+  is masked and filled along its own angle instead of an axis-aligned block.
+- **Double detection.** A box that is just the union of two close sentences —
+  the third box that covered both — is dropped by the merger.
+- **A tapped text box is 2:1**, not a square, so it no longer starts too large.
+- **First/last page need a 2-second hold**, with a ring filling meanwhile, so a
+  thumb aiming for *next* cannot throw the chapter to its end.
+- **Go to page keeps the zoom.** The viewport is per project, not per page; a
+  page change no longer re-fits at 49 %.
+- **Font size steps by 2 px** in the selection bar.
+- **The selected box wins a press** over an unselected frame stacked on top of
+  it, so it can always be dragged; tapping another box while its neighbour's
+  editor is open moves the editor there instead of closing it.
+
 ### 1.31 — stop really stops, and the way out stays put
 
 - **Close Lemon MTL is pinned** above the navigation bar instead of scrolling at

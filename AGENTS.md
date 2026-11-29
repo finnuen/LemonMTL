@@ -210,7 +210,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap
-  design the user asked for. The counter opens the go-to dialog.
+  design the user asked for. They are also **hold-to-jump** (`HoldPageButton`):
+  2 s with a ring filling, and a tap does nothing, because a thumb aiming for
+  "next" kept landing on "last". The counter opens the go-to dialog.
 - **Threading.** `ai/Threading.kt` maps High/Medium/Low/Off to a core count
   (capped at six); `ModelLoader` passes it to the TFLite interpreter and
   `OcrEngine` to the two ONNX sessions, and the pipeline reopens its engines
@@ -476,6 +478,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   zooming out, so a tall box never reaches the title bar or the inline editor.
   It also caps the zoom at **2.5 (250 %)**: a small box used to jump to 400 %
   and fill the screen.
+  **One viewport per project.** `EditorScreen` keeps it with
+  `remember(state.project?.id)`, not per page, and `CanvasViewport.hasFitted`
+  lives on the viewport: turning the page (or using *Go to page*) keeps the zoom
+  instead of re-fitting at 49 %. `attachView` re-reads the page size and
+  constrains the existing offset.
 - **Tap selects the drawn text.** The canvas asks `host.textAt` before
   `Selection.hitTest`: `hitText` tests the finger against the line/column
   rectangles in `CanvasComposite.textHits`, which `PageRenderer.draw` records
@@ -509,14 +516,22 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   by accident; the release, if it did not travel, still selects the box. Press
   it again once selected to drag it. `Mode.DRAG` keeps `hitWasSelected` for
   exactly this rule in both the move loop and the release.
+  **The selected box is on top for a press.** Drawn text still wins (the ink
+  under the finger is unambiguous), but when it is not on text the selected
+  frame is tried first (`Selection.hitTest(prefer = single)`), so an unselected
+  frame stacked above it cannot block the drag.
 - **The edited box can be adjusted while its editor is open.** The gesture host
   carries `editingId`, not a boolean. A canvas press that lands on the edited
   box keeps the card open and runs its gesture: drag to move, a corner grip to
   resize, the rotate grip to turn, a tap to reselect, a long press for
-  Select/Hide/Delete. A press anywhere else — empty canvas, another box —
-  commits and closes without being interpreted, since it was aimed at the
-  zoomed-in view. Done and Back commit too. A second tap on the edited box must
-  not re-open (and re-snapshot) its editor: `CanvasGestures` checks
+  Select/Hide/Delete. A tap on **another box** hands the editor over to it in
+  one tap: `onHandOffEdit` commits the draft and clears the card without
+  restoring the view, the release selects the new box and calls `onEditText`,
+  and the original viewport snapshot survives so leaving the second editor still
+  returns to where the user was. A press anywhere else — empty canvas, a brush
+  stroke — commits and closes without being interpreted, since it was aimed at
+  the zoomed-in view. Done and Back commit too. A second tap on the edited box
+  must not re-open (and re-snapshot) its editor: `CanvasGestures` checks
   `host.editingId` before calling `onEditText`.
 - **A committed action happens on release.** Buttons, rows, swatches, dropdowns
   and checkboxes use Compose `clickable`, which fires on release; the canvas
@@ -553,6 +568,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   midpoints were removed on request, so do not add them back. The release calls
   `vm.resizeLayerBox`. Moving or resizing sets `autoFrame = false`, because
   `Frames.resolve` otherwise overrides the box with the balloon.
+  **A rotated box resizes around the opposite grip.** The finger travel is
+  turned into the box's axes, then `BoxMath.resizeRotated` shifts the result by
+  the rotated half-size change, so the corner opposite the grip stays where it
+  is on screen; `BoxMath.resize` alone moved the centre and made a turned box
+  slide under the finger.
 - **A custom box is its own frame.** `vm.addTextLayer` sets `autoFrame = false`
   and `role = FREE_TEXT`; `Frames.resolve` returns the drawn box for any
   non-dialogue role even when it sits inside a balloon, so selecting it no longer
@@ -597,14 +617,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   to be a fixed red, which looked like the rose theme in every palette; do not
   hardcode it again. It is a view setting, persisted like the other preferences.
 - **Cleanup opacity.** `settings.cleanupOpacity` (default 0.8) is how strongly
-  the cleanup overlay is drawn over the artwork. `BrushBar` shows a divider after
-  the size, then a **Cleanup** slider that takes the rest of the row (weight 1)
-  with its percentage at the end, for the eraser and the remove brush; it writes
-  the setting on release. `EditorCanvas` passes it to `CanvasComposite.render`,
-  which hands it to `PageRenderer.draw` as `cleanupAlpha`. Only the canvas uses
-  it — an export draws the overlay at full strength, so the page a reader gets is
-  the page that was cleaned. The slider's draft is local; do not write the
-  setting on every drag.
+  the cleanup overlay is drawn over the artwork, **while the eraser or the
+  remove brush is in hand only** — every other tool draws the overlay at full
+  strength, the way an export does, because a half-transparent cleanup under the
+  text tool looked like a rendering fault. `BrushBar` shows a divider after the
+  size, then a **Cleanup** slider that takes the rest of the row (weight 1) with
+  its percentage at the end, for those two tools; it writes the setting on
+  release. `EditorCanvas` picks the alpha from the tool and passes it to
+  `CanvasComposite.render`, which hands it to `PageRenderer.draw` as
+  `cleanupAlpha`. An export always draws the overlay at full strength, so the
+  page a reader gets is the page that was cleaned. The slider's draft is local;
+  do not write the setting on every drag.
 - **Multi-select in Properties.** A layer row selects that layer; the tick on
   its left adds or removes it, exactly like a page tick. **Select all** and
   **Deselect all** (layers, and the same control in the pages rail) mean "all
@@ -657,10 +680,22 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   Thresholds → Inpainting*). Two passes keep the old behaviour: a balloon whose
   interior (3 px inside the edge) is flat fills every text box whose centre is
   inside it, and a text box whose 6 px ring, or failing that whose interior with
-  the masked ink skipped, is flat fills whole plus a 2 px pad. Flatness there is
-  `robustFill`: the per-channel **median** plus its MAD (outliers are the
+  the masked ink skipped, is flat is filled with that background. Flatness there
+  is `robustFill`: the per-channel **median** plus its MAD (outliers are the
   strokes the mask missed) and the 90th-percentile deviation (a screentone's
   dots sit in that tail).
+  **A whole-box fill stays inside its balloon.** Painting the box's rectangle
+  ran over the balloon outline and the art beside it, which is the square patch
+  users saw, so `fillBox` takes the balloon polygon and skips pixels outside it
+  — and stops `CLIP_EDGE` (2 px) inside the outline, or the line itself was
+  erased and the bubble read as a white rectangle.
+  Outside a balloon the flat pass paints only the masked ink (`onlyMasked`): a
+  box over artwork can pass a flat test with the art as a minority of its
+  pixels, and filling it whole left a plain rectangle. **Rotation is honoured**:
+  `TextMask.ink` takes the angle per box and samples the box in its own frame
+  (`stampRotatedBoxInk`), and `fillBox` fills the turned rectangle, so a
+  45-degree custom box no longer gets a straight white box; `fillFlatBoxes`
+  skips rotated boxes and leaves them to the ink mask and the tiers.
   Everything left then goes through 0.102's **tiers** (`fillTiers`): a ring 4 px
   out from the component, read inside its balloon (3 px from the outline) or its
   panel, must be one colour within 16 of the median, or a median-flat paper
@@ -791,6 +826,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   pass `full` explicitly - a tile that starts at 0,0 is still a tile, and
   comparing coordinates let its clipped panels in and dropped its finer masks.
   Do not "simplify" this back to a single pass: that is the bug this replaced.
+  **A union box is dropped.** One pass sometimes reports two close sentences as
+  a single text instance next to the two real ones. `mergeText` finishes with
+  `domain/unionBoxIndices`: a box that contains two or more smaller boxes
+  (≥95 % of each inside) which together fill ≥75 % of it is that union and is
+  removed; a big box that merely contains two boxes in its corners is kept.
+  `TextBoxesTest` pins both cases.
   The seven passes now run on a pool of independent `Interpreter`s (each pass
   has its own tensors, so they cannot share one): four runners two threads each
   on a High 6+ core device, fewer below, capped by `ActivityManager` free memory
@@ -808,11 +849,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   small: the desktop's 9 px dilation assumes glyph-tight masks, and these
   instance masks are block-shaped at 132 cells, so a large dilation runs over
   the line.
-- **Inpainting decides like this.** `fillUniformBubbles` follows the desktop
-  test: sample the unmasked pixels inside the balloon that sit >= 3 px from its
-  edge and fill only when the widest per-channel standard deviation is under 7
-  (10 when the channels are uneven), using the per-channel median. Anything
-  else goes to LaMa. Keep the log line ("balloon not flat ... using LaMa").
+- **Inpainting decides like this.** The flat tests use `robustFill` (median,
+  MAD, 90th percentile), not a standard deviation: the mask misses the odd
+  stroke and an outlier would move a sigma but not the median. Anything that is
+  not flat goes through `fillTiers`, and only what still cannot be rebuilt
+  reaches LaMa. Keep the log line ("balloon not flat ... using LaMa").
 - **LaMa runs through ONNX Runtime at 512.** `InpaintEngine` loads
   `assets/models/lama_512_int8.onnx` (the fixed-512 export of the desktop
   weights), copies it once into `filesDir` because ORT takes a path, and feeds
@@ -828,9 +869,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   outside it (a detected box hugs its lettering, so its own border is ink and
   would invert the test); cells whose 3x3 luma differs by more than 32 are ink;
   components under 10 cells / span 3 are screentone dots and are dropped; what
-  remains is dilated by two half-scale pixels. A box with no strokes returns
-  null and the caller leaves the page alone — masking the whole box was the
-  white rectangle in the free-text report.
+  remains is dilated by two half-scale pixels. `ink` takes one angle per box and
+  `stampRotatedBoxInk` does the same test with the sample turned into the box's
+  frame, so a rotated custom box is masked where its glyphs are. A box with no
+  strokes returns null and the caller leaves the page alone — masking the whole
+  box was the white rectangle in the free-text report.
 - **Only the text mask is inpainted by default.** The page mask is the union of
   the text instance masks (balloon text reduced to its ink), so a bubble's white
   interior stays as context for LaMa. That context is what makes the fill come
@@ -919,8 +962,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the finger down and `CanvasInteraction.pickAt` drives `drawLoupe` (3x disc,
   crosshair, colour swatch) over the canvas; the release samples
   `composite.sample(viewport.toPage(last))`, and `vm.setBrushColor` remembers
-  the colour in the shared palette. The `+` at the end of the compact row opens
-  the full colour box.
+  the colour in the shared palette. **Brush, eraser and remove get the same
+  loupe** from `interaction.brushAt`, lifted above the size ring (`ringRadius`
+  in `drawLoupe`); the ring itself is a black under-stroke plus a white
+  over-stroke and a thin colour edge, because a white-only ring vanished on
+  paper and a colour-only one on black tone. The `+` at the end of the compact
+  row opens the full colour box.
 - **Settings are mirrored to phone storage.** `data/SettingsMirror.kt` snapshots
   the whole preference map to `Lemon MTL/settings.json` — debounced after a change
   and once at startup — so an uninstall does not take the theme, favourites,
@@ -995,8 +1042,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `selectedTexts`). Counts go through `domain/pluralize`: "2 pages", never
   "2 page(s)". A delete confirm uses `colors.destructive`, matching the layer
   and profile deletions.
-- **Text tool.** A tap creates `defaultTextBox` (a quarter of the page's short
-  side); a drag over the tap slop creates the drawn rectangle instead.
+- **Text tool.** A tap creates `defaultTextBox`: a rectangle about a quarter of
+  the page's short side wide and half as tall (2:1), centred on the tap. It used
+  to be a square, which was too large; a drag over the tap slop creates the drawn
+  rectangle instead.
 
 ## Recipes
 

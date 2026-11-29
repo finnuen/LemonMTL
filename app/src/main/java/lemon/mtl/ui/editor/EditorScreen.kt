@@ -96,8 +96,26 @@ fun EditorScreen(
     var showExport by remember { mutableStateOf(false) }
 
     val page = state.page
-    val viewport = remember(state.activePageId) { CanvasViewport() }
+    // One viewport per project, not per page: turning the page must keep the
+    // zoom the user set (it used to re-fit at 49 % on every page change).
+    val viewport = remember(state.project?.id) { CanvasViewport() }
     val textDefaults = settings.textDefaults
+    // What the bar's Run has to know: the scope has pages to work on and at
+    // least one stage that applies. The sheet computes the same thing, and the
+    // two used to disagree — a text box scope with nothing selected dimmed the
+    // sheet's primary but not the corner Run.
+    val scopeHasPages = when (state.scope) {
+        Scope.PAGE -> page != null
+        Scope.SELECTED_TEXT -> page != null && state.selectedTexts.isNotEmpty()
+        Scope.SELECTED_PAGES -> state.selectedPages.isNotEmpty()
+        Scope.PROJECT -> !state.project?.pages.isNullOrEmpty()
+    }
+    val runnableStages = if (state.scope == Scope.SELECTED_TEXT) {
+        state.stages - Stage.DETECTION
+    } else {
+        state.stages
+    }
+    val canRun = scopeHasPages && runnableStages.isNotEmpty()
 
     // The inline editor's state lives here, not in the canvas: the card is a
     // row under the canvas (so the keyboard cannot cover the zoomed box), and
@@ -123,6 +141,20 @@ fun EditorScreen(
         editingId = null
         editingPageId = null
         editSnapshot = null
+        keyboard?.hide()
+    }
+
+    /**
+     * Commit the draft and close the card but keep the zoomed view: the tap
+     * went to another text box, and its editor opens in place. The original
+     * snapshot survives, so leaving *that* editor returns to the view the user
+     * had before the first one opened.
+     */
+    fun handOffEdit() {
+        if (editingId == null) return
+        commitDraft()
+        editingId = null
+        editingPageId = null
         keyboard?.hide()
     }
 
@@ -240,6 +272,7 @@ fun EditorScreen(
             RunBar(
                 scope = state.scope,
                 stages = state.stages,
+                canRun = canRun,
                 runStatus = state.runStatus,
                 onOpenProcessing = { showProcessing = true },
                 onRun = vm::run,
@@ -269,13 +302,17 @@ fun EditorScreen(
                             val layer = current?.text?.firstOrNull { it.id == id }
                             if (current != null && layer != null) {
                                 // Snapshot before the zoom so leaving the
-                                // editor restores the view the user had.
-                                editSnapshot = viewport.snapshot()
+                                // editor restores the view the user had. A
+                                // hand-off from another box keeps the original
+                                // snapshot, so leaving the second editor still
+                                // returns to that view.
+                                if (editSnapshot == null) editSnapshot = viewport.snapshot()
                                 editingPageId = current.id
                                 editingDraft = layer.translation
                                 editingId = id
                             }
                         },
+                        onHandOffEdit = { handOffEdit() },
                         onExitEdit = { finishEdit() },
                         onSelectMany = { ids -> vm.selectTexts(ids) },
                         onToggleLayer = { id -> vm.toggleVisibility(id) },
@@ -500,6 +537,7 @@ private fun TitleBar(
 private fun RunBar(
     scope: Scope,
     stages: Set<Stage>,
+    canRun: Boolean,
     runStatus: RunStatus,
     onOpenProcessing: () -> Unit,
     onRun: () -> Unit,
@@ -558,7 +596,7 @@ private fun RunBar(
         Spacer(Modifier.weight(1f))
         RunControl(
             status = runStatus,
-            enabled = stages.isNotEmpty(),
+            enabled = canRun,
             onRun = onRun,
             onPause = onPause,
             onResume = onResume,

@@ -9,10 +9,31 @@ import kotlin.math.hypot
 object Selection {
 
     /** Topmost visible layer whose rendered frame covers the point. */
-    fun hitTest(page: Page, x: Float, y: Float, slop: Float): TextLayer? =
-        page.text.lastOrNull { layer ->
+    fun hitTest(
+        page: Page,
+        x: Float,
+        y: Float,
+        slop: Float,
+        /**
+         * A layer that wins when the point is inside its frame, whatever is
+         * stacked above it: the selected box must stay draggable when an
+         * unselected frame overlaps it. Drawn text still wins first (the
+         * canvas asks [hitText] before this).
+         */
+        prefer: String? = null,
+    ): TextLayer? {
+        if (prefer != null) {
+            val layer = page.text.firstOrNull { it.id == prefer }
+            if (layer != null && layer.visible &&
+                covers(Frames.resolve(layer, page), layer.angle, x, y, slop)
+            ) {
+                return layer
+            }
+        }
+        return page.text.lastOrNull { layer ->
             layer.visible && covers(Frames.resolve(layer, page), layer.angle, x, y, slop)
         }
+    }
 
     /** Grip under the point, but only for the layer the user has selected. */
     fun handleAt(page: Page, layerId: String, x: Float, y: Float, radius: Float): ResizeHandle? {

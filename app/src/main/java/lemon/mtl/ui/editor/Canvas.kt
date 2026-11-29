@@ -85,6 +85,8 @@ fun EditorCanvas(
     editingId: String?,
     onSelect: (String?, Boolean) -> Unit,
     onStartEdit: (String) -> Unit,
+    /** Commit the open editor but keep the canvas zoomed: another box takes over. */
+    onHandOffEdit: () -> Unit,
     onExitEdit: () -> Unit,
     onSelectMany: (Set<String>) -> Unit,
     onToggleLayer: (String) -> Unit,
@@ -106,11 +108,19 @@ fun EditorCanvas(
     val colors = LocalLemon.current
     val interaction = remember(page.id) { CanvasInteraction() }
     val composite = remember(page.id) { CanvasComposite(page.width, page.height) }
-    var fitted by remember(page.id) { mutableStateOf(false) }
     var menu by remember(page.id) { mutableStateOf<LayerMenuState?>(null) }
     val sourceImage = remember(source) { source?.asImageBitmap() }
     // A face that finishes downloading redraws the page in it.
     val fontRevision by FontProvider.revision.collectAsState()
+    // The cleanup layer is drawn at the chosen opacity only while one of the
+    // tools that edits it is in hand. Otherwise it is the page as it exports:
+    // a half-transparent overlay under the brush or the text tool looked like a
+    // rendering fault.
+    val cleanupAlpha = if (state.tool == Tool.ERASER || state.tool == Tool.REMOVE) {
+        cleanupOpacity
+    } else {
+        1f
+    }
 
     LaunchedEffect(
         page,
@@ -121,7 +131,7 @@ fun EditorCanvas(
         interaction.hiddenLayerId,
         state.hideAllLayers,
         page.cleanupVisible,
-        cleanupOpacity,
+        cleanupAlpha,
         fontRevision,
     ) {
         // Hide-all is a peek at the artwork: the composite is built without
@@ -138,7 +148,7 @@ fun EditorCanvas(
                 fontStack,
                 interaction.hiddenLayerId,
                 textDefaults,
-                cleanupOpacity,
+                cleanupAlpha,
             )
         }
         composite.publish(rendered)
@@ -162,6 +172,7 @@ fun EditorCanvas(
         host.onSelect = onSelect
         host.onSelectMany = onSelectMany
         host.onEditText = onStartEdit
+        host.onHandOffEdit = onHandOffEdit
         host.onExitEdit = onExitEdit
         host.onLongPress = { id, at, before ->
             menu = LayerMenuState(id, at, before)
@@ -188,12 +199,11 @@ fun EditorCanvas(
         LaunchedEffect(viewWidth, viewHeight, page.id) {
             if (viewWidth > 0f && viewHeight > 0f && page.width > 0) {
                 viewport.attachView(Size(viewWidth, viewHeight), page.width, page.height)
-                // Fit once per page. The canvas height changes when the brush
-                // strip appears; re-fitting there would throw away the zoom the
-                // user just set.
-                if (!fitted) {
+                // Fit once per project, not once per page: turning the page
+                // keeps the zoom the user set instead of snapping back to 49 %.
+                if (!viewport.hasFitted) {
                     viewport.fit()
-                    fitted = true
+                    viewport.hasFitted = true
                 }
             }
         }
@@ -392,6 +402,25 @@ fun EditorCanvas(
                     center = point,
                     radius = brushSize * scale / 2f,
                     color = if (state.tool == Tool.REMOVE) colors.primary else Color(brushColor),
+                )
+            }
+
+            // A brush-side loupe: while the finger is down, a magnified disc
+            // sits just above the size ring, so the stroke's edge can be seen
+            // under the finger. Same optics as the eyedropper's.
+            val brushAt = interaction.brushAt
+            if (brushAt != null &&
+                (state.tool == Tool.BRUSH || state.tool == Tool.ERASER || state.tool == Tool.REMOVE)
+            ) {
+                val pagePoint = viewport.toPage(brushAt)
+                drawLoupe(
+                    image = composite.image,
+                    pickAt = brushAt,
+                    pagePoint = pagePoint,
+                    pageScale = viewport.scale,
+                    sample = null,
+                    colors = colors,
+                    ringRadius = brushSize * scale / 2f,
                 )
             }
 

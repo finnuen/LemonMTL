@@ -3,6 +3,7 @@ package lemon.mtl.ui.editor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -40,12 +42,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.theme.LemonType
@@ -100,13 +106,10 @@ fun PageNavBar(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PageButton(
+            HoldPageButton(
             icon = Icons.Filled.FirstPage,
-            description = "First page",
+            description = "First page (hold)",
             enabled = index > 0,
-            width = 30.dp,
-            iconSize = 14.dp,
-            compact = true,
         ) { onSelect(0) }
         PageButton(
             icon = Icons.Filled.ChevronLeft,
@@ -114,7 +117,6 @@ fun PageNavBar(
             enabled = index > 0,
             width = 88.dp,
             iconSize = 22.dp,
-            compact = false,
         ) { onSelect(index - 1) }
         Box(
             Modifier
@@ -137,15 +139,11 @@ fun PageNavBar(
             enabled = index < last,
             width = 88.dp,
             iconSize = 22.dp,
-            compact = false,
         ) { onSelect(index + 1) }
-        PageButton(
+        HoldPageButton(
             icon = Icons.Filled.LastPage,
-            description = "Last page",
+            description = "Last page (hold)",
             enabled = index < last,
-            width = 30.dp,
-            iconSize = 14.dp,
-            compact = true,
         ) { onSelect(last) }
         }
         // The textbox outline switch lives here now, opposite the hide eye: a
@@ -219,8 +217,83 @@ fun PageNavBar(
 }
 
 /**
- * [compact] is the small, muted jump-to-end button: a 30 dp target and a 14 dp
- * glyph, so it is reachable on purpose and not by accident.
+ * The jump-to-first/last buttons: hold for [HOLD_MS] while a ring fills, then
+ * the jump happens once. A plain tap does nothing, so a thumb that grazes the
+ * small end button while aiming for "next" cannot throw the reader to the end
+ * of the chapter.
+ */
+@Composable
+private fun HoldPageButton(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    var progress by remember { mutableFloatStateOf(0f) }
+    Box(
+        Modifier
+            .width(30.dp)
+            .height(30.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .semantics { contentDescription = description }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onPress = {
+                        coroutineScope {
+                            val started = System.currentTimeMillis()
+                            val ticker = launch {
+                                while (true) {
+                                    val fraction = (System.currentTimeMillis() - started) / HOLD_MS.toFloat()
+                                    progress = fraction.coerceIn(0f, 1f)
+                                    if (fraction >= 1f) {
+                                        progress = 0f
+                                        onClick()
+                                        break
+                                    }
+                                    delay(16)
+                                }
+                            }
+                            tryAwaitRelease()
+                            ticker.cancel()
+                            progress = 0f
+                        }
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (progress > 0f) {
+            Canvas(Modifier.size(28.dp)) {
+                drawArc(
+                    color = colors.primary,
+                    startAngle = -90f,
+                    sweepAngle = 360f * progress,
+                    useCenter = false,
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+            }
+        }
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (enabled) {
+                colors.mutedForeground.copy(alpha = 0.8f)
+            } else {
+                colors.mutedForeground.copy(alpha = 0.3f)
+            },
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
+/** How long the first/last buttons must be held. */
+private const val HOLD_MS = 2000L
+
+/**
+ * A page-step button: the wide inner arrows, on a faint plate so the pair reads
+ * as one control in the bar's centre.
  */
 @Composable
 private fun PageButton(
@@ -229,29 +302,22 @@ private fun PageButton(
     enabled: Boolean,
     width: Dp,
     iconSize: Dp,
-    compact: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = LocalLemon.current
     Box(
         Modifier
             .width(width)
-            .height(if (compact) 30.dp else 40.dp)
+            .height(40.dp)
             .clip(RoundedCornerShape(10.dp))
-            .then(
-                if (compact) Modifier else Modifier.background(colors.foreground.copy(alpha = 0.06f)),
-            )
+            .background(colors.foreground.copy(alpha = 0.06f))
             .clickable(enabled = enabled) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = description,
-            tint = when {
-                !enabled -> colors.mutedForeground.copy(alpha = 0.3f)
-                compact -> colors.mutedForeground.copy(alpha = 0.8f)
-                else -> colors.foreground
-            },
+            tint = if (enabled) colors.foreground else colors.mutedForeground.copy(alpha = 0.3f),
             modifier = Modifier.size(iconSize),
         )
     }

@@ -420,7 +420,8 @@ class Pipeline(
         val bubbles = page.regions.filter { it.kind == RegionKind.BUBBLE }.map { it.polygon }
         val panels = page.regions.filter { it.kind == RegionKind.PANEL }.map { it.box }
         val boxes = targets.map { it.box }
-        val ink = TextMask.ink(source, boxes)
+        val angles = targets.map { it.angle }
+        val ink = TextMask.ink(source, boxes, angles)
         if (ink == null) {
             PipelineLog.line("inpaint: no lettering in ${targets.size} textbox(es), skipped")
             onProgress("Nothing to remove in ${pluralize(targets.size, "text box", "text boxes")}", 1f)
@@ -432,6 +433,7 @@ class Pipeline(
                 mask = ink,
                 maskScale = TextMask.SCALE,
                 boxes = boxes,
+                angles = angles,
                 bubbles = bubbles,
                 panels = panels,
             ),
@@ -451,12 +453,15 @@ class Pipeline(
             ?.let { BitmapFactory.decodeFile(it.absolutePath) }
         val bubbles = page.regions.filter { it.kind == RegionKind.BUBBLE }.map { it.polygon }
         val panels = page.regions.filter { it.kind == RegionKind.PANEL }.map { it.box }
+        val boxes = page.text.map { it.box }
+        val angles = page.text.map { it.angle }
         val overlay = inpaint().inpaint(
             InpaintEngine.Request(
                 source = source,
                 mask = mask,
                 maskScale = TextMask.SCALE,
-                boxes = page.text.map { it.box },
+                boxes = boxes,
+                angles = angles,
                 bubbles = bubbles,
                 panels = panels,
             ),

@@ -40,8 +40,15 @@ fun DrawScope.drawDraft(rect: Rect, color: Color) {
 }
 
 fun DrawScope.drawBrushCursor(center: Offset, radius: Float, color: Color) {
-    drawCircle(Color.White.copy(alpha = 0.9f), radius = radius, center = center, style = Stroke(3f))
-    drawCircle(color.copy(alpha = 0.9f), radius = radius, center = center, style = Stroke(1.5f))
+    // A black under-stroke and a white over-stroke: one of the two always reads,
+    // on white paper and on black screentone alike. A thin colour ring marks the
+    // tool's own colour just outside them.
+    drawCircle(Color.Black.copy(alpha = 0.55f), radius, center, style = Stroke(3.5f))
+    drawCircle(Color.White.copy(alpha = 0.95f), radius, center, style = Stroke(1.8f))
+    drawCircle(color.copy(alpha = 0.85f), radius + 2f, center, style = Stroke(1f))
+    val dot = 2.5f
+    drawCircle(Color.Black.copy(alpha = 0.5f), dot + 1.5f, center)
+    drawCircle(Color.White, dot, center)
 }
 
 fun DrawScope.drawDashedRect(rect: Rect, color: Color, width: Float) {

@@ -35,6 +35,12 @@ class CanvasViewport {
     private var pageWidth = 1f
     private var pageHeight = 1f
 
+    /**
+     * The viewport has been fitted once. It lives here, not in the canvas, so
+     * turning the page does not re-fit and throw away the zoom.
+     */
+    var hasFitted by mutableStateOf(false)
+
     val zoomPercent: Int get() = (scale * 100).roundToInt()
 
     fun toPage(position: Offset): Offset = Offset((position.x - offset.x) / scale, (position.y - offset.y) / scale)

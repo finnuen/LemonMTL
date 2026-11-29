@@ -55,6 +55,8 @@ class CanvasGestureHost(
      *  resized, rotated or long-pressed while its text is typed. */
     var editingId: String? = null
     var onExitEdit: () -> Unit = {}
+    /** Commit the open editor but leave the canvas where it is. */
+    var onHandOffEdit: () -> Unit = {}
     var onEditText: (String) -> Unit = {}
     /** Long press on a box: show its Select / Hide / Delete menu at a screen point. */
     var onLongPress: (String, Offset, Set<String>) -> Unit = { _, _, _ -> }
@@ -181,6 +183,10 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                                 startPage.x,
                                 startPage.y,
                                 HIT_SLOP_DP.dp.toPx() / viewport.scale,
+                                // The selected box wins over an unselected frame
+                                // that happens to sit on top of it, so the box the
+                                // user is working on can always be dragged.
+                                prefer = single,
                             )
                         if (hit != null) {
                             mode = Mode.DRAG
@@ -207,6 +213,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
 
                 Tool.REMOVE, Tool.BRUSH, Tool.ERASER -> {
                     mode = Mode.STROKE
+                    interaction.brushAt = down.position
                     interaction.strokeBoxes = listOf(boxAt(startPage, host.brushSize))
                 }
 
@@ -219,16 +226,25 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             // A touch on the canvas finishes an open inline editor unless it
             // lands on the box being edited: dragging, resizing, rotating,
             // tapping or long-pressing that box is how it is adjusted while the
-            // text is typed, so the card stays open. A press anywhere else
+            // text is typed, so the card stays open. A tap on *another* box
+            // hands the editor over to it in one tap; a press anywhere else
             // closes the editor and is not interpreted at all — it was aimed at
             // the zoomed-in view, and the viewport snaps back on the way out.
             val editedId = host.editingId
             val onEditedBox = editedId != null && layerId == editedId
+            var switchingEdit = false
             if (editedId != null && !onEditedBox) {
-                host.editingId = null
-                host.onExitEdit()
-                mode = Mode.NONE
-                interaction.reset()
+                if (mode == Mode.DRAG && layerId != null) {
+                    // Commit the draft but keep the zoom: the release opens the
+                    // tapped box's editor in the same view.
+                    host.onHandOffEdit()
+                    switchingEdit = true
+                } else {
+                    host.editingId = null
+                    host.onExitEdit()
+                    mode = Mode.NONE
+                    interaction.reset()
+                }
             }
 
             // A press that rests on a box opens its menu. The job is a child of
@@ -303,7 +319,11 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                                 val sin = kotlin.math.sin(radians).toFloat()
                                 val dx = (total.x * cos - total.y * sin) / viewport.scale
                                 val dy = (total.x * sin + total.y * cos) / viewport.scale
-                                val resized = BoxMath.resize(base, grip, dx, dy)
+                                // A rotated box grows around the grip opposite
+                                // the one being dragged, which is how it looks
+                                // on screen; the plain centre shift made a
+                                // turned box slide away under the finger.
+                                val resized = BoxMath.resizeRotated(base, grip, dx, dy, angle)
                                 interaction.resizeBox = BoxMath.clamp(resized, host.page.width, host.page.height)
                                 interaction.resizingId = layerId
                                 interaction.resizeHandle = grip
@@ -425,32 +445,41 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     // not a tap, and was handled above.
                     host.lastEmptyTapAt = 0L
                     val now = SystemClock.uptimeMillis()
-                    val paired = host.lastTapLayer == tappedLayer &&
-                        now - host.lastTapAt in 1..DOUBLE_TAP_MS
-                    if (paired) {
+                    if (switchingEdit) {
+                        // Editing box A and tapping box B moves the editor to B
+                        // in one tap: commit A, select B, open B.
+                        host.onSelect(tappedLayer, false)
                         host.lastTapAt = 0L
                         host.lastTapLayer = null
-                        // Editing needs a box that was already selected when the
-                        // first tap landed. A double tap on an unselected box is
-                        // a zoom, like a map: the first tap selected it on
-                        // release, so the zoom puts that selection back.
-                        if (host.lastTapWasSelected) {
-                            // A tap or drag on the edited box keeps its editor
-                            // open, so a second tap must neither restart it nor
-                            // take a new viewport snapshot.
-                            if (host.editingId != tappedLayer) host.onEditText(tappedLayer)
-                        } else {
-                            host.onSelectMany(host.lastTapBeforeSelection)
-                            host.onZoomAt(down.position)
-                        }
+                        host.onEditText(tappedLayer)
                     } else {
-                        // Select on release: a tap that pairs into a zoom must
-                        // not leave the box selected.
-                        host.onSelect(tappedLayer, false)
-                        host.lastTapAt = now
-                        host.lastTapLayer = tappedLayer
-                        host.lastTapWasSelected = hitWasSelected
-                        host.lastTapBeforeSelection = selectionAtDown
+                        val paired = host.lastTapLayer == tappedLayer &&
+                            now - host.lastTapAt in 1..DOUBLE_TAP_MS
+                        if (paired) {
+                            host.lastTapAt = 0L
+                            host.lastTapLayer = null
+                            // Editing needs a box that was already selected when
+                            // the first tap landed. A double tap on an unselected
+                            // box is a zoom, like a map: the first tap selected
+                            // it on release, so the zoom puts that selection back.
+                            if (host.lastTapWasSelected) {
+                                // A tap or drag on the edited box keeps its
+                                // editor open, so a second tap must neither
+                                // restart it nor take a new viewport snapshot.
+                                if (host.editingId != tappedLayer) host.onEditText(tappedLayer)
+                            } else {
+                                host.onSelectMany(host.lastTapBeforeSelection)
+                                host.onZoomAt(down.position)
+                            }
+                        } else {
+                            // Select on release: a tap that pairs into a zoom
+                            // must not leave the box selected.
+                            host.onSelect(tappedLayer, false)
+                            host.lastTapAt = now
+                            host.lastTapLayer = tappedLayer
+                            host.lastTapWasSelected = hitWasSelected
+                            host.lastTapBeforeSelection = selectionAtDown
+                        }
                     }
                 } else if (tappedLayer == null) {
                     // A tap on empty space must not pair with an earlier tap.
@@ -475,15 +504,18 @@ private fun degreesTo(point: Offset, cx: Float, cy: Float): Float =
     Math.toDegrees(kotlin.math.atan2((point.y - cy).toDouble(), (point.x - cx).toDouble())).toFloat()
 
 /**
- * The box a plain tap creates: a square about a quarter of the page's shorter
- * side, centred on the tap and kept inside the page. Dragging overrides it.
+ * The box a plain tap creates: a rectangle twice as wide as it is tall — about
+ * a quarter of the page's shorter side wide — centred on the tap and kept
+ * inside the page. Dragging overrides it.
  */
 private fun defaultTextBox(point: Offset, page: Page): Rect {
-    val side = (min(page.width, page.height) * 0.24f).coerceIn(64f, 480f)
-    val half = side / 2f
-    val cx = point.x.coerceIn(half, (page.width - half).coerceAtLeast(half))
-    val cy = point.y.coerceIn(half, (page.height - half).coerceAtLeast(half))
-    return Rect(cx - half, cy - half, cx + half, cy + half)
+    val width = (min(page.width, page.height) * 0.24f).coerceIn(64f, 480f)
+    val height = (width / 2f).coerceAtLeast(32f)
+    val halfW = width / 2f
+    val halfH = height / 2f
+    val cx = point.x.coerceIn(halfW, (page.width - halfW).coerceAtLeast(halfW))
+    val cy = point.y.coerceIn(halfH, (page.height - halfH).coerceAtLeast(halfH))
+    return Rect(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
 }
 
 /**

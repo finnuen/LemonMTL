@@ -9,6 +9,8 @@ import android.graphics.RectF
 import android.app.ActivityManager
 import kotlinx.coroutines.CancellationException
 import org.tensorflow.lite.Interpreter
+import lemon.mtl.domain.Rotation
+import lemon.mtl.domain.unionBoxIndices
 import lemon.mtl.model.Box
 import lemon.mtl.model.Pt
 import lemon.mtl.model.Region
@@ -20,12 +22,12 @@ import lemon.mtl.model.WritingMode
 import lemon.mtl.model.newId
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-
 /**
  * Koharu's layout model: RF-DETR Seg 2XL, exported at 528×528.
  *
@@ -466,7 +468,11 @@ class LayoutDetector(
                 )
             }
         }
-        return merged.sortedWith(compareBy<Hit> { it.box.top }.thenByDescending { it.box.left })
+        // A pass that sees two close lines as one instance reports their union
+        // as a third box next to the two real ones; drop it.
+        val unions = unionBoxIndices(merged.map { it.box })
+        val kept = if (unions.isEmpty()) merged else merged.filterIndexed { index, _ -> index !in unions }
+        return kept.sortedWith(compareBy<Hit> { it.box.top }.thenByDescending { it.box.left })
     }
 
     /**
@@ -747,7 +753,7 @@ object TextMask {
      * survive, so screentone dots are ignored. A box with no strokes yields
      * null, and the caller then leaves the page alone.
      */
-    fun ink(source: Bitmap, boxes: List<Box>): Bitmap? {
+    fun ink(source: Bitmap, boxes: List<Box>, angles: List<Float> = emptyList()): Bitmap? {
         if (boxes.isEmpty()) return null
         val width = (source.width * SCALE).roundToInt().coerceAtLeast(1)
         val height = (source.height * SCALE).roundToInt().coerceAtLeast(1)
@@ -755,11 +761,158 @@ object TextMask {
         source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
         val bits = BooleanArray(width * height)
         var found = false
-        for (box in boxes) {
-            if (stampBoxInk(pixels, source.width, source.height, box, bits, width, height)) found = true
+        for ((index, box) in boxes.withIndex()) {
+            val angle = angles.getOrElse(index) { 0f }
+            val stamped = if (angle == 0f) {
+                stampBoxInk(pixels, source.width, source.height, box, bits, width, height)
+            } else {
+                stampRotatedBoxInk(
+                    pixels,
+                    source.width,
+                    source.height,
+                    box,
+                    angle,
+                    bits,
+                    width,
+                    height,
+                )
+            }
+            if (stamped) found = true
         }
         if (!found) return null
         return toMaskBitmap(bits, width, height)
+    }
+
+    /**
+     * Ink inside a box drawn at [angle]: the box is sampled in its own turned
+     * frame, so the strokes of a 45-degree box are masked where they are and the
+     * fill follows the box instead of its axis-aligned bounds (which painted a
+     * straight white rectangle).
+     */
+    private fun stampRotatedBoxInk(
+        pixels: IntArray,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        box: Box,
+        angle: Float,
+        bits: BooleanArray,
+        width: Int,
+        height: Int,
+    ): Boolean {
+        val cx = box.centerX
+        val cy = box.centerY
+        val corners = listOf(
+            Rotation.point(box.left, box.top, cx, cy, angle),
+            Rotation.point(box.right, box.top, cx, cy, angle),
+            Rotation.point(box.right, box.bottom, cx, cy, angle),
+            Rotation.point(box.left, box.bottom, cx, cy, angle),
+        )
+        val left = (corners.minOf { it.x } * SCALE).toInt().coerceIn(0, width - 1)
+        val top = (corners.minOf { it.y } * SCALE).toInt().coerceIn(0, height - 1)
+        val right = (corners.maxOf { it.x } * SCALE).toInt().coerceIn(left + 1, width)
+        val bottom = (corners.maxOf { it.y } * SCALE).toInt().coerceIn(top + 1, height)
+        val bw = right - left
+        val bh = bottom - top
+        if (bw < 4 || bh < 4) return false
+
+        val inside = BooleanArray(bw * bh)
+        val luma = IntArray(bw * bh)
+        val border = ArrayList<Int>((bw + bh) * 2)
+        var insideCount = 0
+        val ringPage = 6f
+        for (y in 0 until bh) {
+            for (x in 0 until bw) {
+                val cell = y * bw + x
+                // Cell centre in page pixels, mapped back into the box's frame.
+                val pageX = (left + x + 0.5f) / SCALE
+                val pageY = (top + y + 0.5f) / SCALE
+                val local = Rotation.point(pageX, pageY, cx, cy, -angle)
+                val inBox = local.x >= box.left && local.x < box.right &&
+                    local.y >= box.top && local.y < box.bottom
+                inside[cell] = inBox
+                luma[cell] = averageLuma(pixels, sourceWidth, sourceHeight, left + x, top + y)
+                if (inBox) {
+                    insideCount++
+                } else {
+                    // Just outside the turned box: the balloon's paper, not the
+                    // artwork in the corners of the bounding rectangle.
+                    val outX = max(box.left - local.x, local.x - box.right)
+                    val outY = max(box.top - local.y, local.y - box.bottom)
+                    val out = max(outX, outY)
+                    if (out > 0f && out <= ringPage) border += luma[cell]
+                }
+            }
+        }
+        if (insideCount < 4 || border.size < 8) return false
+        border.sort()
+        val background = border[border.size / 2]
+
+        val ink = BooleanArray(bw * bh)
+        var inkCount = 0
+        for (cell in inside.indices) {
+            if (!inside[cell]) continue
+            if (abs(luma[cell] - background) > INK_DELTA) {
+                ink[cell] = true
+                inkCount++
+            }
+        }
+        val fraction = inkCount.toDouble() / insideCount
+        if (fraction < 0.005 || fraction > 0.5) return false
+
+        // Dots are noise, strokes are large: keep only big components, as the
+        // axis-aligned path does.
+        val keep = BooleanArray(ink.size)
+        val visited = BooleanArray(ink.size)
+        val stack = IntArray(ink.size)
+        for (start in ink.indices) {
+            if (!ink[start] || visited[start]) continue
+            var topStack = 0
+            stack[topStack++] = start
+            visited[start] = true
+            val members = ArrayList<Int>()
+            var minX = Int.MAX_VALUE
+            var minY = Int.MAX_VALUE
+            var maxX = Int.MIN_VALUE
+            var maxY = Int.MIN_VALUE
+            while (topStack > 0) {
+                val cell = stack[--topStack]
+                members += cell
+                val x = cell % bw
+                val y = cell / bw
+                if (x < minX) minX = x
+                if (y < minY) minY = y
+                if (x > maxX) maxX = x
+                if (y > maxY) maxY = y
+                for (dy in -1..1) {
+                    val ny = y + dy
+                    if (ny !in 0 until bh) continue
+                    for (dx in -1..1) {
+                        if (dx == 0 && dy == 0) continue
+                        val nx = x + dx
+                        if (nx !in 0 until bw) continue
+                        val next = ny * bw + nx
+                        if (ink[next] && !visited[next]) {
+                            visited[next] = true
+                            stack[topStack++] = next
+                        }
+                    }
+                }
+            }
+            val span = maxOf(maxX - minX + 1, maxY - minY + 1)
+            if (members.size < MIN_STROKE_CELLS || span < MIN_STROKE_SPAN) continue
+            for (cell in members) keep[cell] = true
+        }
+
+        var stamped = false
+        for (y in 0 until bh) {
+            for (x in 0 until bw) {
+                val cell = y * bw + x
+                if (!keep[cell]) continue
+                bits[(top + y) * width + left + x] = true
+                stamped = true
+            }
+        }
+        return stamped
     }
 
     private fun toMaskBitmap(bits: BooleanArray, width: Int, height: Int): Bitmap {

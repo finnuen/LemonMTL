@@ -263,7 +263,7 @@ private fun StepButton(
 /**
  * The bottom bar while Select has a textbox selected: it replaces the tool
  * row, keeping the zoom control on the right. Two step groups sit side by
- * side - outline width (0.5 steps, 0-32) then font size (1 px steps) - each
+ * side - outline width (0.5 steps, 0-32) then font size (2 px steps) - each
  * `[<] [number] [>]`; the fields take a typed value too.
  */
 @Composable
@@ -322,7 +322,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onSize((size - 1f).coerceIn(6f, 300f)) }
+            ) { onSize((size - 2f).coerceIn(6f, 300f)) }
             NumberField(
                 value = size,
                 onCommit = { value -> if (value > 0f) onSize(value.coerceIn(6f, 300f)) },
@@ -335,7 +335,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onSize((size + 1f).coerceIn(6f, 300f)) }
+            ) { onSize((size + 2f).coerceIn(6f, 300f)) }
         }
 
         Spacer(Modifier.width(10.dp))
