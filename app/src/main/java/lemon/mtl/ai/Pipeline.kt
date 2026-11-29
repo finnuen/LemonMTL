@@ -122,10 +122,8 @@ class Pipeline(
                 // Detect first, then commit. The previous boxes, cleanup and
                 // mask stay until the new analysis exists, so a failed
                 // detection cannot leave the page empty on disk.
-                working = detect(project.id, working) { fraction ->
-                    onProgress(
-                        Progress(index, ordered.size, Stage.DETECTION, "Detecting ${working.label}", fraction),
-                    )
+                working = detect(project.id, working) { fraction, message ->
+                    onProgress(Progress(index, ordered.size, Stage.DETECTION, message, fraction))
                 }
                 current = replace(current, working)
                 projects.save(current)
@@ -198,9 +196,24 @@ class Pipeline(
     private fun replace(project: Project, page: Page): Project =
         project.copy(pages = project.pages.map { if (it.id == page.id) page else it })
 
-    private fun detect(projectId: String, page: Page, onProgress: (Float) -> Unit = {}): Page {
+    private fun detect(
+        projectId: String,
+        page: Page,
+        onProgress: (Float, String) -> Unit = { _, _ -> },
+    ): Page {
         val source = projects.pageBitmap(projectId, page) ?: return page
-        val result = detector().detect(source, onProgress)
+        val result = detector().detect(source) { phase, done, total ->
+            val over = total.coerceAtLeast(1)
+            when (phase) {
+                // Opening the interpreters is the first tenth of the stage; the
+                // pass count is what the rest of the bar measures.
+                LayoutDetector.Phase.LOADING ->
+                    onProgress(0.1f * done / over, "Loading model ($done/$total)")
+
+                LayoutDetector.Phase.PASSES ->
+                    onProgress(0.1f + 0.9f * done / over, "Detecting ${page.label} ($done/$total)")
+            }
+        }
         val maskName = result.mask?.let { bitmap ->
             val file = projects.newMaskFile(projectId, page.id)
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }

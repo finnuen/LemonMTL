@@ -349,9 +349,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   new source, and an exception propagates to fail the run instead of yielding a
   blank page. A successful detection still drops the old `cleanupFile`, because
   the new analysis no longer matches it.
-  **Detection and OCR report real progress.** `LayoutDetector.detect` calls back
-  after each pass (seven on a tiled page); passes run on a thread pool, so the
-  callback is serialised with a lock before it reaches the view model.
+  **Detection and OCR report real progress.** `LayoutDetector.detect` has two
+  phases: `LOADING` while the interpreter pool is opened (once per process, one
+  callback per runner) and `PASSES` after each pass (seven on a tiled page).
+  Passes run on a thread pool, so the callback is serialised with a lock before
+  it reaches the view model. `Pipeline.detect` maps `LOADING` onto the first
+  tenth of the stage and the passes onto the rest, so the bar never resets and
+  never sits still while a model opens.
   `OcrEngine.recognizePage` reports the share of crops done, and inside a batch
   reports `0.2 + 0.8 * step / MAX_TOKENS` of that chunk (the encoder is the
   first fifth). The strip's fraction is

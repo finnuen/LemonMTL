@@ -321,6 +321,14 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.18 — a loading phase for detection
+
+- The first detection in a process opens its TFLite interpreters before any
+  pass, which can take a few seconds. That time now reports as
+  **Loading model (n/total)** and fills the first tenth of the Detection bar;
+  the seven passes then take it from 10 % to 100 % in steps. Later pages reuse
+  the interpreters, so they start at the first pass.
+
 ### 1.17 — detection and OCR report while they run
 
 - **Detection** reports each pass as it finishes: the page is seven passes (the

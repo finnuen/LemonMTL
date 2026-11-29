@@ -56,6 +56,13 @@ class LayoutDetector(
         val millis: Long,
     )
 
+    /**
+     * What a detection progress callback is reporting. The interpreters are
+     * opened once per process and can cost seconds, so they get a phase of
+     * their own instead of leaving the bar at zero.
+     */
+    enum class Phase { LOADING, PASSES }
+
     private data class Hit(
         val label: Int,
         val score: Float,
@@ -106,7 +113,7 @@ class LayoutDetector(
      * lower the count, and the runners are opened together because opening four
      * interpreters in a row cost seconds the page did not need.
      */
-    private fun runnersFor(passCount: Int): List<Runner> {
+    private fun runnersFor(passCount: Int, onLoading: (Int, Int) -> Unit = { _, _ -> }): List<Runner> {
         if (runners.isNotEmpty()) return runners
         val cores = Threading.cores
         // High threading buys a wider burst: a phone with eight cores runs four
@@ -152,6 +159,8 @@ class LayoutDetector(
                     created += Runner(perRunner)
                 } catch (error: Throwable) {
                     PipelineLog.line("detection: one runner failed; ${error.message}")
+                } finally {
+                    onLoading(created.size, count)
                 }
             }
         }
@@ -171,17 +180,19 @@ class LayoutDetector(
      * completes. The passes run on a pool, so the callback is serialised: it
      * can arrive from any worker and the caller updates shared UI state.
      */
-    fun detect(source: Bitmap, onProgress: (Float) -> Unit = {}): Result {
+    fun detect(source: Bitmap, onProgress: (Phase, Int, Int) -> Unit = { _, _, _ -> }): Result {
         val started = System.currentTimeMillis()
         val passes = passesFor(source)
-        val pool = runnersFor(passes.size)
+        val progressLock = Any()
+        val pool = runnersFor(passes.size) { opened, total ->
+            synchronized(progressLock) { onProgress(Phase.LOADING, opened, total) }
+        }
         val hits = java.util.Collections.synchronizedList(ArrayList<Hit>(passes.size * 24))
         val timings = LongArray(passes.size)
         val queue = java.util.concurrent.ArrayBlockingQueue<Runner>(pool.size).apply {
             addAll(pool)
         }
         val completed = java.util.concurrent.atomic.AtomicInteger(0)
-        val progressLock = Any()
         val executor = java.util.concurrent.Executors.newFixedThreadPool(pool.size)
         try {
             val futures = passes.mapIndexed { index, pass ->
@@ -196,7 +207,7 @@ class LayoutDetector(
                         queue.put(runner)
                         val done = completed.incrementAndGet()
                         synchronized(progressLock) {
-                            onProgress(done.toFloat() / passes.size)
+                            onProgress(Phase.PASSES, done, passes.size)
                         }
                     }
                 }
