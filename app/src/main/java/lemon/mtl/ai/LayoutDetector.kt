@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.app.ActivityManager
+import kotlinx.coroutines.CancellationException
 import org.tensorflow.lite.Interpreter
 import lemon.mtl.model.Box
 import lemon.mtl.model.Pt
@@ -180,8 +181,16 @@ class LayoutDetector(
      * completes. The passes run on a pool, so the callback is serialised: it
      * can arrive from any worker and the caller updates shared UI state.
      */
-    fun detect(source: Bitmap, onProgress: (Phase, Int, Int) -> Unit = { _, _, _ -> }): Result {
+    fun detect(
+        source: Bitmap,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Phase, Int, Int) -> Unit = { _, _, _ -> },
+    ): Result {
         val started = System.currentTimeMillis()
+        // A run stopped between pages must not open a 131 MB model for passes
+        // nobody will see, and a stop during the passes must not let the page
+        // commit: throwing CancellationException keeps the previous boxes.
+        if (isCancelled()) throw CancellationException("Detection stopped")
         val passes = passesFor(source)
         val progressLock = Any()
         val pool = runnersFor(passes.size) { opened, total ->
@@ -200,14 +209,19 @@ class LayoutDetector(
                     val runner = queue.take()
                     val passStarted = System.currentTimeMillis()
                     try {
+                        // A stop takes the passes that have not begun; the one
+                        // already running is a native call that cannot be cut.
+                        if (isCancelled()) return@submit
                         val found = runPass(runner, source, pass)
                         hits.addAll(found)
                         timings[index] = System.currentTimeMillis() - passStarted
                     } finally {
                         queue.put(runner)
                         val done = completed.incrementAndGet()
-                        synchronized(progressLock) {
-                            onProgress(Phase.PASSES, done, passes.size)
+                        if (!isCancelled()) {
+                            synchronized(progressLock) {
+                                onProgress(Phase.PASSES, done, passes.size)
+                            }
                         }
                     }
                 }
@@ -216,6 +230,7 @@ class LayoutDetector(
         } finally {
             executor.shutdown()
         }
+        if (isCancelled()) throw CancellationException("Detection stopped")
         val passTimings = StringBuilder()
         for (index in passes.indices) {
             val pass = passes[index]

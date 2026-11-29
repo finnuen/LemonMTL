@@ -44,6 +44,7 @@ import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RadioRow
+import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.SettingsState
@@ -88,7 +89,7 @@ fun ProjectExportSheet(
             Text("Export projects", style = LemonType.heading, color = colors.foreground)
             Spacer(Modifier.height(2.dp))
             Text(
-                "$projectCount project(s), $pageCount page(s). Every ticked project exports in full.",
+                "${pluralize(projectCount, "project")}, ${pluralize(pageCount, "page")}. Every ticked project exports in full.",
                 style = LemonType.small,
                 color = colors.mutedForeground,
             )
@@ -179,7 +180,7 @@ fun ProjectExportSheet(
 
             Spacer(Modifier.height(14.dp))
             PrimaryButton(
-                text = "Export $projectCount project(s)",
+                text = "Export ${pluralize(projectCount, "project")}",
                 enabled = projectCount > 0 && pageCount > 0,
                 onClick = { onExport(format, imageFormat, quality) },
             )

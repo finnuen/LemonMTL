@@ -617,7 +617,7 @@ private fun RunControl(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (status == RunStatus.PAUSED) "Paused" else "Pause",
+                    if (status == RunStatus.PAUSED) "Resume" else "Pause",
                     style = LemonType.label,
                     color = colors.primaryForeground.copy(
                         alpha = if (status == RunStatus.PAUSED) 0.7f else 1f,
@@ -652,7 +652,8 @@ private fun RunControl(
 }
 
 @Composable
-private fun EmptyCanvas(onImport: () -> Unit, onPages: () -> Unit) {    val colors = LocalLemon.current
+private fun EmptyCanvas(onImport: () -> Unit, onPages: () -> Unit) {
+    val colors = LocalLemon.current
     Column(
         Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -60,7 +60,7 @@ fun LayerRow(
         // is a plain single select.
         GhostIconButton(
             if (selected) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-            if (selected) "Deselect textbox" else "Select textbox",
+            if (selected) "Deselect text box" else "Select text box",
             size = 28,
             tint = if (selected) colors.primary else colors.mutedForeground,
             onClick = onToggle,

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +62,7 @@ import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.editor.InferenceSheet
 import lemon.mtl.ui.editor.ProcessingStrip
+import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
@@ -119,282 +121,298 @@ fun StartScreen(
     // A selection cannot outlive its project: drop ids the list no longer has.
     val selected = selectedProjects intersect projects.map { it.id }.toSet()
 
-    Column(
+    // The list scrolls; the way out of the app does not. It is pinned above the
+    // navigation bar, because at the end of a long project list it used to sink
+    // below the screen.
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.canvas)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
+            .background(colors.canvas),
     ) {
-        if (missingModels > 0 && !modelBannerDismissed) {
-            ModelBanner(
-                count = missingModels,
-                bytes = missingModelBytes,
-                progress = modelDownload,
-                label = modelDownloadLabel,
-                granted = storageGranted,
-                onDownload = onDownloadModels,
-                onCancel = onCancelModelDownload,
-                onDismiss = onDismissModelBanner,
-            )
-            Spacer(Modifier.height(16.dp))
-        }
-        // Runs keep going on the list; the strip is how they are paused or
-        // stopped without opening the project.
-        if (state.activity.isNotEmpty()) {
-            ProcessingStrip(
-                entries = state.activity,
-                onStop = vm::requestStop,
-                onPause = vm::pauseRun,
-                onResume = vm::resumeRun,
-                onDismiss = vm::dismissActivity,
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Projects", style = LemonType.title, color = colors.foreground)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Open a workspace or start a new translation.",
-                    style = LemonType.body,
-                    color = colors.mutedForeground,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                // Room for the pinned footer, so the last row can still scroll
+                // clear of it.
+                .padding(top = 24.dp, bottom = 168.dp),
+        ) {
+            if (missingModels > 0 && !modelBannerDismissed) {
+                ModelBanner(
+                    count = missingModels,
+                    bytes = missingModelBytes,
+                    progress = modelDownload,
+                    label = modelDownloadLabel,
+                    granted = storageGranted,
+                    onDownload = onDownloadModels,
+                    onCancel = onCancelModelDownload,
+                    onDismiss = onDismissModelBanner,
                 )
+                Spacer(Modifier.height(16.dp))
             }
-            GhostIconButton(Icons.Filled.Settings, "Settings", onClick = onSettings)
-        }
+            // Runs keep going on the list; the strip is how they are paused or
+            // stopped without opening the project.
+            if (state.activity.isNotEmpty()) {
+                ProcessingStrip(
+                    entries = state.activity,
+                    onStop = vm::requestStop,
+                    onPause = vm::pauseRun,
+                    onResume = vm::resumeRun,
+                    onDismiss = vm::dismissActivity,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Projects", style = LemonType.title, color = colors.foreground)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Open a workspace or start a new translation.",
+                        style = LemonType.body,
+                        color = colors.mutedForeground,
+                    )
+                }
+                GhostIconButton(Icons.Filled.Settings, "Settings", onClick = onSettings)
+            }
 
-        Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(20.dp))
 
-        if (!storageGranted) {
+            if (!storageGranted) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(colors.panel)
+                        .border(1.dp, colors.primary.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                        .padding(18.dp),
+                ) {
+                    Text("Keep projects after uninstalling", style = LemonType.heading, color = colors.foreground)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Lemon MTL stores each project in phone storage under Lemon MTL/Projects/<project name>, as plain files. " +
+                            "Grant file access once so a reinstall does not take your projects with it. " +
+                            "Until then they live in the app's private folder.",
+                        style = LemonType.small,
+                        color = colors.mutedForeground,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    PrimaryButton("Grant file access", icon = Icons.Filled.FolderOpen, onClick = onGrantAccess)
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(colors.panel)
-                    .border(1.dp, colors.primary.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
-                    .padding(18.dp),
+                    .border(1.dp, colors.border.copy(alpha = 0.8f), RoundedCornerShape(16.dp)),
             ) {
-                Text("Keep projects after uninstalling", style = LemonType.heading, color = colors.foreground)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Lemon MTL stores each project in phone storage under Lemon MTL/Projects/<project name>, as plain files. " +
-                        "Grant file access once so a reinstall does not take your projects with it. " +
-                        "Until then they live in the app's private folder.",
-                    style = LemonType.small,
-                    color = colors.mutedForeground,
-                )
-                Spacer(Modifier.height(12.dp))
-                PrimaryButton("Grant file access", icon = Icons.Filled.FolderOpen, onClick = onGrantAccess)
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.panel)
-                .border(1.dp, colors.border.copy(alpha = 0.8f), RoundedCornerShape(16.dp)),
-        ) {
-            // New project
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(colors.titlebar.copy(alpha = 0.55f))
-                    .padding(18.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.accent),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = colors.accentForeground, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text("New project", style = LemonType.heading, color = colors.foreground)
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Create a clean workspace for your pages, translations, and exports.",
-                    style = LemonType.small,
-                    color = colors.mutedForeground,
-                )
-                Spacer(Modifier.height(14.dp))
-                FieldLabel("Project name")
-                Spacer(Modifier.height(6.dp))
-                LemonTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = "My new project",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(12.dp))
-                // Create, Import, Export and Run in two rows of two: four in a
-                // row cropped the labels at the small widths.
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryButton(
-                        text = "Create",
-                        icon = Icons.Filled.Add,
-                        enabled = name.isNotBlank(),
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            onCreate(name.trim())
-                            name = ""
-                        },
-                    )
-                    PrimaryButton(
-                        text = "Import",
-                        icon = Icons.Filled.Add,
-                        modifier = Modifier.weight(1f),
-                        onClick = { importLauncher.launch(arrayOf("*/*")) },
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PrimaryButton(
-                        text = "Export",
-                        icon = Icons.Filled.IosShare,
-                        enabled = selected.isNotEmpty(),
-                        modifier = Modifier.weight(1f),
-                        onClick = { showExport = true },
-                    )
-                    PrimaryButton(
-                        text = "Run",
-                        icon = Icons.Filled.PlayArrow,
-                        enabled = selected.isNotEmpty() && state.stages.isNotEmpty(),
-                        modifier = Modifier.weight(1f),
-                        onClick = { showRunSheet = true },
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    if (storageGranted) {
-                        "Projects are stored in phone storage / Lemon MTL."
-                    } else {
-                        "Projects are stored inside the app's private storage for now."
-                    },
-                    style = LemonType.tiny,
-                    color = colors.mutedForeground,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Detection, OCR and inpainting run on this phone and can take a while. Start a run " +
-                        "and come back to it — the app keeps working in the background.",
-                    style = LemonType.tiny,
-                    color = colors.mutedForeground,
-                )
-            }
-
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Your projects", style = LemonType.label, color = colors.foreground)
-                Spacer(Modifier.width(8.dp))
-                CountPill(projects.size.toString())
-                if (selected.isNotEmpty()) {
-                    Spacer(Modifier.width(8.dp))
-                    Text("${selected.size} selected", style = LemonType.tiny, color = colors.mutedForeground)
-                }
-                Spacer(Modifier.weight(1f))
-                if (projects.isNotEmpty()) {
-                    // One tick for every project, or a way to clear them again;
-                    // same rule as the pages rail.
-                    val allTicked = selected.containsAll(projects.map { it.id })
-                    Text(
-                        if (allTicked) "Deselect all" else "Select all",
-                        style = LemonType.tiny,
-                        color = colors.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable {
-                                selectedProjects = if (allTicked) {
-                                    emptySet()
-                                } else {
-                                    projects.map { it.id }.toSet()
-                                }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text("Lemon MTL $version", style = LemonType.tiny, color = colors.mutedForeground)
-            }
-
-            if (projects.isEmpty()) {
+                // New project
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .background(colors.titlebar.copy(alpha = 0.55f))
+                        .padding(18.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.muted),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Filled.Folder, contentDescription = null, tint = colors.mutedForeground, modifier = Modifier.size(20.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.accent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.FolderOpen, contentDescription = null, tint = colors.accentForeground, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text("New project", style = LemonType.heading, color = colors.foreground)
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Text("No projects yet", style = LemonType.body, color = colors.foreground)
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        "Create your first project to start importing pages.",
+                        "Create a clean workspace for your pages, translations, and exports.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
-                }
-            } else {
-                LazyColumn(Modifier.fillMaxWidth().height(projectListHeight(projects.size))) {
-                    items(projects, key = { it.id }) { project ->
-                        ProjectRow(
-                            project = project,
-                            ticked = project.id in selected,
-                            runStatus = state.runIndicators[project.id],
-                            onOpen = { onOpen(project) },
-                            onTick = {
-                                selectedProjects = if (project.id in selected) {
-                                    selected - project.id
-                                } else {
-                                    selected + project.id
-                                }
-                            },
-                            onDelete = { pendingDelete = project },
-                            onRename = {
-                                renameText = project.name
-                                pendingRename = project
+                    Spacer(Modifier.height(14.dp))
+                    FieldLabel("Project name")
+                    Spacer(Modifier.height(6.dp))
+                    LemonTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        placeholder = "My new project",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    // Create, Import, Export and Run in two rows of two: four in a
+                    // row cropped the labels at the small widths.
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryButton(
+                            text = "Create",
+                            icon = Icons.Filled.Add,
+                            enabled = name.isNotBlank(),
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                onCreate(name.trim())
+                                name = ""
                             },
                         )
+                        PrimaryButton(
+                            text = "Import",
+                            icon = Icons.Filled.Add,
+                            modifier = Modifier.weight(1f),
+                            onClick = { importLauncher.launch(arrayOf("*/*")) },
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryButton(
+                            text = "Export",
+                            icon = Icons.Filled.IosShare,
+                            enabled = selected.isNotEmpty(),
+                            modifier = Modifier.weight(1f),
+                            onClick = { showExport = true },
+                        )
+                        PrimaryButton(
+                            text = "Run",
+                            icon = Icons.Filled.PlayArrow,
+                            enabled = selected.isNotEmpty() && state.stages.isNotEmpty(),
+                            modifier = Modifier.weight(1f),
+                            onClick = { showRunSheet = true },
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (storageGranted) {
+                            "Projects are stored as folders in Lemon MTL/Projects."
+                        } else {
+                            "Projects are stored inside the app's private storage for now."
+                        },
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Detection, OCR and inpainting run on this phone and can take a while. Start a run " +
+                            "and come back to it — the app keeps working in the background.",
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                    )
+                }
+
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Your projects", style = LemonType.label, color = colors.foreground)
+                    Spacer(Modifier.width(8.dp))
+                    CountPill(projects.size.toString())
+                    if (selected.isNotEmpty()) {
+                        Spacer(Modifier.width(8.dp))
+                        Text("${selected.size} selected", style = LemonType.tiny, color = colors.mutedForeground)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (projects.isNotEmpty()) {
+                        // One tick for every project, or a way to clear them again;
+                        // same rule as the pages rail.
+                        val allTicked = selected.containsAll(projects.map { it.id })
+                        Text(
+                            if (allTicked) "Deselect all" else "Select all",
+                            style = LemonType.tiny,
+                            color = colors.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    selectedProjects = if (allTicked) {
+                                        emptySet()
+                                    } else {
+                                        projects.map { it.id }.toSet()
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text("Lemon MTL $version", style = LemonType.tiny, color = colors.mutedForeground)
+                }
+
+                if (projects.isEmpty()) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.muted),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Filled.Folder, contentDescription = null, tint = colors.mutedForeground, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Text("No projects yet", style = LemonType.body, color = colors.foreground)
+                        Text(
+                            "Create your first project to start importing pages.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().height(projectListHeight(projects.size))) {
+                        items(projects, key = { it.id }) { project ->
+                            ProjectRow(
+                                project = project,
+                                ticked = project.id in selected,
+                                runStatus = state.runIndicators[project.id],
+                                onOpen = { onOpen(project) },
+                                onTick = {
+                                    selectedProjects = if (project.id in selected) {
+                                        selected - project.id
+                                    } else {
+                                        selected + project.id
+                                    }
+                                },
+                                onDelete = { pendingDelete = project },
+                                onRename = {
+                                    renameText = project.name
+                                    pendingRename = project
+                                },
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Second way out, and the only one that ends the process: closing a
-        // The project list returns here; closing the app pauses a run instead
-        // of stopping it, so leaving needs no warning.
-        Spacer(Modifier.height(20.dp))
-        OutlineButton(
-            "Close Lemon MTL",
-            modifier = Modifier.fillMaxWidth(),
-            onClick = { confirmingClose = true },
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Closes the app. A run in progress is paused, not stopped, and can be " +
-                "resumed the next time you open the project.",
-            style = LemonType.tiny,
-            color = colors.mutedForeground,
-        )
-        Spacer(Modifier.height(32.dp))
+        // The way out, and the only one that ends the process. Closing a run
+        // pauses it, not stops it, so leaving needs no warning.
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(colors.canvas)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        ) {
+            OutlineButton(
+                "Close Lemon MTL",
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { confirmingClose = true },
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Closing pauses a run, not stops it: open the project and press Resume.",
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+            )
+        }
     }
 
     if (confirmingClose) {
@@ -430,7 +448,7 @@ fun StartScreen(
                 TextButton(onClick = {
                     onDelete(project)
                     pendingDelete = null
-                }) { Text("Delete project", color = colors.accentForeground) }
+                }) { Text("Delete project", color = colors.destructive) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
@@ -631,7 +649,7 @@ private fun ProjectRow(
         Column(Modifier.weight(1f)) {
             Text(project.name, style = LemonType.label, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "${project.pages.size} page(s) · ${project.targetLanguage}" +
+                "${pluralize(project.pages.size, "page")} · ${project.targetLanguage}" +
                     when (runStatus) {
                         RunStatus.RUNNING -> " · Running"
                         RunStatus.PAUSED -> " · Paused"

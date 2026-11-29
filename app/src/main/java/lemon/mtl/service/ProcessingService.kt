@@ -22,13 +22,16 @@ import lemon.mtl.R
  * updated from the view model's progress callbacks, and stopped when the work
  * ends — it never lingers on its own.
  *
- * `stopWithTask=false` in the manifest means swiping the app away does not
- * cancel a run; closing the project deliberately does, and the quit button
- * stops the service and the process together.
+ * `stopWithTask=false` in the manifest keeps a run alive when the app goes Home;
+ * swiping the task away calls `onTaskRemoved`, which stops this service (the
+ * view model, and with it the run, dies with the task). Closing a project does
+ * not cancel a run: only Stop does.
  */
 class ProcessingService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
+    /** The service has called startForeground and has not stopped yet. */
+    private var foreground = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -39,11 +42,25 @@ class ProcessingService : Service() {
                 return START_NOT_STICKY
             }
 
+            ACTION_UPDATE -> {
+                // A progress callback can arrive after the work ended, and the
+                // service may already be gone. Calling startForeground again
+                // from here resurrected it, which is how a finished run's
+                // "Detecting ... (7/7)" stayed in the shade for ever.
+                if (!foreground) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                startForeground(NOTIFICATION_ID, buildNotification(intent))
+            }
+
             else -> {
                 // Every entry point (start or update) must reach startForeground
                 // within five seconds of startForegroundService.
                 startForeground(NOTIFICATION_ID, buildNotification(intent))
-                if (intent?.action != ACTION_UPDATE) acquireWakeLock()
+                foreground = true
+                alive = true
+                acquireWakeLock()
             }
         }
         return START_NOT_STICKY
@@ -92,6 +109,8 @@ class ProcessingService : Service() {
     }
 
     private fun stopEverything() {
+        foreground = false
+        alive = false
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -99,6 +118,8 @@ class ProcessingService : Service() {
     }
 
     override fun onDestroy() {
+        foreground = false
+        alive = false
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()
@@ -121,6 +142,14 @@ class ProcessingService : Service() {
         private const val NOTIFICATION_ID = 41
         private const val FINISHED_ID = 42
         private const val WAKE_LOCK_TIMEOUT_MS = 6 * 60 * 60 * 1000L
+
+        /**
+         * The service is up. A progress update checks this before sending, so a
+         * late callback after a stop neither restarts the service nor reposts
+         * the ongoing notification.
+         */
+        @Volatile
+        private var alive = false
 
         private const val ACTION_START = "lemon.mtl.action.PROCESSING_START"
         private const val ACTION_UPDATE = "lemon.mtl.action.PROCESSING_UPDATE"
@@ -166,6 +195,7 @@ class ProcessingService : Service() {
         }
 
         fun start(context: Context, title: String, text: String) {
+            alive = true
             val intent = Intent(context, ProcessingService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_TITLE, title)
@@ -175,6 +205,7 @@ class ProcessingService : Service() {
         }
 
         fun update(context: Context, title: String, text: String, progress: Int) {
+            if (!alive) return
             val intent = Intent(context, ProcessingService::class.java)
                 .setAction(ACTION_UPDATE)
                 .putExtra(EXTRA_TITLE, title)
@@ -187,6 +218,7 @@ class ProcessingService : Service() {
 
         /** Stops the service and removes its notification. */
         fun stop(context: Context) {
+            alive = false
             val intent = Intent(context, ProcessingService::class.java).setAction(ACTION_STOP)
             runCatching { context.startService(intent) }
             runCatching { context.stopService(Intent(context, ProcessingService::class.java)) }

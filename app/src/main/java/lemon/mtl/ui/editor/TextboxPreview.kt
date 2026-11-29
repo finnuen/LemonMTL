@@ -103,7 +103,7 @@ fun TextboxPreview(
         if (image != null) {
             Image(
                 bitmap = image.asImageBitmap(),
-                contentDescription = "Textbox preview",
+                contentDescription = "Text box preview",
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(8.dp),

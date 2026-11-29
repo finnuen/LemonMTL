@@ -77,35 +77,38 @@ per-layer font, colour, outline, alignment and writing direction.
   view, so a corner can be brought in to work on. Brush and eraser strokes
   appear while the finger is down, not on release.
 - **Processing bar**: the current scope and the four stage numbers (1 Detection,
-  2 OCR, 3 Inpainting, 4 Translation), a **Border** switch, then Run/Stop.
-  Tapping the bar opens one scroll: Scope, Stages — each with its own **Run** —
-  **Run ticked stages**, then Output (target language, translator model with a
-  refresh, instructions). Scope is the current page, selected textbox, selected
-  pages or the entire project. *Selected textbox* re-reads, re-fills or
-  re-translates just the boxes ticked in Properties — including free text you
-  placed yourself — and greys Detection out, because the box already exists.
-  **Border** draws a dashed outline in the theme colour around every textbox on
-  the canvas, so the boxes are visible without selecting one. Without a Gemini key the run
-  still goes ahead for every other stage and says that translation was skipped.
-- **Progress strip**: while a run or export is going, a strip overlays the top
-  of the canvas with the current step, its percentage, a progress rule and a
-  stop button; it does not move the page when it appears.
-- **Project list**: **Import** sits beside *Create* on the same row, same size
-  and style. A Lemon MTL project `.zip` or a koharu desktop `.khr` opens as a
-  project; an image ZIP, a CBZ or a plain image starts a new project instead.
+  2 OCR, 3 Inpainting, 4 Translation), then Run — or **Stop | Pause** while it
+  goes and **Stop | Resume** when paused. Tapping the bar opens one scroll:
+  Scope, Stages — each with its own **Run** — **Run selected stages**, then
+  Output (target language, translator model with a refresh, instructions).
+  Scope is the current page, selected text box, selected pages or the entire
+  project. *Selected text box* re-reads, re-fills or re-translates just the
+  boxes ticked in Properties — including free text you placed yourself — and
+  greys Detection out, because the box already exists. Without an API key for
+  the chosen service the run still goes ahead for every other stage and says
+  that translation was skipped.
+- **Progress strip**: while a run, download or export is going, a strip overlays
+  the top of the canvas with the current step, its percentage, a progress rule
+  and Pause / Stop (a run waiting for another reads **Queued**); a finished line
+  says **Done** and removes itself. It does not move the page when it appears.
+- **Project list**: **Create**, **Import**, **Export** and **Run** sit in two rows
+  of two, because four in one row cropped the labels. A Lemon MTL project `.zip`
+  or a koharu desktop `.khr` opens as a project; an image ZIP, a CBZ or a plain
+  image starts a new project instead.
   Each row carries a pencil that renames the project — the folder in phone
-  storage is renamed with it — and a trash that deletes it. *Close Lemon MTL* at
-  the bottom ends the app completely - after a confirmation, stopping any
-  background work. A run keeps going while the app is merely in the background.
+  storage is renamed with it — and a trash that deletes it. *Close Lemon MTL* is
+  pinned above the navigation bar and ends the app after a confirmation; a run in
+  progress is **paused**, not stopped, and resumes from the project next time. A
+  run keeps going while the app is merely in the background.
 - **Properties** (bottom sheet): one scroll — type controls above and the layer
   list below — capped at 72 % of the window so a long layer list never reaches
   the top edge. The title and its X travel with the content (keeping them fixed
   made an up-swipe on the title drag the sheet and bounce). The Processing sheet
-  uses the same scroll and cap. The textboxes sit under a **Text Layer** folder with a chevron and
+  uses the same scroll and cap. The text boxes sit under a **Text Layer** folder with a chevron and
   an eye for all of them; the Cleanup row has its own eye and a trash button. A
   layer row selects that layer; the tick on its left adds it, exactly like a page
   tick, and **Select all** / **Deselect all** handles the whole list in one tap.
-  A live preview of the selected box — with the textbox frame drawn around it —
+  A live preview of the selected box — with the text box frame drawn around it —
   sits above *Source text*. The type block is
   dense: font, colour, size (Auto, preset or typed), alignment beside direction,
   rotation with Reset beside the border width, then the border colour, source and
@@ -133,8 +136,9 @@ per-layer font, colour, outline, alignment and writing direction.
   `.ttf`/`.otf` faces and their stars; the full Hugging Face library is browsed
   from the font dropdown.
 - **Page bar** above the toolbar: `«  ‹  current/total  ›  »`, with a single eye
-  at its left that hides every textbox and the cleanup overlay for a look at the
-  original artwork. The wide inner
+  at its left that hides every text box and the cleanup overlay for a look at the
+  original artwork, and a dashed-square toggle at its right that draws a border
+  in the theme colour around every text box. The wide inner
   arrows step one page; the small, muted outer arrows jump to the first or last
   page, sized that way so a thumb aiming for "next" cannot hit "last". The
   counter opens **Go to page**.
@@ -164,10 +168,13 @@ per-layer font, colour, outline, alignment and writing direction.
   (`<project>_translated.csv` or `<project>.csv`), so a chapter's sheets land
   without opening each project. A returned sheet's `#` instruction rows are also
   read back into the active instructions profile.
-- **Activity** strip: what is running, page progress, and a stop button.
+- **Activity** strip: what is running, its progress, Pause and Stop, and a
+  finished line that removes itself.
 - **Background processing**: a run or export continues with the app in the
   background or the screen off - it runs in a foreground service, shown as a
   progress notification, holding a wake lock so Android does not suspend it.
+  Stop ends a run and takes the notification with it; closing the app pauses one
+  and keeps it in the log.
 
 ## Project storage
 
@@ -256,7 +263,7 @@ does not fetch them again. The tokenizer and position table (2 MB) are bundled
 in the APK: the Hayai repo's `tokenizer.json` stopped resolving
 (`EntryNotFound`), and these two files never change. LaMa is also in the APK.
 The ONNX vision prefill runs once per bubble and the token decoder repeats per
-token; at INT4 + INT8 the measured cost is about one second per textbox on the
+token; at INT4 + INT8 the measured cost is about one second per text box on the
 emulator. This is the fast OCR path: the old TFLite encoder/decoder pair
 (577 MB) is no longer used.
 
@@ -310,7 +317,7 @@ confirmed on a phone. Every stage runs locally except translation.
 
 Detection is the expensive stage: the page is run once whole and once per tile
 (six tiles on this page), and the runner pool is what brings that from ~45 s to
-~17 s. OCR reads a page's crops as one batch, about one second per textbox at
+~17 s. OCR reads a page's crops as one batch, about one second per text box at
 INT4 + INT8.
 
 ### The 1.0 build, for reference
@@ -325,13 +332,37 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
 
+### 1.31 — stop really stops, and the way out stays put
+
+- **Close Lemon MTL is pinned** above the navigation bar instead of scrolling at
+  the end of the project list, so a long list cannot carry it off the screen.
+- **Stop now stops the work it can.** Detection skips the passes that have not
+  begun instead of finishing all seven, OCR and inpainting do not start after a
+  stop, and a stopped run reports nothing more; the pass already inside a model
+  call still finishes, because a native call cannot be cut.
+- **A finished run's notification can no longer come back.** A late progress
+  callback used to start the service again and repost "Detecting … (7/7)", which
+  then stayed in the shade forever; once stopped, updates are refused and the
+  notification is gone.
+- **The wide bar's paused half reads Resume**, not Paused — a button says what it
+  does.
+- **A run queued behind another** reads **Queued** in the strip, the same word
+  the project row uses, and a Pause pressed while queued is now kept instead of
+  being cleared when the run starts.
+- **A page job or an export refuses** while another project's run holds the
+  models, not only while the open project's does.
+- **Wording.** Stages are *selected* (and all of them can be cleared), pages and
+  projects are *ticked*, and the canvas objects are *text boxes*; counts read
+  "2 pages", not "2 page(s)". **Send the page image** is only offered for Gemini,
+  the one provider that reads it, and every delete confirmation is red.
+
 ### 1.30 — the cleanup slider fills the row, and the strip tells the truth
 
 - **Cleanup opacity** now takes the whole right side of the brush strip, behind a
   `|` divider after the size, with its percentage at the end. Same setting, same
   80 % default, saved the same way.
 - **Every stage can be unticked.** The last one was being held ticked; with none
-  ticked the Run controls dim and say "Tick at least one stage first."
+  ticked the Run controls dim and say "Select at least one stage first."
 - **A run only processes the pages it was started for.** A *Current page* run was
   working through the whole project while the strip's total counted one page, so
   the bar reached 100 % on the first page and stayed there — it looked like a
@@ -386,13 +417,13 @@ The numbers at the first release, before tiling and the ONNX OCR path:
   Resume continues from the first unfinished page (the page in flight is
   redone).
 - **Run from the project list.** A **Run** button opens the processing sheet
-  without Scope; the ticked stages run on every ticked project, one after
-  another, and the sheet's button reads **Run ticked stages on selected
+  without Scope; the selected stages run on every ticked project, one after
+  another, and the sheet's button reads **Run selected stages on ticked
   projects**. Rows show Running / Paused / Queued while it goes.
 - **The Border switch moved** to the page bar, opposite the hide eye, as a
   dashed-square toggle; the run bar is now the scope, the stages and the wide
   run control.
-- Scope still selects what the editor's Run processes; a selected-textbox run
+- Scope still selects what the editor's Run processes; a selected-text box run
   is short and is not written to the log.
 
 ### 1.26 — the model download survives the project
@@ -411,7 +442,7 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 
 ### 1.25 — the edited box stays editable
 
-- While a textbox's inline editor is open, touching **that box** no longer ends
+- While a text box's inline editor is open, touching **that box** no longer ends
   the edit: drag it to move, use a corner grip to resize, the rotate grip to
   turn, tap it to reselect, or hold it for the Select/Hide/Delete menu. Only a
   tap elsewhere (empty canvas or another box), Done or Back commits and closes.
@@ -521,7 +552,7 @@ The numbers at the first release, before tiling and the ONNX OCR path:
 
 - The Properties, Processing and Export sheets scroll **without the stretch
   overscroll**. On Android 12+ the stretch is what the swipe felt like: with a
-  textbox selected the type block makes the content scrollable, so a swipe that
+  text box selected the type block makes the content scrollable, so a swipe that
   ran past the end stretched and sprang back while the sheet stayed put. With
   nothing selected the content fits and there is nothing to stretch, which is
   why it only happened then. `NoOverscroll` sets `LocalOverscrollFactory` to
@@ -752,7 +783,7 @@ detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
   the separate *Reset to default* button used to sit.
 - **koharu projects round-trip.** **Export → Koharu desktop** writes a `.khr`
   (a SQLite project at format 1.3.0, `application_id` "KHRU") whose background
-  is the cleaned page and whose blocks carry each textbox's source, translation,
+  is the cleaned page and whose blocks carry each text box's source, translation,
   frame, style and font family; **Import** opens one and rebuilds the page,
   regions, text layers, clean-up overlay and mask. Verified both ways on the
   emulator: a 1125×1600 page with 17 regions and 11 blocks exported, then
@@ -764,7 +795,7 @@ detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
   centres them. Horizontal frames now carry `anchor: center` (the block axis
   follows the writing direction, so a vertical frame takes its anchor from the
   horizontal alignment instead). The export labels also say what they are:
-  **Koharu desktop** with the 0.84.0-or-newer note and a warning that textbox
+  **Koharu desktop** with the 0.84.0-or-newer note and a warning that text box
   placement may differ slightly, and **Lemon MTL project** for this app's own
   `.zip`.
 - **The font library is koharu's own.** Nothing is bundled: the faces come from
@@ -808,8 +839,8 @@ detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
   starts in the chosen face, colour and border, and the default face still
   downloads itself when picked.
 - **Apply the default font to all text.** A card under *Default text style* takes
-  the open project and switches every textbox to the default face — after a
-  confirmation that names the project, the face and how many textboxes it will
+  the open project and switches every text box to the default face — after a
+  confirmation that names the project, the face and how many text boxes it will
   touch. Sizes, colours and positions stay; one undo restores the old faces.
 - **The export sheet keeps its state.** The format, pixel format and quality are
   remembered across openings (and mirrored to `settings.json` with the rest), so
@@ -904,7 +935,7 @@ detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
   artwork is on the canvas immediately.
 - **Font import is multi-select**: the picker accepts several files at once
   (`OpenMultipleDocuments`), and all of them are copied and listed in one pass.
-- **No more lettering residue on white backgrounds.** A textbox whose
+- **No more lettering residue on white backgrounds.** A text box whose
   surrounding ring is a flat colour is now filled with that colour outright
   (log: `flat box 79x214 filled with #FFFFFF`), so the narration columns on the
   benchmark page came out perfectly clean instead of leaving black specks. The
@@ -927,18 +958,18 @@ detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
 ## Verified on 1.17
 
 - **Hide all layers** sits at the left of the page bar: one tap drops every
-  textbox and the cleanup overlay so the original artwork shows, the icon turns
+  text box and the cleanup overlay so the original artwork shows, the icon turns
   into a crossed eye, and a second tap brings them back.
-- **Properties** groups the textboxes under a **Text Layer** folder with a
+- **Properties** groups the text boxes under a **Text Layer** folder with a
   chevron and its own eye (hide/show all), and the Cleanup row gained an eye
   beside the trash button. A hidden layer no longer leaves its selection grips
   floating over the page.
-- **Live textbox preview** above *Source text*: the box is rendered by the same
+- **Live text box preview** above *Source text*: the box is rendered by the same
   `PageRenderer` as the canvas, so font, size, colour, alignment and rotation
   update as they are changed.
 - **koharu projects open here and go back there.** Export writes a koharu 3
   `.khr` (SQLite, page JSON, blob store) holding the cleaned page under one
-  block per textbox with its source and translation, so the desktop shows the
+  block per text box with its source and translation, so the desktop shows the
   lettering where this app placed it; Import opens a `.khr` the same way, taking
   the background, every block's text, style and frame, plus the clean-up and
   mask tiles as this app's overlays. A face the desktop does not have falls back
@@ -949,7 +980,7 @@ detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
 
 - **Remove brush** paints a translucent red highlighter while the finger is
   down, so the area about to be inpainted is visible before the release.
-- **Textbox borders** are now 2.5 px of solid red instead of a thin translucent
+- **Text box borders** are now 2.5 px of solid red instead of a thin translucent
   line; they read on white pages and in dark mode.
 - **Undo/redo across fills works.** Replaced cleanup overlays stay on disk, so
   undoing the second inpaint restores the first fill instead of appearing to
@@ -1022,8 +1053,8 @@ detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
 
 ## Verified on 1.11
 
-- **Selected textbox** scope, on a page with two boxes: Detection greyed out
-  ("Not needed: the textbox is already placed") and its Run disabled; OCR read
+- **Selected text box** scope, on a page with two boxes: Detection greyed out
+  ("Not needed: the text box is already placed") and its Run disabled; OCR read
   only the ticked box (one 153x161 crop in the log) and left the other layer
   alone; Inpainting filled only that box (one component, 7.1 s) and the rest of
   the balloon kept its lettering; translation wrote that layer only. Free text
@@ -1103,7 +1134,7 @@ detection model is fp32 because TFLite's CPU kernels reject fp16 convolutions.
   translation(s)" and the scene held them;
 - a project `.zip` imported as a new project with 1 page, 9 layers, 24 regions
   and its mask restored - no mask or cleanup entry became a page;
-- **Redo translate** on one textbox turned `煙突修理?` into `Chimney repair?`
+- **Redo translate** on one text box turned `煙突修理?` into `Chimney repair?`
   while the other layers stayed untouched;
 - the run bar reads `Current page · stages 1 2 3 4` again.
 

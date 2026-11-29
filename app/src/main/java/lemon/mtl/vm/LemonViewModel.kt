@@ -38,6 +38,7 @@ import lemon.mtl.data.UpdateResult
 import lemon.mtl.data.UpdateState
 import lemon.mtl.domain.History
 import lemon.mtl.domain.LayerEdits
+import lemon.mtl.domain.pluralize
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportScope
 import lemon.mtl.export.ExportSelection
@@ -355,14 +356,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             result.onSuccess { outcome ->
                 adoptCsvInstructions(outcome.guidance)
                 val parts = buildList {
-                    if (outcome.imported > 0) add("Imported ${outcome.imported} project(s)")
+                    if (outcome.imported > 0) add("Imported ${pluralize(outcome.imported, "project")}")
                     if (outcome.applied > 0) {
                         add(
-                            "Applied ${outcome.applied} translation sheet(s)" +
-                                if (outcome.translated > 0) " (${outcome.translated} line(s))" else "",
+                            "Applied ${pluralize(outcome.applied, "translation sheet")}" +
+                                if (outcome.translated > 0) {
+                                    " (${pluralize(outcome.translated, "line")})"
+                                } else {
+                                    ""
+                                },
                         )
                     }
-                    if (outcome.skipped > 0) add("${outcome.skipped} file(s) skipped")
+                    if (outcome.skipped > 0) add("${pluralize(outcome.skipped, "file")} skipped")
                 }
                 if (parts.isEmpty()) {
                     _state.value = _state.value.copy(
@@ -416,10 +421,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Back to the project list. The confirmation in the rail says so, and this
-     * keeps that promise: a running pipeline is cancelled and its notification
-     * removed before the project goes away. A banner model download is not
-     * project work and keeps running; it is visible again on the list's banner.
+     * Back to the project list. Nothing asks: leaving a project keeps its run
+     * going (the list shows it in the strip), so there is nothing to confirm.
+     * This stops the project's small work — the page job and the export — and
+     * leaves the service alone while a run or a model download still needs it.
+     * A banner model download is not project work and keeps running; it is
+     * visible again on the list's banner.
      */
     fun closeProject() {
         stopProjectWork()
@@ -427,8 +434,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         exportJob = null
         exportActivityId?.let { finishActivity(it, ActivityState.STOPPED, "Stopped") }
         exportActivityId = null
-        val runActive = synchronized(sessions) { sessions.any { it.job?.isActive == true } }
-        if (downloadJob?.isActive != true && !runActive) ProcessingService.stop(getApplication())
+        stopServiceIfIdle()
         saveNow()
         _state.value = _state.value.copy(project = null, activePageId = null, selectedPages = emptySet(), selectedTexts = emptySet())
         publishRuns()
@@ -438,9 +444,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Leave for good: cancel the run, drop its notification, write the project
+     * Leave for good: cancel the jobs but keep the run log, write the project
      * synchronously, then let the caller finish the activity and end the
-     * process. Nothing of Lemon MTL is left running behind.
+     * process. Closing is a pause — the next launch lists the run as Paused —
+     * so nothing new starts, and the notification does not outlive the process.
      */
     fun shutdown(onDone: () -> Unit) {
         closing = true
@@ -605,8 +612,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     _state.value = _state.value.copy(message = "Imported project “${opened.name}”")
                 } else {
                     val parts = buildList {
-                        if (outcome.added > 0) add("${outcome.added} page(s)")
-                        if (outcome.translated > 0) add("${outcome.translated} translation(s)")
+                        if (outcome.added > 0) add(pluralize(outcome.added, "page"))
+                        if (outcome.translated > 0) add(pluralize(outcome.translated, "translation"))
                     }
                     _state.value = _state.value.copy(
                         message = when {
@@ -614,7 +621,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             // A sheet-only import applies answers; it adds no
                             // pages, so "Imported" would be the wrong verb.
                             outcome.added == 0 && outcome.translated > 0 ->
-                                "Applied ${outcome.translated} translation(s)" +
+                                "Applied ${pluralize(outcome.translated, "translation")}" +
                                     if (outcome.skipped > 0) " · ${outcome.skipped} skipped" else ""
 
                             else -> "Imported ${parts.joinToString(" and ")}" +
@@ -1087,7 +1094,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 throw cancelled
             } finally {
                 modelActivityId = null
-                ProcessingService.stop(app)
+                downloadJob = null
+                stopServiceIfIdle()
                 _state.value = _state.value.copy(modelDownload = null, modelDownloadLabel = "")
             }
         }
@@ -1143,7 +1151,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val stages = _state.value.stages.toMutableSet()
         if (!stages.add(stage)) {
             // The last stage can be unticked too: Run then dims, and the run
-            // commands refuse with "Tick at least one stage first."
+            // commands refuse with "Select at least one stage first."
             stages.remove(stage)
         }
         _state.value = _state.value.copy(stages = stages.sortedBy { it.ordinal }.toSet())
@@ -1259,7 +1267,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val font = settings.defaultFont
         val count = project.pages.sumOf { it.text.size }
         if (count == 0) {
-            _state.value = _state.value.copy(message = "This project has no textboxes yet.")
+            _state.value = _state.value.copy(message = "This project has no text boxes yet.")
             return
         }
         mutateProject { current ->
@@ -1275,7 +1283,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         ensureFont(font)
         _state.value = _state.value.copy(
-            message = "Applied ${FontCatalog.label(font)} to $count textbox(es)",
+            message = "Applied ${FontCatalog.label(font)} to ${pluralize(count, "text box", "text boxes")}",
         )
     }
 
@@ -1430,7 +1438,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun runStage(stage: Stage) {
         if (stage == Stage.DETECTION && _state.value.scope == Scope.SELECTED_TEXT) {
             _state.value = _state.value.copy(
-                error = "Detection needs a whole page; a textbox is already placed.",
+                error = "Detection needs a whole page; a text box is already placed.",
             )
             return
         }
@@ -1445,7 +1453,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (requested.isEmpty()) {
-            _state.value = _state.value.copy(error = "Tick at least one stage first.")
+            _state.value = _state.value.copy(error = "Select at least one stage first.")
             return
         }
         // A textbox is already placed, so detection has nothing to do: the
@@ -1453,13 +1461,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val scope = _state.value.scope
         val textIds = if (scope == Scope.SELECTED_TEXT) _state.value.selectedTexts else null
         if (scope == Scope.SELECTED_TEXT && textIds.isNullOrEmpty()) {
-            _state.value = _state.value.copy(error = "Select a textbox on the canvas or in Properties first.")
+            _state.value = _state.value.copy(error = "Select a text box on the canvas or in Properties first.")
             return
         }
         var stages = if (textIds != null) requested - Stage.DETECTION else requested
         if (stages.isEmpty()) {
             _state.value = _state.value.copy(
-                error = "Detection is not available for a textbox; tick OCR, Inpainting or Translation.",
+                error = "Detection is not available for a text box; select OCR, Inpainting or Translation.",
             )
             return
         }
@@ -1508,6 +1516,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "Tick at least one project first.")
             return
         }
+        if (exportJob?.isActive == true) {
+            _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
+            return
+        }
         val stages = validatedStages(_state.value.stages) ?: return
         val plans = projects.list()
             .filter { it.id in projectIds }
@@ -1526,7 +1538,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun validatedStages(requested: Set<Stage>): Set<Stage>? {
         if (requested.isEmpty()) {
-            _state.value = _state.value.copy(error = "Tick at least one stage first.")
+            _state.value = _state.value.copy(error = "Select at least one stage first.")
             return null
         }
         val provider = Provider.from(_settings.value.provider)
@@ -1550,7 +1562,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val session = RunSession(newId("run"), plans, stages)
         synchronized(sessions) { sessions += session }
         persistRuns()
-        val entry = ActivityEntry(session.id, titleFor(session), state = ActivityState.RUNNING, pausable = true)
+        val entry = ActivityEntry(
+            session.id,
+            titleFor(session),
+            // Waiting for another run to reach a pause point: the strip says
+            // Queued, exactly like the project row.
+            state = if (activeSessionId != null) ActivityState.QUEUED else ActivityState.RUNNING,
+            pausable = true,
+        )
         addActivity(entry)
         publishRuns()
         session.job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -1581,8 +1600,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         runGate.withLock {
             pauseActive(session.id)
             if (session.stopped) return@withLock
+            if (session.paused) {
+                // Paused while it was queued: keep that, and the pipeline's
+                // first pause point stops it before any page is touched.
+                updateEntryState(session.id, ActivityState.PAUSED)
+                publishRuns()
+                return@withLock
+            }
             activeSessionId = session.id
-            session.paused = false
             updateEntryState(session.id, ActivityState.RUNNING)
             publishRuns()
         }
@@ -1634,6 +1659,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun execute(session: RunSession, entry: ActivityEntry) {
         val app = getApplication<Application>()
+        // A run paused while it queued must not start its model download or its
+        // first page: wait here, where the engines are untouched.
+        if (session.paused) pausePoint(session)
         ProcessingService.start(app, "Lemon MTL · Processing", titleFor(session))
         if (!ensureModelsFor(session.stages, entry)) {
             throw IllegalStateException("Run stopped: the models it needs are not downloaded yet.")
@@ -1670,6 +1698,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 stages = stages,
                 textIds = if (translationOnly) null else plan.textIds,
                 onProgress = { progress ->
+                    // A stopped run reports nothing: the strip is settled and the
+                    // notification is gone, and a late callback must not bring
+                    // either back.
+                    if (session.stopped) return@run
                     val fraction = progress.fraction.coerceIn(0f, 1f)
                     val overall = ((done + fraction * pages.size) / total).coerceIn(0f, 1f)
                     updateActivity(entry.id) {
@@ -1732,7 +1764,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             else -> finishActivity(session.id, ActivityState.FAILED, detail)
         }
         if (synchronized(sessions) { sessions.none { it.job?.isActive == true } }) {
-            ProcessingService.stop(getApplication())
+            stopServiceIfIdle()
         }
         publishRuns()
         // A run that was paused only because this one took the pipeline goes on.
@@ -1774,9 +1806,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         // The process was killed: a fresh job over the pages that are left.
-        val entry = ActivityEntry(session.id, titleFor(session), state = ActivityState.RUNNING, pausable = true)
+        val queued = activeSessionId != null
+        val entry = ActivityEntry(
+            session.id,
+            titleFor(session),
+            state = if (queued) ActivityState.QUEUED else ActivityState.RUNNING,
+            pausable = true,
+        )
         if (_state.value.activity.any { it.id == session.id }) {
-            updateEntryState(session.id, ActivityState.RUNNING)
+            updateEntryState(session.id, entry.state)
         } else {
             addActivity(entry)
         }
@@ -1848,15 +1886,36 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
             exportActivityId -> {
                 // The job's own finally clears exportJob/exportActivityId; the
-                // cancellation path does not touch the service, so stop it here.
+                // cancellation path does not touch the service, so stop it here
+                // unless a run or a download still needs it.
                 exportJob?.cancel()
                 finishActivity(entryId, ActivityState.STOPPED, "Stopped")
-                ProcessingService.stop(getApplication())
+                stopServiceIfIdle()
             }
 
             else -> stopRun(entryId)
         }
     }
+
+    /**
+     * Stops the foreground service only when nothing else needs it: a run or a
+     * banner model download outlives an export, a page job or a closed project,
+     * and stopping the shared service would take their notification with it.
+     */
+    private fun stopServiceIfIdle() {
+        val runActive = synchronized(sessions) { sessions.any { it.job?.isActive == true } }
+        if (runActive || downloadJob?.isActive == true) return
+        ProcessingService.stop(getApplication())
+    }
+
+    /**
+     * The shared native engines are in use: a session is executing right now
+     * (in any project, not only the open one) or a page job/export holds them.
+     * A paused session is not busy, so it can sit at its gate while a page job
+     * runs.
+     */
+    private fun pipelineBusy(): Boolean =
+        activeSessionId != null || pageJob?.isActive == true || exportJob?.isActive == true
 
     private fun updateEntryState(entryId: String, state: ActivityState) {
         updateActivity(entryId) { it.copy(state = state) }
@@ -1986,7 +2045,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         val page = _state.value.page ?: return
         if (boxes.isEmpty()) return
-        if (_state.value.running || exportJob?.isActive == true) {
+        if (pipelineBusy()) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
         }
@@ -2014,7 +2073,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun inpaintPage(page: Page) {
         val project = _state.value.project ?: return
-        if (_state.value.running || exportJob?.isActive == true) {
+        if (pipelineBusy()) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
         }
@@ -2105,7 +2164,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val entry = ActivityEntry(
             newId("a"),
-            "Exporting ${pages.size} page(s) as ${format.label}",
+            "Exporting ${pluralize(pages.size, "page")} as ${format.label}",
             state = ActivityState.RUNNING,
         )
         addActivity(entry)
@@ -2113,7 +2172,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         ProcessingService.start(
             getApplication(),
             "Lemon MTL · Export",
-            "${pages.size} page(s) as ${format.label}",
+            "${pluralize(pages.size, "page")} as ${format.label}",
         )
         exportJob = viewModelScope.launch {
             try {
@@ -2128,15 +2187,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 result.onSuccess { summary ->
-                    ProcessingService.stop(getApplication())
+                    stopServiceIfIdle()
                     playCompletion("Export finished")
                     finishActivity(entry.id, ActivityState.DONE, summary.destination)
                     _state.value = _state.value.copy(
-                        message = "Exported ${summary.files.size} file(s) to ${summary.destination}",
+                        message = "Exported ${pluralize(summary.files.size, "file")} to ${summary.destination}",
                     )
                 }.onFailure { error ->
                     if (error is kotlinx.coroutines.CancellationException) return@onFailure
-                    ProcessingService.stop(getApplication())
+                    stopServiceIfIdle()
                     finishActivity(entry.id, ActivityState.FAILED, error.message ?: "Export failed")
                     _state.value = _state.value.copy(error = error.message ?: "Export failed")
                 }
@@ -2178,7 +2237,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val entry = ActivityEntry(
             newId("a"),
-            "Exporting ${projectIds.size} project(s) as ${format.label}",
+            "Exporting ${pluralize(projectIds.size, "project")} as ${format.label}",
             state = ActivityState.RUNNING,
         )
         addActivity(entry)
@@ -2186,7 +2245,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         ProcessingService.start(
             getApplication(),
             "Lemon MTL · Export",
-            "${projectIds.size} project(s) as ${format.label}",
+            "${pluralize(projectIds.size, "project")} as ${format.label}",
         )
         exportJob = viewModelScope.launch {
             try {
@@ -2201,15 +2260,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 result.onSuccess { summary ->
-                    ProcessingService.stop(getApplication())
+                    stopServiceIfIdle()
                     playCompletion("Export finished")
                     finishActivity(entry.id, ActivityState.DONE, summary.destination)
                     _state.value = _state.value.copy(
-                        message = "Exported ${summary.files.size} file(s) to ${summary.destination}",
+                        message = "Exported ${pluralize(summary.files.size, "file")} to ${summary.destination}",
                     )
                 }.onFailure { error ->
                     if (error is kotlinx.coroutines.CancellationException) return@onFailure
-                    ProcessingService.stop(getApplication())
+                    stopServiceIfIdle()
                     finishActivity(entry.id, ActivityState.FAILED, error.message ?: "Export failed")
                     _state.value = _state.value.copy(error = error.message ?: "Export failed")
                 }

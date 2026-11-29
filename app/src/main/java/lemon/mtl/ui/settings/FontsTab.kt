@@ -25,6 +25,7 @@ import lemon.mtl.model.FontCatalog
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.rememberFontFamily
+import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.SettingsState
@@ -133,9 +134,9 @@ fun ApplyDefaultFontCard(
         Spacer(Modifier.height(2.dp))
         Text(
             if (projectName == null) {
-                "Open a project to switch all of its textboxes to the default face."
+                "Open a project to switch all of its text boxes to the default face."
             } else {
-                "Every textbox in “$projectName” moves to ${FontCatalog.label(settings.defaultFont)}. " +
+                "Every text box in “$projectName” moves to ${FontCatalog.label(settings.defaultFont)}. " +
                     "One undo brings the old faces back."
             },
             style = LemonType.small,
@@ -155,7 +156,7 @@ fun ApplyDefaultFontCard(
             title = { Text("Apply to all text?", style = LemonType.heading) },
             text = {
                 Text(
-                    "All $textCount textbox(es) in “${projectName ?: "the open project"}” will use " +
+                    "All ${pluralize(textCount, "text box", "text boxes")} in “${projectName ?: "the open project"}” will use " +
                         "${FontCatalog.label(settings.defaultFont)}. Pages keep their size, colour " +
                         "and position. Undo restores the faces.",
                     style = LemonType.body,

@@ -258,11 +258,15 @@ private fun MenuRow(text: String, icon: ImageVector, destructive: Boolean = fals
         Icon(
             icon,
             contentDescription = null,
-            tint = if (destructive) colors.accentForeground else colors.mutedForeground,
+            tint = if (destructive) colors.destructive else colors.mutedForeground,
             modifier = Modifier.size(15.dp),
         )
         Spacer(Modifier.width(10.dp))
-        Text(text, style = LemonType.body, color = if (destructive) colors.accentForeground else colors.foreground)
+        Text(
+            text,
+            style = LemonType.body,
+            color = if (destructive) colors.destructive else colors.foreground,
+        )
     }
 }
 

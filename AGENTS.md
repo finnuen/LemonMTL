@@ -137,6 +137,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   two-minute OCR pass. `onTaskRemoved` stops the service when the task is
   swiped away: the run lives in the view model and dies with the task, so a
   foreground notification must not outlive it.
+- **A late progress update must not resurrect the service.** `update()` checks
+  the companion's `alive` flag and `onStartCommand` refuses an `ACTION_UPDATE`
+  when the instance never reached `startForeground` (it calls `stopSelf`). A
+  native pass can report after Stop; before this guard such a callback started
+  the service again and reposted a finished run's "Detecting … (7/7)"
+  notification, which then stayed forever. Stopping also ignores a stopped
+  session's progress in `execute`'s callback, so nothing is posted at all.
 - **The detection and OCR graphs are downloaded; LaMa and the OCR assets ship
   in the APK.** The APK carries LaMa, the Hayai tokenizer and the position
   table. The 528 TFLite detection graph (131 MB) comes from
@@ -210,7 +217,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   when the setting changes, at the start of a run. Hayai runs all of a page's
   crops as one batch when their patch grids are alike (`recognizePage`; up to
   eight crops padded to the longest patch grid), and one crop at a time when
-  one long strip would pad the rest. The ONNX Hayai path reads a textbox in
+  one long strip would pad the rest. The ONNX Hayai path reads a text box in
   about one second at INT4 + INT8 on the emulator; the token decode is serial,
   so do not promise linear speedups for it. The prefill's logits are the first
   text token and the first decode step returns the second, so both paths keep
@@ -326,6 +333,18 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   asks. A page job, an export and the model download stop at once — none has a
   place to lose — and an import or a font download carries `stoppable = false`,
   so its row shows no Stop rather than one that does nothing.
+  **A stop cuts what it can.** `LayoutDetector.detect` takes `isCancelled`: it
+  skips the passes that have not begun and throws `CancellationException`
+  before the merge, so a stopped detection never commits its partial boxes; OCR
+  and inpainting do not *start* after a stop (`Pipeline.run` checks per stage).
+  The pass already inside a TFLite call finishes — a native call cannot be cut.
+  **A pause pressed while queued is kept**: `startWhenFree` leaves
+  `session.paused` set, and `execute` calls `pausePoint` before the service and
+  the model download, so nothing runs until Resume.
+  **Page jobs check the whole app.** `removeRegion`/`inpaintPage` use
+  `pipelineBusy()` — any session executing, in any project, not only the open
+  one — because two projects share one `Pipeline`. `runProjects` also refuses
+  while an export is active.
 - **A run visits its plan's pages.** `execute` filters a plan's project pages by
   `plan.pageIds` as well as the finished keys. Without the first filter a
   Current-page run worked through the whole project while the strip's total
@@ -344,8 +363,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   a Paused row in the strip too, and `resumeRun` reuses that row instead of
   adding a second one. `UiState.runIndicators`
   feeds the row suffix and `runStatus` the
-  wide run bar; a textbox-scope run is short and not logged.
-- **Selected textbox scope.** `Scope.SELECTED_TEXT` runs the ticked stages on
+  wide run bar; a text box-scope run is short and not logged.
+- **Selected text box scope.** `Scope.SELECTED_TEXT` runs the selected stages on
   the layers ticked in Properties, not on the page: `vm.runWith` passes
   `textIds` to `Pipeline.run`, which blanks and re-reads only those layers,
   inpaints only their boxes (composited onto the existing overlay) and
@@ -357,28 +376,36 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   back button/gesture) runs `vm.closeProject()` straight away: it saves, stops
   the page job and the export, and returns to the list. It does **not** cancel a
   run — leaving a project keeps it going, and there is nothing to warn about.
-  *Close Lemon MTL* (bottom of the project list) still asks, then runs
+  *Close Lemon MTL* still asks, then runs
   `vm.shutdown`: cancel the jobs, save synchronously, `finishAffinity()` +
   `Process.killProcess`. Closing the app is a **pause**, not a stop: the run log
   stays, so the next launch lists the project as Paused and Resume continues
   from the first unfinished page. Only the explicit Stop buttons take a run out
   of the log. `EditorScreen`'s `BackHandler` only closes an open drawer; the
   root handler in `ui/LemonApp.kt` closes the project.
+- **Close Lemon MTL is pinned.** The button is a footer outside the scrolling
+  column in `StartScreen`, with `navigationBarsPadding()`, so a long project
+  list never scrolls the way out below the navigation bar. The scroll column
+  keeps a matching bottom padding (168 dp) so its last row can still clear the
+  footer.
 - **Renaming from the list renames the folder.** The pencil in a project row
   opens a name dialog; `vm.renameProject(id, name)` reads the project by id,
   saves the new name and lets `ProjectRepository.save()` move the folder (a
   project's folder *is* its name, deduped with " (2)" on a clash), then
   refreshes the list. It must not need the project open — the list is where a
   mis-named import gets fixed.
-- **Running is per stage.** `vm.run()` runs the ticked stages; `vm.runStage()`
-  runs one. The ticked set may be empty: the Run controls then dim and
-  `runWith`/`validatedStages` refuse with "Tick at least one stage first." Do not
+- **Running is per stage.** `vm.run()` runs the selected stages; `vm.runStage()`
+  runs one. The selected set may be empty: the Run controls then dim and
+  `runWith`/`validatedStages` refuse with "Select at least one stage first." Do not
   keep one stage always ticked — the user asked to be able to clear them all.
+  The sheet's primary reads *Run selected stages* (*… on ticked projects* from
+  the list); the wide bar reads *Run*, then *Stop | Pause*, and *Stop | Resume*
+  when paused — label an action, not a state.
   Either way a stage *replaces* its data: detection clears regions,
   text, the mask and the cleanup overlay; OCR clears the targeted boxes'
   source and translation; inpainting writes a brand-new overlay
   (it must not composite onto the old one, or a re-run fixes nothing);
-  translation overwrites. The one exception is a textbox-scope run, which
+  translation overwrites. The one exception is a text box-scope run, which
   touches only its layers and composites its inpaint. A missing Gemini key does
   not block the run - the translation stage is dropped, the rest runs, and a
   banner says so.
@@ -566,7 +593,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Borders on demand.** `settings.showTextBorders` (the dashed-square toggle at
   the right of the page bar, opposite the hide eye) draws a dashed outline in
   the palette's `primary` around every
-  visible textbox; the selected layer keeps the solid chrome and grips. It used
+  visible text box; the selected layer keeps the solid chrome and grips. It used
   to be a fixed red, which looked like the rose theme in every palette; do not
   hardcode it again. It is a view setting, persisted like the other preferences.
 - **Cleanup opacity.** `settings.cleanupOpacity` (default 0.8) is how strongly
@@ -600,12 +627,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `ui/components`) provides `LocalOverscrollFactory = null` around each sheet's
   `Column`: the Android 12+ stretch looks like the sheet fighting its own drag,
   and it appears exactly when the content is scrollable — the type block with a
-  textbox selected is what made it reproducible. Do not remove that wrapper.
+  text box selected is what made it reproducible. Do not remove that wrapper.
   Do not put the type
   block in its own fixed-height scroll pane again - it reads as a window and was
   rejected. The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
-- **Selection size bar.** When Select has a textbox selected, `EditorScreen`
+- **Selection size bar.** When Select has a text box selected, `EditorScreen`
   shows `TextSizeBar` in place of `EditorToolbar`: two `[<] [number] [>]` groups
   — **outline width** first (0.5 steps, 0–32, one decimal) then **font size**
   (1 px steps, 6–300) — and the zoom control on the right. The four step buttons
@@ -668,7 +695,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `PageRenderer.drawTextLayer` into a small bitmap whenever the text or
   typography changes. It is the canvas renderer, not a Compose approximation, so
   font, colour, border, alignment and rotation match exactly. The bitmap also
-  gets a stroke rectangle in `colors.primary` around the frame - the textbox
+  gets a stroke rectangle in `colors.primary` around the frame - the text box
   border the canvas shows around a selected box - thick enough
   (`max(3px, 1.5 % of the short side)`) to survive the thumbnail scale; the
   primary is in the `produceState` keys so a theme change redraws it.
@@ -702,7 +729,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   one face share a single download through a per-id lock.
 - **Applying the default face to a project.** `Settings → Fonts` has one action,
   *Apply the default font to all text*: it asks first (a dialog naming the
-  project, the face and the textbox count), then rewrites every layer's
+  project, the face and the text box count), then rewrites every layer's
   `typography.font` in one `mutateProject`, so undo restores the old faces.
   Sizes, colours and positions are untouched. It is an action, not a standing
   rule — defaults must never override an existing layer on their own.
@@ -795,7 +822,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   smear. Do not reintroduce a smaller tile: 512 is the resolution that makes
   screentone continue instead of turning white. Region crops are square,
   `max(512, region)`, pasted back only where the mask is set.
-- **A textbox without an instance mask uses ink.** `TextMask.ink` (and
+- **A text box without an instance mask uses ink.** `TextMask.ink` (and
   `stampBoxInk` for balloon text inside `build`) picks the strokes inside a box:
   the local background is the box border, or for a detected box the ring just
   outside it (a detected box hugs its lettering, so its own border is ink and
@@ -940,13 +967,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   not `produceState`: a new page starts at null, so the previous page's artwork
   or cleanup overlay can never be composited onto it while the new bitmap
   decodes.
-- **Processing sheet.** Scope, stages (each with Run), *Run ticked stages*, then the
+- **Processing sheet.** Scope, stages (each with Run), *Run selected stages*, then the
   translation output, expanded on one scroll - no sub-pages. Its content column
   is capped with `heightIn(max = 0.72 * window height)` because a modal sheet
   measures content unbounded; without the cap the Run button falls off the
   screen with no way to scroll to it. From the project list the same sheet is
   opened with `forProjects = true`: no Scope, no per-stage Run, and the primary
-  button reads *Run ticked stages on selected projects* and calls
+  button reads *Run selected stages on ticked projects* and calls
   `vm.runProjects(ticked)`; the ticked projects become one session's plans and
   run in order.
 - **Vertical text.** CJK keeps upright glyphs in right-to-left columns; Latin in
@@ -959,7 +986,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   cannot leave a Running line behind; a *Done*/Stopped/Failed line removes
   itself 6 s later, and its X dismisses it at once. A run entry offers Pause
   (only when `pausable`) and Stop; an import or font download sets
-  `stoppable = false`, so it shows no Stop it cannot honour.
+  `stoppable = false`, so it shows no Stop it cannot honour. A run waiting for
+  another's pause point has `ActivityState.QUEUED` and reads **Queued**, the
+  same word as the project row.
+- **Words in the UI.** Stages are **selected** (the sheet's rows are numbered
+  toggles, not ticks), pages and projects are **ticked**, and the boxes on the
+  canvas are **text boxes** in visible text (identifiers stay `TextLayer` /
+  `selectedTexts`). Counts go through `domain/pluralize`: "2 pages", never
+  "2 page(s)". A delete confirm uses `colors.destructive`, matching the layer
+  and profile deletions.
 - **Text tool.** A tap creates `defaultTextBox` (a quarter of the page's short
   side); a drag over the tap slop creates the drawn rectangle instead.
 

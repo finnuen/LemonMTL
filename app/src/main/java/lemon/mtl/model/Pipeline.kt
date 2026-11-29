@@ -10,12 +10,12 @@ enum class Stage(val label: String, val description: String) {
 
 enum class Scope(val label: String, val description: String) {
     PAGE("Current page", "Process only the page in the canvas."),
-    SELECTED_TEXT("Selected textbox", "Process only the textboxes selected in Properties."),
+    SELECTED_TEXT("Selected text box", "Process only the text boxes selected in Properties."),
     SELECTED_PAGES("Selected pages", "Process the pages ticked in the rail."),
     PROJECT("Entire project", "Process every page in this project."),
 }
 
-enum class ActivityState { RUNNING, PAUSED, DONE, FAILED, STOPPED }
+enum class ActivityState { RUNNING, QUEUED, PAUSED, DONE, FAILED, STOPPED }
 
 data class ActivityEntry(
     val id: String,

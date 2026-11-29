@@ -44,6 +44,7 @@ import lemon.mtl.ui.components.ModelPicker
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RadioRow
+import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
@@ -111,7 +112,7 @@ fun InferenceSheet(
                 if (forProjects) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Runs the ticked stages on every ticked project, one after another.",
+                        "Runs the selected stages on every ticked project, in order.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
@@ -125,8 +126,8 @@ fun InferenceSheet(
                         val detail = when (option) {
                             Scope.SELECTED_PAGES -> "${state.selectedPages.size} ticked in the rail"
                             Scope.SELECTED_TEXT -> when {
-                                state.selectedTexts.isEmpty() -> "select a textbox in Properties"
-                                else -> "${state.selectedTexts.size} selected on this page"
+                                state.selectedTexts.isEmpty() -> "Select a text box in Properties"
+                                else -> "${pluralize(state.selectedTexts.size, "text box", "text boxes")} selected"
                             }
                             else -> option.description
                         }
@@ -156,7 +157,7 @@ fun InferenceSheet(
                         number = stage.ordinal + 1,
                         label = stage.label,
                         detail = if (stage == Stage.DETECTION && !detectionAllowed) {
-                            "Not needed: the textbox is already placed."
+                            "Not needed: the text box is already placed."
                         } else {
                             stage.description
                         },
@@ -172,10 +173,10 @@ fun InferenceSheet(
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
                     text = when {
-                        forProjects -> "Run ticked stages on selected projects"
+                        forProjects -> "Run selected stages on ticked projects"
                         runActive -> "Running…"
                         state.runStatus == RunStatus.PAUSED -> "Paused — resume from the run bar"
-                        else -> "Run ticked stages"
+                        else -> "Run selected stages"
                     },
                     icon = Icons.Filled.PlayArrow,
                     enabled = canRun,
@@ -188,18 +189,19 @@ fun InferenceSheet(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     when {
-                        forProjects -> "Runs the ticked stages on $projectCount project(s), in order."
+                        forProjects ->
+                            "Runs the selected stages on ${pluralize(projectCount, "project")}, in order."
                         state.running -> "A run is in progress."
                         runnableStages.isEmpty() && state.scope == Scope.SELECTED_TEXT ->
-                            "Detection is not available for a textbox; tick OCR, Inpainting or Translation."
-                        runnableStages.isEmpty() -> "Tick at least one stage."
+                            "Detection is not available for a text box; select OCR, Inpainting or Translation."
+                        runnableStages.isEmpty() -> "Select at least one stage."
                         pagesForScope == 0 && state.scope == Scope.SELECTED_TEXT ->
-                            "Select a textbox on the canvas or in Properties."
+                            "Select a text box on the canvas or in Properties."
                         pagesForScope == 0 -> "The chosen scope has no pages."
                         state.scope == Scope.SELECTED_TEXT ->
-                            "Runs the ticked stages on ${state.selectedTexts.size} " +
-                                if (state.selectedTexts.size == 1) "textbox." else "textboxes."
-                        else -> "Runs the ticked stages on $pagesForScope page(s)."
+                            "Runs the selected stages on " +
+                                "${pluralize(state.selectedTexts.size, "text box", "text boxes")}."
+                        else -> "Runs the selected stages on ${pluralize(pagesForScope, "page")}."
                     },
                     style = LemonType.tiny,
                     color = colors.mutedForeground,

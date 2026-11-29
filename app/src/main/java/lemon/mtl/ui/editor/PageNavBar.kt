@@ -185,7 +185,7 @@ fun PageNavBar(
             title = { Text("Go to page", style = LemonType.heading) },
             text = {
                 Column {
-                    Text("1 to $count", style = LemonType.tiny, color = colors.mutedForeground)
+                    Text("1–$count", style = LemonType.tiny, color = colors.mutedForeground)
                     Spacer(Modifier.height(6.dp))
                     LemonTextField(
                         value = value,

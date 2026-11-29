@@ -303,12 +303,19 @@ fun SettingsScreen(
                             onSelect = { language -> vm.updateSettings { it.copy(targetLanguage = language) } },
                         )
                         Spacer(Modifier.height(10.dp))
-                        ToggleRow(
-                            title = "Send the page image",
-                            description = "Gemini sees the artwork to disambiguate speakers and balloons.",
-                            checked = settings.sendPageImage,
-                            onCheckedChange = { checked -> vm.updateSettings { it.copy(sendPageImage = checked) } },
-                        )
+                        // Only Gemini reads the image; ChatTranslator and DeepL
+                        // ignore it, so the switch is not offered where it would
+                        // do nothing.
+                        if (Provider.from(settings.provider).kind == Provider.Kind.GEMINI) {
+                            ToggleRow(
+                                title = "Send the page image",
+                                description = "Gemini sees the artwork to disambiguate speakers and balloons.",
+                                checked = settings.sendPageImage,
+                                onCheckedChange = { checked ->
+                                    vm.updateSettings { it.copy(sendPageImage = checked) }
+                                },
+                            )
+                        }
                         if (Provider.from(settings.provider).kind != Provider.Kind.DEEPL) {
                             Spacer(Modifier.height(10.dp))
                             FieldLabel("Reasoning")
@@ -583,9 +590,9 @@ fun SettingsScreen(
                         Spacer(Modifier.height(6.dp))
                         Text("A · On-device, then translate", style = LemonType.small, color = colors.foreground)
                         Text(
-                            "Tick Detection, OCR and Inpainting and press Run selected. The job keeps going " +
-                                "in the background while you use the phone. When it finishes, translate each " +
-                                "page with the provider you chose and check the result.",
+                            "Select Detection, OCR and Inpainting, then press Run selected stages. The job keeps " +
+                                "going in the background while you use the phone. When it finishes, translate " +
+                                "each page with the provider you chose and check the result.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )

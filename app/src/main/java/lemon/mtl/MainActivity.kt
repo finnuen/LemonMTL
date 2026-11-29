@@ -25,10 +25,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             LemonApp(
                 vm = viewModel,
+                // Closing is a pause, not a stop: the run log is kept, the jobs
+                // are cancelled, the notification is removed, and the process
+                // ends so no worker survives it.
                 onQuit = {
-                    // The quit button is an explicit "leave and stop
-                    // everything": the service is stopped, the activity put
-                    // away, and the process ended so no worker survives.
                     finishAffinity()
                     android.os.Process.killProcess(android.os.Process.myPid())
                 },

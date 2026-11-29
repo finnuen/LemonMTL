@@ -72,6 +72,7 @@ fun ProcessingStrip(
                         .background(
                             when (entry.state) {
                                 ActivityState.RUNNING -> colors.primary
+                                ActivityState.QUEUED -> colors.mutedForeground
                                 ActivityState.PAUSED -> colors.primary.copy(alpha = 0.55f)
                                 ActivityState.DONE -> colors.primary.copy(alpha = 0.45f)
                                 ActivityState.FAILED -> colors.destructive
@@ -108,6 +109,24 @@ fun ProcessingStrip(
                             )
                             Spacer(Modifier.width(6.dp))
                         }
+                        if (entry.stoppable) {
+                            GhostIconButton(
+                                Icons.Filled.Stop,
+                                "Stop",
+                                size = 28,
+                                tint = colors.mutedForeground,
+                                onClick = { onStop(entry.id) },
+                            )
+                        }
+                    }
+
+                    ActivityState.QUEUED -> {
+                        Text(
+                            "Queued",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.width(6.dp))
                         if (entry.stoppable) {
                             GhostIconButton(
                                 Icons.Filled.Stop,

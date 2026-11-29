@@ -13,6 +13,7 @@ import lemon.mtl.data.SettingsRepository
 import lemon.mtl.model.Box
 import lemon.mtl.model.Page
 import lemon.mtl.model.PageStatus
+import lemon.mtl.domain.pluralize
 import lemon.mtl.model.Project
 import lemon.mtl.model.RegionKind
 import lemon.mtl.model.Stage
@@ -154,7 +155,7 @@ class Pipeline(
                 // Detect first, then commit. The previous boxes, cleanup and
                 // mask stay until the new analysis exists, so a failed
                 // detection cannot leave the page empty on disk.
-                working = detect(project.id, working) { fraction, message ->
+                working = detect(project.id, working, isCancelled) { fraction, message ->
                     report(index, Stage.DETECTION, message, fraction)
                 }
                 current = replace(current, working)
@@ -162,7 +163,7 @@ class Pipeline(
                 onPageUpdated(working)
             }
 
-            if (Stage.OCR in stages) {
+            if (Stage.OCR in stages && !isCancelled()) {
                 val targets = working.text.filter { it.visible && (textIds == null || it.id in textIds) }
                 if (targets.isNotEmpty()) {
                     // Read, then commit. recognize() blanks each targeted
@@ -178,7 +179,7 @@ class Pipeline(
                 }
             }
 
-            if (Stage.INPAINTING in stages) {
+            if (Stage.INPAINTING in stages && !isCancelled()) {
                 if (textIds != null) {
                     // Per-textbox: only the boxes this run targets are filled,
                     // and the result is composited onto the existing overlay.
@@ -234,10 +235,12 @@ class Pipeline(
     private fun detect(
         projectId: String,
         page: Page,
+        isCancelled: () -> Boolean = { false },
         onProgress: (Float, String) -> Unit = { _, _ -> },
     ): Page {
+        if (isCancelled()) throw kotlinx.coroutines.CancellationException("Detection stopped")
         val source = projects.pageBitmap(projectId, page) ?: return page
-        val result = detector().detect(source) { phase, done, total ->
+        val result = detector().detect(source, isCancelled) { phase, done, total ->
             val over = total.coerceAtLeast(1)
             when (phase) {
                 // Opening the interpreters is the first tenth of the stage; the
@@ -420,7 +423,7 @@ class Pipeline(
         val ink = TextMask.ink(source, boxes)
         if (ink == null) {
             PipelineLog.line("inpaint: no lettering in ${targets.size} textbox(es), skipped")
-            onProgress("Nothing to remove in ${targets.size} textbox(es)", 1f)
+            onProgress("Nothing to remove in ${pluralize(targets.size, "text box", "text boxes")}", 1f)
             return page
         }
         val overlay = inpaint().inpaint(
@@ -432,7 +435,7 @@ class Pipeline(
                 bubbles = bubbles,
                 panels = panels,
             ),
-            onProgress = { fraction -> onProgress("Inpainting ${targets.size} textbox(es)", fraction) },
+            onProgress = { fraction -> onProgress("Inpainting ${pluralize(targets.size, "text box", "text boxes")}", fraction) },
         )
         return compositeOverlay(projectId, page, overlay)
     }
