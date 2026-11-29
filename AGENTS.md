@@ -1,9 +1,10 @@
 # AGENTS.md
 
 Lemon MTL for Android: an Android fork of the koharu manga-translation editor.
-One APK holds the layout, OCR and inpainting models; translation goes through
-the provider chosen in Settings. No desktop shell, no companion server, no model
-download.
+LaMa inpainting, the font stack and the editor are in the APK; the layout
+detector and the two OCR graphs (about 350 MB) download once from Hugging Face.
+Translation goes through the provider chosen in Settings. No desktop shell, no
+companion server.
 
 The app id is `lemon.mtl` and the version line restarted at 1.0 when the fork was
 renamed. Upstream names stay where they name upstream things: the `Koharu Layout
@@ -109,6 +110,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `render/TextLayoutEngine.kt` | wrap and binary-search the font size; `minFontSizeFloor` is the readability floor |
 | `ai/` | detection, OCR, inpainting, `Provider`/`Translation` and the three translator clients, `Pipeline` |
 | `ai/Telea.kt` | OpenCV's Telea fast-marching fill, ported for the smooth-background inpainting tier; JVM-tested and licence-headed |
+| `ai/InpaintTiles.kt` | mask components and the 512-crop plan (per panel); pure functions, JVM-tested |
+| `ai/OcrText.kt` | assembling a read line from token ids, first token included; JVM-tested |
 | `data/` | `SettingsRepository` (all saved preferences), `SettingsMirror` (their phone-storage copy), `UpdateChecker` (GitHub releases), `ProjectRepository`, `ImportRepository`, `KoharuImport` (`.khr` reader), `StrokePainter` |
 | `export/` | `ExportManager`, `ExportTypes` (format/scope/image format), `ExportSelection`, `ExportLocation`, `KoharuProjectWriter` (`.khr` writer) |
 | `assets/koharu_meta.json` | koharu's `meta` block (per-kernel, per-script faces), copied from a real project and written verbatim into an export |
@@ -202,9 +205,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   one long strip would pad the rest. The ONNX Hayai path reads a textbox in
   about one second at INT4 + INT8 on the emulator; the token decode is serial,
   so do not promise linear speedups for it. The prefill's logits are the first
-  text token and the first decode step returns the second, so both paths append
-  the prefill token before the loop; appending only the decode output silently
-  dropped one or two characters from the head of every line. Detection is the
+  text token and the first decode step returns the second, so both paths keep
+  the prefill token and put it at the head of the line; appending only the decode
+  output silently dropped one or two characters from the head of every line. That
+  rule lives in `ai/OcrText.kt` (`ids`/`pieces`) with a JVM test, so both the
+  per-crop and the batch path share it and a regression fails without a device.
+  Detection is the
   exception: on a High setting with six or more cores its runner pool opens four
   models and may use eight threads briefly, because pass-level parallelism
   scales where a single pass's threads stop. Medium and below keep the
@@ -328,13 +334,21 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   mis-named import gets fixed.
 - **Running is per stage.** `vm.run()` runs the ticked stages; `vm.runStage()`
   runs one. Either way a stage *replaces* its data: detection clears regions,
-  text, the mask and the cleanup overlay before detecting; OCR blanks both
-  source and translation before reading; inpainting writes a brand-new overlay
+  text, the mask and the cleanup overlay; OCR clears the targeted boxes'
+  source and translation; inpainting writes a brand-new overlay
   (it must not composite onto the old one, or a re-run fixes nothing);
   translation overwrites. The one exception is a textbox-scope run, which
   touches only its layers and composites its inpaint. A missing Gemini key does
   not block the run - the translation stage is dropped, the rest runs, and a
   banner says so.
+  **A stage commits only what it produced.** `detect()` and `recognize()`
+  build the new page and `Pipeline.run` saves it afterwards, so a detector or
+  OCR failure leaves the previous boxes, text, overlay and mask on disk. Do not
+  clear a page and then call the stage: a transient failure looked like lost
+  work. `recognize()` blanks a targeted box's translation only once it has the
+  new source, and an exception propagates to fail the run instead of yielding a
+  blank page. A successful detection still drops the old `cleanupFile`, because
+  the new analysis no longer matches it.
 - **Translation is batched.** `Pipeline.run` finishes detection, OCR and
   inpainting for every page, then calls `translatePages` with the whole target:
   one provider request for all selected pages or the whole project, split back
@@ -439,10 +453,21 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `vm.resizeLayerBox`. Moving or resizing sets `autoFrame = false`, because
   `Frames.resolve` otherwise overrides the box with the balloon.
 - **A custom box is its own frame.** `vm.addTextLayer` sets `autoFrame = false`
-  and `role = FREE_TEXT`; `Frames.resolve` returns the drawn box for a
-  free-text layer even when it sits inside a balloon, so selecting it no longer
+  and `role = FREE_TEXT`; `Frames.resolve` returns the drawn box for any
+  non-dialogue role even when it sits inside a balloon, so selecting it no longer
   jumps to the bubble. The *Fit to balloon* chip sets `autoFrame = true` and
   changes the role back to `DIALOGUE`; only then does the balloon frame apply.
+  The chip is shown when `!autoFrame || role != DIALOGUE`, so a box drawn before
+  1.11 (which still stores `autoFrame = true` with the `FREE_TEXT` role) can opt
+  in too.
+- **Three roles, two frames.** `TextRole` is `DIALOGUE`, `FREE_TEXT` and
+  `SOUND_EFFECT`. The last two frame identically to the drawn box; the role
+  decides what a koharu export calls the block: only `SOUND_EFFECT` is written
+  as `sfx`, everything else as `text`, and `sfx` reads back as `SOUND_EFFECT`.
+  The Properties **Sound effect** chip toggles between `FREE_TEXT` and
+  `SOUND_EFFECT` through `vm.setLayerRole` / `LayerEdits.setRole`. Every
+  `role == FREE_TEXT` comparison must therefore become "not DIALOGUE" when the
+  question is about framing, or a sound effect starts balloon-fitting again.
 - **Long press, double tap, edges.** A 500 ms hold on a box runs
   `host.onLongPress` and opens `LayerMenuOverlay` (Select / Hide / Delete) at the
   press point; the gesture then skips its release action. Any travel past
@@ -473,15 +498,18 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   its left adds or removes it, exactly like a page tick. **Select all** and
   **Deselect all** (layers, and the same control in the pages rail) mean "all
   not ticked -> tick everything, all ticked -> clear", so a partial selection is
-  completed rather than cleared. The sheet is one scroll sized by its content:
-  type controls above, layer list below, capped with the **same 72 % of the
-  window** as the Processing sheet (`heightIn(max = 0.72 * container height)` in
-  `PropertiesSheet`), so both sheets behave identically. Use a `Column` with
+  completed rather than cleared. The sheet has a fixed title row and its body
+  is one scroll sized by its content: type controls above, layer list below,
+  capped with the **same 72 % of the window** as the Processing sheet
+  (`heightIn(max = 0.72 * container height - 38.dp)` in `PropertiesSheet` for the
+  fixed header, the same in `InferenceSheet`), so both sheets behave identically.
+  Use a `Column` with
   `verticalScroll`, not a `LazyColumn` inside the sheet: the two nested scrolls
   fought and the sheet bounced; at 80 % the Properties content often fit and an
   up-swipe dragged the sheet itself. The 72 % cap keeps it scrollable, so an up
   swipe scrolls and a down swipe at the top closes, with the modal sheet's drag
-  left on. The title's X, the scrim and Back also close it. Do not put the type
+  left on. The title's X, the scrim and Back also close it. The X is outside the
+  scroll, so a long layer list cannot take it off the screen. Do not put the type
   block in its own fixed-height scroll pane again - it reads as a window and was
   rejected. The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
@@ -528,7 +556,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   6 px ring instead of a 512x512 pass (`fillSpeck`).
   The remaining components are grouped into 512 crops the way koharu's window
   plan is: a component joins the tile that grows least while the union stays
-  within the model's side, so three tone balloons cost one pass, not three. On
+  within the model's side and inside the same panel, so three tone balloons cost
+  one pass, not three, and a crop on one side of a gutter cannot bring the next
+  panel's artwork in as context. `ai/InpaintTiles.kt` holds `labelAll` and
+  `planTiles`; they are pure mask functions, so the grouping is JVM-testable. On
   the raw test pages this turned 12 LaMa regions into 0 and inpainting from 98 s
   to under 1 s on the emulator. `working` is a copy of the page that every tier
   writes as well as the overlay, so a later ring or Telea reads the paper an
@@ -636,9 +667,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   (six passes plus the whole page), and text boxes from every pass are merged
   (IoU >= 0.35 or one box 60 % inside the other, union growth capped at 1.8x).
   Without tiles a phone page is squashed to 0.47x0.33 and small narration is
-  lost. Bubbles, panels and onomatopoeia come from the whole-page pass; text
-  comes from every pass. Do not "simplify" this back to a single pass: that is
-  the bug this replaced.
+  lost. Text and bubbles come from every pass; panels and onomatopoeia come
+  only from the whole-page pass. `LayoutTiling.passes` marks the whole-page
+  pass `full` explicitly - a tile that starts at 0,0 is still a tile, and
+  comparing coordinates let its clipped panels in and dropped its finer masks.
+  Do not "simplify" this back to a single pass: that is the bug this replaced.
   The seven passes now run on a pool of independent `Interpreter`s (each pass
   has its own tensors, so they cannot share one): four runners two threads each
   on a High 6+ core device, fewer below, capped by `ActivityManager` free memory
@@ -881,6 +914,14 @@ implementing `Translator` and a branch in `Translation.create`.
   already goes into one.
 - `versionCode`/`versionName` are edited by hand; a build-owned bump (with a
   keep-version flag) is not wired up.
+- Both sheets open at their content height when the content is shorter than the
+  72 % cap, which only happens on a project with almost no layers; an up-swipe
+  there has nothing to scroll. Forcing the sheet to the cap would leave a mostly
+  empty panel, so the honest fix is a fixed drag handle rather than a taller
+  sheet.
+- A brushed *remove* area goes through the fill tiers too, so flat paper is
+  median-filled rather than sent to LaMa. That is deliberate and cheaper; a
+  painted area over art still reaches the model.
 - Battery-optimisation exemption is not requested. The FGS and wake lock cover
   the normal cases; an OEM that kills background apps anyway is out of reach.
 - Inpainting runs LaMa only where the fill tiers cannot help: one 512x512 ORT

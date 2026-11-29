@@ -36,6 +36,13 @@ object LayerEdits {
     }
 
     /**
+     * Marks a layer as a sound effect or back to free text. Both are pinned to
+     * their own box; the role only decides how koharu receives it.
+     */
+    fun setRole(page: Page, layerId: String, role: TextRole): Page =
+        update(page, layerId) { it.copy(role = role) }
+
+    /**
      * Sets a layer's rotation. The box stays axis-aligned; the renderer turns
      * the text and the frame around the box centre, so moving and resizing keep
      * working on the same rectangle.

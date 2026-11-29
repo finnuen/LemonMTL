@@ -35,8 +35,10 @@ import kotlin.math.roundToInt
  * effective scale from 0.47/0.33 to about 0.85/0.9, close to the desktop, and
  * the text boxes from every pass are merged.
  *
- * Bubbles and panels are taken from the whole-page pass only, so a bubble that
- * crosses a tile seam stays one region.
+ * Text and bubbles come from every pass: a small balloon the whole-page pass
+ * misses is still caught by the tile that saw it at full scale, and the merge
+ * keeps a bubble crossing a seam as one region. Panels and onomatopoeia come
+ * from the whole-page pass only, where a clipped copy cannot slip in.
  */
 class LayoutDetector(
     private val context: Context,
@@ -54,17 +56,12 @@ class LayoutDetector(
         val millis: Long,
     )
 
-    /** A crop of the page that is resized to the model input. */
-    private data class Pass(val left: Int, val top: Int, val width: Int, val height: Int) {
-        val isFull: Boolean get() = left == 0 && top == 0
-    }
-
     private data class Hit(
         val label: Int,
         val score: Float,
         val box: Box,
         val mask: FloatArray?,
-        val pass: Pass,
+        val pass: TilePass,
     )
 
     private val runners = ArrayList<Runner>()
@@ -205,11 +202,11 @@ class LayoutDetector(
         }
 
         // Text: every pass contributes, and a box found partially by one pass
-        // and fully by another is merged into the union. Bubbles are taken from
-        // every pass too: a small balloon the whole-page pass misses is still
-        // caught by the tile that saw it at full scale. Panels and
-        // onomatopoeia stay with the whole-page pass.
-        val fullHits = hits.filter { it.pass.isFull }
+        // and fully by another is merged into the union. Bubbles come from
+        // every pass for the same reason; panels and onomatopoeia come only
+        // from the whole-page pass, so a clipped copy from a tile cannot slip
+        // into the full-page set.
+        val fullHits = hits.filter { it.pass.full }
         val texts = mergeText(hits.filter { it.label == CLASS_TEXT })
         val bubbles = suppressBubbles(hits.filter { it.label == CLASS_BUBBLE })
         val panels = suppress(fullHits.filter { it.label == CLASS_PANEL })
@@ -287,7 +284,7 @@ class LayoutDetector(
         val tiled = passes.size > 1
         val planes = hits
             .filter {
-                it.label == CLASS_TEXT && it.mask != null && (!tiled || !it.pass.isFull)
+                it.label == CLASS_TEXT && it.mask != null && (!tiled || !it.pass.full)
             }
             .map {
                 TextMask.Plane(
@@ -326,39 +323,11 @@ class LayoutDetector(
 
     // ---- passes ------------------------------------------------------------
 
-    private fun passesFor(source: Bitmap): List<Pass> {
-        val width = source.width
-        val height = source.height
-        val full = Pass(0, 0, width, height)
-        if (max(width, height) < TILE_TRIGGER) return listOf(full)
+    private fun passesFor(source: Bitmap): List<TilePass> =
+        LayoutTiling.passes(source.width, source.height)
 
-        var columns = (width / TARGET_TILE).let { if (it * TARGET_TILE < width) it + 1 else it }
-            .coerceIn(1, 3)
-        var rows = (height / TARGET_TILE).let { if (it * TARGET_TILE < height) it + 1 else it }
-            .coerceIn(1, 3)
-        while (columns * rows > MAX_TILES) {
-            if (rows > columns) rows-- else columns--
-        }
-        if (columns * rows <= 1) return listOf(full)
-
-        val overlapX = width / 10
-        val overlapY = height / 10
-        val tileWidth = min(width, width / columns + overlapX)
-        val tileHeight = min(height, height / rows + overlapY)
-        val xs = (0 until columns).map { index ->
-            if (index == columns - 1) width - tileWidth else index * (width - tileWidth) / (columns - 1)
-        }.distinct()
-        val ys = (0 until rows).map { index ->
-            if (index == rows - 1) height - tileHeight else index * (height - tileHeight) / (rows - 1)
-        }.distinct()
-        val passes = ArrayList<Pass>()
-        passes += full
-        for (y in ys) for (x in xs) passes += Pass(x, y, tileWidth, tileHeight)
-        return passes
-    }
-
-    private fun runPass(runner: Runner, source: Bitmap, pass: Pass): List<Hit> {
-        val crop = if (pass.isFull && pass.width == source.width && pass.height == source.height) {
+    private fun runPass(runner: Runner, source: Bitmap, pass: TilePass): List<Hit> {
+        val crop = if (pass.full && pass.width == source.width && pass.height == source.height) {
             source
         } else {
             Bitmap.createBitmap(source, pass.left, pass.top, pass.width, pass.height)
@@ -409,7 +378,7 @@ class LayoutDetector(
                 (pass.top + raw[1] * pass.height + raw[3] * pass.height / 2f).coerceIn(0f, source.height.toFloat()),
             )
             if (box.width < 2f || box.height < 2f) continue
-            if (label != CLASS_TEXT && !pass.isFull) continue
+            if (label != CLASS_TEXT && !pass.full) continue
             val mask = if (label == CLASS_TEXT || label == CLASS_BUBBLE) planeOf(runner, query) else null
             hits += Hit(label, score, box, mask, pass)
         }
@@ -547,12 +516,6 @@ class LayoutDetector(
         const val ONOMATOPOEIA_THRESHOLD = 0.2f
         const val NMS_IOU = 0.5f
 
-        /** Pages smaller than this are run whole; tiling adds nothing. */
-        const val TILE_TRIGGER = 900
-        /** A tile aims at this many page pixels per model pixel (528/700 ~ 0.75). */
-        const val TARGET_TILE = 700
-        /** Six tiles plus the whole page is the ceiling: seven inferences. */
-        const val MAX_TILES = 6
         /** Model instances the passes may run on at once. */
         const val MAX_RUNNERS = 4
     }

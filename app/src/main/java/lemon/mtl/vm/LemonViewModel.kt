@@ -1157,6 +1157,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         mutateActivePage { LayerEdits.fitToBalloon(it, layerId) }
     }
 
+    /** Marks a layer as a sound effect, or back to free text. */
+    fun setLayerRole(layerId: String, role: TextRole) {
+        mutateActivePage { LayerEdits.setRole(it, layerId, role) }
+    }
+
     /**
      * Switches every textbox in the open project to the default face, in one
      * undo step. Sizes, colours and positions are untouched; the settings card

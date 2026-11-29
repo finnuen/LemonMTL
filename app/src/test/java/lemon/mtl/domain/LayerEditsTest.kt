@@ -10,6 +10,7 @@ import lemon.mtl.model.Page
 import lemon.mtl.model.Region
 import lemon.mtl.model.RegionKind
 import lemon.mtl.model.TextLayer
+import lemon.mtl.model.TextRole
 import lemon.mtl.model.Typography
 import lemon.mtl.model.WritingMode
 
@@ -50,6 +51,17 @@ class LayerEditsTest {
         val pinned = layer().copy(autoFrame = false)
         val restored = LayerEdits.fitToBalloon(page(pinned), "t1")
         assertTrue(restored.text.single().autoFrame)
+        assertEquals(TextRole.DIALOGUE, restored.text.single().role)
+    }
+
+    @Test
+    fun `a sound effect role replaces a free text role`() {
+        val custom = layer().copy(role = TextRole.FREE_TEXT, autoFrame = false)
+        val marked = LayerEdits.setRole(page(custom), "t1", TextRole.SOUND_EFFECT)
+        assertEquals(TextRole.SOUND_EFFECT, marked.text.single().role)
+        // Only the role changes; the drawn box stays the frame.
+        assertEquals(custom.box, marked.text.single().box)
+        assertFalse(marked.text.single().autoFrame)
     }
 
     @Test

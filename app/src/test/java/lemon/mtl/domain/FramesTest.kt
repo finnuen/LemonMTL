@@ -74,6 +74,21 @@ class FramesTest {
     }
 
     @Test
+    fun `a sound effect box also stays the box it was drawn in`() {
+        val sfx = layer(role = TextRole.SOUND_EFFECT, bubbleId = null)
+        assertEquals(box, Frames.resolve(sfx, page(listOf(sfx))))
+    }
+
+    @Test
+    fun `a legacy custom box with autoFrame still keeps its box`() {
+        // Boxes drawn before 1.11 store autoFrame = true with the FREE_TEXT
+        // role; the role alone must pin them, or selecting one jumps to the
+        // balloon it was drawn inside.
+        val legacy = layer(role = TextRole.FREE_TEXT, bubbleId = "b1")
+        assertEquals(box, Frames.resolve(legacy, page(listOf(legacy))))
+    }
+
+    @Test
     fun `dialogue outside any balloon keeps its box`() {
         val free = Box(400f, 400f, 500f, 500f)
         val outside = layer(box = free, bubbleId = null)

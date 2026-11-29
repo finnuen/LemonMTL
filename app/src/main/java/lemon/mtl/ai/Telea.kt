@@ -258,10 +258,6 @@ object Telea {
         }
 
         /** icvCalcFMM. */
-        fun march(flags: ByteArray, times: FloatArray, heap: Queue) {
-            march(flags, times, heap, false)
-        }
-
         fun march(flags: ByteArray, times: FloatArray, heap: Queue, negate: Boolean) {
             val known = if (negate) CHANGE else KNOWN
             while (true) {

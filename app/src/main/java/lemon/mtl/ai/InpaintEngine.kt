@@ -128,6 +128,12 @@ class InpaintEngine(
             val working = sourcePixels.copyOf()
 
             if (smartFlatFill) {
+                // A brushed "remove" area goes through the same tiers as
+                // lettering. On flat paper that is a median fill with no model
+                // pass at all; anything on art or screentone still reaches
+                // LaMa. 0.102 sends a painted area straight to the model, so
+                // this is the one deliberate difference: a flat removal gets
+                // the same colour either way, for less.
                 fillUniformBubbles(
                     working,
                     maskBits,
@@ -159,7 +165,7 @@ class InpaintEngine(
 
             var labels = labelAll(maskBits, width, height)
             var specks = 0
-            val forModel = ArrayList<Component>(labels.components.size)
+            var remaining = 0
             for (component in labels.components) {
                 // A handful of missed pixels is not worth a 512x512 inference:
                 // a local background fill removes them and the model is kept for
@@ -177,11 +183,11 @@ class InpaintEngine(
                 ) {
                     specks++
                 } else {
-                    forModel += component
+                    remaining++
                 }
             }
             if (specks > 0) PipelineLog.line("inpaint: $specks speck(s) filled locally")
-            if (forModel.isEmpty()) {
+            if (remaining == 0) {
                 // The smart fill's pixels live in overlayPixels; returning a
                 // fresh bitmap here would throw them away.
                 overlay.setPixels(overlayPixels, 0, width, 0, 0, width, height)
@@ -194,7 +200,7 @@ class InpaintEngine(
             // whose union fits the model, the way 0.102 merges its windows, so a
             // page of tone balloons costs a few passes rather than one per box.
             labels = labelAll(maskBits, width, height)
-            val tiles = planTiles(labels.components, width, height)
+            val tiles = planTiles(labels.components, tileSize, request.panels)
             PipelineLog.line("inpaint: ${tiles.size} tile(s) for LaMa")
             val laMa = engine()
             var done = 0
@@ -933,12 +939,12 @@ class InpaintEngine(
     private fun paper(ring: IntArray, sourcePixels: IntArray, width: Int): Verdict {
         if (ring.size < UNIFORM_MIN_PIXELS) return Verdict(Paper.Unread)
         val median = medianColor(ring, sourcePixels)
-        val plain = stray(ring, sourcePixels, width) { _, _ -> channel(median) }
+        val plain = stray(ring, sourcePixels, width) { _, _, out -> channel(median, out) }
         if (plain.mean < TIER_MEAN && plain.most <= TIER_LINE) {
             return Verdict(Paper.Color, median)
         }
         val plane = Plane.fit(ring, sourcePixels, width)
-        val smooth = stray(ring, sourcePixels, width) { x, y -> plane.at(x, y) }
+        val smooth = stray(ring, sourcePixels, width) { x, y, out -> plane.at(x, y, out) }
         if (smooth.mean < TIER_MEAN && smooth.most <= TIER_LINE) {
             return Verdict(Paper.Smooth)
         }
@@ -977,13 +983,16 @@ class InpaintEngine(
         ring: IntArray,
         sourcePixels: IntArray,
         width: Int,
-        fit: (Int, Int) -> DoubleArray,
+        fit: (Int, Int, DoubleArray) -> Unit,
     ): Stray {
         val sums = DoubleArray(3)
+        // One scratch array for the whole ring: this runs per component, and
+        // a DoubleArray per pixel was the largest allocation in the tier pass.
+        val fitted = DoubleArray(3)
         var most = 0.0
         for (index in ring) {
             val pixel = sourcePixels[index]
-            val fitted = fit(index % width, index / width)
+            fit(index % width, index / width, fitted)
             for (channel in 0..2) {
                 val value = when (channel) {
                     0 -> Color.red(pixel)
@@ -999,8 +1008,11 @@ class InpaintEngine(
         return Stray(mean, most)
     }
 
-    private fun channel(color: Int): DoubleArray =
-        doubleArrayOf(Color.red(color).toDouble(), Color.green(color).toDouble(), Color.blue(color).toDouble())
+    private fun channel(color: Int, out: DoubleArray) {
+        out[0] = Color.red(color).toDouble()
+        out[1] = Color.green(color).toDouble()
+        out[2] = Color.blue(color).toDouble()
+    }
 
     /**
      * A least-squares plane through each channel of a ring, about its centre.
@@ -1010,11 +1022,11 @@ class InpaintEngine(
         private val centreY: Double,
         private val channels: Array<DoubleArray>,
     ) {
-        fun at(x: Int, y: Int): DoubleArray {
+        fun at(x: Int, y: Int, out: DoubleArray) {
             val dx = x.toDouble() - centreX
             val dy = y.toDouble() - centreY
-            return DoubleArray(3) { channel ->
-                channels[channel][0] + channels[channel][1] * dx + channels[channel][2] * dy
+            for (channel in 0..2) {
+                out[channel] = channels[channel][0] + channels[channel][1] * dx + channels[channel][2] * dy
             }
         }
 
@@ -1040,16 +1052,18 @@ class InpaintEngine(
                     xy += dx * dy
                     yy += dy * dy
                     val pixel = sourcePixels[index]
-                    val values = doubleArrayOf(
-                        Color.red(pixel).toDouble(),
-                        Color.green(pixel).toDouble(),
-                        Color.blue(pixel).toDouble(),
-                    )
-                    for (channel in 0..2) {
-                        sums[channel][0] += values[channel]
-                        sums[channel][1] += values[channel] * dx
-                        sums[channel][2] += values[channel] * dy
-                    }
+                    val red = Color.red(pixel).toDouble()
+                    val green = Color.green(pixel).toDouble()
+                    val blue = Color.blue(pixel).toDouble()
+                    sums[0][0] += red
+                    sums[0][1] += red * dx
+                    sums[0][2] += red * dy
+                    sums[1][0] += green
+                    sums[1][1] += green * dx
+                    sums[1][2] += green * dy
+                    sums[2][0] += blue
+                    sums[2][1] += blue * dx
+                    sums[2][2] += blue * dy
                 }
                 val det = xx * yy - xy * xy
                 val channels = Array(3) { channel ->
@@ -1255,139 +1269,6 @@ class InpaintEngine(
             sourcePixels[index] = color
             maskBits[index] = false
         }
-    }
-
-    private data class Component(
-        val label: Int,
-        val left: Int,
-        val top: Int,
-        val right: Int,
-        val bottom: Int,
-        val count: Int,
-    )
-
-    private class Labels(val labels: IntArray, val components: List<Component>)
-
-    /** Eight-connected labels, one per component, in raster order. */
-    private fun labelAll(maskBits: BooleanArray, width: Int, height: Int): Labels {
-        val labels = IntArray(maskBits.size)
-        var maskCount = 0
-        for (bit in maskBits) if (bit) maskCount++
-        val stack = IntArray(maskCount.coerceAtLeast(1))
-        val components = ArrayList<Component>()
-        var next = 1
-        for (start in maskBits.indices) {
-            if (!maskBits[start] || labels[start] != 0) continue
-            val label = next++
-            var top = 0
-            stack[top++] = start
-            labels[start] = label
-            var minX = Int.MAX_VALUE
-            var minY = Int.MAX_VALUE
-            var maxX = Int.MIN_VALUE
-            var maxY = Int.MIN_VALUE
-            var count = 0
-            while (top > 0) {
-                val index = stack[--top]
-                count++
-                val x = index % width
-                val y = index / width
-                if (x < minX) minX = x
-                if (y < minY) minY = y
-                if (x > maxX) maxX = x
-                if (y > maxY) maxY = y
-                for (dy in -1..1) {
-                    val ny = y + dy
-                    if (ny !in 0 until height) continue
-                    for (dx in -1..1) {
-                        if (dx == 0 && dy == 0) continue
-                        val nx = x + dx
-                        if (nx !in 0 until width) continue
-                        val nextIndex = ny * width + nx
-                        if (maskBits[nextIndex] && labels[nextIndex] == 0) {
-                            labels[nextIndex] = label
-                            stack[top++] = nextIndex
-                        }
-                    }
-                }
-            }
-            components += Component(label, minX, minY, maxX + 1, maxY + 1, count)
-        }
-        return Labels(labels, components)
-    }
-
-    private data class Tile(
-        var left: Int,
-        var top: Int,
-        var right: Int,
-        var bottom: Int,
-        val labels: MutableList<Int>,
-    )
-
-    /**
-     * Groups leftover components into crops the 512 model can see whole, as
-     * koharu's window plan does: a component joins the tile that grows least
-     * while the union stays within one model side. A component larger than the
-     * model keeps its own tile and is scaled inside it, the only case that has
-     * to lose resolution.
-     */
-    private fun planTiles(components: List<Component>, width: Int, height: Int): List<Tile> {
-        val tiles = ArrayList<Tile>()
-        for (component in components.sortedBy { it.label }) {
-            val componentWidth = component.right - component.left
-            val componentHeight = component.bottom - component.top
-            if (componentWidth > tileSize || componentHeight > tileSize) {
-                tiles += Tile(
-                    component.left,
-                    component.top,
-                    component.right,
-                    component.bottom,
-                    mutableListOf(component.label),
-                )
-                continue
-            }
-            var best = -1
-            var bestGrowth = Long.MAX_VALUE
-            var bestLeft = 0
-            var bestTop = 0
-            var bestRight = 0
-            var bestBottom = 0
-            for (index in tiles.indices) {
-                val tile = tiles[index]
-                val left = minOf(tile.left, component.left)
-                val top = minOf(tile.top, component.top)
-                val right = maxOf(tile.right, component.right)
-                val bottom = maxOf(tile.bottom, component.bottom)
-                if (right - left > tileSize || bottom - top > tileSize) continue
-                val growth = (right - left).toLong() * (bottom - top) -
-                    (tile.right - tile.left).toLong() * (tile.bottom - tile.top)
-                if (growth < bestGrowth) {
-                    best = index
-                    bestGrowth = growth
-                    bestLeft = left
-                    bestTop = top
-                    bestRight = right
-                    bestBottom = bottom
-                }
-            }
-            if (best >= 0) {
-                val tile = tiles[best]
-                tile.left = bestLeft
-                tile.top = bestTop
-                tile.right = bestRight
-                tile.bottom = bestBottom
-                tile.labels += component.label
-            } else {
-                tiles += Tile(
-                    component.left,
-                    component.top,
-                    component.right,
-                    component.bottom,
-                    mutableListOf(component.label),
-                )
-            }
-        }
-        return tiles.sortedWith(compareBy<Tile> { it.top }.thenBy { it.left })
     }
 
     fun close() {

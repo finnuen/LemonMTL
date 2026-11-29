@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
@@ -122,7 +122,7 @@ fun SettingsScreen(
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GhostIconButton(Icons.Filled.ArrowBack, "Back", onClick = onBack)
+            GhostIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack)
             Text("Settings", style = LemonType.heading, color = colors.foreground)
             Spacer(Modifier.weight(1f))
             Text("Lemon MTL $version", style = LemonType.tiny, color = colors.mutedForeground)
@@ -897,7 +897,8 @@ private fun PipelineSection(settings: SettingsState, update: ((SettingsState) ->
         Spacer(Modifier.height(2.dp))
         Text(
             "CPU threads for detection, OCR and inpainting. More is faster; fewer run cooler and " +
-                "leave the rest of the phone alone. Applies to the next run.",
+                "leave the rest of the phone alone. Applies to the next run. On High, detection may " +
+                "briefly open four runners on a six-core phone.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
@@ -914,15 +915,15 @@ private fun PipelineSection(settings: SettingsState, update: ((SettingsState) ->
         Text("Inpainting", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
-            "Flat balloons and text on a plain background are filled from that background " +
-                "without running LaMa. This is what keeps a page of ordinary bubbles fast; " +
-                "turn it off to send every region through the model.",
+            "Flat balloons, plain backgrounds and smooth gradients are rebuilt from the paper " +
+                "around them without running LaMa. This is what keeps a page of ordinary bubbles " +
+                "fast; turn it off to send every region through the model.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
         Spacer(Modifier.height(4.dp))
         ToggleRow(
-            title = "Smart flat-fill",
+            title = "Smart fill",
             checked = settings.smartFlatFill,
             onCheckedChange = { checked -> update { it.copy(smartFlatFill = checked) } },
         )

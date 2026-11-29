@@ -76,7 +76,7 @@ per-layer font, colour, outline, alignment and writing direction.
 - **Processing bar**: the current scope and the four stage numbers (1 Detection,
   2 OCR, 3 Inpainting, 4 Translation), a **Border** switch, then Run/Stop.
   Tapping the bar opens one scroll: Scope, Stages — each with its own **Run** —
-  **Run selected**, then Output (target language, translator model with a
+  **Run ticked stages**, then Output (target language, translator model with a
   refresh, instructions). Scope is the current page, selected textbox, selected
   pages or the entire project. *Selected textbox* re-reads, re-fills or
   re-translates just the boxes ticked in Properties — including free text you
@@ -94,9 +94,10 @@ per-layer font, colour, outline, alignment and writing direction.
   storage is renamed with it — and a trash that deletes it. *Close Lemon MTL* at
   the bottom ends the app completely - after a confirmation, stopping any
   background work. A run keeps going while the app is merely in the background.
-- **Properties** (bottom sheet): one scroll, type controls above and the layer
-  list below, capped at about 80 % of the screen so a long layer list never
-  reaches the top edge. The textboxes sit under a **Text Layer** folder with a chevron and
+- **Properties** (bottom sheet): the title and its X stay at the top, and the
+  body below them scrolls — type controls above and the layer list below —
+  capped at 72 % of the window so a long layer list never reaches the top edge.
+  The Processing sheet uses the same header and cap. The textboxes sit under a **Text Layer** folder with a chevron and
   an eye for all of them; the Cleanup row has its own eye and a trash button. A
   layer row selects that layer; the tick on its left adds it, exactly like a page
   tick, and **Select all** / **Deselect all** handles the whole list in one tap.
@@ -110,12 +111,17 @@ per-layer font, colour, outline, alignment and writing direction.
   dropdown searches the 1,019-face Hugging Face library and lists your imported
   `.ttf`/`.otf` files with it; the star marks a favourite, and favourites sort
   to the top A-Z. **Settings → Fonts → Custom fonts** (at the bottom of the tab)
-  adds and removes imported faces. The Text Layer folder also has a trash button
+  adds and removes imported faces. A box you drew gets two chips under its
+  translation: **Fit to balloon** hands it back to the balloon it sits in, and
+  **Sound effect** marks it as redrawn lettering so a koharu export writes it as
+  `sfx` rather than narration text. The Text Layer folder also has a trash button
   that deletes every box in one undoable step.
 - **Settings → Pipeline**: detection thresholds with a reset, and a
   **Threading** choice — High / Medium / Low / Off, each labelled with the core
   count it uses on this phone (High is capped at six). It applies to the next
-  run; fewer threads run cooler and leave the phone free.
+  run; fewer threads run cooler and leave the phone free. On High with six or
+  more cores, detection may briefly open four runners (eight threads) to run the
+  page's passes in parallel; OCR and inpainting keep the chosen count.
 - **Settings → Fonts**: default colour, border and width for new text - including
   layers detection creates - and a minimum font size for auto-fit (Auto, or
   10-96 px). The defaults are a starting point; any layer can change them in
@@ -287,9 +293,24 @@ frames, hit testing, undo history) and need no device. The build writes
 `AGENTS.md` is the page for whoever changes the app next: module map, what must
 keep working, and the recipes for a new setting, tool or page action.
 
-## Verified
+## Performance
 
-Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
+Measured on an Android 15 x86_64 emulator (API 35, a 6-core / 4 GB profile) and
+confirmed on a phone. Every stage runs locally except translation.
+
+| Page | Time | What it costs |
+|---|---|---|
+| Mercedes 27.1 `04.jpg` (1125×1600) | ~25 s | detection ~17 s (seven 528 px passes), OCR ~4 s, inpainting ~7 s |
+| Arte 109 `152.jpg` | ~20 s | every balloon is flat, so the fills need no LaMa pass |
+
+Detection is the expensive stage: the page is run once whole and once per tile
+(six tiles on this page), and the runner pool is what brings that from ~45 s to
+~17 s. OCR reads a page's crops as one batch, about one second per textbox at
+INT4 + INT8.
+
+### The 1.0 build, for reference
+
+The numbers at the first release, before tiling and the ONNX OCR path:
 
 | Stage | Time | Result |
 |---|---|---|
@@ -298,6 +319,29 @@ Run on an Android 15 x86_64 emulator (API 35) against a 1125×1600 manga page:
 | Inpainting | under 1 s (flat page) | text removed, balloons clean; LaMa only for tone |
 | Translation | a few seconds | page translated in one request |
 | Export | ~5 s | `0001_page.png` and `.cbz` in `Lemon MTL/Exports/` |
+
+### 1.14 — the audit pass
+
+- **Detection tiles are tiles.** The 2×3 grid's top-left crop used to count as
+  the whole-page pass because both start at `(0, 0)`, so its clipped panels and
+  balloons could survive beside the real ones and its finer text masks were
+  discarded. A pass now carries an explicit `full` flag.
+- **A failed run keeps the page.** Detection and OCR write their result only
+  after they have it; a read that throws leaves the previous boxes, text,
+  overlay and mask in place instead of clearing them on disk first. A successful
+  detection still drops the old cleanup overlay, because it no longer matches.
+- **LaMa tiles stay inside a panel.** Crops merge per panel now, so a fill on
+  one side of a gutter never reads the next panel in as context.
+- **Sound effects round-trip.** A drawn box has a **Sound effect** chip and
+  leaves as koharu's `sfx`; an ordinary free box leaves as `text` instead of
+  every custom box being called a sound effect.
+- **Fit to balloon** is offered for a custom box from before 1.11 too, whose
+  `autoFrame` is still true while its role pins the drawn box.
+- Both sheets have a fixed title row, so the X does not scroll away, and the
+  whole sheet stays at 72 %.
+- Smaller: the ring fit no longer allocates an array per pixel, `Telea`'s unused
+  overload and `OcrEngine.recognize` are gone, and the OCR token rule lives in
+  `OcrText` with a JVM test.
 
 ### 1.13 — Properties uses the Processing sheet's backend
 

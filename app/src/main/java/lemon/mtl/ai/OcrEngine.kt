@@ -89,10 +89,6 @@ class OcrEngine(
         return openSession(file).also { decodeSession = it }
     }
 
-    suspend fun recognize(source: Bitmap, box: Box): Result = withContext(Dispatchers.Default) {
-        recognizeOnce(source, box, System.currentTimeMillis())
-    }
-
     /**
      * Reads a page's crops as one batch. 0.102's recognizer pads every crop to
      * the batch's longest patch grid and runs the prefill and the token loop
@@ -243,15 +239,13 @@ class OcrEngine(
                 var vCache = prefill!!.get("v_cache").get() as OnnxTensor
                 last = prefill
 
-                val pieces = Array(count) { ArrayList<String>() }
-                val done = BooleanArray(count) { next[it] == EOS || next[it] == PAD }
+                val first = next.copyOf()
+                val decoded = Array(count) { ArrayList<Int>() }
+                val done = BooleanArray(count) { first[it] == EOS || first[it] == PAD }
                 // The prefill's logits are the first text token; the decode loop
                 // then produces the second and later ones. Appending only the
                 // decode output silently dropped that first token — one or two
                 // characters, depending on how the tokenizer split them.
-                for (index in 0 until count) {
-                    if (!done[index]) pieces[index] += vocabulary.getOrNull(next[index]).orEmpty()
-                }
                 var step = 1
                 while (step < MAX_TOKENS && done.any { !it }) {
                     val ids = LongArray(count) { if (done[it]) PAD.toLong() else next[it].toLong() }
@@ -292,7 +286,7 @@ class OcrEngine(
                         if (id == EOS || id == PAD) {
                             done[index] = true
                         } else {
-                            pieces[index] += vocabulary.getOrNull(id).orEmpty()
+                            decoded[index] += id
                             next[index] = id
                         }
                     }
@@ -320,7 +314,8 @@ class OcrEngine(
 
                 val elapsed = System.currentTimeMillis() - started
                 return (0 until count).map { index ->
-                    val text = cleanup(byteLevelDecode(pieces[index]))
+                    val pieces = OcrText.pieces(vocabulary, first[index], decoded[index], EOS, PAD)
+                    val text = cleanup(byteLevelDecode(pieces))
                     PipelineLog.line(
                         "ocr batch=$count ${crops[index].width}x${crops[index].height} " +
                             "grid=${targets[index].nh}x${targets[index].nw} -> '$text'",
@@ -453,11 +448,8 @@ class OcrEngine(
             var vCache = prefill.get("v_cache").get() as OnnxTensor
             last = prefill
 
-            val pieces = ArrayList<String>()
-            // The prefill predicts the first text token; the first decode step
-            // predicts the second. Appending only the decode output dropped the
-            // first token, one or two characters of every line.
-            if (next != EOS && next != PAD) pieces += vocabulary.getOrNull(next).orEmpty()
+            val first = next
+            val decoded = ArrayList<Int>()
             var step = 1
             while (step < MAX_TOKENS && next != EOS && next != PAD) {
                 val ids = OnnxTensor.createTensor(
@@ -492,7 +484,7 @@ class OcrEngine(
                 }
 
                 next = argmax((output.get("logits").get() as OnnxTensor).floatBuffer, VOCAB_SIZE)
-                if (next != EOS && next != PAD) pieces += vocabulary.getOrNull(next).orEmpty()
+                if (next != EOS && next != PAD) decoded += next
                 val grown = LongArray(mask.size + 1)
                 System.arraycopy(mask, 0, grown, 0, mask.size)
                 grown[mask.size] = 1L
@@ -506,6 +498,7 @@ class OcrEngine(
                 step++
             }
 
+            val pieces = OcrText.pieces(vocabulary, first, decoded, EOS, PAD)
             val text = cleanup(byteLevelDecode(pieces))
             PipelineLog.line(
                 "ocr ${crop.width}x${crop.height} grid=${nh}x$nw backend=CPU " +

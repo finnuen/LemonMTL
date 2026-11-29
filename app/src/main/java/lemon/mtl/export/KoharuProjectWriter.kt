@@ -253,7 +253,10 @@ object KoharuProjectWriter {
             put("blend", "pass_through")
             put("attributes", buildJsonObject {})
             put("kind", "block")
-            put("role", if (layer.role == TextRole.FREE_TEXT) "sfx" else "text")
+            // `sfx` is koharu's "text drawn on the artwork" role, which is what
+            // this app's free text usually is; only a layer marked as a sound
+            // effect is written as `sfx`, so narration round-trips as `text`.
+            put("role", if (layer.role == TextRole.SOUND_EFFECT) "sfx" else "text")
             put("source", text(layer.source, style, frame, sourceTag, transform, direction))
             // Absent, not empty: koharu's `Option<Text>` reads null as "not
             // translated yet", which is what a blank layer means here.

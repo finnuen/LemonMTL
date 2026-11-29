@@ -489,7 +489,7 @@ private fun ModelBanner(
         Row {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (count == 1) "1 model is not downloaded" else "$count models are not downloaded",
+                    if (count == 1) "1 file is not downloaded" else "$count files are not downloaded",
                     style = LemonType.label,
                     color = colors.foreground,
                 )
@@ -500,7 +500,7 @@ private fun ModelBanner(
                             "them. Pages, text boxes, fonts and exports work now."
                     } else {
                         // Without the grant the app cannot see Lemon MTL/Models, so a
-                        // returning user would download 708 MB a second time.
+                        // returning user would download ~350 MB a second time.
                         "Detection and OCR need $size. If you have used Lemon MTL before, grant " +
                             "file access first — the models may already be in phone storage. " +
                             "Pages, text boxes, fonts and exports work now."

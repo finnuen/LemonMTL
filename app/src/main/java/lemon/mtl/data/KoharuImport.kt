@@ -362,7 +362,11 @@ class KoharuImport(
             typography = typography,
             visible = obj["visible"]?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: true,
             opacity = obj["opacity"]?.jsonPrimitive?.floatOrNull?.coerceIn(0f, 1f) ?: 1f,
-            role = if (obj["role"]?.jsonPrimitive?.contentOrNull == "sfx") TextRole.FREE_TEXT else TextRole.DIALOGUE,
+            role = if (obj["role"]?.jsonPrimitive?.contentOrNull == "sfx") {
+                TextRole.SOUND_EFFECT
+            } else {
+                TextRole.DIALOGUE
+            },
             direction = typography.writingMode,
             autoFrame = autoFit && bubbleId != null,
         )

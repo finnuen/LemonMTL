@@ -119,21 +119,9 @@ class Pipeline(
 
             if (Stage.DETECTION in stages) {
                 onProgress(Progress(index, ordered.size, Stage.DETECTION, "Detecting ${working.label}", 0f))
-                // A re-run replaces the previous analysis: the old boxes, the
-                // cleanup overlay that belonged to them and the mask all go.
-                // The files stay on disk because undo can point at them again;
-                // the project sweep removes whatever is no longer referenced.
-                working = working.copy(
-                    regions = emptyList(),
-                    text = emptyList(),
-                    cleanupFile = null,
-                    maskFile = null,
-                    status = PageStatus.PENDING,
-                )
-                current = replace(current, working)
-                projects.save(current)
-                onPageUpdated(working)
-
+                // Detect first, then commit. The previous boxes, cleanup and
+                // mask stay until the new analysis exists, so a failed
+                // detection cannot leave the page empty on disk.
                 working = detect(project.id, working)
                 current = replace(current, working)
                 projects.save(current)
@@ -143,18 +131,10 @@ class Pipeline(
             if (Stage.OCR in stages) {
                 val targets = working.text.filter { it.visible && (textIds == null || it.id in textIds) }
                 if (targets.isNotEmpty()) {
-                    // Re-reading invalidates both the old source and the
-                    // translation that was made from it. Only the textboxes
-                    // this run targets are blanked, so a single-box re-read
-                    // leaves the rest of the page alone.
-                    working = working.copy(
-                        text = working.text.map {
-                            if (textIds == null || it.id in textIds) it.copy(source = "", translation = "") else it
-                        },
-                    )
-                    current = replace(current, working)
-                    onPageUpdated(working)
-
+                    // Read, then commit. recognize() blanks each targeted
+                    // box's old translation only when it has the new source,
+                    // so a failed read leaves the previous text in place
+                    // instead of erasing it on disk.
                     working = recognize(project.id, working, textIds) { fraction, message ->
                         onProgress(Progress(index, ordered.size, Stage.OCR, message, fraction))
                     }
@@ -231,6 +211,10 @@ class Pipeline(
             regions = result.regions,
             text = texts,
             maskFile = maskName,
+            // The new analysis invalidates the old overlay. The file stays on
+            // disk because undo may point at it; ProjectRepository.sweep()
+            // removes what no page refers to any more.
+            cleanupFile = null,
             status = PageStatus.DETECTED,
         )
     }
@@ -242,13 +226,18 @@ class Pipeline(
         onProgress: (Float, String) -> Unit,
     ): Page {
         val source = projects.pageBitmap(projectId, page) ?: return page
-        val targets = page.text.filter { ids == null || it.id in ids }
+        // The same filter the OCR stage counts with: a hidden box is not read,
+        // so its source and translation are left alone.
+        val targets = page.text.filter { it.visible && (ids == null || it.id in ids) }
         onProgress(0f, "Reading ${page.label} (${targets.size} boxes)")
-        val texts = runCatching { ocr().recognizePage(source, targets.map { it.box }) }
-            .getOrElse { error ->
-                PipelineLog.line("ocr failed: ${error.message}")
-                emptyList()
-            }
+        val texts = try {
+            ocr().recognizePage(source, targets.map { it.box })
+        } catch (error: Exception) {
+            PipelineLog.line("ocr failed: ${error.message}")
+            // The caller commits only a page this returns, so letting the
+            // failure through keeps the page's previous source text.
+            throw error
+        }
         val updated = HashMap<String, TextLayer>(targets.size)
         for ((index, layer) in targets.withIndex()) {
             val text = texts.getOrNull(index)?.text.orEmpty()
@@ -257,7 +246,10 @@ class Pipeline(
                 layer.box.height >= layer.box.width * 1.15f -> WritingMode.VERTICAL
                 else -> WritingMode.HORIZONTAL
             }
-            updated[layer.id] = layer.copy(source = text, direction = direction)
+            // A new source makes the old translation wrong, and only the
+            // boxes this run targets are touched, so a single-box re-read
+            // leaves the rest of the page alone.
+            updated[layer.id] = layer.copy(source = text, translation = "", direction = direction)
         }
         onProgress(1f, "Read ${page.label} (${targets.size} boxes)")
         return page.copy(

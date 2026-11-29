@@ -76,7 +76,19 @@ data class Typography(
 )
 
 @Serializable
-enum class TextRole { DIALOGUE, FREE_TEXT }
+enum class TextRole {
+    /** Detected balloon text, fitted to its balloon until it is moved. */
+    DIALOGUE,
+
+    /** A box the user drew: narration, a caption, translated lettering. */
+    FREE_TEXT,
+
+    /**
+     * Redrawn sound effect. Treated like [FREE_TEXT] on the canvas, but it
+     * leaves as koharu's `sfx` role, where a narration box leaves as `text`.
+     */
+    SOUND_EFFECT,
+}
 
 @Serializable
 data class TextLayer(

@@ -20,7 +20,7 @@ object Frames {
         if (!layer.autoFrame) return layer.box
         // A box the user drew is never a balloon's frame, even if it sits in
         // one: selecting it used to jump from the drawn box to the whole bubble.
-        if (layer.role == TextRole.FREE_TEXT) return layer.box
+        if (layer.role != TextRole.DIALOGUE) return layer.box
         return balloon(layer, page) ?: layer.box
     }
 
