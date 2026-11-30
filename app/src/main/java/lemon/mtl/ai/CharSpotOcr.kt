@@ -125,8 +125,8 @@ class CharSpotOcr(
             val env = environment ?: OrtEnvironment.getEnvironment().also { environment = it }
             OnnxTensor.createTensor(env, input, shape).use { tensor ->
                 graph.run(mapOf(graph.inputNames.first() to tensor)).use { output ->
-                    val ids = tensorAt(output, IDS_SLOT, "ids").longBuffer
-                    val order = tensorAt(output, ORDER_SLOT, "order").longBuffer
+                    val ids = tensorAt(output, IDS_SLOT).longBuffer
+                    val order = tensorAt(output, ORDER_SLOT).longBuffer
                     if (order.remaining() == 0) return ""
                     val text = StringBuilder(order.remaining())
                     while (order.hasRemaining()) {
@@ -143,14 +143,13 @@ class CharSpotOcr(
     }
 
     /**
-     * The output tensor by name, falling back to its slot: the release's export
-     * names them `boxes`, `scores`, `ids`, `order`, and a re-export that only
-     * numbers them still lands in that order.
+     * The output tensor by slot. The release's export names its outputs
+     * `boxes`, `scores`, `ids`, `order` and this app relies on that order —
+     * checked against the graph itself, not against a re-export. Looking a
+     * name up costs a cast through `Optional` and buys nothing.
      */
-    private fun tensorAt(output: OrtSession.Result, slot: Int, name: String): OnnxTensor {
-        val named = runCatching { output.get(name) }.getOrNull()
-        return (named ?: output.get(slot)) as OnnxTensor
-    }
+    private fun tensorAt(output: OrtSession.Result, slot: Int): OnnxTensor =
+        output.get(slot) as OnnxTensor
 
     /** The box as a bitmap, clipped to the page. */
     private fun crop(source: Bitmap, box: Box): Bitmap? {
