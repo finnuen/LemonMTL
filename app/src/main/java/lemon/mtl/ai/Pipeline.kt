@@ -561,6 +561,10 @@ class Pipeline(
         val source = projects.pageBitmap(projectId, page) ?: return page
         val mask = projects.maskFile(projectId, page)?.takeIf { it.isFile }
             ?.let { BitmapFactory.decodeFile(it.absolutePath) }
+        PipelineLog.line(
+            "inpaint: mask " + (mask?.let { "${it.width}x${it.height}" } ?: "missing") +
+                " for ${page.label}, ${page.text.size} box(es)",
+        )
         val bubbles = page.regions.filter { it.kind == RegionKind.BUBBLE }.map { it.polygon }
         val panels = page.regions.filter { it.kind == RegionKind.PANEL }.map { it.box }
         val boxes = page.text.map { it.box }

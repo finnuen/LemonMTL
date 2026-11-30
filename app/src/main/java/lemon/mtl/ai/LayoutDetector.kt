@@ -702,6 +702,16 @@ object TextMask {
 
     /** Ink is a cell whose 3x3 average luma is this far from the box background. */
     private const val INK_DELTA = 26
+    /**
+     * The most of a box that may count as ink. It rejects a blank patch of tone,
+     * which would otherwise light up all over — but the limit is 0.7, not 0.5:
+     * 18.jpg's 踏む box holds two dense elements (the two glyphs and the arrow
+     * under them), and above half the box the test gave up and the model's
+     * 132-cell *block* was used instead, which painted a white rectangle over
+     * the dotted tone. The component filters below (dots, long lines) are what
+     * keep real texture out.
+     */
+    private const val INK_MAX_FRACTION = 0.7
     /** Components smaller than this are screentone dots, not strokes. */
     private const val MIN_STROKE_CELLS = 4
     private const val MIN_STROKE_SPAN = 2
@@ -1013,7 +1023,7 @@ object TextMask {
             }
         }
         val fraction = inkCount.toDouble() / insideCount
-        if (fraction < 0.005 || fraction > 0.5) return false
+        if (fraction < 0.005 || fraction > INK_MAX_FRACTION) return false
 
         // Dots are noise, strokes are large: keep only big components, as the
         // axis-aligned path does.
@@ -1153,9 +1163,15 @@ object TextMask {
             }
         }
         val fraction = inkCount.toDouble() / (boxWidth * boxHeight)
-        // A blank patch of tone lights up all over; real lettering is a small
-        // part of its box.
-        if (fraction < 0.005 || fraction > 0.5) return false
+        // A blank patch of tone lights up all over, so an ink fraction that high
+        // is not lettering; see INK_MAX_FRACTION for why the limit is 0.7.
+        if (fraction < 0.005 || fraction > INK_MAX_FRACTION) {
+            PipelineLog.line(
+                "text mask: box ${box.left.toInt()},${box.top.toInt()} " +
+                    "rejected (ink " + "%.1f".format(fraction * 100) + "%)",
+            )
+            return false
+        }
 
         // Dots are noise, strokes are large: keep only big components.
         val keep = BooleanArray(ink.size)
@@ -1200,11 +1216,12 @@ object TextMask {
             if (size < MIN_STROKE_CELLS || span < MIN_STROKE_SPAN) continue
             // A long, thin component is a drawn line — an arrow shaft, a panel
             // rule — not lettering. Masking it filled the graphic white, which
-            // is the "smart fill on a non-text area" report. The ratio is 3.5
-            // rather than 4: 18.jpg's 踏む arrow is 43x162 px (3.8), and a 4x
-            // test let it into the mask while a two-glyph block stays at 1.9.
+            // is the "smart fill on a non-text area" report. The ratio is 2.5:
+            // 18.jpg's 踏む arrow measures 81x28 cells (2.9) while the glyphs
+            // beside it are 46x24 (1.9), and the old 3.5 test kept the arrow —
+            // every inpaint erased it.
             val shorter = minOf(maxX - minX + 1, maxY - minY + 1)
-            if (span >= 40 && span * 2 >= shorter * 7) continue
+            if (span >= 40 && span * 2 >= shorter * 5) continue
             for (index in members) keep[index] = true
         }
 
@@ -1215,6 +1232,12 @@ object TextMask {
                 bits[(top + y) * width + left + x] = true
                 stamped = true
             }
+        }
+        if (!stamped) {
+            PipelineLog.line(
+                "text mask: box ${box.left.toInt()},${box.top.toInt()} " +
+                    "kept no stroke (ink " + "%.1f".format(fraction * 100) + "%)",
+            )
         }
         return stamped
     }

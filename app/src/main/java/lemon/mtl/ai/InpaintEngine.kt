@@ -437,7 +437,8 @@ class InpaintEngine(
             if (fill == null) {
                 PipelineLog.line(
                     "inpaint: balloon not flat (MAD " + "%.1f".format(mad) +
-                        ", p90 " + "%.1f".format(spread) + "), using LaMa",
+                        ", p90 " + "%.1f".format(spread) +
+                        ", outliers " + "%.1f".format(stats.outliers * 100) + "%), using LaMa",
                 )
                 continue
             }
@@ -485,23 +486,31 @@ class InpaintEngine(
         }
     }
 
-    private data class FlatStats(val median: Int, val fill: Int?, val mad: Double, val spread: Double)
+    private data class FlatStats(
+        val median: Int,
+        val fill: Int?,
+        val mad: Double,
+        val spread: Double,
+        /** Share of the sample further than [FLAT_OUTLIER_DELTA] from the median. */
+        val outliers: Double = 0.0,
+    )
 
     /**
      * The median colour of a sample, and how flat it is.
      *
      * The mask routinely misses a few stroke pixels, so the test cannot be a
      * plain standard deviation: outliers move a sigma but leave the median
-     * alone. MAD (median absolute deviation) ignores them, but on its own it
-     * would call a light screentone flat when the dots cover under half the
-     * sample. The 90th percentile of the deviations is the second half of the
-     * test: one paper colour with a little noise passes, a dot pattern does
-     * not, because its dots sit in the tail.
+     * alone. MAD (median absolute deviation) ignores them, and the 90th
+     * percentile of the deviations catches a dense tail. Neither sees a *sparse*
+     * screentone, whose dots can be under a tenth of the sample; the outlier
+     * share (pixels far from the median) is the third test, and it is the one
+     * that stops a narration box over dotted tone being filled as paper.
      */
     private fun robustFill(
         reds: MutableList<Int>,
         greens: MutableList<Int>,
         blues: MutableList<Int>,
+        outlierShare: Double = FLAT_OUTLIER_SHARE,
     ): FlatStats {
         if (reds.isEmpty()) return FlatStats(Color.BLACK, null, 0.0, 0.0)
         reds.sort()
@@ -515,8 +524,42 @@ class InpaintEngine(
         if (reds.size < UNIFORM_MIN_PIXELS) return FlatStats(median, null, 0.0, 0.0)
         val mad = maxOf(mad(reds), mad(greens), mad(blues))
         val spread = maxOf(spread90(reds), spread90(greens), spread90(blues))
-        val fill = if (mad < FLAT_MAD && spread < FLAT_SPREAD) median else null
-        return FlatStats(median, fill, mad, spread)
+        // A sparse screentone is invisible to the median: its dots are a
+        // minority, so MAD and the 90th percentile both read the paper. The
+        // outlier share is the test that catches it — on 18.jpg a narration box
+        // over the dotted tone passed the old two tests and was flat-filled
+        // white, which is the "word over a background counted as a bubble"
+        // report. More than a couple of percent of the sample off the median is
+        // a texture, not paper.
+        val outliers = outlierShare(reds, greens, blues, red, green, blue)
+        val fill = if (mad < FLAT_MAD && spread < FLAT_SPREAD && outliers <= outlierShare) {
+            median
+        } else {
+            null
+        }
+        return FlatStats(median, fill, mad, spread, outliers)
+    }
+
+    /** The share of a sample further than [FLAT_OUTLIER_DELTA] from the median. */
+    private fun outlierShare(
+        reds: List<Int>,
+        greens: List<Int>,
+        blues: List<Int>,
+        red: Int,
+        green: Int,
+        blue: Int,
+    ): Double {
+        if (reds.isEmpty()) return 0.0
+        var outliers = 0
+        for (index in reds.indices) {
+            val deviation = maxOf(
+                abs(reds[index] - red),
+                abs(greens[index] - green),
+                abs(blues[index] - blue),
+            )
+            if (deviation > FLAT_OUTLIER_DELTA) outliers++
+        }
+        return outliers.toDouble() / reds.size
     }
 
     private fun mad(sorted: List<Int>): Double {
@@ -772,7 +815,7 @@ class InpaintEngine(
                     ringBlues += Color.blue(color)
                 }
             }
-            val ring = robustFill(ringReds, ringGreens, ringBlues)
+            val ring = robustFill(ringReds, ringGreens, ringBlues, FLAT_BOX_OUTLIER_SHARE)
             if (ring.fill != null) {
                 fillFlatBox(
                     sourcePixels,
@@ -786,7 +829,8 @@ class InpaintEngine(
                 )
                 PipelineLog.line(
                     "inpaint: flat box ${boxWidth}x$boxHeight (ring MAD " +
-                        "%.1f".format(ring.mad) + ") filled with #" +
+                        "%.1f".format(ring.mad) + ", out " +
+                        "%.1f".format(ring.outliers * 100) + "%) filled with #" +
                         String.format("%06X", ring.fill and 0xFFFFFF),
                 )
                 continue
@@ -808,7 +852,7 @@ class InpaintEngine(
                     insideBlues += Color.blue(color)
                 }
             }
-            val inside = robustFill(insideReds, insideGreens, insideBlues)
+            val inside = robustFill(insideReds, insideGreens, insideBlues, FLAT_BOX_OUTLIER_SHARE)
             if (inside.fill != null) {
                 fillFlatBox(
                     sourcePixels,
@@ -822,8 +866,15 @@ class InpaintEngine(
                 )
                 PipelineLog.line(
                     "inpaint: flat box ${boxWidth}x$boxHeight (inside MAD " +
-                        "%.1f".format(inside.mad) + ") filled with #" +
+                        "%.1f".format(inside.mad) + ", out " +
+                        "%.1f".format(inside.outliers * 100) + "%) filled with #" +
                         String.format("%06X", inside.fill and 0xFFFFFF),
+                )
+            } else {
+                PipelineLog.line(
+                    "inpaint: box ${boxWidth}x$boxHeight not flat (ring out " +
+                        "%.1f".format(ring.outliers * 100) + "%, inside out " +
+                        "%.1f".format(inside.outliers * 100) + "%)",
                 )
             }
         }
@@ -1438,6 +1489,24 @@ class InpaintEngine(
         const val FLAT_MAD = 6.0
         /** 90th-percentile deviation a flat sample must stay under. */
         const val FLAT_SPREAD = 14.0
+        /**
+         * A sample pixel this far from the median is not paper noise. The share
+         * of such pixels is what separates paper from a sparse screentone: dots
+         * can be under 10 % of a sample and invisible to the median and its
+         * 90th percentile.
+         */
+        const val FLAT_OUTLIER_DELTA = 32
+        /** More non-paper pixels than this share and the sample is a texture. */
+        const val FLAT_OUTLIER_SHARE = 0.03
+        /**
+         * The box pass is stricter than the balloon pass. A balloon's sample
+         * includes its own interior line (18.jpg's two touching balloons), which
+         * can be 2-3 % of the sample; a text box's ring should be paper, and
+         * anything textured there is the "word over a background" case that must
+         * not be flat-filled. Measured on 18.jpg: paper boxes 0.0-0.5 %, the
+         * 踏む label over tone 2.8 %.
+         */
+        const val FLAT_BOX_OUTLIER_SHARE = 0.01
         /** A flat box is filled this many pixels beyond its edge. */
         const val FLAT_BOX_PAD = 2
         /**

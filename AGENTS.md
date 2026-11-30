@@ -740,8 +740,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   inside it, and a text box whose 6 px ring, or failing that whose interior with
   the masked ink skipped, is flat is filled with that background. Flatness there
   is `robustFill`: the per-channel **median** plus its MAD (outliers are the
-  strokes the mask missed) and the 90th-percentile deviation (a screentone's
-  dots sit in that tail).
+  strokes the mask missed), the 90th-percentile deviation (a screentone's
+  dots sit in that tail), and the **outlier share** — the fraction of the
+  sample further than 32 from the median. The share is what separates paper
+  from a sparse screentone, whose dots can be under a tenth of the sample and
+  invisible to the median and p90. A **balloon** tolerates 3 % (its own
+  interior line — 18.jpg's two touching balloons — sits at 2.4 %); a **text
+  box** tolerates 1 % (paper boxes on 18.jpg measure 0.0-0.5 %, the 踏む label
+  over tone 2.8 %). That is the "word over a background counted as a bubble"
+  fix: the label now goes to the tiers/LaMa and only its lettering mask is
+  touched.
   **A fill paints the lettering, never a rectangle.** The whole-box fill is
   gone: `fillBox` with `onlyMasked` is what every pass uses, inside a balloon
   and outside one, so the tone, the art and the lines beside the lettering stay
@@ -949,12 +957,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   outside it (a detected box hugs its lettering, so its own border is ink and
   would invert the test); cells whose 3x3 luma differs by more than 32 are ink;
   components under 10 cells / span 3 are screentone dots and are dropped; a long
-  component whose span is at least 3.5× its short side (and at least 40 px) is a
+  component whose span is at least 2.5× its short side (and at least 40 px) is a
   drawn line — an arrow shaft, a rule — and is dropped too, or masking it filled
-  the graphic white. The 3.5 (not 4) is what keeps 18.jpg's 43x162 px arrow out
-  of the mask while a two-glyph block (1.9) stays in; raising the threshold to
-  4 let the arrow through. What remains is dilated by two half-scale pixels.
-  `ink` takes one angle per box and
+  the graphic white. The 2.5 ratio is measured: 18.jpg's 踏む arrow is 81x28
+  cells (2.9) beside a glyph at 46x24 (1.9), and the earlier 3.5 test kept the
+  arrow, so every inpaint erased it; 3.5 → 2.5 dropped the arrow and left the
+  glyphs. A box whose ink fills more than `INK_MAX_FRACTION` (70 %) of itself is
+  a blank patch of tone and falls back to the instance block; the limit was 50 %
+  and 踏む's two dense elements (glyphs plus arrow) tripped it, which painted a
+  white rectangle over the dotted tone. What remains is dilated by two half-scale
+  pixels. `ink` takes one angle per box and
   `stampRotatedBoxInk` does the same test with the sample turned into the box's
   frame, so a rotated custom box is masked where its glyphs are. A box with no
   strokes returns null and the caller leaves the page alone — masking the whole
