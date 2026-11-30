@@ -756,12 +756,15 @@ object TextMask {
             val bubbleIndex = bubbles.indices
                 .filter { bubbles[it].first.contains(plane.box.centerX, plane.box.centerY) }
                 .minByOrNull { Polygons.area(bubbles[it].first) }
-            // Balloon lettering is masked as strokes, not as the instance
-            // block: the white inside the balloon has to stay as context, or
-            // LaMa fills the hole with the hatching around it. Text outside a
-            // balloon keeps the instance block as well as the ink, because a
-            // mask that stops at the strokes leaves the anti-aliased fragments
-            // behind on a white margin.
+            // Lettering is masked as strokes wherever the strokes can be read,
+            // not as the instance block. The block is the model's coarse text
+            // region at 132 cells, and it swallows whatever shares the box: on
+            // 18.jpg it covered the arrow under 踏む and filled it white, and a
+            // block that reached a balloon's line erased the line. Strokes leave
+            // the artwork and the white inside a balloon as context, which is
+            // also what keeps LaMa from filling the hole with hatching. The
+            // instance block stays as the fallback for a box whose ink cannot be
+            // separated from its background (a busy or noisy patch).
             if (source != null && pagePixels != null) {
                 val inked = stampBoxInk(
                     pagePixels,
@@ -773,7 +776,7 @@ object TextMask {
                     height,
                     backgroundFromRing = true,
                 )
-                if (inked && bubbleIndex != null) {
+                if (inked) {
                     stamped = true
                     continue
                 }
@@ -1197,9 +1200,11 @@ object TextMask {
             if (size < MIN_STROKE_CELLS || span < MIN_STROKE_SPAN) continue
             // A long, thin component is a drawn line — an arrow shaft, a panel
             // rule — not lettering. Masking it filled the graphic white, which
-            // is the "smart fill on a non-text area" report.
+            // is the "smart fill on a non-text area" report. The ratio is 3.5
+            // rather than 4: 18.jpg's 踏む arrow is 43x162 px (3.8), and a 4x
+            // test let it into the mask while a two-glyph block stays at 1.9.
             val shorter = minOf(maxX - minX + 1, maxY - minY + 1)
-            if (span >= 40 && span >= shorter * 4) continue
+            if (span >= 40 && span * 2 >= shorter * 7) continue
             for (index in members) keep[index] = true
         }
 

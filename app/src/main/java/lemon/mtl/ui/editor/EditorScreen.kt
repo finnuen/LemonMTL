@@ -409,15 +409,15 @@ fun EditorScreen(
                         onSelect = { target -> pages.getOrNull(target)?.let { vm.selectPage(it.id) } },
                         onGoTo = { target ->
                             pages.getOrNull(target)?.let {
-                                if (it.id == state.activePageId) {
-                                    // The same page: no page change to hang the
-                                    // fit on, so fit now.
-                                    viewport.fit()
-                                } else {
-                                    // Choosing a page by number is a jump: show
-                                    // the whole page, unlike the next/previous
-                                    // arrows, which keep the zoom.
-                                    viewport.fitRequested = true
+                                // Choosing a page by number is a jump: show the
+                                // whole page, unlike the next/previous arrows,
+                                // which keep the zoom. The flag is honoured by
+                                // the canvas once its height has settled — the
+                                // dialog's keyboard is still closing, and a fit
+                                // against the short canvas put the page at 62 %
+                                // instead of the 96 % width fit.
+                                viewport.fitRequested = true
+                                if (it.id != state.activePageId) {
                                     vm.selectPage(it.id)
                                 }
                             }

@@ -500,8 +500,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `remember(state.project?.id)`, not per page, and `CanvasViewport.hasFitted`
   lives on the viewport: turning the page keeps the zoom instead of re-fitting
   at 49 %. `attachView` re-reads the page size and constrains the existing
-  offset. **Go to page is the exception**: it sets `fitRequested`, and the
-  canvas fits the new page once, because choosing a page by number is a jump.
+  offset. **Go to page is the exception**: it sets `fitRequested` (even when the
+  chosen page is the one on screen), and the canvas fits once, because choosing
+  a page by number is a jump. The fit waits 350 ms after `fitRequested`: the
+  dialog's keyboard is still closing, and a fit measured then used the
+  keyboard-short canvas and put a 1125x1600 page at 62 % instead of the 96 %
+  width fit. The closing keyboard changes the effect's height key, so the delay
+  lands on the settled canvas.
 - **Tap selects the drawn text.** The canvas asks `host.textAt` before
   `Selection.hitTest`: `hitText` tests the finger against the line/column
   rectangles in `CanvasComposite.textHits`, which `PageRenderer.draw` records
@@ -703,18 +708,22 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   is `robustFill`: the per-channel **median** plus its MAD (outliers are the
   strokes the mask missed) and the 90th-percentile deviation (a screentone's
   dots sit in that tail).
-  **A whole-box fill stays inside its balloon.** Painting the box's rectangle
-  ran over the balloon outline and the art beside it, which is the square patch
-  users saw, so `fillBox` takes the balloon polygon and skips pixels outside it
-  — and stops `CLIP_EDGE` (2 px) inside the outline, or the line itself was
-  erased and the bubble read as a white rectangle.
-  Outside a balloon the flat pass paints only the masked ink (`onlyMasked`): a
-  box over artwork can pass a flat test with the art as a minority of its
-  pixels, and filling it whole left a plain rectangle. **Rotation is honoured**:
-  `TextMask.ink` takes the angle per box and samples the box in its own frame
-  (`stampRotatedBoxInk`), and `fillBox` fills the turned rectangle, so a
-  45-degree custom box no longer gets a straight white box; `fillFlatBoxes`
-  skips rotated boxes and leaves them to the ink mask and the tiers.
+  **A fill paints the lettering, never a rectangle.** The whole-box fill is
+  gone: `fillBox` with `onlyMasked` is what every pass uses, inside a balloon
+  and outside one, so the tone, the art and the lines beside the lettering stay
+  and only the masked strokes are replaced. The balloon polygon still clips the
+  fill (`CLIP_EDGE`, 2 px inside the outline) so a box that sticks out cannot
+  paint over the outline. On 18.jpg the rectangle fill used to erase the arrow
+  under 踏む and the line where two touching balloons meet; the arrow now stays,
+  and the seam is only lost where the model merged the two balloons into one
+  region and the lettering touches the line (see *Known debts*).
+  Outside a balloon the flat pass paints only the masked ink, where a box over
+  artwork can pass a flat test with the art as a minority of its pixels.
+  **Rotation is honoured**: `TextMask.ink` takes the angle per box and samples
+  the box in its own frame (`stampRotatedBoxInk`), and `fillBox` follows the
+  turned rectangle, so a 45-degree custom box no longer gets a straight white
+  box; `fillFlatBoxes` skips rotated boxes and leaves them to the ink mask and
+  the tiers.
   Everything left then goes through 0.102's **tiers** (`fillTiers`): a ring 4 px
   out from the component, read inside its balloon (3 px from the outline) or its
   panel, must be one colour within 16 of the median, or a median-flat paper
@@ -874,14 +883,18 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   keep the configured thread count instead of the eight-thread burst.
   Do not batch the passes through `resizeInput`: XNNPACK's delegate refuses a
   batch above one on this graph.
-- **The inpaint mask is lettering, not boxes.** `TextMask.build` stamps each
-  text instance mask (bilinear from the 132-cell plane), clips it to the
+- **The inpaint mask is lettering, not boxes.** `TextMask.build` prefers the ink
+  inside a text box for **every** box, balloon or not: it stamps
+  `stampBoxInk`/`stampRotatedBoxInk` at half page scale, clips the result to the
   balloon polygon it belongs to (1.5 px inside the edge) and closes it by two
-  half-scale pixels. A box-shaped mask erased the balloon outline, which is
-  what made the fill look like a white block. The dilation is deliberately
-  small: the desktop's 9 px dilation assumes glyph-tight masks, and these
-  instance masks are block-shaped at 132 cells, so a large dilation runs over
-  the line.
+  half-scale pixels. The 132-cell instance plane is only the fallback, for a box
+  whose ink cannot be separated from its background (a busy or noisy patch), and
+  it is the reason a non-balloon box used to be masked as a block: the block
+  covered whatever shared the box — on 18.jpg the arrow under 踏む — so the flat
+  fill painted it white. A box-shaped mask also erased the balloon outline,
+  which is what made the fill look like a white block. The dilation is
+  deliberately small: the desktop's 9 px dilation assumes glyph-tight masks, and
+  a large dilation runs over the line.
 - **Inpainting decides like this.** The flat tests use `robustFill` (median,
   MAD, 90th percentile), not a standard deviation: the mask misses the odd
   stroke and an outlier would move a sigma but not the median. Anything that is
@@ -901,11 +914,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the local background is the box border, or for a detected box the ring just
   outside it (a detected box hugs its lettering, so its own border is ink and
   would invert the test); cells whose 3x3 luma differs by more than 32 are ink;
-  components under 10 cells / span 3 are screentone dots and are dropped; a very
-  long, thin component (span ≥ 40 half-scale cells and 4× its short side) is a
+  components under 10 cells / span 3 are screentone dots and are dropped; a long
+  component whose span is at least 3.5× its short side (and at least 40 px) is a
   drawn line — an arrow shaft, a rule — and is dropped too, or masking it filled
-  the graphic white. What remains is dilated by two half-scale pixels. `ink`
-  takes one angle per box and
+  the graphic white. The 3.5 (not 4) is what keeps 18.jpg's 43x162 px arrow out
+  of the mask while a two-glyph block (1.9) stays in; raising the threshold to
+  4 let the arrow through. What remains is dilated by two half-scale pixels.
+  `ink` takes one angle per box and
   `stampRotatedBoxInk` does the same test with the sample turned into the box's
   frame, so a rotated custom box is masked where its glyphs are. A box with no
   strokes returns null and the caller leaves the page alone — masking the whole
@@ -1153,6 +1168,13 @@ implementing `Translator` and a branch in `Translation.create`.
 
 ## Known debts
 
+- A balloon seam the model merged is still lost. On 18.jpg the layout model
+  returns one `BUBBLE` polygon for two touching balloons, and the lettering of
+  the smaller one reaches the line where they meet, so `stampBoxInk` keeps that
+  line as part of the glyph component and the mask paints it out. The fills no
+  longer paint rectangles, so this is now a short segment rather than the whole
+  interior, but the proper fix is per-instance balloon masks or splitting a
+  merged region at an interior line — not another threshold.
 - Sound effects are not text. The layout model labels a SFX banner as an
   onomatopoeia region, and only text instances become text layers, so a
   rotated SFX like 18.jpg's `戻る力` is neither OCR'd, translated nor filled by

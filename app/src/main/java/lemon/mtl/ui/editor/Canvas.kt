@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import lemon.mtl.domain.Frames
 import lemon.mtl.model.Box
@@ -73,6 +74,7 @@ private val HIGHLIGHT_RED = Color(0xFFE53935)
  * clipped to its own bounds: zoomed-in artwork must not paint over the title
  * bar above it.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun EditorCanvas(
     context: android.content.Context,
@@ -204,6 +206,14 @@ fun EditorCanvas(
                 // keeps the zoom the user set instead of snapping back to 49 %.
                 // A page picked in *Go to page* is the exception and fits.
                 if (!viewport.hasFitted || viewport.fitRequested) {
+                    // Go to page comes from a dialog with a text field, and the
+                    // keyboard is still closing when the page changes: a fit
+                    // measured then is measured against a short canvas, which
+                    // put a 1125x1600 page at 62 % instead of the 96 % width
+                    // fit. The closing keyboard changes this effect's height
+                    // key, which restarts it, so the delay lands on the settled
+                    // canvas instead of the shrinking one.
+                    if (viewport.fitRequested) delay(350)
                     viewport.fit()
                     viewport.hasFitted = true
                     viewport.fitRequested = false

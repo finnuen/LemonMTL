@@ -383,10 +383,12 @@ class InpaintEngine(
      * misses the odd stroke, so the sample contains a little lettering. The
      * median is then the background and the median absolute deviation (MAD)
      * stays at zero; a screentone or a gradient raises the MAD. When the balloon
-     * is flat its text boxes are filled whole (plus a 2 px pad), so a fragment
-     * the mask missed is removed too, and the mask entries are dropped so LaMa
-     * never runs for that bubble. This is what makes a page of flat balloons
-     * finish in milliseconds instead of one 512x512 inference per balloon.
+     * is flat its text boxes' lettering is filled with that paper (the mask,
+     * not the whole box), so a fragment the mask missed is removed too, and the
+     * mask entries are dropped so LaMa never runs for that bubble. Artwork the
+     * mask does not claim is left standing: nothing here paints a rectangle.
+     * This is what makes a page of flat balloons finish in milliseconds instead
+     * of one 512x512 inference per balloon.
      */
     private fun fillUniformBubbles(
         sourcePixels: IntArray,
@@ -456,8 +458,10 @@ class InpaintEngine(
                     angle = angles.getOrElse(index) { 0f },
                     // The box may stick out of the balloon; painting its whole
                     // rectangle left a square patch over the outline and the art
-                    // beside it.
+                    // beside it, and inside a merged balloon it erased the line
+                    // where the two meet. Only the lettering mask is painted.
                     clip = polygon,
+                    onlyMasked = true,
                 )
                 boxCount++
             }
@@ -668,9 +672,9 @@ class InpaintEngine(
     }
 
     /**
-     * A flat-textured box: whole inside its balloon (clipped to the outline),
-     * but only the masked ink outside one. Painting the whole rectangle on
-     * artwork left a plain square over the page.
+     * A flat-textured box: the lettering mask inside its balloon (clipped to
+     * the outline), or only the masked ink outside one. Painting the whole
+     * rectangle on artwork left a plain square over the page.
      */
     private fun fillFlatBox(
         sourcePixels: IntArray,
@@ -693,6 +697,7 @@ class InpaintEngine(
                 FLAT_BOX_PAD,
                 fill,
                 clip = bubble,
+                onlyMasked = true,
             )
         } else {
             fillBox(
@@ -717,9 +722,10 @@ class InpaintEngine(
      * lettering mask misses the odd stroke fragment, and whatever the model
      * produced around it left black specks on the page. The ring just outside
      * the box is tried first; if the ring catches a balloon outline, the inside
-     * of the box is tried with the same robust MAD test. A flat box is filled
-     * whole plus a 2 px pad and its mask is dropped, so no region survives for
-     * LaMa.
+     * of the box is tried with the same robust MAD test. The box's lettering
+     * mask is painted with that paper and dropped, so no region survives for
+     * LaMa — the rectangle is never painted, so the tone or art beside the
+     * lettering stays.
      */
     private fun fillFlatBoxes(
         sourcePixels: IntArray,
@@ -945,10 +951,9 @@ class InpaintEngine(
         overlayPixels: IntArray,
     ) {
         if (box != null && bubble != null) {
-            // A dialogue box is filled whole, as the flat-balloon pass does:
-            // the mask can miss a stroke fragment, and the box is one paper.
-            // Clipped to the balloon and turned with the box, so a box that
-            // sticks out of the outline cannot paint a square over it.
+            // A dialogue box is painted inside its balloon: the lettering mask
+            // only, so a balloon line crossing the box (two balloons the model
+            // merged into one region) is not painted over with the paper.
             fillBox(
                 sourcePixels,
                 overlayPixels,
@@ -960,6 +965,7 @@ class InpaintEngine(
                 color,
                 angle = angle,
                 clip = bubble,
+                onlyMasked = true,
             )
             return
         }
@@ -1438,7 +1444,8 @@ class InpaintEngine(
          * A clipped fill stops this far inside the balloon's outline, so the
          * line itself survives; the same idea as `TextMask.build`'s margin.
          */
-        const val CLIP_EDGE = 2f        /**
+        const val CLIP_EDGE = 2f
+        /**
          * Mask pixels this far outside a flat-filled box belong to that box's
          * lettering and are painted over with the same fill instead of being
          * left as a region for LaMa.
