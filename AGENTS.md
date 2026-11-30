@@ -148,13 +148,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   in the APK.** The APK carries LaMa, the Hayai tokenizer and the position
   table. The 528 TFLite detection graph (131 MB) comes from
   `finnuen/lemon-mtl-models`; the two Hayai ONNX graphs (INT4 prefill, INT8
-  decode; 228 MB) come from
+  decode; 200 MB) come from
   `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`. `assets/models_remote.json`
   is the index — name, label, size, SHA-256, the stages that need it, and an
   optional repo — and `ModelLibrary` downloads the missing files the first time
   a run needs them. Files are named by content (`layout-97745889.tflite`,
-  `hayai_prefill_int4-ddb1699a.onnx`), so a newer model is a different name and
-  nothing silently overwrites. `ModelLoader` maps the downloaded `layout.tflite`;
+  `hayai_prefill_int4-bd20e4da.onnx`), so a newer model is a different name and
+  nothing silently overwrites. The upstream OCR repo has replaced its files
+  once already (the old catalog still listed 137,923,271 bytes for a prefill
+  the CDN serves at 112,231,104), which made every download fail its size check
+  — regenerate the catalog with `tools/build_model_manifest.mjs` when the repo
+  moves. `ModelLoader` maps the downloaded `layout.tflite`;
   `OcrEngine` opens the downloaded ONNX graphs directly and reads the
   tokenizer/position table from the APK.
   The app must stay **usable without them**: pages, text boxes, fonts, strokes,
@@ -162,7 +166,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   A run calls `ensureModelsFor` first (progress in its own activity, in the
   foreground service); on a metered connection that waits for the confirmation
   dialog, and a refusal stops the run with an explanation instead of spending
-  ~350 MB silently. The banner's X hides it for that launch only.
+  ~337 MB silently. The banner's X hides it for that launch only.
   **A banner download is not project work.** It runs in the view model, so it
   survives opening and closing a project: `openProject` keeps its activity
   entry (the editor strip shows it, with Stop), and `closeProject` calls
@@ -171,6 +175,20 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   Stop, the banner's Cancel and Close Lemon MTL end it. `ensureModelsFor` joins
   an active download before checking what is missing, so a run cannot start a
   second transfer of the same graph.
+  **One progress bar, and a transfer that resumes.** The banner is the
+  "these are missing" notice, so it is hidden while `modelDownload` is non-null
+  — the activity strip is the progress UI, and two bars for one transfer read
+  as two downloads. It comes back when the transfer stops if anything is still
+  missing, and the `finally` calls `refreshModelState()` so the count is real
+  (the layout graph can finish while the OCR graph fails). `ModelLibrary`
+  keeps the `.part` when a transfer fails or is cancelled and the next attempt
+  asks only for the missing bytes with `Range`; a *short read* is another
+  attempt too, because the CDN ends the prefill graph cleanly at its real
+  112,231,104 bytes and the old code called that success, failed the size check
+  and deleted the part. `downloadRunning` (not `downloadJob.isActive`) gates a
+  second start: `cancel()` makes the Job inactive while the IO thread is still
+  writing, and two writers interleaved a 112 MB part that then failed
+  verification.
 - **Projects live in phone storage.** `ProjectRepository.root()` is
   `Lemon MTL/Projects` when "All files access" is granted and the private
   stand-in otherwise; the first public access copies legacy projects across

@@ -138,7 +138,12 @@ fun StartScreen(
                 // clear of it.
                 .padding(top = 24.dp, bottom = 168.dp),
         ) {
-            if (missingModels > 0 && !modelBannerDismissed) {
+            // The banner is the "these are missing" notice; while a transfer is
+            // running the strip below is the progress UI, and two bars for the
+            // same download read as two downloads. Hide the banner for the
+            // duration and bring it back if anything is still missing when the
+            // transfer stops.
+            if (missingModels > 0 && !modelBannerDismissed && modelDownload == null) {
                 ModelBanner(
                     count = missingModels,
                     bytes = missingModelBytes,

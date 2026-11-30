@@ -1060,6 +1060,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }.getOrDefault(false)
 
     private var downloadJob: Job? = null
+
+    /**
+     * True until the download's IO thread has stopped. `downloadJob.isActive`
+     * goes false the moment `cancel()` is called, while the blocking read is
+     * still writing the part file: a second "Download now" then started a
+     * second writer on the same part, and the interleaved file failed its size
+     * check (112 MB against 137). This flag is cleared in the coroutine's
+     * `finally`, after the IO has returned.
+     */
+    private var downloadRunning = false
     /** The activity entry of a banner-started model download, kept across projects. */
     private var modelActivityId: String? = null
     /** Set once the user agreed to a metered download; a second ask is noise. */
@@ -1134,13 +1144,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * cancels rather than fetching the rest in the background.
      */
     private fun startModelDownload() {
-        if (downloadJob?.isActive == true) return
+        if (downloadRunning) return
         val app = getApplication<Application>()
         val missing = ModelLibrary.missing()
         if (missing.isEmpty()) {
             refreshModelState()
             return
         }
+        downloadRunning = true
         val entry = ActivityEntry(newId("a"), "Downloading models", state = ActivityState.RUNNING)
         modelActivityId = entry.id
         addActivity(entry)
@@ -1171,18 +1182,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 finishActivity(entry.id, ActivityState.STOPPED, "Stopped")
                 throw cancelled
             } finally {
+                downloadRunning = false
                 modelActivityId = null
                 downloadJob = null
+                // The count in the banner is stale otherwise: a cancelled or
+                // failed transfer has still saved the files it finished, and
+                // the next press must show what is actually left.
+                refreshModelState()
                 stopServiceIfIdle()
                 _state.value = _state.value.copy(modelDownload = null, modelDownloadLabel = "")
             }
         }
     }
 
-    /** The banner's Cancel: stops the transfer instead of finishing it unseen. */
+    /** The banner's Cancel: stops the transfer at the next chunk, keeping the
+     * part it already has so the next press resumes it. */
     fun cancelModelDownload() {
         downloadJob?.cancel()
-        downloadJob = null
     }
 
     /**

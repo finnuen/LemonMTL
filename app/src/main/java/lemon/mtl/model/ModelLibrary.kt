@@ -9,6 +9,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import lemon.mtl.ai.PipelineLog
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -66,6 +67,11 @@ object ModelLibrary {
     )
 
     private const val INDEX = "models_remote.json"
+
+    /** Attempts per file before the transfer reports failure. */
+    private const val FETCH_ATTEMPTS = 3
+    /** Backoff between those attempts, multiplied by the attempt number. */
+    private const val RETRY_DELAY_MS = 1_500L
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -161,8 +167,9 @@ object ModelLibrary {
             if (isCancelled()) return false
             val target = File(folder, contentName(entry))
             val part = File(folder, contentName(entry) + ".part")
+            PipelineLog.line("model download: ${entry.file} -> ${url(entry)}")
             var lastReport = -1L
-            val ok = fetch(url(entry), part) { written ->
+            val ok = fetch(url(entry), part, entry.bytes) { written ->
                 if (isCancelled()) return@fetch false
                 // A progress update per 64 KB would spin the UI hundreds of
                 // times a second; one per percent is enough.
@@ -173,10 +180,9 @@ object ModelLibrary {
                 }
                 true
             }
-            if (!ok) {
-                part.delete()
-                return false
-            }
+            // The part is kept when a transfer fails: the next press resumes
+            // from its length with a Range request instead of starting over.
+            if (!ok) return false
             if (part.length() != entry.bytes || !matchesSha256(part, entry.sha256)) {
                 PipelineLog.line(
                     "model download: verification failed for ${entry.file} " +
@@ -211,44 +217,105 @@ object ModelLibrary {
         return "$raw?download=true"
     }
 
+    /**
+     * Copies [url] into [part], resuming from whatever the file already holds
+     * and retrying a dropped connection.
+     *
+     * A 137 MB graph on a phone line used to be all-or-nothing: one reset threw
+     * the partial file away and the next attempt started at zero, so a flaky
+     * connection could fail for ever (the OCR graph failed midway on the
+     * user's phone). The part file is kept, a retry asks for the bytes it does
+     * not have with `Range`, and a server that ignores the range restarts the
+     * file instead of appending garbage.
+     */
     private fun fetch(
         url: String,
-        target: File,
+        part: File,
+        expected: Long,
         onChunk: (Long) -> Boolean,
-    ): Boolean = runCatching {
-        PipelineLog.line("model download: $url")
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20_000
-            // A 328 MB graph on a slow line is minutes, not seconds.
-            readTimeout = 300_000
-            instanceFollowRedirects = true
-            setRequestProperty("Accept", "*/*")
-        }
-        try {
-            if (connection.responseCode !in 200..299) {
-                PipelineLog.line("model download: HTTP ${connection.responseCode} for $url")
-                return false
+    ): Boolean {
+        var attempt = 0
+        var lastError: String? = null
+        while (attempt < FETCH_ATTEMPTS) {
+            attempt++
+            val have = if (part.isFile) part.length() else 0L
+            if (have >= expected) return true
+            val connection = try {
+                URL(url).openConnection() as HttpURLConnection
+            } catch (error: Exception) {
+                lastError = error.message
+                continue
             }
-            var read = 0L
-            connection.inputStream.use { input ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(128 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        read += count
-                        if (!onChunk(read)) return false
+            try {
+                connection.connectTimeout = 20_000
+                // A 328 MB graph on a slow line is minutes, not seconds.
+                connection.readTimeout = 300_000
+                connection.instanceFollowRedirects = true
+                connection.setRequestProperty("Accept", "*/*")
+                if (have > 0) connection.setRequestProperty("Range", "bytes=$have-")
+                val code = connection.responseCode
+                if (code == 416) {
+                    // The part is longer than the file (a changed model): start over.
+                    part.delete()
+                    continue
+                }
+                if (code !in 200..299) {
+                    PipelineLog.line("model download: HTTP $code for $url")
+                    return false
+                }
+                val append = have > 0 && code == 206
+                if (have > 0 && !append) part.delete()
+                val base = if (append) have else 0L
+                connection.inputStream.use { input ->
+                    FileOutputStream(part, append).use { output ->
+                        val buffer = ByteArray(128 * 1024)
+                        var read = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            read += count
+                            if (!onChunk(base + read)) return false
+                        }
                     }
                 }
+                // A clean end of stream is not proof of a whole file: the CDN
+                // closed the prefill graph at 112,231,104 of 137,923,271 bytes
+                // and the old code called that success, failed the size check
+                // and threw the part away. A short file is another attempt, and
+                // that attempt asks only for what is missing.
+                val length = part.length()
+                if (length == expected) return true
+                if (length > expected) {
+                    part.delete()
+                    lastError = "too long: $length of $expected"
+                    continue
+                }
+                lastError = "short read: $length of $expected"
+                PipelineLog.line(
+                    "model download: short read from $url ($length of $expected bytes), resuming",
+                )
+            } catch (error: Exception) {
+                lastError = error.message
+                PipelineLog.line(
+                    "model download attempt $attempt/$FETCH_ATTEMPTS failed: " +
+                        "${error.message} (${part.length()} bytes kept)",
+                )
+                if (attempt < FETCH_ATTEMPTS) {
+                    try {
+                        Thread.sleep(RETRY_DELAY_MS * attempt)
+                    } catch (interrupted: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        return false
+                    }
+                }
+            } finally {
+                connection.disconnect()
             }
-            target.length() > 0
-        } finally {
-            connection.disconnect()
         }
-    }.onFailure {
-        PipelineLog.line("model download failed: ${it.message} ($url)")
-    }.getOrDefault(false)
+        PipelineLog.line("model download gave up after $attempt attempt(s): $lastError")
+        return false
+    }
 
     private fun matchesSha256(file: File, expected: String): Boolean = runCatching {
         if (expected.isBlank()) return true
@@ -294,8 +361,16 @@ object ModelLibrary {
             }
             if (file.name in expected) return@forEach
             val temporary = file.name.endsWith(".part")
+            // A part file whose stem is still a current model is a transfer to
+            // resume, not litter: `ensureAll` asks for the missing bytes with a
+            // Range next time. Only a part of a model the index no longer names
+            // is deleted here.
+            if (temporary) {
+                if (file.name.removeSuffix(".part") !in expected) file.delete()
+                return@forEach
+            }
             val previousModel = stems.any { file.name.startsWith("$it-") }
-            if (temporary || previousModel) file.delete()
+            if (previousModel) file.delete()
         }
     }
 
