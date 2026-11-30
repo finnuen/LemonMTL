@@ -458,21 +458,25 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   still drives the notification, and a stage change snaps the strip down. Do not
   move the smoothing into the view model or the run will report fake progress to
   everything else.
-- **Translation is batched.** `Pipeline.run` finishes detection, OCR and
-  inpainting for every page, then calls `translatePages` with the whole target:
-  one provider request for all selected pages or the whole project, split back
-  by page and layer in the order the sources were queued. The page image is
-  attached only for a one-page batch (the translator takes one image). This is
-  why the translation stage is no longer inside the per-page loop - keep it out,
-  or a chapter costs one request per page and a free tier runs dry. A single
-  page is still one request, and a failed batch fails the run; there is no
-  retry loop. A request has no finer progress than "sent", so the strip names
-  its phases instead: `translatePages` reports **Sending to <provider>** at 5 %,
-  **Translating N pages** at 20 % and **Applying translations** at 85 % of the
-  translation share, then 100 %. A translation-only run owns the whole bar.
+- **Translation is batched, in chunks.** `Pipeline.run` finishes detection, OCR
+  and inpainting for every page, then calls `translatePages` with the whole
+  target, split back by page and layer in the order the sources were queued.
+  The queue is sent in chunks of 30 segments (`TRANSLATE_CHUNK`), not as one
+  request: a 33-page chapter is 196 segments, and one request for all of them
+  ran past the provider's 90 s read timeout without an answer. Measured on
+  OpenCode Go: 11 segments in 6 s, 25 in 33 s, 30 with the app's prompt in 62 s
+  — so a chunk stays well inside the 180 s read timeout (`ChatTranslator`) and
+  a failure names its chunk instead of losing the chapter. The page image is
+  attached only for a one-page batch (the translator takes one image). Keep the
+  stage out of the per-page loop, or a chapter costs one request per page and a
+  free tier runs dry. A single page is one request. Each chunk reports
+  **Sending to <provider> (i/n)**, **Translating N pages (i/n)** and
+  **Applied x/y**, so the strip moves while the provider works.
   **A short answer is an error.** When the provider returns a number of strings
-  different from the segments sent, the batch fails with both counts; it used to
-  put the source text into the translation, which looked translated and was not.
+  different from the segments sent, that chunk fails with both counts; it used
+  to put the source text into the translation, which looked translated and was
+  not. A failed run logs `run failed: …` through `PipelineLog` before the
+  banner, so the reason survives in logcat after the banner fades.
 - **Defaults seed, never override.** `Typography.withDefaults` is applied in
   `Pipeline.detect` and `vm.addTextLayer`; `PageRenderer` always uses the
   layer's own colour and border. Do not re-add a render-time override: the
@@ -605,6 +609,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   The chip is shown when `!autoFrame || role != DIALOGUE`, so a box drawn before
   1.11 (which still stores `autoFrame = true` with the `FREE_TEXT` role) can opt
   in too.
+  **A round balloon frames an inscribed rectangle.** `Frames.balloon` insets the
+  bubble's bounds by 8 % and then shrinks that rectangle until its corners and
+  edge midpoints are inside the bubble polygon, with a further 8 % pull-in. A
+  circle's bounding box has corners outside the bubble, and text fitted to the
+  box ran over the rim — on aoi 3 page 2 "Ah!" was drawn past the right edge of
+  its balloon. A rectangular balloon contains its box, so nothing shrinks.
+  `PageRenderer` then insets the layout frame by the layer's outline width plus
+  2 % of its short side: the forced style's 4 px border is drawn 8 px wide, and
+  a fit that ends exactly at the frame line put the last line's outline outside
+  the box (aoi 3 page 8). The text still centres on the frame itself.
 - **Three roles, two frames.** `TextRole` is `DIALOGUE`, `FREE_TEXT` and
   `SOUND_EFFECT`. The last two frame identically to the drawn box; the role
   decides what a koharu export calls the block: only `SOUND_EFFECT` is written
@@ -1168,6 +1182,11 @@ implementing `Translator` and a branch in `Translation.create`.
 
 ## Known debts
 
+- A translation longer than the lettering it replaces shrinks to fit its
+  detected box, and a vertical box that hugged three Japanese glyphs can end up
+  with 12 px English in four lines. The fit is correct (nothing overflows), but
+  the box is not grown into the empty space around it: doing that needs a
+  per-page free-area search, and the translation's length is the real cause.
 - A balloon seam the model merged is still lost. On 18.jpg the layout model
   returns one `BUBBLE` polygon for two touching balloons, and the lettering of
   the smaller one reaches the line where they meet, so `stampBoxInk` keeps that

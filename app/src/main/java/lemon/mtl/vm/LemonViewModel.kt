@@ -1676,6 +1676,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 finishSession(session, ActivityState.STOPPED)
                 throw cancel
             } catch (error: Throwable) {
+                lemon.mtl.ai.PipelineLog.line("run failed: ${error.message}")
                 _state.value = _state.value.copy(error = error.message ?: "Processing failed")
                 finishSession(session, ActivityState.FAILED, error.message ?: "Processing failed")
             }
@@ -1937,6 +1938,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 finishSession(session, ActivityState.STOPPED)
                 throw cancel
             } catch (error: Throwable) {
+                lemon.mtl.ai.PipelineLog.line("run failed: ${error.message}")
                 _state.value = _state.value.copy(error = error.message ?: "Processing failed")
                 finishSession(session, ActivityState.FAILED, error.message ?: "Processing failed")
             }

@@ -8,6 +8,7 @@ import lemon.mtl.model.TextLayer
 import lemon.mtl.model.TextRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FramesTest {
@@ -48,6 +49,51 @@ class FramesTest {
         assertEquals(99.2f, frame.left, 0.01f)
         assertEquals(300.8f, frame.right, 0.01f)
         assertEquals(300.8f, frame.bottom, 0.01f)
+    }
+
+    @Test
+    fun `a round balloon gives a frame inside its outline`() {
+        // A circle of radius 120 centred in the same 240 px box: its bounding
+        // box corners are outside the balloon, which is what let "Ah!" overflow
+        // the rim on aoi 3 page 2.
+        val circle = (0 until 48).map { step ->
+            val angle = step * 2.0 * Math.PI / 48.0
+            lemon.mtl.model.Pt(
+                (200f + 120f * Math.cos(angle)).toFloat(),
+                (200f + 120f * Math.sin(angle)).toFloat(),
+            )
+        }
+        val round = bubble.copy(polygon = circle)
+        val page = page(listOf(layer())).copy(regions = listOf(round))
+        val frame = Frames.resolve(layer(), page)
+        val radius = 120f
+        for (x in listOf(frame.left, frame.centerX, frame.right)) {
+            for (y in listOf(frame.top, frame.centerY, frame.bottom)) {
+                val dx = x - 200f
+                val dy = y - 200f
+                assertTrue(
+                    "corner ($x,$y) is outside the balloon",
+                    dx * dx + dy * dy < radius * radius,
+                )
+            }
+        }
+        assertTrue(frame.width < 240f)
+        assertTrue(frame.width > 60f)
+    }
+
+    @Test
+    fun `a rectangular balloon keeps its whole usable box`() {
+        val square = listOf(
+            lemon.mtl.model.Pt(80f, 80f),
+            lemon.mtl.model.Pt(320f, 80f),
+            lemon.mtl.model.Pt(320f, 320f),
+            lemon.mtl.model.Pt(80f, 320f),
+        )
+        val rect = bubble.copy(polygon = square)
+        val page = page(listOf(layer())).copy(regions = listOf(rect))
+        val frame = Frames.resolve(layer(), page)
+        assertEquals(99.2f, frame.left, 0.01f)
+        assertEquals(300.8f, frame.right, 0.01f)
     }
 
     @Test

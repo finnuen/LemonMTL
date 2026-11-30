@@ -108,13 +108,25 @@ object PageRenderer {
         // ladder of single letters, so it is rotated instead: horizontal lines
         // laid out in a transposed frame, then turned 90 degrees.
         val rotateLatin = vertical && !TextLayoutEngine.isCjk(text)
+        // The fit used to fill the frame exactly, so a thick outline (the
+        // forced style is 4 px, drawn 8 px wide) crossed the frame line and the
+        // last line looked outside its box. The layout gets the frame minus the
+        // outline and a small breathing margin; the text still centres on the
+        // frame itself.
+        val edge = typography.strokeWidth.coerceAtLeast(0f) +
+            minOf(frame.width, frame.height) * 0.02f
+        val textFrame = if (frame.width > edge * 2f && frame.height > edge * 2f) {
+            Box(frame.left + edge, frame.top + edge, frame.right - edge, frame.bottom - edge)
+        } else {
+            frame
+        }
         val layoutFrame = when {
-            rotateLatin -> transposed(frame)
+            rotateLatin -> transposed(textFrame)
             // A turned layer is laid out in a frame whose own turn fits the
             // box it occupies; laying it out in the whole box and then turning
             // it made the text overflow by the rotation's own growth.
-            layer.angle != 0f -> uprightWithin(frame, layer.angle)
-            else -> frame
+            layer.angle != 0f -> uprightWithin(textFrame, layer.angle)
+            else -> textFrame
         }
 
         // Colours are per layer; the app defaults only seed new text, so a

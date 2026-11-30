@@ -2,6 +2,7 @@ package lemon.mtl.domain
 
 import lemon.mtl.model.Box
 import lemon.mtl.model.Page
+import lemon.mtl.model.Pt
 import lemon.mtl.model.RegionKind
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.TextRole
@@ -35,6 +36,70 @@ object Frames {
         }
         if (sharing > 1) return null
         val inset = maxOf(4f, minOf(bubble.box.width, bubble.box.height) * 0.08f)
-        return bubble.box.inset(inset)
+        val frame = bubble.box.inset(inset)
+        // A round or oval balloon's bounding box has corners outside its
+        // outline, and text fitted to that box ran over the rim: on aoi 3 page
+        // 2 "Ah!" was drawn past the right edge of its balloon. The frame is the
+        // largest centred rectangle that stays inside the outline. A
+        // rectangular balloon already contains its box, so nothing shrinks.
+        return if (bubble.polygon.size < 3) frame else inscribe(frame, bubble.polygon)
+    }
+
+    /**
+     * The largest centred rectangle inside [polygon], starting from [box].
+     *
+     * The corners and edge midpoints of the candidate are tested against the
+     * outline; that is enough for a balloon, which is convex. The result is
+     * pulled in another 8% so the text does not touch the line.
+     */
+    private fun inscribe(box: Box, polygon: List<Pt>): Box {
+        if (fitsInside(box, polygon, 1f)) return box
+        var low = 0.2f
+        var high = 1f
+        repeat(10) {
+            val mid = (low + high) / 2f
+            if (fitsInside(box, polygon, mid)) low = mid else high = mid
+        }
+        return scaleAboutCentre(box, low * 0.92f)
+    }
+
+    private fun scaleAboutCentre(box: Box, scale: Float): Box {
+        val halfWidth = box.width * scale / 2f
+        val halfHeight = box.height * scale / 2f
+        return Box(
+            box.centerX - halfWidth,
+            box.centerY - halfHeight,
+            box.centerX + halfWidth,
+            box.centerY + halfHeight,
+        )
+    }
+
+    /** The eight outline points of the scaled rectangle lie inside [polygon]. */
+    private fun fitsInside(box: Box, polygon: List<Pt>, scale: Float): Boolean {
+        val rect = scaleAboutCentre(box, scale)
+        for (fx in 0..2) {
+            for (fy in 0..2) {
+                if (fx == 1 && fy == 1) continue
+                if (!contains(polygon, rect.left + rect.width * fx / 2f, rect.top + rect.height * fy / 2f)) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    /** Ray cast, the same rule `Polygons.contains` uses. */
+    private fun contains(polygon: List<Pt>, x: Float, y: Float): Boolean {
+        var inside = false
+        var j = polygon.size - 1
+        for (i in polygon.indices) {
+            val xi = polygon[i].x
+            val yi = polygon[i].y
+            val xj = polygon[j].x
+            val yj = polygon[j].y
+            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+            j = i
+        }
+        return inside
     }
 }

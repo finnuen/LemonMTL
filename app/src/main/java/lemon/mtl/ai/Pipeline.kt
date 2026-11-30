@@ -388,8 +388,8 @@ class Pipeline(
     }
 
     /**
-     * Translates every targeted segment in [pages] as one request and writes
-     * the answers back in the same order.
+     * Translates every targeted segment in [pages] in chunks of
+     * [TRANSLATE_CHUNK] and writes the answers back in the same order.
      *
      * The queue is built page by page in project order and consumed the same
      * way, so a provider that returns a reordered or short array cannot move a
@@ -415,16 +415,25 @@ class Pipeline(
         val ordered = pages.sortedBy { candidate ->
             project.pages.indexOfFirst { page -> page.id == candidate.id }
         }
-        val sources = ArrayList<Pair<String, String>>()
+        val targets = ArrayList<Triple<String, String, String>>()
         for (page in ordered) {
             for (layer in page.text) {
                 if (layer.source.isNotBlank() && (ids == null || layer.id in ids)) {
-                    sources += page.id to layer.source
+                    targets += Triple(page.id, layer.id, layer.source)
                 }
             }
         }
-        if (sources.isEmpty()) return project
-        PipelineLog.line("translate: ${sources.size} segment(s) from ${ordered.size} page(s) in one request")
+        if (targets.isEmpty()) return project
+        // One request for a whole chapter exceeded the 90 s read timeout on aoi
+        // 3: the provider answered 11 segments in 6 s and 25 in 33 s, so 179
+        // segments (one request) never came back. Chunks keep every call inside
+        // the timeout, and a chunk that fails names its size instead of losing
+        // the whole chapter.
+        val chunks = targets.chunked(TRANSLATE_CHUNK)
+        PipelineLog.line(
+            "translate: ${targets.size} segment(s) from ${ordered.size} page(s) " +
+                "in ${chunks.size} request(s)",
+        )
 
         // Only the Gemini client takes an image. Decoding a whole page for a
         // chat provider was wasted memory: ChatTranslator ignores the argument.
@@ -435,48 +444,68 @@ class Pipeline(
         } else {
             null
         }
-        // One request has no steps to report, so the strip names the three
-        // things that happen: the call goes out, the provider works, the
-        // answers are written back. The creep in the strip fills the wait.
+        // The strip names what is happening in each chunk: the call goes out,
+        // the provider works, the answers are written back.
         val pagesLabel = if (ordered.size == 1) ordered.first().label else "${ordered.size} pages"
-        onProgress("Sending to ${provider.label}", 0.05f)
-        onProgress("Translating $pagesLabel", 0.2f)
-        val translations = translator.translate(
-            texts = sources.map { it.second },
-            sourceLanguage = settings.sourceLanguage,
-            targetLanguage = settings.targetLanguage,
-            instructions = settings.instructions,
-            page = pageImage,
-            reasoning = settings.reasoning(provider.id),
-        )
-        // One answer per segment, or nothing: a short array used to put the
-        // source text into the translation, which looked translated but was
-        // not; an extra one would shift every following line.
-        if (translations.size != sources.size) {
-            error(
-                "The translator returned ${translations.size} segment(s) " +
-                    "for ${sources.size}; nothing was applied.",
+        var updated = project
+        var applied = 0
+        for ((index, chunk) in chunks.withIndex()) {
+            val share = 0.05f + 0.75f * index / chunks.size
+            onProgress("Sending to ${provider.label} (${index + 1}/${chunks.size})", share)
+            onProgress("Translating $pagesLabel (${index + 1}/${chunks.size})", share + 0.01f)
+            val translations = translator.translate(
+                texts = chunk.map { it.third },
+                sourceLanguage = settings.sourceLanguage,
+                targetLanguage = settings.targetLanguage,
+                instructions = settings.instructions,
+                page = pageImage,
+                reasoning = settings.reasoning(provider.id),
+            )
+            // One answer per segment, or nothing: a short array used to put the
+            // source text into the translation, which looked translated but was
+            // not; an extra one would shift every following line.
+            if (translations.size != chunk.size) {
+                error(
+                    "The translator returned ${translations.size} segment(s) " +
+                        "for ${chunk.size}; nothing was applied.",
+                )
+            }
+            for ((slot, target) in chunk.withIndex()) {
+                val (pageId, layerId, _) = target
+                updated = applyTranslation(updated, pageId, layerId, translations[slot])
+                applied++
+            }
+            onProgress(
+                "Applied $applied/${targets.size}",
+                0.05f + 0.75f * (index + 1) / chunks.size,
             )
         }
-
-        onProgress("Applying translations", 0.85f)
-        var cursor = 0
-        var updated = project
-        for (page in ordered) {
-            val text = page.text.map { layer ->
-                if (layer.source.isBlank() || (ids != null && layer.id !in ids)) {
-                    layer
-                } else {
-                    val translated = translations.getOrNull(cursor).orEmpty()
-                    cursor++
-                    layer.copy(translation = translated)
-                }
-            }
-            updated = replace(updated, page.copy(text = text, status = PageStatus.TRANSLATED))
-        }
+        // Mark every page that received a translation.
+        val touched = chunks.flatten().map { it.first }.toSet()
+        updated = updated.copy(
+            pages = updated.pages.map { page ->
+                if (page.id in touched) page.copy(status = PageStatus.TRANSLATED) else page
+            },
+        )
         onProgress("Applied to $pagesLabel", 1f)
         return updated
     }
+
+    /** One layer's translation, over the project as it stands now. */
+    private fun applyTranslation(project: Project, pageId: String, layerId: String, text: String): Project =
+        project.copy(
+            pages = project.pages.map { page ->
+                if (page.id != pageId) {
+                    page
+                } else {
+                    page.copy(
+                        text = page.text.map { layer ->
+                            if (layer.id == layerId) layer.copy(translation = text) else layer
+                        },
+                    )
+                }
+            },
+        )
 
     /**
      * Fills just the given textboxes and lays the result over the existing
@@ -611,6 +640,14 @@ class Pipeline(
     }
 
     companion object {
+        /**
+         * Segments per translation request. The provider answered 11 segments in
+         * 6 s and 25 in 33 s; 179 in one request (a whole chapter) ran past the
+         * 90 s read timeout, so the batch is split and each call stays well
+         * inside it.
+         */
+        private const val TRANSLATE_CHUNK = 30
+
         fun maskFromStrokes(width: Int, height: Int, strokes: List<Pair<Box, Float>>): Bitmap {
             val scale = TextMask.SCALE
             val mask = Bitmap.createBitmap(
