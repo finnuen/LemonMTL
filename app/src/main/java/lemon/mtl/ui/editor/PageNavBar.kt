@@ -83,6 +83,10 @@ fun PageNavBar(
     val last = count - 1
     var goTo by remember { mutableStateOf(false) }
     var value by remember(index) { mutableStateOf((index + 1).toString()) }
+    // Held progress is shared by the two end buttons: holding either one fills
+    // the ring on both, so the gesture reads the same whichever thumb reaches
+    // which end, and neither idle button carries a ring of its own.
+    var holdProgress by remember { mutableFloatStateOf(0f) }
 
     Box(
         modifier
@@ -109,44 +113,48 @@ fun PageNavBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HoldPageButton(
-            icon = Icons.Filled.FirstPage,
-            description = "First page (hold)",
-            enabled = index > 0,
-        ) { onSelect(0) }
-        PageButton(
-            icon = Icons.Filled.ChevronLeft,
-            description = "Previous page",
-            enabled = index > 0,
-            width = 88.dp,
-            iconSize = 22.dp,
-        ) { onSelect(index - 1) }
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable {
-                    value = (index + 1).toString()
-                    goTo = true
-                }
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-        ) {
-            Text(
-                "${index + 1}/$count",
-                style = LemonType.label,
-                color = colors.foreground,
-            )
-        }
-        PageButton(
-            icon = Icons.Filled.ChevronRight,
-            description = "Next page",
-            enabled = index < last,
-            width = 88.dp,
-            iconSize = 22.dp,
-        ) { onSelect(index + 1) }
-        HoldPageButton(
-            icon = Icons.Filled.LastPage,
-            description = "Last page (hold)",
-            enabled = index < last,
-        ) { onSelect(last) }
+                icon = Icons.Filled.FirstPage,
+                description = "First page (hold)",
+                enabled = index > 0,
+                progress = holdProgress,
+                onProgress = { holdProgress = it },
+            ) { onSelect(0) }
+            PageButton(
+                icon = Icons.Filled.ChevronLeft,
+                description = "Previous page",
+                enabled = index > 0,
+                width = 88.dp,
+                iconSize = 22.dp,
+            ) { onSelect(index - 1) }
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        value = (index + 1).toString()
+                        goTo = true
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    "${index + 1}/$count",
+                    style = LemonType.label,
+                    color = colors.foreground,
+                )
+            }
+            PageButton(
+                icon = Icons.Filled.ChevronRight,
+                description = "Next page",
+                enabled = index < last,
+                width = 88.dp,
+                iconSize = 22.dp,
+            ) { onSelect(index + 1) }
+            HoldPageButton(
+                icon = Icons.Filled.LastPage,
+                description = "Last page (hold)",
+                enabled = index < last,
+                progress = holdProgress,
+                onProgress = { holdProgress = it },
+            ) { onSelect(last) }
         }
         // The textbox outline switch lives here now, opposite the hide eye: a
         // dashed square, the same size as the page buttons' glyphs.
@@ -229,10 +237,11 @@ private fun HoldPageButton(
     icon: ImageVector,
     description: String,
     enabled: Boolean,
+    progress: Float,
+    onProgress: (Float) -> Unit,
     onClick: () -> Unit,
 ) {
     val colors = LocalLemon.current
-    var progress by remember { mutableFloatStateOf(0f) }
     Box(
         Modifier
             .width(30.dp)
@@ -248,9 +257,9 @@ private fun HoldPageButton(
                             val ticker = launch {
                                 while (true) {
                                     val fraction = (System.currentTimeMillis() - started) / HOLD_MS.toFloat()
-                                    progress = fraction.coerceIn(0f, 1f)
+                                    onProgress(fraction.coerceIn(0f, 1f))
                                     if (fraction >= 1f) {
-                                        progress = 0f
+                                        onProgress(0f)
                                         onClick()
                                         break
                                     }
@@ -264,7 +273,7 @@ private fun HoldPageButton(
                                 // and cancel the gesture; the ring must not stay
                                 // half filled on the new page.
                                 ticker.cancel()
-                                progress = 0f
+                                onProgress(0f)
                             }
                         }
                     },
