@@ -230,11 +230,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap
   design the user asked for. They are also **hold-to-jump** (`HoldPageButton`):
   2 s with a ring filling, and a tap does nothing, because a thumb aiming for
-  "next" kept landing on "last". A faint track ring is drawn on *both* end
-  buttons all the time, so the gesture is visible where it is needed and not
-  only under the finger. The counter opens the go-to dialog, and a page chosen
-  there fits to the screen (that is the one page change that does not keep the
-  zoom).
+  "next" kept landing on "last". The ring exists **only while the button is
+  held**: a permanent track on both ends read as a progress circle that was
+  already used, so an idle end button shows just its arrow. The counter opens
+  the go-to dialog, and a page chosen there fits to the screen (that is the one
+  page change that does not keep the zoom).
 - **Threading.** `ai/Threading.kt` maps High/Medium/Low/Off to a core count
   (capped at six); `ModelLoader` passes it to the TFLite interpreter and
   `OcrEngine` to the two ONNX sessions, and the pipeline reopens its engines

@@ -222,7 +222,7 @@ fun PageNavBar(
  * The jump-to-first/last buttons: hold for [HOLD_MS] while a ring fills, then
  * the jump happens once. A plain tap does nothing, so a thumb that grazes the
  * small end button while aiming for "next" cannot throw the reader to the end
- * of the chapter.
+ * of the chapter. The ring is drawn only while the hold is under way.
  */
 @Composable
 private fun HoldPageButton(
@@ -273,16 +273,18 @@ private fun HoldPageButton(
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(28.dp)) {
-            // The track sits on both buttons all the time, so the hold gesture
-            // is discoverable on first *and* last page; the arc fills on hold.
-            drawArc(
-                color = colors.mutedForeground.copy(alpha = if (enabled) 0.28f else 0.1f),
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                style = Stroke(width = 1.5.dp.toPx()),
-            )
+            // The ring exists only while the button is held. A permanent track
+            // on both end buttons read as a progress circle that was already
+            // used, which is not what an idle button should look like; the arc
+            // appears with the press and disappears on release.
             if (progress > 0f) {
+                drawArc(
+                    color = colors.mutedForeground.copy(alpha = 0.28f),
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = Stroke(width = 1.5.dp.toPx()),
+                )
                 drawArc(
                     color = colors.primary,
                     startAngle = -90f,
