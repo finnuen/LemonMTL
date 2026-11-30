@@ -8,6 +8,66 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.41 — pick the model, and a label over two backgrounds is read
+
+- **Detection and OCR are selectable.** *Settings → Pipeline → Models* offers a
+  model per stage, with a line saying what it finds and what it does not, and
+  the licence its weights carry. Only the files of the model you pick are
+  counted as missing, so switching to a smaller reader downloads only that.
+  Three newcomers: **AnimeText YOLO12L** for detection and **Manga OCR
+  CharSpot** in two sizes for OCR.
+- **AnimeText YOLO12L** finds text blocks only — no bubbles, panels, sound
+  effects or instance masks — and reads small or slanted print the layout model
+  misses. Fills follow the lettering inside each box; a balloon is framed as a
+  plain box. Its weights are GPL-3.0.
+- **Manga OCR CharSpot** spots every character, classifies it and returns a
+  learned reading order, with no decoder: one crop is one pass. Nano is under
+  7 MB and a seventh of the size of the 42 MB small model. Japanese only, and
+  CC BY-NC-SA 4.0. Both new models are downloaded on request and never bundled.
+- **A drawn line is never painted out.** The mask is closed before it is filled,
+  which can bridge lettering into a panel border or an inset frame the text
+  touches, and the fill then erased that segment. Cells that are part of a thin
+  dark run are now cleared from the mask, measured at page resolution, so a
+  frame survives a label sitting on it.
+- **A dense text box is masked as a box and painted with its paper.** A box
+  whose lettering covers most of it has no background left to sample: the ring
+  sees two backgrounds, the interior sees the ink, and the model given a
+  mostly-masked patch invents mush — which is what smeared the inset label on
+  the test page. Such a box now masks its whole rectangle (the thin-line pass
+  still keeps a border it sits on) and the fill takes the brightest third of the
+  box, using it when it is one flat colour — white paper, on a manga page. A box
+  over dark artwork finds its own lettering there instead, the sample is not
+  flat, and it keeps its route to the model.
+- **The ink test makes a second attempt** with a per-cell paper estimate before
+  giving up on a box. Measured on the same label it moved 70.9 % to 70.7 %, so
+  it is a second chance, not the fix — the paper fill above is.
+- **The rotated path agrees with the upright one** on what a drawn line is.
+- Detection logs how a box's mask was decided, so a mis-fill can be traced
+  without guessing.
+
+## 1.39 — a stricter flat-fill, and the arrow stays
+
+- **Flatness is judged by outliers, not by a deviation.** The per-channel median
+  and its MAD, the 90th percentile and the share of pixels far from the median
+  now decide whether a sample is paper, a smooth gradient or a screentone; a
+  balloon tolerates 3 % outliers and a text box 1 %. A sparse tone whose dots
+  are under a tenth of the sample no longer reads as flat paper.
+- **An arrow beside lettering is no longer masked.** A long, thin component is
+  a drawn line, and the ratio that decides was measured on the page: 2.5 keeps
+  the glyphs and drops the shaft.
+- **A dense box uses its lettering mask** instead of the model's block, so the
+  dotted tone around 踏む keeps its texture.
+
+## 1.38 — the hold ring fills on both end buttons
+
+- The ring for the hold-to-jump page arrows now fills on whichever end button is
+  held, instead of only on the one pressed.
+
+## 1.37 — the hold ring appears only while it is held
+
+- An idle end button shows just its arrow again. The progress ring used to sit
+  there permanently, which read as a control that had already been used.
+
 ## 1.36 — one download indicator, and a transfer that resumes
 
 - **One progress bar per download.** The project page's banner is the

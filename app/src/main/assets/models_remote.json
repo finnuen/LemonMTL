@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/",
-  "total": 337366825,
+  "total": 494239010,
   "models": [
     {
       "file": "layout.tflite",
@@ -11,6 +11,17 @@
       ],
       "bytes": 137355292,
       "sha256": "97745889d02c92e3b538d16ecefc5ab7db4b5b2afb93048ab0e6fa3a414175d9"
+    },
+    {
+      "file": "animetext_yolo12l.onnx",
+      "label": "AnimeText",
+      "stages": [
+        "detection"
+      ],
+      "bytes": 105843236,
+      "sha256": "a5bf575476d244bd5e7f31fe3a4bfa94f7188c89befda104f0c878b98b31cc24",
+      "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
+      "path": "yolo12l_animetext/model.onnx"
     },
     {
       "file": "hayai_prefill_int4.onnx",
@@ -31,6 +42,50 @@
       "bytes": 87780429,
       "sha256": "912ac589f2e537295be6a57b84dce64950a2f67b2c92125b665aea9bf543a930",
       "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx"
+    },
+    {
+      "file": "charspot_small.onnx",
+      "label": "CharSpot",
+      "stages": [
+        "ocr"
+      ],
+      "bytes": 43992111,
+      "sha256": "05fb79760f8e3dbc989b61f23a34c46b511818a2166573ce7e41d994f4403843",
+      "repo": "muscgab/manga-ocr-charspot-small",
+      "path": "model.onnx"
+    },
+    {
+      "file": "charspot_small_vocab.json",
+      "label": "CharSpot",
+      "stages": [
+        "ocr"
+      ],
+      "bytes": 62244,
+      "sha256": "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5",
+      "repo": "muscgab/manga-ocr-charspot-small",
+      "path": "vocab.json"
+    },
+    {
+      "file": "charspot_nano.onnx",
+      "label": "CharSpot",
+      "stages": [
+        "ocr"
+      ],
+      "bytes": 6926056,
+      "sha256": "f4fc3f4d59f982f050dd4f57bde0e8d7335041a224c3813a5dfbc20c34b0e28c",
+      "repo": "muscgab/manga-ocr-charspot-nano",
+      "path": "model.onnx"
+    },
+    {
+      "file": "charspot_nano_vocab.json",
+      "label": "CharSpot",
+      "stages": [
+        "ocr"
+      ],
+      "bytes": 48538,
+      "sha256": "9f1059427b54216c869dbf1244157f86bef74b1a0061c46a6001402c6f0c1dbf",
+      "repo": "muscgab/manga-ocr-charspot-nano",
+      "path": "vocab.json"
     }
   ]
 }

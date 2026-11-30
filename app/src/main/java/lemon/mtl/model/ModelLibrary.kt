@@ -46,6 +46,10 @@ object ModelLibrary {
         val sha256: String,
         /** A Hugging Face repo to use instead of the manifest's shared base. */
         val repo: String = "",
+        /** The path inside [repo] when the local name differs from it. */
+        val path: String = "",
+        /** A full URL prefix that replaces Hugging Face entirely. */
+        val base: String = "",
     )
 
     @Serializable
@@ -64,6 +68,8 @@ object ModelLibrary {
         val bytes: Long = 0,
         val sha256: String = "",
         val repo: String = "",
+        val path: String = "",
+        val base: String = "",
     )
 
     private const val INDEX = "models_remote.json"
@@ -113,6 +119,8 @@ object ModelLibrary {
                             it.bytes,
                             it.sha256,
                             it.repo,
+                            it.path,
+                            it.base,
                         )
                     }
                     loaded = true
@@ -126,16 +134,15 @@ object ModelLibrary {
 
     fun all(): List<Entry> = entries
 
-    /** The files this install still needs. */
-    fun missing(): List<Entry> = entries.filter { fileFor(it.file) == null }
+    /** The entries among [names]: the files the selected models need. */
+    fun entriesNamed(names: Collection<String>): List<Entry> =
+        entries.filter { entry -> entry.file in names }
 
-    fun missingBytes(): Long = missing().sumOf { it.bytes }
+    /** The files among [names] this install still needs. */
+    fun missing(names: Collection<String>): List<Entry> =
+        entriesNamed(names).filter { fileFor(it.file) == null }
 
-    /** The files the given stages need, whether downloaded or not. */
-    fun requiredFor(stages: Collection<Stage>): List<Entry> {
-        val names = stages.map { it.name.lowercase() }.toSet()
-        return entries.filter { entry -> entry.stages.any { it in names } }
-    }
+    fun missingBytes(names: Collection<String>): Long = missing(names).sumOf { it.bytes }
 
     /** The downloaded file for [file], or null when it has not arrived. */
     fun fileFor(file: String): File? {
@@ -204,15 +211,19 @@ object ModelLibrary {
     }
 
     /**
-     * The full Hugging Face URL for [entry]: its own repo, or the shared base.
+     * The full URL for [entry]: its own base when it names one (AnimeText is
+     * gated on Hugging Face and is served from ModelScope, which mirrors the
+     * same weights), else its own Hugging Face repo, else the shared base.
      * `?download=true` is required for a `.json` file such as the tokenizer;
      * without it the resolve endpoint answers 404 instead of the bytes.
      */
     private fun url(entry: Entry): String {
-        val raw = if (entry.repo.isBlank()) {
-            base.trimEnd('/') + "/" + encodePath(entry.file)
-        } else {
-            "https://huggingface.co/" + entry.repo + "/resolve/main/" + encodePath(entry.file)
+        val path = entry.path.ifBlank { entry.file }
+        val raw = when {
+            entry.base.isNotBlank() -> entry.base.trimEnd('/') + "/" + encodePath(path)
+            entry.repo.isNotBlank() ->
+                "https://huggingface.co/" + entry.repo + "/resolve/main/" + encodePath(path)
+            else -> base.trimEnd('/') + "/" + encodePath(path)
         }
         return "$raw?download=true"
     }

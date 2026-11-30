@@ -47,9 +47,12 @@ class Pipeline(
         val fraction: Float,
     )
 
-    private var detector: LayoutDetector? = null
-    private var detectorThresholds: String? = null
-    private var ocr: OcrEngine? = null
+    private var detector: PageDetector? = null
+    /** The detector's model id and thresholds the cached instance was built with. */
+    private var detectorKey: String? = null
+    private var ocr: PageOcr? = null
+    /** The OCR model id the cached reader was built with. */
+    private var ocrKey: String? = null
     private var inpaint: InpaintEngine? = null
     /** Thread count the cached interpreters were opened with; -1 until set. */
     private var engineThreads = -1
@@ -70,35 +73,65 @@ class Pipeline(
         ocr?.close()
         inpaint?.close()
         detector = null
-        detectorThresholds = null
+        detectorKey = null
         ocr = null
+        ocrKey = null
         inpaint = null
         engineThreads = threads
         engineFlatFill = flatFill
     }
 
     /**
-     * Detection thresholds are read from Settings each run; a changed slider
-     * rebuilds the detector instead of silently keeping the old ones.
+     * The detection model and thresholds are read from Settings each run; a
+     * changed slider or a different model rebuilds the detector instead of
+     * silently keeping the old one.
      */
-    private fun detector(): LayoutDetector {
-        val key = "${settings.textThreshold}/${settings.bubbleThreshold}/${settings.panelThreshold}"
+    private fun detector(): PageDetector {
+        val choice = StageModels.detector(settings.detectorModel)
+        val key = "${choice.id}/${settings.textThreshold}/" +
+            "${settings.bubbleThreshold}/${settings.panelThreshold}"
         val current = detector
-        if (current != null && detectorThresholds == key) return current
+        if (current != null && detectorKey == key) return current
         current?.close()
-        val created = LayoutDetector(
-            context,
-            settings.textThreshold,
-            settings.bubbleThreshold,
-            settings.panelThreshold,
-            engineThreads,
-        )
+        val created: PageDetector = when (choice.kind) {
+            ModelKind.ANIMETEXT -> AnimeTextDetector(engineThreads)
+            else -> LayoutDetector(
+                context,
+                settings.textThreshold,
+                settings.bubbleThreshold,
+                settings.panelThreshold,
+                engineThreads,
+            )
+        }
+        PipelineLog.line("detector: ${choice.name}")
         detector = created
-        detectorThresholds = key
+        detectorKey = key
         return created
     }
 
-    private fun ocr(): OcrEngine = ocr ?: OcrEngine(context, engineThreads).also { ocr = it }
+    /** The OCR model is read the same way: a different reader is a new instance. */
+    private fun ocr(): PageOcr {
+        val choice = StageModels.ocr(settings.ocrModel)
+        val current = ocr
+        if (current != null && ocrKey == choice.id) return current
+        current?.close()
+        val created: PageOcr = when (choice.kind) {
+            ModelKind.CHARSPOT -> CharSpotOcr(
+                file = choice.files.first { it.endsWith(".onnx") },
+                vocabFile = choice.files.first { it.endsWith(".json") },
+                vocabPad = choice.vocabPad,
+                budgetCells = choice.budgetCells,
+                name = choice.name,
+                threads = engineThreads,
+            )
+
+            else -> OcrEngine(context, engineThreads)
+        }
+        PipelineLog.line("ocr: ${choice.name}")
+        ocr = created
+        ocrKey = choice.id
+        return created
+    }
 
     private fun inpaint(): InpaintEngine = inpaint ?: InpaintEngine(
         context,
@@ -242,10 +275,10 @@ class Pipeline(
             when (phase) {
                 // Opening the interpreters is the first tenth of the stage; the
                 // pass count is what the rest of the bar measures.
-                LayoutDetector.Phase.LOADING ->
+                DetectPhase.LOADING ->
                     onProgress(0.1f * done / over, "Loading model ($done/$total)")
 
-                LayoutDetector.Phase.PASSES ->
+                DetectPhase.PASSES ->
                     onProgress(0.1f + 0.9f * done / over, "Detecting ${page.label} ($done/$total)")
             }
         }
@@ -638,8 +671,9 @@ class Pipeline(
         ocr?.close()
         inpaint?.close()
         detector = null
-        detectorThresholds = null
+        detectorKey = null
         ocr = null
+        ocrKey = null
         inpaint = null
     }
 

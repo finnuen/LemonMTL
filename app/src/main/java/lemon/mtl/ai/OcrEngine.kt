@@ -50,9 +50,9 @@ import kotlin.math.sqrt
 class OcrEngine(
     private val context: Context,
     private val threads: Int,
-) {
+) : PageOcr {
 
-    data class Result(val text: String, val millis: Long)
+    override val name: String = "Hayai OCR v2.7 Supernova"
 
     private var environment: OrtEnvironment? = null
     private var prefillSession: OrtSession? = null
@@ -98,14 +98,14 @@ class OcrEngine(
      * [onProgress] receives the share of crops read so far, from 0 to 1. Inside
      * a batch it follows the token loop, so a slow line still moves the bar.
      */
-    suspend fun recognizePage(
+    override suspend fun recognizePage(
         source: Bitmap,
         boxes: List<Box>,
-        onProgress: (Float) -> Unit = {},
-    ): List<Result> =
+        onProgress: (Float) -> Unit,
+    ): List<OcrResult> =
         withContext(Dispatchers.Default) {
             if (boxes.isEmpty()) return@withContext emptyList()
-            val results = ArrayList<Result>(boxes.size)
+            val results = ArrayList<OcrResult>(boxes.size)
             // A batch that fails after reporting its own share falls back to
             // reading the same crops one at a time from the chunk's start; the
             // guard keeps the bar from slipping backwards in that case.
@@ -158,7 +158,7 @@ class OcrEngine(
         source: Bitmap,
         boxes: List<Box>,
         onProgress: (Float) -> Unit = {},
-    ): List<Result> {
+    ): List<OcrResult> {
         val started = System.currentTimeMillis()
         val crops = boxes.map { crop(source, it) }
         try {
@@ -364,7 +364,7 @@ class OcrEngine(
                         "ocr batch=$count ${crops[index].width}x${crops[index].height} " +
                             "grid=${targets[index].nh}x${targets[index].nw} -> '$text'",
                     )
-                    Result(text, elapsed)
+                    OcrResult(text, elapsed)
                 }
             } finally {
                 for (tensor in tensors) runCatching { tensor.close() }
@@ -398,7 +398,7 @@ class OcrEngine(
             }
         }
     }
-    private fun recognizeOnce(source: Bitmap, box: Box, started: Long): Result {
+    private fun recognizeOnce(source: Bitmap, box: Box, started: Long): OcrResult {
         val crop = crop(source, box)
         val maxPatches = selectMaxPatches(crop.height, crop.width)
         val target = naflexTargetSize(crop.height, crop.width, maxPatches)
@@ -548,7 +548,7 @@ class OcrEngine(
                 "ocr ${crop.width}x${crop.height} grid=${nh}x$nw backend=CPU " +
                     "${pieces.size} tokens -> '$text'",
             )
-            return Result(text, System.currentTimeMillis() - started)
+            return OcrResult(text, System.currentTimeMillis() - started)
         } finally {
             for (tensor in tensors) runCatching { tensor.close() }
             runCatching { last?.close() }
@@ -808,7 +808,7 @@ class OcrEngine(
         return stripped
     }
 
-    fun close() {
+    override fun close() {
         runCatching { prefillSession?.close() }
         runCatching { decodeSession?.close() }
         prefillSession = null

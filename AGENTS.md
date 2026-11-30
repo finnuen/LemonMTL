@@ -98,8 +98,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 |---|---|
 | `app/build.gradle.kts` | version (both fields), Gemini key injection, output name, `noCompress` for models and fonts |
 | `assets/models` | LaMa ONNX, the Hayai tokenizer and position table; read from the APK, never copied. The detection graph and the two Hayai ONNX graphs are downloaded — see `ModelLibrary` |
-| `assets/models_remote.json` | the downloaded files' names, sizes and SHA-256, validated by `tools/build_model_manifest.mjs`; each entry may name its own Hugging Face repo |
+| `assets/models_remote.json` | the downloaded files' names, sizes and SHA-256, validated by `tools/build_model_manifest.mjs`; each entry may name its own Hugging Face repo (`repo` + `path`) or a mirror (`base`) |
 | `model/ModelLibrary.kt` | downloads those models into `Lemon MTL/Models`, verifies size and hash, reports what is missing |
+| `ai/StageModels.kt` | the selectable detection and OCR models: id, stage, engine kind, files, note, licence; the Settings dropdowns and the download check read it |
+| `ai/PageDetector.kt`, `ai/PageOcr.kt` | the two seams `Pipeline` builds against, and the result types they return |
+| `ai/AnimeTextDetector.kt` | YOLO12 text-block detection: letterbox, box decode, NMS |
+| `ai/CharSpotOcr.kt` | character-spotting OCR: grid preprocessing and the vocabulary read-back |
 | `model/Scene.kt` | `Project`, `Page`, `Region`, `TextLayer`, `Typography`; `TextLayer.autoFrame` decides balloon-fitting |
 | `model/KoharuFonts.kt` | koharu family/weight/italic ↔ bundled face; CJK falls back to Adobe Heiti, unknown Latin to CC Wild Words |
 | `model/FontLibrary.kt` | the font library: the dataset index, search, on-demand download into `Lemon MTL/Fonts/`, preview cache, `revision` the canvas watches |
@@ -150,9 +154,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `finnuen/lemon-mtl-models`; the two Hayai ONNX graphs (INT4 prefill, INT8
   decode; 200 MB) come from
   `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`. `assets/models_remote.json`
-  is the index — name, label, size, SHA-256, the stages that need it, and an
-  optional repo — and `ModelLibrary` downloads the missing files the first time
-  a run needs them. Files are named by content (`layout-97745889.tflite`,
+  is the index — name, label, size, SHA-256, the stages that need it, and where
+  it comes from (`repo` + `path` for Hugging Face, or a full `base` URL for a
+  mirror) — and `ModelLibrary` downloads the missing files the first time a run
+  needs them. Files are named by content (`layout-97745889.tflite`,
   `hayai_prefill_int4-bd20e4da.onnx`), so a newer model is a different name and
   nothing silently overwrites. The upstream OCR repo has replaced its files
   once already (the old catalog still listed 137,923,271 bytes for a prefill
@@ -161,12 +166,44 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   moves. `ModelLoader` maps the downloaded `layout.tflite`;
   `OcrEngine` opens the downloaded ONNX graphs directly and reads the
   tokenizer/position table from the APK.
+  **Detection and OCR are selectable, inpainting is not.** `ai/StageModels.kt`
+  is the one list of choices: each names its id (stored in preferences),
+  stage, display name, the manifest files it needs, what it is good at and its
+  licence. `Pipeline` switches on the choice's `kind` to build the engine, so
+  adding a model is a choice, its manifest entries and a branch — nothing else.
+  `PageDetector`/`PageOcr` are the seams; `LayoutDetector` and `OcrEngine` are
+  the default implementations, not the only ones.
+  - **AnimeText YOLO12L** (`AnimeTextDetector`, `deepghs/AnimeText_yolo`)
+    finds text blocks only: no bubbles, panels, sound effects or instance
+    masks. The fill then runs from the ink inside each box, and a balloon is
+    drawn as a plain box because there is no `BUBBLE` region. It is served from
+    **ModelScope**, not Hugging Face: the HF repo is gated (`gated: auto`) and
+    answers 403 to an unauthenticated fetch. The graph takes a dynamic square
+    input and returns `[1, 5, anchors]`, so the letterbox inverse and the NMS
+    live in the app; one pass at half the page's longest side, clamped to
+    640..1280. Score threshold 0.40 — 0.25 let a 0.27 false box over artwork in.
+    **Its weights are GPL-3.0**, which is why they are downloaded and never
+    bundled.
+  - **Manga OCR CharSpot** (`CharSpotOcr`, `muscgab/manga-ocr-charspot-*`)
+    spots characters and returns a learned reading order, with no decoder: one
+    crop is one session call. Its ONNX holds the whole pipeline (boxes, NMS,
+    furigana removal, ordering), so the app only preprocesses — the crop scaled
+    to the largest 14 px grid inside the cell budget, padded with the median of
+    its own border, raw 0-255 — and reads `ids` back through the vocabulary.
+    `vocabPad` is the `n_cls` from its `config.json`: the character list is
+    padded with blanks to that length and the tate-chu-yoko `!?` glyphs follow,
+    so an id above the list is only readable if the padding length is known.
+    Japanese only, and **CC BY-NC-SA 4.0**, so it too is downloaded, not
+    bundled. The two variants differ in size and cell budget (256 small,
+    196 nano), nothing else.
   The app must stay **usable without them**: pages, text boxes, fonts, strokes,
   imports and exports never touch a model, and the project page's banner says so.
   A run calls `ensureModelsFor` first (progress in its own activity, in the
   foreground service); on a metered connection that waits for the confirmation
   dialog, and a refusal stops the run with an explanation instead of spending
-  ~337 MB silently. The banner's X hides it for that launch only.
+  the download silently. Only the **selected** models' files are counted as
+  missing — switching the dropdown changes the banner at once — and the banner's
+  X hides it for that launch only.
   **A banner download is not project work.** It runs in the view model, so it
   survives opening and closing a project: `openProject` keeps its activity
   entry (the editor strip shows it, with Stop), and `closeProject` calls
@@ -971,6 +1008,41 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   frame, so a rotated custom box is masked where its glyphs are. A box with no
   strokes returns null and the caller leaves the page alone — masking the whole
   box was the white rectangle in the free-text report.
+- **A box that straddles two backgrounds is not separated by finding a better
+  background.** 18.jpg's inset label sits on screentone above and plain paper
+  below; the ring median lands between the two and flags the paper as ink too
+  (70.9 %). `stampBoxInk` makes a second attempt with a per-cell paper estimate
+  (`localPaper`, the brightest luma within `INK_WINDOW` = 8 half-scale cells) —
+  measured, it gives 70.7 %, so it is kept as a cheap second chance and **not**
+  as the answer. The reason is the sample itself: at half page scale with a 3×3
+  average, three lines of large lettering blur into a grey mush where nothing
+  separates, and the box's ink genuinely is most of it. The answer is in the
+  fill, not the mask (see the next bullet), and a box whose ink overflows
+  `INK_MAX_FRACTION` still falls back to the instance block. The rotated path
+  makes the same attempt and uses the same 2.5 long-thin ratio — the two must
+  always agree.
+- **A dense box is masked as a box and painted with its paper.** `stampBoxInk`
+  answers with a verdict, not a boolean: stamped, no strokes of its own, or
+  **indistinct** — the case where the ink test cannot separate the lettering at
+  all (anchored on 70.9 % of the box). An indistinct box masks its **whole
+  rectangle** (`stampBoxRect`) instead of the model's coarse plane, and the
+  thin-line pass afterwards still removes a frame the box sits on. Then
+  `fillFlatBoxes`, after the ring and the interior both fail to read as one
+  colour, samples the **brightest third** of the box (`PAPER_SHARE`) and fills
+  the mask with it when that sample passes the same outlier test. Dense
+  lettering covers most of its box, so the paper is what is left at the top of
+  the luma range; LaMa given a mostly-masked patch invents mush, which is what
+  smeared the 18.jpg label. The tightness test is the guard: a box over dark
+  artwork has its brightest pixels in the lettering itself, the sample is not
+  flat, and the box keeps its route to the model.
+- **A drawn line is never masked.** Dilation can bridge lettering into a panel
+  border or an inset frame the text touches, and the fill then paints that
+  segment out (the right-hand inset of 18.jpg lost its top border where the
+  label sat on it). `withoutThinLines` runs after the dilation, at **page
+  resolution** — a frame is 3-4 px thick where a glyph stroke is 6-10, and at
+  half scale the two overlap — and clears mask cells whose page pixel is dark
+  (`LINE_LUMA` 160) in a run of at least `LINE_RUN` (24 px) along one axis and at
+  most `LINE_THICK` (4 px) across the other.
 - **Only the text mask is inpainted by default.** The page mask is the union of
   the text instance masks (balloon text reduced to its ink), so a bubble's white
   interior stays as context for LaMa. That context is what makes the fill come
@@ -1198,6 +1270,19 @@ settings screen, the model picker and the per-provider storage are driven off
 `Provider.entries`. A service with a different wire format needs a class
 implementing `Translator` and a branch in `Translation.create`.
 
+**A new selectable model** — three steps, in this order:
+1. its manifest entry (or entries) in `assets/models_remote.json`, with size and
+   SHA-256 read from the file itself, then `node tools/build_model_manifest.mjs`
+   — it fails if `StageModels.kt` names a file the index does not have;
+2. a `ModelChoice` in `ai/StageModels.kt`: id, stage, `kind`, name, the files, a
+   note that says what it is good at *and what it lacks*, and the licence;
+3. a branch in `Pipeline.detector()` or `Pipeline.ocr()` on the new `ModelKind`,
+   returning a class that implements `PageDetector` or `PageOcr`.
+Nothing else: the Settings dropdown, the missing-model count and the download
+list are driven off the choice. A choice that needs tuning knobs of its own
+(`vocabPad`, `budgetCells`) gets them as documented fields there, never as a
+constant inside the engine.
+
 ## Do not edit
 
 - `app/src/main/assets/models/lama_512_int8.onnx`,
@@ -1231,7 +1316,37 @@ implementing `Translator` and a branch in `Translation.create`.
   rotated SFX like 18.jpg's `戻る力` is neither OCR'd, translated nor filled by
   a page run. Turning ONO regions into `SOUND_EFFECT` layers is the next step;
   it needs a tighter box than the region and a decision about adding three or
-  four SFX segments to every page's translation.
+  four SFX segments to every page's translation. AnimeText does return those
+  banners as boxes — and would then OCR and translate a stylised SFX as if it
+  were dialogue, which is why the choice is a choice.
+- **A balloon is only as good as the detector that found it.** AnimeText has no
+  bubbles, so with it selected the *merged seam* debt disappears but so does the
+  balloon frame: every box frames itself, and the flat-fill passes lose the
+  polygon they clip to. The principled fix for both is a dedicated bubble model
+  (koharu 0.83.5 carries `speech_bubble_yolo11n` and
+  `comic_text_bubble_detector`), which would also let a text box be classified
+  as "in a bubble" instead of by how flat its background is.
+- The AnimeText weights are **GPL-3.0** and the CharSpot weights **CC BY-NC-SA
+  4.0**, while this app is Apache-2.0. They are downloaded on request and never
+  bundled, which is the only thing that keeps that combination defensible; do
+  not copy either graph into `assets/`.
+- CharSpot is **Japanese only** and has no language field to check against: it
+  will read a Korean or Chinese box as confidently as a Japanese one. Its
+  reading order is the model's, so a box the detector cut in two comes back as
+  two lines, not one.
+- AnimeText runs one pass at half the page's longest side (640..1280). It reads
+  a 1,600 px page well at 800, but a very large scan loses small print, where
+  the layout model's seven tiled passes at 528 still find it. No tiling and no
+  benchmark yet.
+- A paper-filled dense box leaves a thin LaMa tile around its edge: the mask is
+  dilated after the block is stamped, so a rim a couple of pixels wide survives
+  the fill's own pad and still reaches the model. Harmless where it was seen
+  (the tile repaints the box's outline), but the honest fix is to clear the
+  dilated rim when a box is paper-filled instead of leaving it to the model.
+- The paper fill loses a screentone under a dense box on tone: the brightest
+  third of such a box is the paper between the dots, so the fill is white and
+  the dots under the lettering are gone. Rebuilding them needs the tile to be
+  given the tone rather than the paper.
 - Swiping the app from Recents cancels the run by design and `onTaskRemoved`
   stops the service; Home and screen-off keep it running. Moving the pipeline
   into the service would let it survive a swipe, but the UI would then have to

@@ -97,6 +97,10 @@ data class SettingsState(
     val textThreshold: Float = 0.25f,
     val bubbleThreshold: Float = 0.5f,
     val panelThreshold: Float = 0.4f,
+    /** Which detection model the pipeline builds; an id from [lemon.mtl.ai.StageModels]. */
+    val detectorModel: String = "",
+    /** Which OCR model the pipeline builds; an id from [lemon.mtl.ai.StageModels]. */
+    val ocrModel: String = "",
     val threadMode: ThreadMode = ThreadMode.HIGH,
     val fontStack: List<String> = Fonts.STACK,
     val brushSize: Float = 48f,

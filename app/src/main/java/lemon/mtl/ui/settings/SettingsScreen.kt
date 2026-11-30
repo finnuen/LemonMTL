@@ -52,7 +52,9 @@ import lemon.mtl.model.Fonts
 import lemon.mtl.model.FontCatalog
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.Provider
+import lemon.mtl.ai.ModelChoice
 import lemon.mtl.ai.Reasoning
+import lemon.mtl.ai.StageModels
 import lemon.mtl.ai.Threading
 import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Languages
@@ -940,10 +942,54 @@ private fun PipelineSection(settings: SettingsState, update: ((SettingsState) ->
         Divider()
         Spacer(Modifier.height(10.dp))
         Text("Models", style = LemonType.label, color = colors.foreground)
-        Spacer(Modifier.height(6.dp))
-        ModelLine("Detection", "Koharu Layout RF-DETR Seg 2XL (528 px)")
-        ModelLine("OCR", "Hayai OCR v2.7 Supernova")
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "What the pipeline runs. A model downloads the first time a stage needs it; " +
+                "the project list says how much is still missing.",
+            style = LemonType.small,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text("Detection", style = LemonType.small, color = colors.foreground)
+        Spacer(Modifier.height(4.dp))
+        val detector = StageModels.detector(settings.detectorModel)
+        DropdownField(
+            value = detector.name,
+            options = StageModels.DETECTORS.map { it.id to it.name },
+            modifier = Modifier.fillMaxWidth(),
+            onSelect = { id -> update { it.copy(detectorModel = id) } },
+        )
+        Spacer(Modifier.height(4.dp))
+        ModelNote(detector)
+        Spacer(Modifier.height(10.dp))
+        Text("OCR", style = LemonType.small, color = colors.foreground)
+        Spacer(Modifier.height(4.dp))
+        val reader = StageModels.ocr(settings.ocrModel)
+        DropdownField(
+            value = reader.name,
+            options = StageModels.OCRS.map { it.id to it.name },
+            modifier = Modifier.fillMaxWidth(),
+            onSelect = { id -> update { it.copy(ocrModel = id) } },
+        )
+        Spacer(Modifier.height(4.dp))
+        ModelNote(reader)
+        Spacer(Modifier.height(10.dp))
         ModelLine("Inpainting", "LaMa Manga (512 px)")
+    }
+}
+
+/** What the selected model is good at, and the licence its weights carry. */
+@Composable
+private fun ModelNote(choice: ModelChoice) {
+    val colors = LocalLemon.current
+    Text(choice.note, style = LemonType.tiny, color = colors.mutedForeground)
+    if (choice.licence.isNotBlank()) {
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Weights: ${choice.licence}",
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+        )
     }
 }
 

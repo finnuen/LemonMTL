@@ -49,22 +49,9 @@ class LayoutDetector(
     private val bubbleThreshold: Float,
     private val panelThreshold: Float,
     private val threads: Int,
-) {
+) : PageDetector {
 
-    data class Result(
-        val regions: List<Region>,
-        val texts: List<TextLayer>,
-        val mask: Bitmap?,
-        val maskScale: Float,
-        val millis: Long,
-    )
-
-    /**
-     * What a detection progress callback is reporting. The interpreters are
-     * opened once per process and can cost seconds, so they get a phase of
-     * their own instead of leaving the bar at zero.
-     */
-    enum class Phase { LOADING, PASSES }
+    override val name: String = "Koharu Layout RF-DETR Seg 2XL"
 
     private data class Hit(
         val label: Int,
@@ -185,11 +172,11 @@ class LayoutDetector(
      * completes. The passes run on a pool, so the callback is serialised: it
      * can arrive from any worker and the caller updates shared UI state.
      */
-    fun detect(
+    override fun detect(
         source: Bitmap,
-        isCancelled: () -> Boolean = { false },
-        onProgress: (Phase, Int, Int) -> Unit = { _, _, _ -> },
-    ): Result {
+        isCancelled: () -> Boolean,
+        onProgress: (DetectPhase, Int, Int) -> Unit,
+    ): DetectionResult {
         val started = System.currentTimeMillis()
         // A run stopped between pages must not open a 131 MB model for passes
         // nobody will see, and a stop during the passes must not let the page
@@ -198,7 +185,7 @@ class LayoutDetector(
         val passes = passesFor(source)
         val progressLock = Any()
         val pool = runnersFor(passes.size) { opened, total ->
-            synchronized(progressLock) { onProgress(Phase.LOADING, opened, total) }
+            synchronized(progressLock) { onProgress(DetectPhase.LOADING, opened, total) }
         }
         val hits = java.util.Collections.synchronizedList(ArrayList<Hit>(passes.size * 24))
         val timings = LongArray(passes.size)
@@ -227,7 +214,7 @@ class LayoutDetector(
                         val done = completed.incrementAndGet()
                         if (!isCancelled()) {
                             synchronized(progressLock) {
-                                onProgress(Phase.PASSES, done, totalPasses)
+                                onProgress(DetectPhase.PASSES, done, totalPasses)
                             }
                         }
                     }
@@ -250,7 +237,7 @@ class LayoutDetector(
                     hits += angledTextHits(angledRunner, source, degrees)
                     if (!isCancelled()) {
                         synchronized(progressLock) {
-                            onProgress(Phase.PASSES, passes.size + index + 1, totalPasses)
+                            onProgress(DetectPhase.PASSES, passes.size + index + 1, totalPasses)
                         }
                     }
                 }
@@ -398,7 +385,7 @@ class LayoutDetector(
                 "bubbles=${bubbleRegions.size} panels=${panels.size} ono=${onomatopoeia.size} " +
                 "mask=${maskMillis}ms total=${millis}ms",
         )
-        return Result(
+        return DetectionResult(
             regions = regions,
             texts = linked,
             mask = mask,
@@ -659,7 +646,7 @@ class LayoutDetector(
 
     private fun sigmoid(value: Float): Float = 1f / (1f + exp(-value))
 
-    fun close() {
+    override fun close() {
         for (runner in runners) runner.close()
         runners.clear()
     }
@@ -702,6 +689,19 @@ object TextMask {
 
     /** Ink is a cell whose 3x3 average luma is this far from the box background. */
     private const val INK_DELTA = 26
+    /** `stampBoxInk` found strokes and wrote them into the mask. */
+    private const val INK_STAMPED = 1
+    /** The box has no strokes of its own; the model's instance plane is the mask. */
+    private const val INK_NONE = 0
+    /** The ink test cannot separate the lettering: mask the box, fill it with paper. */
+    private const val INK_INDISTINCT = 2
+    /** How far the local paper search looks, in half-scale cells (16 page px). */
+    private const val INK_WINDOW = 8
+    /** A cell this dark can be part of a drawn line. */
+    private const val LINE_LUMA = 160
+    /** A dark run this long along one axis, no thicker than [LINE_THICK] across, is a line. */
+    private const val LINE_RUN = 24
+    private const val LINE_THICK = 4
     /**
      * The most of a box that may count as ink. It rejects a blank patch of tone,
      * which would otherwise light up all over — but the limit is 0.7, not 0.5:
@@ -776,7 +776,7 @@ object TextMask {
             // instance block stays as the fallback for a box whose ink cannot be
             // separated from its background (a busy or noisy patch).
             if (source != null && pagePixels != null) {
-                val inked = stampBoxInk(
+                when (stampBoxInk(
                     pagePixels,
                     source.width,
                     source.height,
@@ -785,10 +785,26 @@ object TextMask {
                     width,
                     height,
                     backgroundFromRing = true,
-                )
-                if (inked) {
-                    stamped = true
-                    continue
+                )) {
+                    INK_STAMPED -> {
+                        stamped = true
+                        continue
+                    }
+
+                    INK_INDISTINCT -> {
+                        // The lettering fills the box and no background can be
+                        // read out of it, so mask the box itself. The fill then
+                        // paints it with its paper instead of handing a
+                        // mostly-masked patch to the model, and the thin-line
+                        // pass below still keeps a frame the box sits on.
+                        stampBoxRect(bits, width, height, plane.box)
+                        stamped = true
+                        continue
+                    }
+
+                    // A box with no strokes of its own keeps the model's plane,
+                    // which is glyph-shaped and already where the lettering is.
+                    else -> Unit
                 }
             }
             val clip = bubbleIndex?.let { index ->
@@ -829,7 +845,20 @@ object TextMask {
         if (source != null && pagePixels != null && inkBoxes.isNotEmpty()) {
             for ((box, angle) in inkBoxes) {
                 val inked = if (angle == 0f) {
-                    stampBoxInk(pagePixels, source.width, source.height, box, bits, width, height)
+                    // A box in this list was detected, not drawn, so it hugs its
+                    // lettering: its own border is ink and the ring just outside
+                    // it is the page's background. Reading the border instead
+                    // inverts the test and masks the box's outside.
+                    stampBoxInk(
+                        pagePixels,
+                        source.width,
+                        source.height,
+                        box,
+                        bits,
+                        width,
+                        height,
+                        backgroundFromRing = true,
+                    )
                 } else {
                     stampRotatedBoxInk(
                         pagePixels,
@@ -842,7 +871,10 @@ object TextMask {
                         height,
                     )
                 }
-                if (inked) stamped = true
+                // A turned box has no instance plane at all: nothing to fall
+                // back to, so an inseparable one is left alone rather than
+                // masked as a straight rectangle.
+                if (inked == INK_STAMPED) stamped = true
             }
         }
         if (!stamped) return null
@@ -854,6 +886,15 @@ object TextMask {
         // gaps between strokes and stops short of the line.
         var current = bits
         current = morph(current, width, height, 3, dilate = true)
+        // Dilation can bridge lettering into a panel border or an inset frame
+        // the text touches, and then the fill paints that line out. On 18.jpg
+        // the label inside the right-hand inset sits on its top border, which
+        // came back with a gap. A drawn line is dark and thin: long along its
+        // own axis, a few cells across. Clearing those cells from the mask
+        // leaves the line, whatever the mask claimed.
+        if (source != null && pagePixels != null) {
+            current = withoutThinLines(current, pagePixels, source.width, source.height, width, height)
+        }
 
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val pixels = IntArray(width * height)
@@ -862,6 +903,91 @@ object TextMask {
         }
         bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
         return bitmap
+    }
+
+    /**
+     * Cells that belong to a drawn line, cleared from the mask.
+     *
+     * A line is dark, long along one axis and thin across it. The mask is
+     * dilated before this runs, so lettering that touches a frame or a panel
+     * rule can drag the line into the mask; painting that segment leaves a gap
+     * in the frame (18.jpg's right-hand inset lost its top border where the
+     * label sat on it). Clearing the cells from the mask leaves the line
+     * standing and keeps it away from LaMa.
+     */
+    private fun withoutThinLines(
+        bits: BooleanArray,
+        pagePixels: IntArray,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        width: Int,
+        height: Int,
+    ): BooleanArray {
+        // Runs are measured at page resolution: a panel border or a frame is
+        // 3-4 px thick, while a glyph stroke is 6-10 px, and at half scale the
+        // two overlap. A cell of the mask is on a line when the page pixel at
+        // its centre is dark, at least LINE_RUN long along one axis and no more
+        // than LINE_THICK across the other.
+        val pageSize = sourceWidth * sourceHeight
+        val dark = BooleanArray(pageSize)
+        for (index in 0 until pageSize) {
+            val color = pagePixels[index]
+            val luma = (Color.red(color) * 54 + Color.green(color) * 183 + Color.blue(color) * 19) shr 8
+            if (luma <= LINE_LUMA) dark[index] = true
+        }
+        val horizontal = IntArray(pageSize)
+        val vertical = IntArray(pageSize)
+        for (y in 0 until sourceHeight) {
+            var run = 0
+            for (x in 0 until sourceWidth) {
+                val index = y * sourceWidth + x
+                run = if (dark[index]) run + 1 else 0
+                horizontal[index] = run
+            }
+            run = 0
+            for (x in sourceWidth - 1 downTo 0) {
+                val index = y * sourceWidth + x
+                run = if (dark[index]) run + 1 else 0
+                horizontal[index] += run - 1
+            }
+        }
+        for (x in 0 until sourceWidth) {
+            var run = 0
+            for (y in 0 until sourceHeight) {
+                val index = y * sourceWidth + x
+                run = if (dark[index]) run + 1 else 0
+                vertical[index] = run
+            }
+            run = 0
+            for (y in sourceHeight - 1 downTo 0) {
+                val index = y * sourceWidth + x
+                run = if (dark[index]) run + 1 else 0
+                vertical[index] += run - 1
+            }
+        }
+        var cleared = 0
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val cell = y * width + x
+                if (!bits[cell]) continue
+                val px = ((x + 0.5f) / SCALE).toInt().coerceIn(0, sourceWidth - 1)
+                val py = ((y + 0.5f) / SCALE).toInt().coerceIn(0, sourceHeight - 1)
+                val index = py * sourceWidth + px
+                if (!dark[index]) continue
+                val across = horizontal[index]
+                val down = vertical[index]
+                val line = (across >= LINE_RUN && down <= LINE_THICK) ||
+                    (down >= LINE_RUN && across <= LINE_THICK)
+                if (line) {
+                    bits[cell] = false
+                    cleared++
+                }
+            }
+        }
+        if (cleared > 0) {
+            PipelineLog.line("text mask: $cleared cell(s) of drawn line kept out")
+        }
+        return bits
     }
 
     /** Cells strictly inside the polygon, at least [margin] page px from its edge. */
@@ -943,7 +1069,7 @@ object TextMask {
                     height,
                 )
             }
-            if (stamped) found = true
+            if (stamped == INK_STAMPED) found = true
         }
         if (!found) return null
         return toMaskBitmap(bits, width, height)
@@ -964,7 +1090,7 @@ object TextMask {
         bits: BooleanArray,
         width: Int,
         height: Int,
-    ): Boolean {
+    ): Int {
         val cx = box.centerX
         val cy = box.centerY
         val corners = listOf(
@@ -979,7 +1105,7 @@ object TextMask {
         val bottom = (corners.maxOf { it.y } * SCALE).toInt().coerceIn(top + 1, height)
         val bw = right - left
         val bh = bottom - top
-        if (bw < 4 || bh < 4) return false
+        if (bw < 4 || bh < 4) return INK_NONE
 
         val inside = BooleanArray(bw * bh)
         val luma = IntArray(bw * bh)
@@ -1009,11 +1135,11 @@ object TextMask {
                 }
             }
         }
-        if (insideCount < 4 || border.size < 8) return false
+        if (insideCount < 4 || border.size < 8) return INK_NONE
         border.sort()
         val background = border[border.size / 2]
 
-        val ink = BooleanArray(bw * bh)
+        var ink = BooleanArray(bw * bh)
         var inkCount = 0
         for (cell in inside.indices) {
             if (!inside[cell]) continue
@@ -1022,8 +1148,16 @@ object TextMask {
                 inkCount++
             }
         }
-        val fraction = inkCount.toDouble() / insideCount
-        if (fraction < 0.005 || fraction > INK_MAX_FRACTION) return false
+        var fraction = inkCount.toDouble() / insideCount
+        if (fraction > INK_MAX_FRACTION) {
+            val retry = inkAgainstPaper(luma, inside, localPaper(luma, bw, bh))
+            val retryFraction = share(retry, inside)
+            if (retryFraction < fraction) {
+                ink = retry
+                fraction = retryFraction
+            }
+        }
+        if (fraction < 0.005 || fraction > INK_MAX_FRACTION) return INK_INDISTINCT
 
         // Dots are noise, strokes are large: keep only big components, as the
         // axis-aligned path does.
@@ -1066,8 +1200,10 @@ object TextMask {
             }
             val span = maxOf(maxX - minX + 1, maxY - minY + 1)
             if (members.size < MIN_STROKE_CELLS || span < MIN_STROKE_SPAN) continue
+            // The same 2.5 rule as the upright path: a long, thin component is a
+            // drawn line, not lettering.
             val shorter = minOf(maxX - minX + 1, maxY - minY + 1)
-            if (span >= 40 && span >= shorter * 4) continue
+            if (span >= 40 && span * 2 >= shorter * 5) continue
             for (cell in members) keep[cell] = true
         }
 
@@ -1080,7 +1216,7 @@ object TextMask {
                 stamped = true
             }
         }
-        return stamped
+        return if (stamped) INK_STAMPED else INK_NONE
     }
 
     private fun toMaskBitmap(bits: BooleanArray, width: Int, height: Int): Bitmap {
@@ -1110,14 +1246,14 @@ object TextMask {
         width: Int,
         height: Int,
         backgroundFromRing: Boolean = false,
-    ): Boolean {
+    ): Int {
         val left = (box.left * SCALE).roundToInt().coerceIn(0, width - 1)
         val top = (box.top * SCALE).roundToInt().coerceIn(0, height - 1)
         val right = (box.right * SCALE).roundToInt().coerceIn(left + 1, width)
         val bottom = (box.bottom * SCALE).roundToInt().coerceIn(top + 1, height)
         val boxWidth = right - left
         val boxHeight = bottom - top
-        if (boxWidth < 4 || boxHeight < 4) return false
+        if (boxWidth < 4 || boxHeight < 4) return INK_NONE
 
         val luma = IntArray(boxWidth * boxHeight) { index ->
             val x = left + index % boxWidth
@@ -1150,19 +1286,33 @@ object TextMask {
                 border += luma[y * boxWidth + boxWidth - 1]
             }
         }
-        if (border.size < 8) return false
+        if (border.size < 8) return INK_NONE
         border.sort()
         val background = border[border.size / 2]
 
-        val ink = BooleanArray(boxWidth * boxHeight)
-        var inkCount = 0
-        for (index in luma.indices) {
-            if (kotlin.math.abs(luma[index] - background) > INK_DELTA) {
-                ink[index] = true
-                inkCount++
+        var ink = inkAgainst(luma, null, background)
+        var fraction = share(ink, null)
+        var how = "border"
+        // One background cannot serve a box whose lettering straddles two of
+        // them: 18.jpg's inset label sits on screentone at the top and plain
+        // paper below, so the median ring value lands between the two and flags
+        // the paper as ink too (70.9 %). The second attempt reads the paper per
+        // cell — the brightest luma in a window wider than a stroke — and keeps
+        // what is darker than that, which is the lettering on either ground.
+        if (fraction > INK_MAX_FRACTION) {
+            val retry = inkAgainstPaper(luma, null, localPaper(luma, boxWidth, boxHeight))
+            val retryFraction = share(retry, null)
+            PipelineLog.line(
+                "text mask: box ${box.left.toInt()},${box.top.toInt()} " +
+                    "one background gives " + "%.1f".format(fraction * 100) +
+                    "%, the paper " + "%.1f".format(retryFraction * 100) + "%",
+            )
+            if (retryFraction < fraction) {
+                ink = retry
+                fraction = retryFraction
+                how = "local paper"
             }
         }
-        val fraction = inkCount.toDouble() / (boxWidth * boxHeight)
         // A blank patch of tone lights up all over, so an ink fraction that high
         // is not lettering; see INK_MAX_FRACTION for why the limit is 0.7.
         if (fraction < 0.005 || fraction > INK_MAX_FRACTION) {
@@ -1170,7 +1320,13 @@ object TextMask {
                 "text mask: box ${box.left.toInt()},${box.top.toInt()} " +
                     "rejected (ink " + "%.1f".format(fraction * 100) + "%)",
             )
-            return false
+            return INK_INDISTINCT
+        }
+        if (how != "border") {
+            PipelineLog.line(
+                "text mask: box ${box.left.toInt()},${box.top.toInt()} " +
+                    "ink " + "%.1f".format(fraction * 100) + "% from the " + how,
+            )
         }
 
         // Dots are noise, strokes are large: keep only big components.
@@ -1239,7 +1395,96 @@ object TextMask {
                     "kept no stroke (ink " + "%.1f".format(fraction * 100) + "%)",
             )
         }
-        return stamped
+        return if (stamped) INK_STAMPED else INK_NONE
+    }
+
+    /**
+     * Ink for a whole box from one background value: anything far enough from
+     * it either way, so white lettering on dark artwork is ink too.
+     */
+    private fun inkAgainst(luma: IntArray, inside: BooleanArray?, background: Int): BooleanArray {
+        val ink = BooleanArray(luma.size)
+        for (index in luma.indices) {
+            if (inside != null && !inside[index]) continue
+            if (abs(luma[index] - background) > INK_DELTA) ink[index] = true
+        }
+        return ink
+    }
+
+    /**
+     * Ink for a whole box from a per-cell paper estimate: what is darker than
+     * the paper around it. Used when a single background cannot separate the
+     * lettering, which is what a box straddling screentone and plain paper
+     * looks like — the screentone is ink to a paper value and the paper is ink
+     * to a tone value, so no one value leaves only the glyphs.
+     */
+    private fun inkAgainstPaper(luma: IntArray, inside: BooleanArray?, paper: IntArray): BooleanArray {
+        val ink = BooleanArray(luma.size)
+        for (index in luma.indices) {
+            if (inside != null && !inside[index]) continue
+            if (paper[index] - luma[index] > INK_DELTA) ink[index] = true
+        }
+        return ink
+    }
+
+    /** The share of [inside] (the whole array when null) that [ink] lights up. */
+    private fun share(ink: BooleanArray, inside: BooleanArray?): Double {
+        var total = 0
+        var hit = 0
+        for (index in ink.indices) {
+            if (inside != null && !inside[index]) continue
+            total++
+            if (ink[index]) hit++
+        }
+        return if (total == 0) 0.0 else hit.toDouble() / total
+    }
+
+    /**
+     * The brightest luma within [INK_WINDOW] cells of each cell: the paper under
+     * a glyph, found by looking further than a stroke is thick. A separable max
+     * pass, so a page-sized box costs two sweeps rather than a window product.
+     */
+    private fun localPaper(luma: IntArray, width: Int, height: Int): IntArray {
+        val horizontal = IntArray(luma.size)
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                var best = 0
+                val from = (x - INK_WINDOW).coerceAtLeast(0)
+                val to = (x + INK_WINDOW).coerceAtMost(width - 1)
+                for (nx in from..to) {
+                    val value = luma[row + nx]
+                    if (value > best) best = value
+                }
+                horizontal[row + x] = best
+            }
+        }
+        val paper = IntArray(luma.size)
+        for (y in 0 until height) {
+            val from = (y - INK_WINDOW).coerceAtLeast(0)
+            val to = (y + INK_WINDOW).coerceAtMost(height - 1)
+            for (x in 0 until width) {
+                var best = 0
+                for (ny in from..to) {
+                    val value = horizontal[ny * width + x]
+                    if (value > best) best = value
+                }
+                paper[y * width + x] = best
+            }
+        }
+        return paper
+    }
+
+    /** Stamps a box's whole rectangle into the mask, inset by one half-scale cell. */
+    private fun stampBoxRect(bits: BooleanArray, width: Int, height: Int, box: Box) {
+        val left = (box.left * SCALE).toInt().coerceIn(0, width - 1)
+        val top = (box.top * SCALE).toInt().coerceIn(0, height - 1)
+        val right = (box.right * SCALE).toInt().coerceIn(left + 1, width)
+        val bottom = (box.bottom * SCALE).toInt().coerceIn(top + 1, height)
+        for (y in (top + 1) until (bottom - 1)) {
+            val row = y * width
+            for (x in (left + 1) until (right - 1)) bits[row + x] = true
+        }
     }
 
     /** 3x3 average luma at a half-scale cell, from the full-resolution page. */

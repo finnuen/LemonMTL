@@ -11,9 +11,10 @@ so it runs on a phone with the same three local models and the AI service of
 your choice for translation.
 
 Everything is in the APK except the detection and OCR models. The editor,
-inpainting, imports and every export work the moment you install it; detection
-and OCR (about 337 MB) download once from Hugging Face, the first time a run
-needs them. There is no model manager, no companion server, no account: install
+inpainting, imports and every export work the moment you install it; the
+detection and OCR models download once, the first time a run needs them —
+337 MB for the default pair, and only what you pick if you choose another
+(Settings → Pipeline). There is no companion server and no account: install
 the APK and open a page.
 
 ![Lemon MTL: project list, canvas, processing sheet, properties, pages, export sheet, providers and translation settings](docs/lemon-mtl-overview.png)
@@ -23,8 +24,12 @@ the APK and open a page.
 For each page, in koharu's stage order:
 
 1. **Detection** — Koharu Layout RF-DETR Seg 2XL finds text, speech bubbles and
-   panels, and writes the page text mask.
-2. **OCR** — Hayai OCR v2.7 Supernova reads each detected text region.
+   panels, and writes the page text mask. **AnimeText YOLO12L** is the other
+   choice: text blocks only, without bubbles or panels, but it finds lettering
+   the layout model misses.
+2. **OCR** — Hayai OCR v2.7 Supernova reads each detected text region, or
+   **Manga OCR CharSpot** spots the characters one by one and sorts them in
+   reading order — a seventh of the size and quicker, but Japanese only.
 3. **Translation** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI,
    Together, OpenCode Go, DeepL or any OpenAI-compatible endpoint translates
    every selected
@@ -123,7 +128,8 @@ per-layer font, colour, outline, alignment and writing direction.
   **Sound effect** marks it as redrawn lettering so a koharu export writes it as
   `sfx` rather than narration text. The Text Layer folder also has a trash button
   that deletes every box in one undoable step.
-- **Settings → Pipeline**: detection thresholds with a reset, and a
+- **Settings → Pipeline**: detection thresholds with a reset, the **detection
+  and OCR models** with a note on what each one does and does not find, and a
   **Threading** choice — High / Medium / Low / Off, each labelled with the core
   count it uses on this phone (High is capped at six). It applies to the next
   run; fewer threads run cooler and leave the phone free. On High with six or

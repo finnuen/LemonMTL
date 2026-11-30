@@ -871,13 +871,83 @@ class InpaintEngine(
                         String.format("%06X", inside.fill and 0xFFFFFF),
                 )
             } else {
-                PipelineLog.line(
-                    "inpaint: box ${boxWidth}x$boxHeight not flat (ring out " +
-                        "%.1f".format(ring.outliers * 100) + "%, inside out " +
-                        "%.1f".format(inside.outliers * 100) + "%)",
-                )
+                // Neither the ring nor the interior could be read as one colour.
+                // A box whose mask covers most of it has no separable
+                // background at all — the ink test could not find it — and a
+                // model given a mostly-masked patch invents mush. What is left
+                // to sample is the paper the lettering was printed on: the
+                // brightest large cluster inside the box, which on a manga page
+                // is white. That is what a cleaner paints, and it is a colour
+                // the ring test rejected only because the box straddles two
+                // backgrounds.
+                val paper = brightCluster(sourcePixels, width, left, top, right, bottom)
+                if (paper != null) {
+                    fillFlatBox(
+                        sourcePixels,
+                        overlayPixels,
+                        maskBits,
+                        width,
+                        height,
+                        box,
+                        bubble,
+                        paper,
+                    )
+                    PipelineLog.line(
+                        "inpaint: box ${boxWidth}x$boxHeight dense, paper #" +
+                            String.format("%06X", paper and 0xFFFFFF) + " filled",
+                    )
+                } else {
+                    PipelineLog.line(
+                        "inpaint: box ${boxWidth}x$boxHeight not flat (ring out " +
+                            "%.1f".format(ring.outliers * 100) + "%, inside out " +
+                            "%.1f".format(inside.outliers * 100) + "%)",
+                    )
+                }
             }
         }
+    }
+
+    /**
+     * The colour of the brightest large cluster inside a box: the paper under
+     * dense lettering. The sample is the brightest [PAPER_SHARE] of the box's
+     * pixels and it must pass the same outlier test the flat fills use, so a
+     * box over dark artwork — where the brightest pixels are the lettering
+     * itself — finds nothing and keeps its current route to the model.
+     */
+    private fun brightCluster(
+        sourcePixels: IntArray,
+        width: Int,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+    ): Int? {
+        val count = (right - left) * (bottom - top)
+        if (count < 32) return null
+        val luma = IntArray(count)
+        val colours = IntArray(count)
+        var at = 0
+        for (y in top until bottom) {
+            val row = y * width
+            for (x in left until right) {
+                val colour = sourcePixels[row + x]
+                colours[at] = colour
+                luma[at] = (Color.red(colour) * 54 + Color.green(colour) * 183 + Color.blue(colour) * 19) shr 8
+                at++
+            }
+        }
+        val order = (0 until count).sortedByDescending { luma[it] }
+        val take = max(8, count * PAPER_SHARE / 100)
+        val reds = ArrayList<Int>(take)
+        val greens = ArrayList<Int>(take)
+        val blues = ArrayList<Int>(take)
+        for (index in 0 until take) {
+            val colour = colours[order[index]]
+            reds += Color.red(colour)
+            greens += Color.green(colour)
+            blues += Color.blue(colour)
+        }
+        return robustFill(reds, greens, blues, FLAT_BOX_OUTLIER_SHARE).fill
     }
 
     // ---- 0.102 fill tiers ------------------------------------------------
@@ -1507,6 +1577,13 @@ class InpaintEngine(
          * 踏む label over tone 2.8 %.
          */
         const val FLAT_BOX_OUTLIER_SHARE = 0.01
+        /**
+         * How much of a dense text box is sampled as its paper: the brightest
+         * third. Dense lettering covers most of its box, so the paper is what is
+         * left at the top of the luma range, and a third is a large enough
+         * sample to be flat when it really is paper.
+         */
+        const val PAPER_SHARE = 34
         /** A flat box is filled this many pixels beyond its edge. */
         const val FLAT_BOX_PAD = 2
         /**

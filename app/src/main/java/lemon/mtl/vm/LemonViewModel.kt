@@ -22,6 +22,7 @@ import lemon.mtl.BuildConfig
 import lemon.mtl.ai.GeminiTranslator
 import lemon.mtl.ai.Pipeline
 import lemon.mtl.ai.Provider
+import lemon.mtl.ai.StageModels
 import lemon.mtl.ai.Translation
 import lemon.mtl.ai.Translator
 import lemon.mtl.ai.PipelineLog
@@ -237,6 +238,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             textThreshold = settings.textThreshold,
             bubbleThreshold = settings.bubbleThreshold,
             panelThreshold = settings.panelThreshold,
+            detectorModel = settings.detectorModel,
+            ocrModel = settings.ocrModel,
             threadMode = settings.threadMode(),
             fontStack = settings.fonts(),
             brushSize = settings.brushSize,
@@ -1079,8 +1082,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** Distinguishes "the banner asked" from "a run is waiting" for the dialog. */
     private var promptStartsDownload = false
 
+    /**
+     * The files the selected detection and OCR models need. Read from the
+     * settings flow, not the UI copy, so a change made in Settings is in hand
+     * the moment it is written.
+     */
+    private fun selectedFiles(): List<String> =
+        StageModels.activeFiles(_settings.value.detectorModel, _settings.value.ocrModel)
+
     private fun refreshModelState() {
-        val missing = ModelLibrary.missing()
+        val missing = ModelLibrary.missing(selectedFiles())
         _state.value = _state.value.copy(
             missingModels = missing.size,
             missingModelBytes = missing.sumOf { it.bytes },
@@ -1094,7 +1105,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The project page's "Download now": asks first on a metered connection. */
     fun requestModelDownload() {
         if (downloadJob?.isActive == true) return
-        if (ModelLibrary.missing().isEmpty()) {
+        if (ModelLibrary.missing(selectedFiles()).isEmpty()) {
             refreshModelState()
             return
         }
@@ -1146,7 +1157,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun startModelDownload() {
         if (downloadRunning) return
         val app = getApplication<Application>()
-        val missing = ModelLibrary.missing()
+        val missing = ModelLibrary.missing(selectedFiles())
         if (missing.isEmpty()) {
             refreshModelState()
             return
@@ -1210,7 +1221,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A banner download already fetching these files finishes first: two
         // transfers of one graph would fight over the same temporary file.
         downloadJob?.join()
-        val needed = ModelLibrary.requiredFor(stages).filter { ModelLibrary.fileFor(it.file) == null }
+        val wanted = StageModels.filesFor(
+            stages,
+            _settings.value.detectorModel,
+            _settings.value.ocrModel,
+        )
+        val needed = ModelLibrary.entriesNamed(wanted).filter { ModelLibrary.fileFor(it.file) == null }
         if (needed.isEmpty()) return true
         if (metered() && !meteredApproved) {
             promptStartsDownload = false
@@ -2506,6 +2522,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.textThreshold != previous.textThreshold) settings.textThreshold = next.textThreshold
         if (next.bubbleThreshold != previous.bubbleThreshold) settings.bubbleThreshold = next.bubbleThreshold
         if (next.panelThreshold != previous.panelThreshold) settings.panelThreshold = next.panelThreshold
+        if (next.detectorModel != previous.detectorModel) {
+            settings.detectorModel = next.detectorModel
+            // The banner and the download list follow the selection: switching
+            // to a detector that is not installed should say so at once.
+            refreshModelState()
+        }
+        if (next.ocrModel != previous.ocrModel) {
+            settings.ocrModel = next.ocrModel
+            refreshModelState()
+        }
         if (next.threadMode != previous.threadMode) settings.threadModeName = next.threadMode.name
         if (next.fontStack != previous.fontStack) {
             // The state holds the derived chain (favourites + tail + system);

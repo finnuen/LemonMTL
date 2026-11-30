@@ -1,9 +1,11 @@
 // Validates and summarises `app/src/main/assets/models_remote.json`, the index
-// of files the app downloads from Hugging Face.
+// of files the app downloads.
 //
 // The index is hand-maintained. Each entry names the file, label, stage, size
-// and SHA-256, and may name its own Hugging Face `repo`; an entry without one
-// uses the manifest's shared `base`. This script does not rewrite the file.
+// and SHA-256, and may name its own Hugging Face `repo` (with a `path` inside it
+// when the local name differs), or a full `base` URL for a mirror that is not
+// Hugging Face; an entry with neither uses the manifest's shared `base`. This
+// script does not rewrite the file.
 //
 //   node tools/build_model_manifest.mjs
 import { readFileSync } from "node:fs";
@@ -52,7 +54,11 @@ for (const entry of manifest.models) {
     process.exit(1);
   }
   total += entry.bytes;
-  const source = entry.repo || manifest.base || "(no base)";
+  const source = entry.base
+    ? `${entry.base}${entry.path || entry.file}`
+    : entry.repo
+      ? `https://huggingface.co/${entry.repo}/resolve/main/${entry.path || entry.file}`
+      : `${manifest.base || "(no base)"}${entry.file}`;
   console.log(
     `  ${entry.file.padEnd(28)} ${(entry.bytes / 1048576)
       .toFixed(1)
@@ -65,4 +71,27 @@ if (typeof manifest.total === "number" && manifest.total !== total) {
   process.exit(1);
 }
 
-console.log(`${manifest.models.length} files, ${(total / 1048576).toFixed(1)} MiB -> ${basename(FILE)} OK`);
+// The Settings dropdowns name their files in StageModels.kt. A name that is not
+// in this index is a model that can be selected and can never download, so the
+// two are checked against each other here.
+const choices = join(HERE, "..", "app", "src", "main", "java", "lemon", "mtl", "ai", "StageModels.kt");
+const source = readFileSync(choices, "utf8");
+let named = 0;
+for (const match of source.matchAll(/files\s*=\s*listOf\(([^)]*)\)/g)) {
+  for (const file of match[1].matchAll(/"([^"]+)"/g)) {
+    named++;
+    if (!files.has(file[1])) {
+      console.error(`StageModels.kt names ${file[1]}, which is not in the index`);
+      process.exit(1);
+    }
+  }
+}
+if (named === 0) {
+  console.error("StageModels.kt names no files; did the syntax change?");
+  process.exit(1);
+}
+
+console.log(
+  `${manifest.models.length} files, ${(total / 1048576).toFixed(1)} MiB, ` +
+    `${named} named by StageModels -> ${basename(FILE)} OK`,
+);

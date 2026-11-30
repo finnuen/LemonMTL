@@ -168,6 +168,19 @@ class SettingsRepository(context: Context) {
         get() = prefs.getFloat("threshold_text", 0.25f)
         set(value) = prefs.edit().putFloat("threshold_text", value).apply()
 
+    /**
+     * The selected detection and OCR models, by their [lemon.mtl.ai.StageModels]
+     * id. An empty value means "the default", so a build can change which model
+     * that is without an install pinning the old one.
+     */
+    var detectorModel: String
+        get() = prefs.getString("detector_model", "") ?: ""
+        set(value) = prefs.edit().putString("detector_model", value).apply()
+
+    var ocrModel: String
+        get() = prefs.getString("ocr_model", "") ?: ""
+        set(value) = prefs.edit().putString("ocr_model", value).apply()
+
     var bubbleThreshold: Float
         get() = prefs.getFloat("threshold_bubble", 0.5f)
         set(value) = prefs.edit().putFloat("threshold_bubble", value).apply()
@@ -305,8 +318,4 @@ class SettingsRepository(context: Context) {
         borderWidth = defaultBorderWidth,
         minFontSize = minFontSize,
     )
-
-    val detectionModel: String get() = "koharu-layout-rfdetr-seg-2xl"
-    val ocrModel: String get() = "hayai-ocr"
-    val inpaintModel: String get() = "lama"
 }
