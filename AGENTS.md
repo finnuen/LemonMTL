@@ -119,6 +119,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `data/` | `SettingsRepository` (all saved preferences), `SettingsMirror` (their phone-storage copy), `UpdateChecker` (GitHub releases), `ProjectRepository`, `ImportRepository`, `KoharuImport` (`.khr` reader), `StrokePainter` |
 | `export/` | `ExportManager`, `ExportTypes` (format/scope/image format), `ExportSelection`, `ExportLocation`, `KoharuProjectWriter` (`.khr` writer) |
 | `assets/koharu_meta.json` | koharu's `meta` block (per-kernel, per-script faces), copied from a real project and written verbatim into an export |
+| `tools/inpaint_lab.ps1` | pushes a page, a mask and a model into the app's private files for `InpaintModelsTest`; the way an inpainting model is judged |
+| `app/src/androidTest/.../InpaintModelsTest.kt` | runs every selectable inpainter over that page and mask and writes `out-<model>.png` |
 | `service/ProcessingService.kt` | foreground service + progress notification + wake lock |
 | `service/CompletionSound.kt` | the completion chime (`MediaPlayer`, chosen system sound and volume) |
 | `vm/LemonViewModel.kt` | every command; `vm/EditorState.kt` holds `UiState`, `SettingsState`, `Tool` |
@@ -166,13 +168,19 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   moves. `ModelLoader` maps the downloaded `layout.tflite`;
   `OcrEngine` opens the downloaded ONNX graphs directly and reads the
   tokenizer/position table from the APK.
-  **Detection and OCR are selectable, inpainting is not.** `ai/StageModels.kt`
+  **Every model stage but translation is selectable.** `ai/StageModels.kt`
   is the one list of choices: each names its id (stored in preferences),
   stage, display name, the manifest files it needs, what it is good at and its
   licence. `Pipeline` switches on the choice's `kind` to build the engine, so
   adding a model is a choice, its manifest entries and a branch — nothing else.
-  `PageDetector`/`PageOcr` are the seams; `LayoutDetector` and `OcrEngine` are
-  the default implementations, not the only ones.
+  `PageDetector`/`PageOcr`/`InpaintEngine` are the seams; `LayoutDetector`,
+  `OcrEngine` and LaMa are the default implementations, not the only ones.
+  **The download lives in Settings, not on the banner.** The project list's
+  "these are missing" banner opens Settings → Pipeline (which is the tab
+  Settings opens on) and its button reads *Choose models*; the Pipeline tab has
+  the *Download* button with the selected files' size and the progress, and a
+  run still fetches what it needs on its own. That is why `refreshModelState`
+  counts only the **selected** models' files.
   - **AnimeText YOLO12L** (`AnimeTextDetector`, `deepghs/AnimeText_yolo`)
     finds text blocks only: no bubbles, panels, sound effects or instance
     masks. The fill then runs from the ink inside each box, and a balloon is
@@ -196,6 +204,29 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
     Japanese only, and **CC BY-NC-SA 4.0**, so it too is downloaded, not
     bundled. The two variants differ in size and cell budget (256 small,
     196 nano), nothing else.
+  - **MI-GAN 512** (`InpaintEngine`'s `ModelKind.MIGAN`,
+    `imagingforgood/mi-gan-512-onnx`, 28 MB) is the second inpainter. Its
+    contract is not LaMa's: `image` [1,3,H,W] and `mask` [1,1,H,W] as **uint8**,
+    the mask with **255 = keep and 0 = fill** (LaMa's fourth channel is the
+    opposite), and a uint8 `result` that already composites the unmasked pixels.
+    `runTileMigan` builds the two tensors and reads the byte buffer; the paste
+    back is unchanged, so only what the caller owns is written.
+    Measured on 18.jpg with the app's own mask (`InpaintModelsTest`, not a
+    guess): the whole page's neural work took **46 s with LaMa and 8.6 s with
+    MI-GAN**, and on the dense inset label MI-GAN kept the frame line and the
+    screentone around it where LaMa flattened both. On the tall narration box it
+    **invented a saturated yellow object** (#EBE136) in the middle of the paper,
+    which LaMa filled with paper. So it is offered, it is not the default, and
+    its note says it can invent content on a large hole. Its weights are MIT; the
+    training data (Places2) is non-commercial research.
+  - **AOT-GAN is not offered, and the measurement is why.** Qualcomm publishes
+    it only as `aotgan-onnx-float.zip` on S3 — a 0.6 MB graph plus a 58 MB
+    external `aotgan.data` that has to sit beside it under its own name — and
+    the released checkpoint is CelebAHQ. Run through the same page and mask it
+    produced colour-fringed smears and lost the screentone, worse than both
+    other models by eye. Adding zip extraction and fixed file names for a third
+    choice that is visibly the worst of the three is not worth the machinery;
+    revisit only if a places2 export appears as a single file.
   The app must stay **usable without them**: pages, text boxes, fonts, strokes,
   imports and exports never touch a model, and the project page's banner says so.
   A run calls `ensureModelsFor` first (progress in its own activity, in the
@@ -1276,12 +1307,34 @@ implementing `Translator` and a branch in `Translation.create`.
    — it fails if `StageModels.kt` names a file the index does not have;
 2. a `ModelChoice` in `ai/StageModels.kt`: id, stage, `kind`, name, the files, a
    note that says what it is good at *and what it lacks*, and the licence;
-3. a branch in `Pipeline.detector()` or `Pipeline.ocr()` on the new `ModelKind`,
-   returning a class that implements `PageDetector` or `PageOcr`.
-Nothing else: the Settings dropdown, the missing-model count and the download
-list are driven off the choice. A choice that needs tuning knobs of its own
-(`vocabPad`, `budgetCells`) gets them as documented fields there, never as a
-constant inside the engine.
+3. a branch on the new `ModelKind` where that stage builds its engine —
+   `Pipeline.detector()`, `Pipeline.ocr()`, or `InpaintEngine`'s `runTile`.
+Nothing else: the Settings dropdown, the missing-model count, the Download
+button and the download list are driven off the choice. A choice that needs
+tuning knobs of its own (`vocabPad`, `budgetCells`) gets them as documented
+fields there, never as a constant inside the engine.
+
+**Judging an inpainting model** — do not judge it in the app. Put a real page
+and its mask on the device and run the instrumented test, which prints what each
+model produced:
+
+```powershell
+.\tools\inpaint_lab.ps1 -Page 18.jpg -Mask mask.png -Model migan.onnx
+adb shell am instrument -w -e class lemon.mtl.ai.InpaintModelsTest `
+    lemon.mtl.test/androidx.test.runner.AndroidJUnitRunner
+adb pull /sdcard/Android/data/lemon.mtl/files/lab .\build-shots\lab
+```
+
+Install the debug app and its test APK first (`install -r -t` on
+`app-debug.apk` and `app-debug-androidTest.apk`). Do **not** use
+`connectedDebugAndroidTest` for this: AGP uninstalls the app when it finishes,
+which deletes the app's external files directory and with it the page and the
+mask, so the test skips itself. `am instrument` leaves both installed. Push the
+files *after* the install for the same reason, and install the release APK again
+afterwards if the device is meant to run the real app.
+
+`out-lama.png` and `out-migan.png` are the page with each model's fill
+composited over it, so two runs are a diff.
 
 ## Do not edit
 
@@ -1338,6 +1391,12 @@ constant inside the engine.
   a 1,600 px page well at 800, but a very large scan loses small print, where
   the layout model's seven tiled passes at 528 still find it. No tiling and no
   benchmark yet.
+- MI-GAN invents content on a large hole: on 18.jpg's tall narration box it
+  painted a saturated yellow object in the middle of the paper. That is what a
+  Places2 GAN does, not a bug in the tensors — the same run kept the inset
+  label's frame and tone correctly, so the plumbing is right. A size guard (hand
+  only small components to MI-GAN, the rest to LaMa) would make it safe at the
+  cost of opening both models; not done.
 - A paper-filled dense box leaves a thin LaMa tile around its edge: the mask is
   dilated after the block is stamped, so a rim a couple of pixels wide survives
   the fill's own pad and still reaches the model. Harmless where it was seen

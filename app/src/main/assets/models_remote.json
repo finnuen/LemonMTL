@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/",
-  "total": 494239010,
+  "total": 523785892,
   "models": [
     {
       "file": "layout.tflite",
@@ -86,6 +86,17 @@
       "sha256": "9f1059427b54216c869dbf1244157f86bef74b1a0061c46a6001402c6f0c1dbf",
       "repo": "muscgab/manga-ocr-charspot-nano",
       "path": "vocab.json"
+    },
+    {
+      "file": "migan.onnx",
+      "label": "MI-GAN",
+      "stages": [
+        "inpainting"
+      ],
+      "bytes": 29546882,
+      "sha256": "593eba0b7e04730f1b61c0a3cbca68d97d8d6a7ff5c6a44a7b9d7fcd880fc5ae",
+      "repo": "imagingforgood/mi-gan-512-onnx",
+      "path": "migan.onnx"
     }
   ]
 }

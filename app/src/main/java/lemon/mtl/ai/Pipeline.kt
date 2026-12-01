@@ -77,6 +77,7 @@ class Pipeline(
         ocr = null
         ocrKey = null
         inpaint = null
+        inpaintKey = null
         engineThreads = threads
         engineFlatFill = flatFill
     }
@@ -133,11 +134,26 @@ class Pipeline(
         return created
     }
 
-    private fun inpaint(): InpaintEngine = inpaint ?: InpaintEngine(
-        context,
-        engineThreads,
-        settings.smartFlatFill,
-    ).also { inpaint = it }
+    /** The inpainting model and flat-fill setting the cached engine was built with. */
+    private var inpaintKey: String? = null
+
+    /**
+     * Reading the model choice per run, like the other stages: a different
+     * inpainter is a different engine, and the flat fills in front of it do not
+     * change.
+     */
+    private fun inpaint(): InpaintEngine {
+        val choice = StageModels.inpaint(settings.inpaintModel)
+        val key = "${choice.id}/${settings.smartFlatFill}"
+        val current = inpaint
+        if (current != null && inpaintKey == key) return current
+        current?.close()
+        val created = InpaintEngine(context, engineThreads, settings.smartFlatFill, choice)
+        PipelineLog.line("inpainting: ${choice.name}")
+        inpaint = created
+        inpaintKey = key
+        return created
+    }
 
     suspend fun run(
         project: Project,
@@ -675,6 +691,7 @@ class Pipeline(
         ocr = null
         ocrKey = null
         inpaint = null
+        inpaintKey = null
     }
 
     companion object {

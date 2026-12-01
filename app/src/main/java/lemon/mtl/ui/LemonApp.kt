@@ -177,7 +177,7 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         modelDownload = state.modelDownload,
                         modelDownloadLabel = state.modelDownloadLabel,
                         modelBannerDismissed = state.modelBannerDismissed,
-                        onDownloadModels = vm::requestModelDownload,
+                        onDownloadModels = { settingsOpen = true },
                         onCancelModelDownload = vm::cancelModelDownload,
                         onDismissModelBanner = vm::dismissModelBanner,
                     )
@@ -194,6 +194,12 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         version = BuildConfig.VERSION_NAME,
                         projectName = state.project?.name,
                         textCount = state.project?.pages?.sumOf { it.text.size } ?: 0,
+                        missingModels = state.missingModels,
+                        missingModelBytes = state.missingModelBytes,
+                        modelDownload = state.modelDownload,
+                        modelDownloadLabel = state.modelDownloadLabel,
+                        onDownloadModels = vm::requestModelDownload,
+                        onCancelModelDownload = vm::cancelModelDownload,
                         onBack = { settingsOpen = false },
                         modifier = Modifier.fillMaxSize(),
                     )

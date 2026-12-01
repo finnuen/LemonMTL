@@ -181,6 +181,10 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString("ocr_model", "") ?: ""
         set(value) = prefs.edit().putString("ocr_model", value).apply()
 
+    var inpaintModel: String
+        get() = prefs.getString("inpaint_model", "") ?: ""
+        set(value) = prefs.edit().putString("inpaint_model", value).apply()
+
     var bubbleThreshold: Float
         get() = prefs.getFloat("threshold_bubble", 0.5f)
         set(value) = prefs.edit().putFloat("threshold_bubble", value).apply()

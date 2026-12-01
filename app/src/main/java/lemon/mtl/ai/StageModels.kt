@@ -39,7 +39,7 @@ data class ModelChoice(
 )
 
 /** Which engine runs a [ModelChoice]. */
-enum class ModelKind { LAYOUT, ANIMETEXT, HAYAI, CHARSPOT }
+enum class ModelKind { LAYOUT, ANIMETEXT, HAYAI, CHARSPOT, LAMA, MIGAN }
 
 object StageModels {
 
@@ -105,22 +105,62 @@ object StageModels {
         ),
     )
 
+    /**
+     * Inpainting runs inside a mask, so the model only sees the region left over
+     * after the flat fills and Telea — it decides what the artwork behind
+     * lettering looks like, and nothing else.
+     */
+    val INPAINTERS: List<ModelChoice> = listOf(
+        ModelChoice(
+            id = "lama",
+            kind = ModelKind.LAMA,
+            stage = Stage.INPAINTING,
+            name = "LaMa Manga",
+            note = "A 512 px crop, four channels: the masked image and the hole. Rebuilds " +
+                "screentone and line work that the flat fills cannot; it ships inside the APK.",
+            // Bundled: nothing to download.
+            files = emptyList(),
+            licence = "lama-cleaner / advimman, Apache-2.0",
+        ),
+        ModelChoice(
+            id = "migan",
+            kind = ModelKind.MIGAN,
+            stage = Stage.INPAINTING,
+            name = "MI-GAN 512",
+            note = "Trained on Places2 for phones, and about five times faster than LaMa on a " +
+                "page. It keeps a dense box's frame line and the tone around it where LaMa " +
+                "flattens both, but on a large hole it invents content — a coloured object in " +
+                "paper, once measured. Try it on a chapter; it is not the safe default.",
+            files = listOf("migan.onnx"),
+            licence = "Picsart AI Research, MIT (weights); Places2 for training",
+        ),
+    )
+
     fun detector(id: String): ModelChoice = DETECTORS.firstOrNull { it.id == id } ?: DETECTORS.first()
 
     fun ocr(id: String): ModelChoice = OCRS.firstOrNull { it.id == id } ?: OCRS.first()
 
+    fun inpaint(id: String): ModelChoice =
+        INPAINTERS.firstOrNull { it.id == id } ?: INPAINTERS.first()
+
     /**
-     * The files the given stages need under the given selection. Inpainting
-     * names nothing: LaMa ships in the APK.
+     * The files the given stages need under the given selection. LaMa names
+     * nothing: it ships in the APK.
      */
-    fun filesFor(stages: Collection<Stage>, detectorId: String, ocrId: String): List<String> {
+    fun filesFor(
+        stages: Collection<Stage>,
+        detectorId: String,
+        ocrId: String,
+        inpaintId: String = "",
+    ): List<String> {
         val wanted = ArrayList<String>()
         if (Stage.DETECTION in stages) wanted += detector(detectorId).files
         if (Stage.OCR in stages) wanted += ocr(ocrId).files
+        if (Stage.INPAINTING in stages) wanted += inpaint(inpaintId).files
         return wanted.distinct()
     }
 
     /** Every file the current selection names, for the missing-model banner. */
-    fun activeFiles(detectorId: String, ocrId: String): List<String> =
-        (detector(detectorId).files + ocr(ocrId).files).distinct()
+    fun activeFiles(detectorId: String, ocrId: String, inpaintId: String = ""): List<String> =
+        (detector(detectorId).files + ocr(ocrId).files + inpaint(inpaintId).files).distinct()
 }

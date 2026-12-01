@@ -38,7 +38,9 @@ For each page, in koharu's stage order:
 4. **Inpainting** — smart fill clears ordinary balloons and text on a plain or
    smoothly shaded background with no model at all — one colour, a flat paper,
    or a fitted plane that Telea rebuilds — then LaMa Manga redraws only the tone
-   or artwork that is left. Flat pages finish in under a second; the switch is in
+   or artwork that is left, or **MI-GAN 512** if you pick it instead (better on
+   a dense block over plain paper, softer on fine screentone). Flat pages finish
+   in under a second; the switch is in
    Settings → Thresholds → Inpainting.
 
 Then the translation is typeset back into the balloon with auto-fit text,
@@ -128,8 +130,9 @@ per-layer font, colour, outline, alignment and writing direction.
   **Sound effect** marks it as redrawn lettering so a koharu export writes it as
   `sfx` rather than narration text. The Text Layer folder also has a trash button
   that deletes every box in one undoable step.
-- **Settings → Pipeline**: detection thresholds with a reset, the **detection
-  and OCR models** with a note on what each one does and does not find, and a
+- **Settings → Pipeline**: detection thresholds with a reset, the **detection,
+  OCR and inpainting models** with a note on what each one does and does not
+  find, a **Download** button for whatever the selection is missing, and a
   **Threading** choice — High / Medium / Low / Off, each labelled with the core
   count it uses on this phone (High is capped at six). It applies to the next
   run; fewer threads run cooler and leave the phone free. On High with six or

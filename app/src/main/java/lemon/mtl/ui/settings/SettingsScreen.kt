@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +59,7 @@ import lemon.mtl.ai.StageModels
 import lemon.mtl.ai.Threading
 import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Languages
+import lemon.mtl.model.ModelLibrary
 import lemon.mtl.service.CompletionSound
 import lemon.mtl.ui.components.ColorRow
 import lemon.mtl.ui.components.Divider
@@ -85,11 +87,20 @@ fun SettingsScreen(
     /** The open project's name, and how many textboxes it has; null when none is open. */
     projectName: String? = null,
     textCount: Int = 0,
+    /** The selected models' missing files, so the Pipeline tab can offer the download. */
+    missingModels: Int = 0,
+    missingModelBytes: Long = 0,
+    modelDownload: Float? = null,
+    modelDownloadLabel: String = "",
+    onDownloadModels: () -> Unit = {},
+    onCancelModelDownload: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
-    var tab by remember { mutableStateOf(SettingsTab.PROVIDERS) }
+    // Opens on Pipeline: the models are what a first run is missing, and the
+    // banner that says so sends the user here.
+    var tab by remember { mutableStateOf(SettingsTab.PIPELINE) }
     val scope = rememberCoroutineScope()
     val fontPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
@@ -171,9 +182,16 @@ fun SettingsScreen(
                     vm.updateSettings(transform)
                 }
 
-                SettingsTab.PIPELINE -> PipelineSection(settings) { transform ->
-                    vm.updateSettings(transform)
-                }
+                SettingsTab.PIPELINE -> PipelineSection(
+                    settings = settings,
+                    update = { transform -> vm.updateSettings(transform) },
+                    missingModels = missingModels,
+                    missingModelBytes = missingModelBytes,
+                    modelDownload = modelDownload,
+                    modelDownloadLabel = modelDownloadLabel,
+                    onDownloadModels = onDownloadModels,
+                    onCancelModelDownload = onCancelModelDownload,
+                )
 
                 SettingsTab.PROVIDERS -> {
                     val provider = Provider.from(settings.provider)
@@ -877,7 +895,16 @@ private fun AppearanceSection(settings: SettingsState, update: ((SettingsState) 
 }
 
 @Composable
-private fun PipelineSection(settings: SettingsState, update: ((SettingsState) -> SettingsState) -> Unit) {
+private fun PipelineSection(
+    settings: SettingsState,
+    update: ((SettingsState) -> SettingsState) -> Unit,
+    missingModels: Int,
+    missingModelBytes: Long,
+    modelDownload: Float?,
+    modelDownloadLabel: String,
+    onDownloadModels: () -> Unit,
+    onCancelModelDownload: () -> Unit,
+) {
     val colors = LocalLemon.current
     Card {
         Text("Detection thresholds", style = LemonType.label, color = colors.foreground)
@@ -974,7 +1001,68 @@ private fun PipelineSection(settings: SettingsState, update: ((SettingsState) ->
         Spacer(Modifier.height(4.dp))
         ModelNote(reader)
         Spacer(Modifier.height(10.dp))
-        ModelLine("Inpainting", "LaMa Manga (512 px)")
+        Text("Inpainting", style = LemonType.small, color = colors.foreground)
+        Spacer(Modifier.height(4.dp))
+        val inpainter = StageModels.inpaint(settings.inpaintModel)
+        DropdownField(
+            value = inpainter.name,
+            options = StageModels.INPAINTERS.map { it.id to it.name },
+            modifier = Modifier.fillMaxWidth(),
+            onSelect = { id -> update { it.copy(inpaintModel = id) } },
+        )
+        Spacer(Modifier.height(4.dp))
+        ModelNote(inpainter)
+        Spacer(Modifier.height(12.dp))
+        Divider()
+        Spacer(Modifier.height(10.dp))
+        // The banner on the project list sends the user here, so the download
+        // has to be here: it fetches exactly the selected models' files, and a
+        // run would otherwise start the same transfer on its own.
+        Text("Downloads", style = LemonType.label, color = colors.foreground)
+        Spacer(Modifier.height(2.dp))
+        if (modelDownload != null) {
+            Text(
+                "Downloading ${modelDownloadLabel.ifBlank { "models" }} · " +
+                    "${(modelDownload * 100).toInt()}%",
+                style = LemonType.small,
+                color = colors.mutedForeground,
+            )
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { modelDownload.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(6.dp),
+                color = colors.primary,
+                trackColor = colors.muted,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Cancel",
+                style = LemonType.small,
+                color = colors.accentForeground,
+                modifier = Modifier.clickable { onCancelModelDownload() }.padding(vertical = 4.dp),
+            )
+        } else if (missingModels > 0) {
+            Text(
+                if (missingModels == 1) {
+                    "1 file is not downloaded yet — a run fetches it too."
+                } else {
+                    "$missingModels files are not downloaded yet — a run fetches them too."
+                },
+                style = LemonType.small,
+                color = colors.mutedForeground,
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlineButton(
+                text = "Download · " + ModelLibrary.sizeLabel(missingModelBytes),
+                onClick = onDownloadModels,
+            )
+        } else {
+            Text(
+                "Every model the pipeline runs is installed.",
+                style = LemonType.small,
+                color = colors.mutedForeground,
+            )
+        }
     }
 }
 
@@ -1014,14 +1102,5 @@ private fun ThresholdRow(label: String, value: Float, onChange: (Float) -> Unit)
             color = colors.mutedForeground,
             modifier = Modifier.width(38.dp),
         )
-    }
-}
-
-@Composable
-private fun ModelLine(stage: String, model: String) {
-    val colors = LocalLemon.current
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Text(stage, style = LemonType.small, color = colors.mutedForeground, modifier = Modifier.width(84.dp))
-        Text(model, style = LemonType.small, color = colors.foreground)
     }
 }

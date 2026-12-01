@@ -1,5 +1,6 @@
 package lemon.mtl.ai
 
+import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -10,8 +11,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import lemon.mtl.domain.Rotation
 import lemon.mtl.model.Box
+import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Pt
 import java.io.File
+import java.nio.ByteBuffer
 import java.nio.FloatBuffer
 import kotlin.math.abs
 import kotlin.math.max
@@ -39,6 +42,8 @@ class InpaintEngine(
     private val context: Context,
     private val threads: Int,
     private val smartFlatFill: Boolean,
+    /** Which network fills what the flat passes cannot; see [StageModels]. */
+    private val model: ModelChoice = StageModels.inpaint(""),
 ) {
 
     private var environment: OrtEnvironment? = null
@@ -50,29 +55,34 @@ class InpaintEngine(
 
     private fun engine(): OrtSession {
         session?.let { return it }
-        val model = modelFile()
+        val file = modelFile()
         val env = OrtEnvironment.getEnvironment()
         val options = OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(threads.coerceAtLeast(1))
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         }
         val started = System.currentTimeMillis()
-        val opened = env.createSession(model.absolutePath, options)
+        val opened = env.createSession(file.absolutePath, options)
         environment = env
         session = opened
         inputName = opened.inputNames.firstOrNull() ?: "input"
         PipelineLog.line(
-            "inpaint: onnx ${model.length() / (1024 * 1024)}MB ready in " +
+            "inpaint: ${model.name} ${file.length() / (1024 * 1024)}MB ready in " +
                 "${System.currentTimeMillis() - started}ms, input=$inputName",
         )
         return opened
     }
 
     /**
-     * ORT loads from a path, so the asset is copied once into filesDir. The
-     * length check makes an updated asset replace the cached copy.
+     * ORT loads from a path. LaMa is an asset that is copied once into filesDir
+     * (the length check makes an updated asset replace the cached copy); a
+     * selectable model is the file ModelLibrary downloaded.
      */
     private fun modelFile(): File {
+        if (model.kind != ModelKind.LAMA) {
+            return ModelLibrary.fileFor(model.files.first())
+                ?: error("${model.name} is not downloaded")
+        }
         val target = File(context.filesDir, "models/$MODEL_NAME")
         val expected = runCatching {
             context.assets.openFd("models/$MODEL_NAME").use { it.declaredLength }
@@ -323,6 +333,20 @@ class InpaintEngine(
         top: Int,
         side: Int,
     ): IntArray {
+        if (model.kind == ModelKind.MIGAN) {
+            return runTileMigan(
+                engine,
+                sourcePixels,
+                maskBits,
+                labels,
+                tileLabels,
+                width,
+                height,
+                left,
+                top,
+                side,
+            )
+        }
         val plane = tileSize * tileSize
         val input = FloatArray(4 * plane)
         for (ty in 0 until tileSize) {
@@ -369,6 +393,84 @@ class InpaintEngine(
                         val g = (green[y][x].coerceIn(0f, 1f) * 255f).toInt()
                         val b = (blue[y][x].coerceIn(0f, 1f) * 255f).toInt()
                         result[row + x] = Color.rgb(r, g, b)
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * MI-GAN's tile: the crop and its keep-mask as two uint8 tensors, the way
+     * the export asks for them — `image` [1,3,H,W] and `mask` [1,1,H,W] with
+     * 255 = keep and 0 = fill, and a uint8 `result` that already carries the
+     * unmasked pixels through. The output is pasted back only where the caller
+     * owns the pixels, so a model that composites makes no difference.
+     *
+     * It is the reason this exists at all: on 18.jpg's inset label — a dense box
+     * with nothing flat left to sample — LaMa returned a smear where MI-GAN
+     * returns paper and keeps the frame line.
+     */
+    private fun runTileMigan(
+        engine: OrtSession,
+        sourcePixels: IntArray,
+        maskBits: BooleanArray,
+        labels: IntArray,
+        tileLabels: BooleanArray,
+        width: Int,
+        height: Int,
+        left: Int,
+        top: Int,
+        side: Int,
+    ): IntArray {
+        val plane = tileSize * tileSize
+        val image = ByteArray(3 * plane)
+        val keep = ByteArray(plane)
+        for (ty in 0 until tileSize) {
+            val sy = (top + ty.toFloat() * side / tileSize).toInt().coerceIn(0, height - 1)
+            for (tx in 0 until tileSize) {
+                val sx = (left + tx.toFloat() * side / tileSize).toInt().coerceIn(0, width - 1)
+                val index = ty * tileSize + tx
+                val sourceIndex = sy * width + sx
+                val label = labels[sourceIndex]
+                val masked = maskBits[sourceIndex] &&
+                    label in 1..tileLabels.size - 1 && tileLabels[label]
+                val color = sourcePixels[sourceIndex]
+                image[index] = (Color.red(color) and 0xFF).toByte()
+                image[plane + index] = (Color.green(color) and 0xFF).toByte()
+                image[2 * plane + index] = (Color.blue(color) and 0xFF).toByte()
+                keep[index] = if (masked) 0 else 0xFF.toByte()
+            }
+        }
+
+        val env = environment ?: OrtEnvironment.getEnvironment()
+        val shapeImage = longArrayOf(1, 3, tileSize.toLong(), tileSize.toLong())
+        val shapeMask = longArrayOf(1, 1, tileSize.toLong(), tileSize.toLong())
+        val result = IntArray(plane)
+        val names = engine.inputNames.toList()
+        OnnxTensor.createTensor(
+            env,
+            ByteBuffer.wrap(image),
+            shapeImage,
+            OnnxJavaType.UINT8,
+        ).use { imageTensor ->
+            OnnxTensor.createTensor(
+                env,
+                ByteBuffer.wrap(keep),
+                shapeMask,
+                OnnxJavaType.UINT8,
+            ).use { maskTensor ->
+                val inputs = HashMap<String, OnnxTensor>()
+                inputs[names.firstOrNull { it.contains("image", true) } ?: names[0]] = imageTensor
+                inputs[names.firstOrNull { it.contains("mask", true) } ?: names.getOrElse(1) { names[0] }] =
+                    maskTensor
+                engine.run(inputs).use { output ->
+                    val bytes = (output[0] as OnnxTensor).byteBuffer
+                    for (index in 0 until plane) {
+                        val r = bytes.get(index).toInt() and 0xFF
+                        val g = bytes.get(plane + index).toInt() and 0xFF
+                        val b = bytes.get(2 * plane + index).toInt() and 0xFF
+                        result[index] = Color.rgb(r, g, b)
                     }
                 }
             }
@@ -913,6 +1015,11 @@ class InpaintEngine(
      * pixels and it must pass the same outlier test the flat fills use, so a
      * box over dark artwork — where the brightest pixels are the lettering
      * itself — finds nothing and keeps its current route to the model.
+     *
+     * It also has to be a box that holds lettering at all: a quarter of its
+     * pixels dark. Without that gate a smooth gradient's bright end reads as a
+     * flat paper and the whole mask is painted one colour, which is the plane
+     * fit's job (the gradient test caught exactly that).
      */
     private fun brightCluster(
         sourcePixels: IntArray,
@@ -927,15 +1034,19 @@ class InpaintEngine(
         val luma = IntArray(count)
         val colours = IntArray(count)
         var at = 0
+        var dark = 0
         for (y in top until bottom) {
             val row = y * width
             for (x in left until right) {
                 val colour = sourcePixels[row + x]
                 colours[at] = colour
-                luma[at] = (Color.red(colour) * 54 + Color.green(colour) * 183 + Color.blue(colour) * 19) shr 8
+                val value = (Color.red(colour) * 54 + Color.green(colour) * 183 + Color.blue(colour) * 19) shr 8
+                luma[at] = value
+                if (value < LETTERING_LUMA) dark++
                 at++
             }
         }
+        if (dark * 4 < count) return null
         val order = (0 until count).sortedByDescending { luma[it] }
         val take = max(8, count * PAPER_SHARE / 100)
         val reds = ArrayList<Int>(take)
@@ -1584,6 +1695,12 @@ class InpaintEngine(
          * sample to be flat when it really is paper.
          */
         const val PAPER_SHARE = 34
+        /**
+         * A pixel this dark is lettering. The paper fill only runs on a box that
+         * holds a quarter of them, so a smooth gradient — which has a bright end
+         * and no ink — is left to the plane fit.
+         */
+        const val LETTERING_LUMA = 96
         /** A flat box is filled this many pixels beyond its edge. */
         const val FLAT_BOX_PAD = 2
         /**

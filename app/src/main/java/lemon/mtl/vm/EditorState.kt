@@ -101,6 +101,8 @@ data class SettingsState(
     val detectorModel: String = "",
     /** Which OCR model the pipeline builds; an id from [lemon.mtl.ai.StageModels]. */
     val ocrModel: String = "",
+    /** Which inpainting model the pipeline builds; an id from [lemon.mtl.ai.StageModels]. */
+    val inpaintModel: String = "",
     val threadMode: ThreadMode = ThreadMode.HIGH,
     val fontStack: List<String> = Fonts.STACK,
     val brushSize: Float = 48f,

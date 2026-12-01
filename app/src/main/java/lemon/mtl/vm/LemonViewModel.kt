@@ -240,6 +240,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             panelThreshold = settings.panelThreshold,
             detectorModel = settings.detectorModel,
             ocrModel = settings.ocrModel,
+            inpaintModel = settings.inpaintModel,
             threadMode = settings.threadMode(),
             fontStack = settings.fonts(),
             brushSize = settings.brushSize,
@@ -1088,7 +1089,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * the moment it is written.
      */
     private fun selectedFiles(): List<String> =
-        StageModels.activeFiles(_settings.value.detectorModel, _settings.value.ocrModel)
+        StageModels.activeFiles(
+            _settings.value.detectorModel,
+            _settings.value.ocrModel,
+            _settings.value.inpaintModel,
+        )
 
     private fun refreshModelState() {
         val missing = ModelLibrary.missing(selectedFiles())
@@ -1225,6 +1230,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             stages,
             _settings.value.detectorModel,
             _settings.value.ocrModel,
+            _settings.value.inpaintModel,
         )
         val needed = ModelLibrary.entriesNamed(wanted).filter { ModelLibrary.fileFor(it.file) == null }
         if (needed.isEmpty()) return true
@@ -2530,6 +2536,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.ocrModel != previous.ocrModel) {
             settings.ocrModel = next.ocrModel
+            refreshModelState()
+        }
+        if (next.inpaintModel != previous.inpaintModel) {
+            settings.inpaintModel = next.inpaintModel
             refreshModelState()
         }
         if (next.threadMode != previous.threadMode) settings.threadModeName = next.threadMode.name

@@ -8,6 +8,27 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.42 — choose the inpainter, and the download moves to Settings
+
+- **Inpainting is selectable.** LaMa stays the default; **MI-GAN 512** (28 MB) is
+  the other choice, and it is about **five times faster** — the whole page's
+  neural work took 8.6 s against LaMa's 46 s. On a dense box it keeps the frame
+  line and the screentone around it where LaMa flattens both; on a large hole it
+  can invent content instead of leaving paper, which its note says and why it is
+  not the default.
+- **AOT-GAN was tried and is not offered.** Qualcomm ships it as a zip holding a
+  0.6 MB graph plus a 58 MB external weight file, and the released checkpoint is
+  CelebAHQ; through the same page and mask it produced colour-fringed smears and
+  lost the screentone — worse than both other models by eye.
+- **The project list's banner no longer downloads.** Its button reads *Choose
+  models* and opens Settings → Pipeline, which is now the tab Settings opens on;
+  the Pipeline tab has the Download button, with the size of what the selection
+  is missing and the progress of a transfer. A run still fetches what it needs
+  by itself.
+- **A paper fill no longer steals a gradient.** The dense-box fill requires the
+  box to hold a quarter of dark pixels — a smooth ramp has none, so it keeps the
+  plane fit it had before. The gradient instrumented test is what caught it.
+
 ## 1.41 — pick the model, and a label over two backgrounds is read
 
 - **Detection and OCR are selectable.** *Settings → Pipeline → Models* offers a

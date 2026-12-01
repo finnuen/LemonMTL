@@ -565,14 +565,15 @@ private fun ModelBanner(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     if (granted) {
-                        "Detection and OCR need $size. They download the first time a run needs " +
-                            "them. Pages, text boxes, fonts and exports work now."
+                        "Detection, OCR and inpainting run models that are not in the app yet. " +
+                            "Choose them in Settings → Pipeline; a run downloads what it needs. " +
+                            "Pages, text boxes, fonts and exports work now."
                     } else {
                         // Without the grant the app cannot see Lemon MTL/Models, so a
-                        // returning user would download ~350 MB a second time.
-                        "Detection and OCR need $size. If you have used Lemon MTL before, grant " +
-                            "file access first — the models may already be in phone storage. " +
-                            "Pages, text boxes, fonts and exports work now."
+                        // returning user would download the models a second time.
+                        "Choose the models in Settings → Pipeline — if you have used Lemon MTL " +
+                            "before, grant file access first and they may already be in phone " +
+                            "storage. Pages, text boxes, fonts and exports work now."
                     },
                     style = LemonType.small,
                     color = colors.mutedForeground,
@@ -615,7 +616,7 @@ private fun ModelBanner(
             }
         } else {
             OutlineButton(
-                text = "Download now · $size",
+                text = "Choose models · $size",
                 onClick = onDownload,
             )
         }
