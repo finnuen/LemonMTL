@@ -185,7 +185,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   "these are missing" banner opens Settings → Pipeline (which is the tab
   Settings opens on) and its button reads *Choose models*; the Pipeline tab has
   the *Download* button with the selected files' size and the progress, and a
-  run still fetches what it needs on its own.
+  run still fetches what it needs on its own. Every dropdown entry carries its
+  size (`Name · 101 MB`) and a line under it saying *Downloaded* or *Not
+  downloaded*, read from the catalogue through `ModelLibrary.entriesNamed` and
+  kept live by `ModelLibrary.revision` — not from the banner's state, which only
+  knows the selection.
   - **AnimeText YOLO12X / L / M / S / N** (`AnimeTextDetector`,
     `deepghs/AnimeText_yolo`) are the five sizes of one model, listed largest
     first. All are text-block only: no bubbles, panels, sound effects or

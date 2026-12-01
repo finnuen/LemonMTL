@@ -8,6 +8,14 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.45 — every model says whether it is downloaded, and how big
+
+- The Models list carries each entry's size in its dropdown (`AnimeText YOLO12L
+  · 101 MB`) and a line under it — *Downloaded* or *Not downloaded* — that turns
+  over as soon as the files land, because it watches `ModelLibrary.revision`. It
+  reads the catalogue rather than the banner's state, so it is right for every
+  entry, not only the selected one.
+
 ## 1.44 — a deleted box stays deleted, and one list per stage
 
 - **Deleting a text box leaves that area alone.** The page mask is built once by

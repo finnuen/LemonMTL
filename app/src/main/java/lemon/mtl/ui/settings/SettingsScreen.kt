@@ -32,6 +32,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -981,37 +982,40 @@ private fun PipelineSection(
         Spacer(Modifier.height(4.dp))
         val detector = StageModels.detector(settings.detectorModel)
         DropdownField(
-            value = detector.name,
-            options = StageModels.DETECTORS.map { it.id to it.name },
+            value = detector.name + sizeOf(detector),
+            options = StageModels.DETECTORS.map { it.id to it.name + sizeOf(it) },
             modifier = Modifier.fillMaxWidth(),
             onSelect = { id -> update { it.copy(detectorModel = id) } },
         )
         Spacer(Modifier.height(4.dp))
         ModelNote(detector)
+        ModelStatus(detector)
         Spacer(Modifier.height(10.dp))
         Text("OCR", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
         val reader = StageModels.ocr(settings.ocrModel)
         DropdownField(
-            value = reader.name,
-            options = StageModels.OCRS.map { it.id to it.name },
+            value = reader.name + sizeOf(reader),
+            options = StageModels.OCRS.map { it.id to it.name + sizeOf(it) },
             modifier = Modifier.fillMaxWidth(),
             onSelect = { id -> update { it.copy(ocrModel = id) } },
         )
         Spacer(Modifier.height(4.dp))
         ModelNote(reader)
+        ModelStatus(reader)
         Spacer(Modifier.height(10.dp))
         Text("Inpainting", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
         val inpainter = StageModels.inpaint(settings.inpaintModel)
         DropdownField(
-            value = inpainter.name,
-            options = StageModels.INPAINTERS.map { it.id to it.name },
+            value = inpainter.name + sizeOf(inpainter),
+            options = StageModels.INPAINTERS.map { it.id to it.name + sizeOf(it) },
             modifier = Modifier.fillMaxWidth(),
             onSelect = { id -> update { it.copy(inpaintModel = id) } },
         )
         Spacer(Modifier.height(4.dp))
         ModelNote(inpainter)
+        ModelStatus(inpainter)
         Spacer(Modifier.height(12.dp))
         Divider()
         Spacer(Modifier.height(10.dp))
@@ -1079,6 +1083,42 @@ private fun ModelNote(choice: ModelChoice) {
             color = colors.mutedForeground,
         )
     }
+}
+
+/** The size of a choice's files, as a suffix for its name; empty when it has none. */
+private fun sizeOf(choice: ModelChoice): String {
+    val bytes = ModelLibrary.entriesNamed(choice.files).sumOf { it.bytes }
+    return if (bytes <= 0) "" else " · " + ModelLibrary.sizeLabel(bytes)
+}
+
+/**
+ * Whether this model is on the phone, and how big it is.
+ *
+ * It reads the catalogue rather than the state the banner uses, so it is right
+ * for every entry in the list and not only the selected one, and it watches
+ * `ModelLibrary.revision` so a download turns it into "Downloaded" without a
+ * trip through Settings.
+ */
+@Composable
+private fun ModelStatus(choice: ModelChoice) {
+    val colors = LocalLemon.current
+    val revision by ModelLibrary.revision.collectAsState()
+    val installed = remember(revision, choice) {
+        choice.files.isNotEmpty() && choice.files.all { ModelLibrary.fileFor(it) != null }
+    }
+    val bytes = remember(revision, choice) {
+        ModelLibrary.entriesNamed(choice.files).sumOf { it.bytes }
+    }
+    val label = when {
+        choice.files.isEmpty() -> "In the app · nothing to download"
+        installed -> "Downloaded · " + ModelLibrary.sizeLabel(bytes)
+        else -> "Not downloaded · " + ModelLibrary.sizeLabel(bytes)
+    }
+    Text(
+        label,
+        style = LemonType.tiny,
+        color = if (installed) colors.primary else colors.mutedForeground,
+    )
 }
 
 @Composable
