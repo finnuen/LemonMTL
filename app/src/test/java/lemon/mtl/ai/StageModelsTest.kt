@@ -19,40 +19,82 @@ class StageModelsTest {
     }
 
     @Test
+    fun `each stage has one default and an unknown id lands on it`() {
+        // The list is ordered largest first, so "the first entry" is the wrong
+        // default: a fresh install would fetch 237 MB for the detector.
+        assertEquals("animetext-yolo12l", StageModels.detector("").id)
+        assertTrue(StageModels.DETECTORS.all { it.stage == Stage.DETECTION })
+        assertTrue(StageModels.DETECTORS.count { it.isDefault } <= 1)
+        assertTrue(StageModels.OCRS.count { it.isDefault } <= 1)
+        assertTrue(StageModels.INPAINTERS.count { it.isDefault } <= 1)
+    }
+
+    @Test
+    fun `every AnimeText size is offered with its own file and threshold`() {
+        val sizes = StageModels.DETECTORS.map { it.id }
+        assertEquals(
+            listOf(
+                "animetext-yolo12x",
+                "animetext-yolo12l",
+                "animetext-yolo12m",
+                "animetext-yolo12s",
+                "animetext-yolo12n",
+            ),
+            sizes,
+        )
+        for (choice in StageModels.DETECTORS) {
+            assertTrue("${choice.id} has no threshold", choice.scoreThreshold in 0.1f..0.9f)
+            assertEquals(1, choice.files.size)
+        }
+        // Each size must have its own weights, or two entries would share a file
+        // and the download check would call one of them installed.
+        assertEquals(sizes.size, StageModels.DETECTORS.map { it.files.first() }.toSet().size)
+    }
+
+    @Test
     fun `ids are unique, because preferences store one`() {
         val ids = (StageModels.DETECTORS + StageModels.OCRS).map { it.id }
         assertEquals(ids.size, ids.toSet().size)
     }
 
     @Test
-    fun `an unknown id falls back to the first choice`() {
+    fun `an unknown id falls back to the default`() {
         // An install that had selected a model a later build dropped must still
         // open a page rather than crash on a missing id.
-        assertEquals(StageModels.DETECTORS.first(), StageModels.detector("no-such-detector"))
+        val fallback = StageModels.DETECTORS.first { it.isDefault }
+        assertEquals(fallback, StageModels.detector("no-such-detector"))
+        assertEquals(fallback, StageModels.detector(""))
         assertEquals(StageModels.OCRS.first(), StageModels.ocr("no-such-reader"))
-        assertEquals(StageModels.DETECTORS.first(), StageModels.detector(""))
+        assertEquals(StageModels.INPAINTERS.first(), StageModels.inpaint("no-such-inpainter"))
     }
 
     @Test
     fun `only the selected stages and models contribute files`() {
         val detector = StageModels.DETECTORS.last()
         val reader = StageModels.OCRS.last()
+        val inpainter = StageModels.INPAINTERS.last()
         assertEquals(
             detector.files,
-            StageModels.filesFor(listOf(Stage.DETECTION), detector.id, reader.id),
+            StageModels.filesFor(listOf(Stage.DETECTION), detector.id, reader.id, inpainter.id),
         )
         assertEquals(
             reader.files,
-            StageModels.filesFor(listOf(Stage.OCR), detector.id, reader.id),
+            StageModels.filesFor(listOf(Stage.OCR), detector.id, reader.id, inpainter.id),
         )
-        // Inpainting names nothing: LaMa ships in the APK.
+        // Every stage names its own file now; LaMa included, so nothing is in the
+        // APK. The point of the test is that a stage's files never leak into
+        // another stage's download.
+        assertEquals(
+            inpainter.files,
+            StageModels.filesFor(listOf(Stage.INPAINTING), detector.id, reader.id, inpainter.id),
+        )
         assertEquals(
             emptyList<String>(),
-            StageModels.filesFor(listOf(Stage.INPAINTING), detector.id, reader.id),
+            StageModels.filesFor(emptyList(), detector.id, reader.id, inpainter.id),
         )
         assertEquals(
-            (detector.files + reader.files).distinct(),
-            StageModels.activeFiles(detector.id, reader.id),
+            (detector.files + reader.files + inpainter.files).distinct(),
+            StageModels.activeFiles(detector.id, reader.id, inpainter.id),
         )
     }
 

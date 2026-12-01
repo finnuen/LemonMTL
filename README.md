@@ -10,10 +10,9 @@ pipeline; this port reimplements the same workflow in Kotlin and Jetpack Compose
 so it runs on a phone with the same three local models and the AI service of
 your choice for translation.
 
-Everything is in the APK except the detection and OCR models. The editor,
-inpainting, imports and every export work the moment you install it; the
-detection and OCR models download once, the first time a run needs them —
-337 MB for the default pair, and only what you pick if you choose another
+The APK carries no model. The editor, imports and every export work the moment
+you install it; the models download once, the first time a run needs them —
+101 MB for the defaults, and only what you pick if you choose another
 (Settings → Pipeline). There is no companion server and no account: install
 the APK and open a page.
 
@@ -23,13 +22,12 @@ the APK and open a page.
 
 For each page, in koharu's stage order:
 
-1. **Detection** — Koharu Layout RF-DETR Seg 2XL finds text, speech bubbles and
-   panels, and writes the page text mask. **AnimeText YOLO12L** is the other
-   choice: text blocks only, without bubbles or panels, but it finds lettering
-   the layout model misses.
-2. **OCR** — Hayai OCR v2.7 Supernova reads each detected text region, or
-   **Manga OCR CharSpot** spots the characters one by one and sorts them in
-   reading order — a seventh of the size and quicker, but Japanese only.
+1. **Detection** — **AnimeText YOLO12** in five sizes (X, L, M, S, N) finds the
+   text blocks and writes the page text mask; each size carries the score
+   threshold its own model card recommends, and L is the default.
+2. **OCR** — **Manga OCR CharSpot** spots the characters one by one and sorts
+   them in reading order, in a 42 MB small or a 6.9 MB nano build; Japanese
+   only.
 3. **Translation** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI,
    Together, OpenCode Go, DeepL or any OpenAI-compatible endpoint translates
    every selected
@@ -38,10 +36,9 @@ For each page, in koharu's stage order:
 4. **Inpainting** — smart fill clears ordinary balloons and text on a plain or
    smoothly shaded background with no model at all — one colour, a flat paper,
    or a fitted plane that Telea rebuilds — then LaMa Manga redraws only the tone
-   or artwork that is left, or **MI-GAN 512** if you pick it instead (better on
-   a dense block over plain paper, softer on fine screentone). Flat pages finish
+   or artwork that is left. Flat pages finish
    in under a second; the switch is in
-   Settings → Thresholds → Inpainting.
+   Settings → Pipeline → Inpainting.
 
 Then the translation is typeset back into the balloon with auto-fit text,
 per-layer font, colour, outline, alignment and writing direction.

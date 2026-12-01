@@ -173,64 +173,59 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   stage, display name, the manifest files it needs, what it is good at and its
   licence. `Pipeline` switches on the choice's `kind` to build the engine, so
   adding a model is a choice, its manifest entries and a branch — nothing else.
-  `PageDetector`/`PageOcr`/`InpaintEngine` are the seams; `LayoutDetector`,
-  `OcrEngine` and LaMa are the default implementations, not the only ones.
+  `PageDetector`/`PageOcr`/`InpaintEngine` are the seams.
+  **Nothing is bundled:** every weight, LaMa included, is a download, so the APK
+  carries no model and a fresh install fetches only the stages it can run
+  (101 MB for the default pair instead of a 160 MB APK). That is why
+  `refreshModelState` counts only the **selected** models' files.
+  **`isDefault` decides what an unset preference runs**, not "the first entry":
+  the detection list is ordered largest first, so the first entry would fetch
+  236 MB on a fresh install. L is the default.
   **The download lives in Settings, not on the banner.** The project list's
   "these are missing" banner opens Settings → Pipeline (which is the tab
   Settings opens on) and its button reads *Choose models*; the Pipeline tab has
   the *Download* button with the selected files' size and the progress, and a
-  run still fetches what it needs on its own. That is why `refreshModelState`
-  counts only the **selected** models' files.
-  - **AnimeText YOLO12L** (`AnimeTextDetector`, `deepghs/AnimeText_yolo`)
-    finds text blocks only: no bubbles, panels, sound effects or instance
-    masks. The fill then runs from the ink inside each box, and a balloon is
-    drawn as a plain box because there is no `BUBBLE` region. It is served from
-    **ModelScope**, not Hugging Face: the HF repo is gated (`gated: auto`) and
-    answers 403 to an unauthenticated fetch. The graph takes a dynamic square
-    input and returns `[1, 5, anchors]`, so the letterbox inverse and the NMS
-    live in the app; one pass at half the page's longest side, clamped to
-    640..1280. Score threshold 0.40 — 0.25 let a 0.27 false box over artwork in.
+  run still fetches what it needs on its own.
+  - **AnimeText YOLO12X / L / M / S / N** (`AnimeTextDetector`,
+    `deepghs/AnimeText_yolo`) are the five sizes of one model, listed largest
+    first. All are text-block only: no bubbles, panels, sound effects or
+    instance masks, so the fill runs from the ink inside each box and a balloon
+    is framed as a plain box. **Each size carries its own score threshold**
+    (0.425, 0.426, 0.299, 0.272, 0.251 from the model card, `scoreThreshold` on
+    the choice): one value for all of them floods the small ones with false
+    boxes or starves the large ones, and 0.25 on L let a 0.27 false box over
+    artwork in. The graph takes a dynamic square input and returns
+    `[1, 5, anchors]`, so the letterbox inverse and the NMS live in the app; one
+    pass at half the page's longest side, clamped to 640..1280.
+    Served from **ModelScope**, not Hugging Face: the HF repo is gated
+    (`gated: auto`) and answers 403 to an unauthenticated fetch, and the SHA-256
+    in the index was taken from the ModelScope files the app actually pulls.
     **Its weights are GPL-3.0**, which is why they are downloaded and never
     bundled.
-  - **Manga OCR CharSpot** (`CharSpotOcr`, `muscgab/manga-ocr-charspot-*`)
-    spots characters and returns a learned reading order, with no decoder: one
-    crop is one session call. Its ONNX holds the whole pipeline (boxes, NMS,
-    furigana removal, ordering), so the app only preprocesses — the crop scaled
-    to the largest 14 px grid inside the cell budget, padded with the median of
-    its own border, raw 0-255 — and reads `ids` back through the vocabulary.
-    `vocabPad` is the `n_cls` from its `config.json`: the character list is
-    padded with blanks to that length and the tate-chu-yoko `!?` glyphs follow,
-    so an id above the list is only readable if the padding length is known.
-    Japanese only, and **CC BY-NC-SA 4.0**, so it too is downloaded, not
-    bundled. The two variants differ in size and cell budget (256 small,
-    196 nano), nothing else.
-  - **MI-GAN 512** (`InpaintEngine`'s `ModelKind.MIGAN`,
-    `imagingforgood/mi-gan-512-onnx`, 28 MB) is the second inpainter. Its
-    contract is not LaMa's: `image` [1,3,H,W] and `mask` [1,1,H,W] as **uint8**,
-    the mask with **255 = keep and 0 = fill** (LaMa's fourth channel is the
-    opposite), and a uint8 `result` that already composites the unmasked pixels.
-    `runTileMigan` builds the two tensors and reads the byte buffer; the paste
-    back is unchanged, so only what the caller owns is written.
-    Measured on 18.jpg with the app's own mask (`InpaintModelsTest`, not a
-    guess): the whole page's neural work took **46 s with LaMa and 8.6 s with
-    MI-GAN**, and on the dense inset label MI-GAN kept the frame line and the
-    screentone around it where LaMa flattened both. On the tall narration box it
-    **invented a saturated yellow object** (#EBE136) in the middle of the paper,
-    which LaMa filled with paper. That is what a **photo** inpainter does: MI-GAN
-    is trained on Places2, where a masked patch plausibly holds an object, so
-    filling a hole with "a thing" is the right answer there and the wrong one on
-    blank manga paper. It follows that it is safe where the hole is small enough
-    that only paper and texture are visible, and unsafe on a big one. So it is
-    offered, it is not the default, and its note says it can invent content. Its
-    weights are MIT; the training data (Places2) is non-commercial research.
-  - **AOT-GAN is not offered, and the measurement is why.** Qualcomm publishes
-    it only as `aotgan-onnx-float.zip` on S3 — a 0.6 MB graph plus a 58 MB
-    external `aotgan.data` that has to sit beside it under its own name — and
-    the released checkpoint is CelebAHQ. Run through the same page and mask it
-    produced colour-fringed smears and lost the screentone, worse than both
-    other models by eye. Adding zip extraction and fixed file names for a third
-    choice that is visibly the worst of the three is not worth the machinery;
-    revisit only if a places2 export appears as a single file.
+  - **Manga OCR CharSpot small and nano** (`CharSpotOcr`,
+    `muscgab/manga-ocr-charspot-*`) spot characters and return a learned reading
+    order, with no decoder: one crop is one session call. The ONNX holds the
+    whole pipeline (boxes, NMS, furigana removal, ordering), so the app only
+    preprocesses — the crop scaled to the largest 14 px grid inside the cell
+    budget, padded with the median of its own border, raw 0-255 — and reads
+    `ids` back through the vocabulary. `vocabPad` is the `n_cls` from its
+    `config.json`: the character list is padded with blanks to that length and
+    the tate-chu-yoko `!?` glyphs follow, so an id above the list is only
+    readable if the padding length is known. Japanese only, and
+    **CC BY-NC-SA 4.0**, so it is downloaded, not bundled. The two variants
+    differ in size and cell budget (256 small, 196 nano), nothing else.
+  - **Inpainting is LaMa only.** `lama_512_int8.onnx` is INT8 weight-only (see
+    the LaMa bullet under *What must keep working*) and is downloaded from
+    `finnuen/lemon-mtl-models` like everything else. **MI-GAN was offered in
+    1.42 and withdrawn:** it is a Places2 *photo* inpainter, so on 18.jpg's tall
+    narration box it filled blank paper with a saturated yellow object
+    (#EBE136) — correct behaviour for a photograph, wrong for manga. Its
+    `ModelKind.MIGAN` branch is still in `InpaintEngine` (`runTileMigan`: two
+    uint8 tensors, mask 255 = keep, uint8 result) and unused; the measurement is
+    in *Known debts* so it is not re-added without one. AOT-GAN was tried and is
+    not offered: Qualcomm ships it as a zip holding a 0.6 MB graph plus a 58 MB
+    external weight file, the checkpoint is CelebAHQ, and it produced
+    colour-fringed smears on the same page.
   The app must stay **usable without them**: pages, text boxes, fonts, strokes,
   imports and exports never touch a model, and the project page's banner says so.
   A run calls `ensureModelsFor` first (progress in its own activity, in the
@@ -1028,6 +1023,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   512 is the resolution that makes screentone continue instead of turning white.
   Region crops are square, `max(512, region)`, pasted back only where the mask is
   set.
+- **Deleting a text box leaves that area alone.** The page mask is built once by
+  detection and outlives the boxes it was built from, so a page-level inpaint
+  used to repaint a box the user had just deleted (ten boxes, two deleted, ten
+  filled). `Pipeline.inpaintPage` sets `keepInsideBoxes` and `InpaintEngine`
+  trims the mask with `domain/MaskTrim.keepInside` — every cell no box claims,
+  grown by `MASK_BOX_PAD` (4 px) so the mask's own dilation is not clipped off,
+  is dropped before any fill runs. The brush paths (`removeRegion`) pass their
+  own mask and leave the flag false, and a page with no boxes drops the whole
+  mask, which is what "leave the page alone" means. The log line says how many
+  cells went (`inpaint: N mask cell(s) dropped, M box(es) left`), and
+  `MaskTrimTest` holds the rule on the JVM.
 - **A text box without an instance mask uses ink.** `TextMask.ink` (and
   `stampBoxInk` for balloon text inside `build`) picks the strokes inside a box:
   the local background is the box border, or for a detected box the ring just
@@ -1419,6 +1425,22 @@ composited over it, so two runs are a diff.
   that label more cleanly than the paper pass does (18.jpg, both measured). The
   paper pass is still what handles a dense box over tone, where LaMa smears. The
   two could be chosen per box by how much tone is under it; not done.
+- **Three engines are compiled but unreachable.** `LayoutDetector` (RF-DETR),
+  `OcrEngine` (Hayai) and `InpaintEngine`'s `ModelKind.MIGAN` branch have no
+  `ModelChoice` that builds them, because the product settled on AnimeText,
+  CharSpot and LaMa. They are kept for now only because `TextMask` and
+  `TypographySampler` live in `LayoutDetector.kt` and AnimeText needs them:
+  splitting those two objects into their own file is a ~700-line move, and then
+  all three engines plus the Hayai tokenizer and position-table assets can go.
+  Do that the next time a change goes into `LayoutDetector.kt`, and delete
+  `app/src/main/assets/models/hayai_tokenizer.json` and `pos_embedding.npy`
+  with them.
+- **MI-GAN stays out, and the measurement is why.** On 18.jpg it was five times
+  faster than LaMa and kept the inset label's frame and tone; on the tall
+  narration box it filled blank paper with a saturated yellow object (#EBE136).
+  It is a Places2 photo inpainter, where "put a plausible object in the hole" is
+  the right answer. Re-add only with a size guard that keeps large holes away
+  from it, and judge it with `InpaintModelsTest`, not by eye.
 - A paper-filled dense box leaves a thin LaMa tile around its edge: the mask is
   dilated after the block is stamped, so a rim a couple of pixels wide survives
   the fill's own pad and still reaches the model. Harmless where it was seen

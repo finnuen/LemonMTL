@@ -10,6 +10,7 @@ import android.graphics.Color
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import lemon.mtl.domain.Rotation
+import lemon.mtl.domain.MaskTrim
 import lemon.mtl.model.Box
 import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Pt
@@ -23,7 +24,7 @@ import kotlin.math.sqrt
 /**
  * LaMa inpainting through ONNX Runtime.
  *
- * The bundled model is `lama_512_int8.onnx`, a fixed 512x512 export of the same
+ * The model is `lama_512_int8.onnx`, a fixed 512x512 export of the same
  * LaMa network the desktop runs at native crop sizes. The previous TFLite export
  * was locked to 128x128, which is why any fill that was not a flat balloon came
  * out as a white smear: a 300 px balloon was reconstructed from 128 px of
@@ -74,26 +75,13 @@ class InpaintEngine(
     }
 
     /**
-     * ORT loads from a path. LaMa is an asset that is copied once into filesDir
-     * (the length check makes an updated asset replace the cached copy); a
-     * selectable model is the file ModelLibrary downloaded.
+     * ORT loads from a path, and every model is now a file ModelLibrary
+     * downloaded — LaMa included, so the APK does not carry 59 MB that a user
+     * may never fetch.
      */
-    private fun modelFile(): File {
-        if (model.kind != ModelKind.LAMA) {
-            return ModelLibrary.fileFor(model.files.first())
-                ?: error("${model.name} is not downloaded")
-        }
-        val target = File(context.filesDir, "models/$MODEL_NAME")
-        val expected = runCatching {
-            context.assets.openFd("models/$MODEL_NAME").use { it.declaredLength }
-        }.getOrNull() ?: -1L
-        if (target.exists() && expected > 0 && target.length() == expected) return target
-        target.parentFile?.mkdirs()
-        context.assets.open("models/$MODEL_NAME").use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        }
-        return target
-    }
+    private fun modelFile(): File =
+        ModelLibrary.fileFor(model.files.first())
+            ?: error("${model.name} is not downloaded")
 
     data class Request(
         val source: Bitmap,
@@ -105,6 +93,13 @@ class InpaintEngine(
         val bubbles: List<List<Pt>> = emptyList(),
         /** Panel boxes, so a fill ring never reads across a gutter. */
         val panels: List<Box> = emptyList(),
+        /**
+         * Drop stored-mask pixels that no box claims. A page-level inpaint sets
+         * this: the mask is built once by detection and outlives the boxes, so
+         * a deleted text box would otherwise still be erased. The brush paths
+         * pass their own mask and leave this false.
+         */
+        val keepInsideBoxes: Boolean = false,
     )
 
     suspend fun inpaint(request: Request, onProgress: (Float) -> Unit = {}): Bitmap =
@@ -131,6 +126,24 @@ class InpaintEngine(
             if (request.mask == null) {
                 // Manual removal without a stored mask: paint the boxes directly.
                 for (box in request.boxes) paintBox(maskBits, width, height, box, padding = 0)
+            }
+            if (request.keepInsideBoxes) {
+                // The stored mask is built by detection and outlives the boxes it
+                // was built from. Deleting a text box leaves its lettering in the
+                // mask, so a page-level inpaint used to erase boxes that are no
+                // longer on the page (two of ten deleted, ten filled).
+                val dropped = MaskTrim.keepInside(
+                    maskBits,
+                    width,
+                    height,
+                    request.boxes,
+                    MASK_BOX_PAD,
+                )
+                if (dropped > 0) {
+                    PipelineLog.line(
+                        "inpaint: $dropped mask cell(s) dropped, ${request.boxes.size} box(es) left",
+                    )
+                }
             }
 
             val overlay = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -1657,7 +1670,6 @@ class InpaintEngine(
     }
 
     private companion object {
-        const val MODEL_NAME = "lama_512_int8.onnx"
         const val UNIFORM_MIN_PIXELS = 16
         /** Desktop keeps the flat-fill samples 3 px inside the balloon edge. */
         const val FLAT_FILL_EDGE_MARGIN = 3f
@@ -1701,6 +1713,8 @@ class InpaintEngine(
          * and no ink — is left to the plane fit.
          */
         const val LETTERING_LUMA = 96
+        /** How far a text box's claim reaches beyond itself when a page mask is trimmed. */
+        const val MASK_BOX_PAD = 4
         /** A flat box is filled this many pixels beyond its edge. */
         const val FLAT_BOX_PAD = 2
         /**

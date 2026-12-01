@@ -8,8 +8,9 @@ import lemon.mtl.model.Stage
  * One place names each choice, the files it needs and what it does, so the
  * Settings dropdown, the download check and the engines cannot disagree about
  * which model is installed. The file names are the ones in
- * `assets/models_remote.json`; the weights themselves are downloaded, never
- * bundled.
+ * `assets/models_remote.json`. **Every set of weights is downloaded, never
+ * bundled** — including LaMa, so the APK carries none of them and a fresh
+ * install fetches only the models of the stages it can actually run.
  *
  * A choice is stored by [id] in preferences, so a later build may drop one
  * without breaking an install that had selected it: an unknown id falls back to
@@ -36,6 +37,18 @@ data class ModelChoice(
     val vocabPad: Int = 0,
     /** A character-spotting reader's cell budget: how large a crop may scale to. */
     val budgetCells: Int = 0,
+    /**
+     * A detector's class-score threshold. Each YOLO12 size has its own — the
+     * model card gives 0.425 for x down to 0.251 for n, and using one value for
+     * all of them either floods the small ones with false boxes or starves the
+     * large ones.
+     */
+    val scoreThreshold: Float = 0.40f,
+    /**
+     * What an install runs when it has no preference. Without it the first entry
+     * would be the default, and the first entry is the largest model.
+     */
+    val isDefault: Boolean = false,
 )
 
 /** Which engine runs a [ModelChoice]. */
@@ -45,40 +58,66 @@ object StageModels {
 
     val DETECTORS: List<ModelChoice> = listOf(
         ModelChoice(
-            id = "rfdetr-528",
-            kind = ModelKind.LAYOUT,
+            id = "animetext-yolo12x",
+            kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
-            name = "Koharu Layout RF-DETR Seg 2XL",
-            note = "Text, bubbles, panels and sound effects in one model, run over overlapping " +
-                "tiles so small lettering survives the 528 px input. Instance masks follow the " +
-                "lettering, and a balloon's paper is what the fill samples.",
-            files = listOf("layout.tflite"),
-            licence = "koharu, AGPL-3.0",
+            name = "AnimeText YOLO12X",
+            note = "The largest of the five and the most accurate on the author's benchmark " +
+                "(F1 0.90). Text blocks only: no bubbles, panels or instance masks. Slow to " +
+                "download and slow to run; worth it on a chapter that only runs once.",
+            files = listOf("animetext_yolo12x.onnx"),
+            licence = "deepghs/AnimeText_yolo, GPL-3.0",
+            scoreThreshold = 0.425f,
         ),
         ModelChoice(
             id = "animetext-yolo12l",
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12L",
-            note = "Text blocks only, and no instance masks: fills follow the lettering inside " +
-                "each box. No bubbles, panels or sound effects, so balloons are drawn as plain " +
-                "boxes and per-balloon paper sampling is unavailable.",
+            note = "The default: within a point of X on the same benchmark at half the size, " +
+                "and it reads small, slanted and vertical print the layout model missed. Text " +
+                "blocks only — a balloon is framed as a plain box.",
             files = listOf("animetext_yolo12l.onnx"),
             licence = "deepghs/AnimeText_yolo, GPL-3.0",
+            scoreThreshold = 0.426f,
+            isDefault = true,
+        ),
+        ModelChoice(
+            id = "animetext-yolo12m",
+            kind = ModelKind.ANIMETEXT,
+            stage = Stage.DETECTION,
+            name = "AnimeText YOLO12M",
+            note = "A middle size: the same F1 as L on paper at three-quarters of the weights. " +
+                "Its own threshold is lower (0.30), so it reports slightly softer boxes.",
+            files = listOf("animetext_yolo12m.onnx"),
+            licence = "deepghs/AnimeText_yolo, GPL-3.0",
+            scoreThreshold = 0.299f,
+        ),
+        ModelChoice(
+            id = "animetext-yolo12s",
+            kind = ModelKind.ANIMETEXT,
+            stage = Stage.DETECTION,
+            name = "AnimeText YOLO12S",
+            note = "Small enough for an older phone, and still close to the large models on " +
+                "ordinary pages; the first to lose faint narration over tone.",
+            files = listOf("animetext_yolo12s.onnx"),
+            licence = "deepghs/AnimeText_yolo, GPL-3.0",
+            scoreThreshold = 0.272f,
+        ),
+        ModelChoice(
+            id = "animetext-yolo12n",
+            kind = ModelKind.ANIMETEXT,
+            stage = Stage.DETECTION,
+            name = "AnimeText YOLO12N",
+            note = "The smallest at 2.6 M parameters: the only one that runs comfortably on a " +
+                "weak CPU, and it does miss small print. Its threshold is 0.25.",
+            files = listOf("animetext_yolo12n.onnx"),
+            licence = "deepghs/AnimeText_yolo, GPL-3.0",
+            scoreThreshold = 0.251f,
         ),
     )
 
     val OCRS: List<ModelChoice> = listOf(
-        ModelChoice(
-            id = "hayai-v27",
-            kind = ModelKind.HAYAI,
-            stage = Stage.OCR,
-            name = "Hayai OCR v2.7 Supernova",
-            note = "A token-by-token reader. Batches a page's boxes whose crops are alike, " +
-                "follows vertical and turned text, and decodes with the model's own tokenizer.",
-            files = listOf("hayai_prefill_int4.onnx", "hayai_decode_int8.onnx"),
-            licence = "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx",
-        ),
         ModelChoice(
             id = "charspot-small",
             kind = ModelKind.CHARSPOT,
@@ -97,7 +136,7 @@ object StageModels {
             stage = Stage.OCR,
             name = "Manga OCR CharSpot nano",
             note = "The same reader at a seventh of the size: quicker, and a little less sure of " +
-                "long or hand-lettered lines.",
+                "long or hand-lettered lines. 6.9 MB against 42.",
             files = listOf("charspot_nano.onnx", "charspot_nano_vocab.json"),
             licence = "muscgab/manga-ocr-charspot-nano, CC BY-NC-SA 4.0",
             vocabPad = 6818,
@@ -117,37 +156,26 @@ object StageModels {
             stage = Stage.INPAINTING,
             name = "LaMa Manga",
             note = "A 512 px crop, four channels: the masked image and the hole. Rebuilds " +
-                "screentone and line work that the flat fills cannot; it ships inside the APK.",
-            // Bundled: nothing to download.
-            files = emptyList(),
+                "screentone and line work that the flat fills cannot, and leaves blank paper " +
+                "blank.",
+            files = listOf("lama_512_int8.onnx"),
             licence = "lama-cleaner / advimman, Apache-2.0",
-        ),
-        ModelChoice(
-            id = "migan",
-            kind = ModelKind.MIGAN,
-            stage = Stage.INPAINTING,
-            name = "MI-GAN 512",
-            note = "Trained on Places2 for phones, and about five times faster than LaMa on a " +
-                "page. It keeps a dense box's frame line and the tone around it where LaMa " +
-                "flattens both, but it is a photo inpainter: on a large hole it fills the " +
-                "paper with an object instead of leaving it blank. Try it on a chapter; it is " +
-                "not the safe default.",
-            files = listOf("migan.onnx"),
-            licence = "Picsart AI Research, MIT (weights); Places2 for training",
         ),
     )
 
-    fun detector(id: String): ModelChoice = DETECTORS.firstOrNull { it.id == id } ?: DETECTORS.first()
+    fun detector(id: String): ModelChoice = DETECTORS.firstOrNull { it.id == id }
+        ?: DETECTORS.firstOrNull { it.isDefault }
+        ?: DETECTORS.first()
 
-    fun ocr(id: String): ModelChoice = OCRS.firstOrNull { it.id == id } ?: OCRS.first()
+    fun ocr(id: String): ModelChoice = OCRS.firstOrNull { it.id == id }
+        ?: OCRS.firstOrNull { it.isDefault }
+        ?: OCRS.first()
 
-    fun inpaint(id: String): ModelChoice =
-        INPAINTERS.firstOrNull { it.id == id } ?: INPAINTERS.first()
+    fun inpaint(id: String): ModelChoice = INPAINTERS.firstOrNull { it.id == id }
+        ?: INPAINTERS.firstOrNull { it.isDefault }
+        ?: INPAINTERS.first()
 
-    /**
-     * The files the given stages need under the given selection. LaMa names
-     * nothing: it ships in the APK.
-     */
+    /** The files the given stages need under the given selection. */
     fun filesFor(
         stages: Collection<Stage>,
         detectorId: String,

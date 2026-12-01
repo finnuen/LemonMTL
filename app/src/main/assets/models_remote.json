@@ -1,16 +1,18 @@
 {
   "version": 1,
   "base": "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/",
-  "total": 523785892,
+  "total": 584020850,
   "models": [
     {
-      "file": "layout.tflite",
-      "label": "Detection",
+      "file": "animetext_yolo12x.onnx",
+      "label": "AnimeText",
       "stages": [
         "detection"
       ],
-      "bytes": 137355292,
-      "sha256": "97745889d02c92e3b538d16ecefc5ab7db4b5b2afb93048ab0e6fa3a414175d9"
+      "bytes": 236662175,
+      "sha256": "5dd2bb9f3bd1562d4a2207e38ccbfa4c81b8161552b3120cd0f7936399fe1fdd",
+      "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
+      "path": "yolo12x_animetext/model.onnx"
     },
     {
       "file": "animetext_yolo12l.onnx",
@@ -24,24 +26,37 @@
       "path": "yolo12l_animetext/model.onnx"
     },
     {
-      "file": "hayai_prefill_int4.onnx",
-      "label": "OCR",
+      "file": "animetext_yolo12m.onnx",
+      "label": "AnimeText",
       "stages": [
-        "ocr"
+        "detection"
       ],
-      "bytes": 112231104,
-      "sha256": "bd20e4da252c473cff866669c336bbb65918db5abea467c03fb5ebfb32eaa91d",
-      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx"
+      "bytes": 80709725,
+      "sha256": "c1ab3098b067ffa0368d9a52520e5e5b20faacd25a780aa9405e743f788b29db",
+      "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
+      "path": "yolo12m_animetext/model.onnx"
     },
     {
-      "file": "hayai_decode_int8.onnx",
-      "label": "OCR",
+      "file": "animetext_yolo12s.onnx",
+      "label": "AnimeText",
       "stages": [
-        "ocr"
+        "detection"
       ],
-      "bytes": 87780429,
-      "sha256": "912ac589f2e537295be6a57b84dce64950a2f67b2c92125b665aea9bf543a930",
-      "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx"
+      "bytes": 37199730,
+      "sha256": "836da98a0fb1bc5f9b3ce38812cebe59e9bf11bfbeb22aefdc01ea10060a36b1",
+      "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
+      "path": "yolo12s_animetext/model.onnx"
+    },
+    {
+      "file": "animetext_yolo12n.onnx",
+      "label": "AnimeText",
+      "stages": [
+        "detection"
+      ],
+      "bytes": 10502045,
+      "sha256": "1964b71a8ff4f12920ac4fba9abde57ed7b0ef5c41bd50a78df85b7dc19c2e14",
+      "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
+      "path": "yolo12n_animetext/model.onnx"
     },
     {
       "file": "charspot_small.onnx",
@@ -88,15 +103,13 @@
       "path": "vocab.json"
     },
     {
-      "file": "migan.onnx",
-      "label": "MI-GAN",
+      "file": "lama_512_int8.onnx",
+      "label": "Inpainting",
       "stages": [
         "inpainting"
       ],
-      "bytes": 29546882,
-      "sha256": "593eba0b7e04730f1b61c0a3cbca68d97d8d6a7ff5c6a44a7b9d7fcd880fc5ae",
-      "repo": "imagingforgood/mi-gan-512-onnx",
-      "path": "migan.onnx"
+      "bytes": 62074990,
+      "sha256": "cab19978adc306622fe37ef60d4a52103b99c98141d499c2a2366a7ed1255dbe"
     }
   ]
 }

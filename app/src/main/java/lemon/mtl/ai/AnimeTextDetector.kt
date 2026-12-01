@@ -42,25 +42,27 @@ import kotlin.math.roundToInt
  * same page — at 0.25 a 0.27 false box over artwork came through.
  */
 class AnimeTextDetector(
+    private val file: String,
+    private val scoreThreshold: Float,
     private val threads: Int,
 ) : PageDetector {
 
-    override val name: String = "AnimeText YOLO12L"
+    override val name: String = "AnimeText YOLO12"
 
     private var environment: OrtEnvironment? = null
     private var session: OrtSession? = null
 
     private fun session(): OrtSession {
         session?.let { return it }
-        val file = ModelLibrary.fileFor(FILE)
-            ?: error("AnimeText YOLO12L is not downloaded")
+        val weights = ModelLibrary.fileFor(file)
+            ?: error("$name is not downloaded")
         val env = environment ?: OrtEnvironment.getEnvironment().also { environment = it }
         val options = OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(threads.coerceAtLeast(1))
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         }
         return try {
-            env.createSession(file.absolutePath, options).also { session = it }
+            env.createSession(weights.absolutePath, options).also { session = it }
         } finally {
             runCatching { options.close() }
         }
@@ -248,7 +250,7 @@ class AnimeTextDetector(
         val scores = ArrayList<Float>(anchors / 8)
         for (anchor in 0 until anchors) {
             val score = data[4 * anchors + anchor]
-            if (score < SCORE) continue
+            if (score < scoreThreshold) continue
             val cx = data[anchor]
             val cy = data[anchors + anchor]
             val w = data[2 * anchors + anchor]
@@ -300,9 +302,6 @@ class AnimeTextDetector(
     }
 
     private companion object {
-        const val FILE = "animetext_yolo12l.onnx"
-        /** Class score a box needs; see the class comment for why it is 0.40. */
-        const val SCORE = 0.40f
         const val IOU = 0.5f
         /** A box thinner than this is a line, not lettering. */
         const val MIN_EDGE = 4f

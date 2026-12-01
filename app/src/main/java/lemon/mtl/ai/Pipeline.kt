@@ -95,7 +95,12 @@ class Pipeline(
         if (current != null && detectorKey == key) return current
         current?.close()
         val created: PageDetector = when (choice.kind) {
-            ModelKind.ANIMETEXT -> AnimeTextDetector(engineThreads)
+            ModelKind.ANIMETEXT -> AnimeTextDetector(
+                file = choice.files.first(),
+                scoreThreshold = choice.scoreThreshold,
+                threads = engineThreads,
+            )
+
             else -> LayoutDetector(
                 context,
                 settings.textThreshold,
@@ -628,6 +633,7 @@ class Pipeline(
                 angles = angles,
                 bubbles = bubbles,
                 panels = panels,
+                keepInsideBoxes = true,
             ),
             onProgress,
         )

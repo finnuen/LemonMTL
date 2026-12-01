@@ -8,6 +8,22 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.44 — a deleted box stays deleted, and one list per stage
+
+- **Deleting a text box leaves that area alone.** The page mask is built once by
+  detection, so it outlived the boxes: ten boxes with two deleted still had all
+  ten filled. The fill now drops every mask cell no remaining box claims, which
+  is also faster — the 18.jpg page went from nine LaMa tiles to eight.
+- **Every weight is a download.** LaMa moved out of the APK to the model repo,
+  so the APK is 101 MB instead of 160 and a fresh install fetches only the stages
+  it can run. Settings → Pipeline's Download button still does the transfer.
+- **Detection lists all five AnimeText sizes**, X to N, each with the score
+  threshold its own model card recommends; L stays the default.
+- **OCR keeps both CharSpot variants** and drops Hayai.
+- **MI-GAN is withdrawn.** It is a photo inpainter: on blank paper it filled a
+  hole with a saturated object instead of more paper. AOT-GAN never shipped for
+  the same reason, plus a zip with a separate 58 MB weight file.
+
 ## 1.43 — a LaMa-only fill is the model's job again
 
 - **The mask is the model's again when the smart fill is off.** A box whose
