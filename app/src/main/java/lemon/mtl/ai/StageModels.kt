@@ -58,6 +58,19 @@ object StageModels {
 
     val DETECTORS: List<ModelChoice> = listOf(
         ModelChoice(
+            id = "rfdetr-528",
+            kind = ModelKind.LAYOUT,
+            stage = Stage.DETECTION,
+            name = "Koharu Layout RF-DETR Seg 2XL",
+            note = "Text, bubbles, panels and sound effects from one model, run over " +
+                "overlapping tiles so small lettering survives the 528 px input. The only " +
+                "detector that returns instance masks, so a fill follows the lettering " +
+                "instead of a box, and a balloon's paper is what it samples. The slowest: " +
+                "seven passes on a full page.",
+            files = listOf("layout.tflite"),
+            licence = "koharu, AGPL-3.0",
+        ),
+        ModelChoice(
             id = "animetext-yolo12x",
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,

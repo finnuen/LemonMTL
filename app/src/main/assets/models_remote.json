@@ -1,8 +1,17 @@
 {
   "version": 1,
   "base": "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/",
-  "total": 584020850,
+  "total": 721376142,
   "models": [
+    {
+      "file": "layout.tflite",
+      "label": "Layout",
+      "stages": [
+        "detection"
+      ],
+      "bytes": 137355292,
+      "sha256": "97745889d02c92e3b538d16ecefc5ab7db4b5b2afb93048ab0e6fa3a414175d9"
+    },
     {
       "file": "animetext_yolo12x.onnx",
       "label": "AnimeText",

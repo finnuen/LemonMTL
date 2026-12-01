@@ -8,6 +8,20 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.53 - the segmentation detector is back
+
+- **Koharu Layout RF-DETR Seg 2XL can be chosen again under Detection.** It was
+  the app's only detector until 1.40, a choice in 1.41-1.43, and was deleted in
+  1.44, which left AnimeText and its guessed ink mask as the only option. It is
+  the only detector that returns **instance masks**, so a fill follows the
+  lettering instead of the box: on 11.jpg the two caption boxes keep their
+  dotted borders and lose their text, where the ink mask erased the borders as
+  well, and a balloon's paper is what the fill samples.
+- The ink mask still has its place: it is what an AnimeText box gets, and it is
+  still the default detector because it is nine times faster (8 s against 72 s
+  per page on the emulator) and finds small print the layout model misses.
+- Its weights are the 131 MB layout.tflite already in the model index, so
+  choosing it downloads the graph and nothing else.
 ## 1.52 - the mask keeps the lettering whole
 
 - **A column of text is no longer dropped as if it were a drawn line.** The mask

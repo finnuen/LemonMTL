@@ -1493,16 +1493,24 @@ composited over it, so two runs are a diff.
   that label more cleanly than the paper pass does (18.jpg, both measured). The
   paper pass is still what handles a dense box over tone, where LaMa smears. The
   two could be chosen per box by how much tone is under it; not done.
-- **Three engines are compiled but unreachable.** `LayoutDetector` (RF-DETR),
-  `OcrEngine` (Hayai) and `InpaintEngine`'s `ModelKind.MIGAN` branch have no
-  `ModelChoice` that builds them, because the product settled on AnimeText,
-  CharSpot and LaMa. They are kept for now only because `TextMask` and
-  `TypographySampler` live in `LayoutDetector.kt` and AnimeText needs them:
-  splitting those two objects into their own file is a ~700-line move, and then
-  all three engines plus the Hayai tokenizer and position-table assets can go.
-  Do that the next time a change goes into `LayoutDetector.kt`, and delete
-  `app/src/main/assets/models/hayai_tokenizer.json` and `pos_embedding.npy`
-  with them.
+- **Two engines are compiled but unreachable.** `OcrEngine` (Hayai) and
+  `InpaintEngine`'s `ModelKind.MIGAN` branch have no `ModelChoice` that builds
+  them, because the product settled on CharSpot and LaMa. The hayai tokenizer
+  and position-table assets stay with them; delete both when the OCR engine
+  goes.
+- **Segmentation is what the mask is worth.** The RF-DETR choice
+  (`rfdetr-528`, `layout.tflite`) was hard-wired until 1.40, selectable in
+  1.41–1.43 and deleted in 1.44, which left AnimeText as the only detector and
+  the ink heuristic as the only mask — for five versions. 1.53 put it back.
+  It is the only detector that returns **instance masks**, and that is the
+  difference between a fill that follows the lettering and one that follows a
+  box: with the ink mask, the dotted frame of a caption box, an arrow under a
+  label and a column of vertical text are all "ink" and the fill eats them;
+  with the model's masks only the lettering is masked. Measured on 11.jpg:
+  the two caption boxes keep their dotted borders and lose their text, where
+  the ink mask erased the borders too. Cost: seven tiled 528 px passes, 72 s
+  on the emulator against AnimeText's 8 s, and its boxes are the old 132-cell
+  instance kind, which is why AnimeText is still the default.
 - **MI-GAN stays out, and the measurement is why.** On 18.jpg it was five times
   faster than LaMa and kept the inset label's frame and tone; on the tall
   narration box it filled blank paper with a saturated yellow object (#EBE136).
