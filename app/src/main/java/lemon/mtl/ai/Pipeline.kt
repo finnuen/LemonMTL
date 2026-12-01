@@ -50,6 +50,9 @@ class Pipeline(
     private var detector: PageDetector? = null
     /** The detector's model id and thresholds the cached instance was built with. */
     private var detectorKey: String? = null
+    /** The model that draws the mask when it is not the one detecting; null when unused. */
+    private var masker: PageDetector? = null
+    private var maskerKey: String? = null
     private var ocr: PageOcr? = null
     /** The OCR model id the cached reader was built with. */
     private var ocrKey: String? = null
@@ -70,10 +73,13 @@ class Pipeline(
         if (threads == engineThreads && flatFill == engineFlatFill) return
         PipelineLog.line("threading: ${settings.threadMode()} -> $threads thread(s)")
         detector?.close()
+        masker?.close()
         ocr?.close()
         inpaint?.close()
         detector = null
         detectorKey = null
+        masker = null
+        maskerKey = null
         ocr = null
         ocrKey = null
         inpaint = null
@@ -115,6 +121,124 @@ class Pipeline(
         detector = created
         detectorKey = key
         return created
+    }
+
+    /**
+     * The model that draws the hole when the detector does not.
+     *
+     * Null in the two cases where nothing extra should run: the setting is
+     * "From the detector", or the detector already *is* this model - its own
+     * mask comes from the same seven passes, and a second one would produce the
+     * same bitmap for twice the time.
+     */
+    private fun maskDetector(): PageDetector? {
+        val choice = StageModels.masker(settings.maskModel)
+        if (choice.kind == ModelKind.NONE) return null
+        if (StageModels.detector(settings.detectorModel).id == choice.id) return null
+        val key = "${choice.id}/${settings.textThreshold}/" +
+            "${settings.bubbleThreshold}/${settings.panelThreshold}/${settings.smartFlatFill}"
+        val current = masker
+        if (current != null && maskerKey == key) return current
+        current?.close()
+        val created: PageDetector = LayoutDetector(
+            context,
+            settings.textThreshold,
+            settings.bubbleThreshold,
+            settings.panelThreshold,
+            engineThreads,
+            maskDenseBoxes = settings.smartFlatFill,
+        )
+        PipelineLog.line("masking model: ${choice.name}")
+        masker = created
+        maskerKey = key
+        return created
+    }
+
+    /**
+     * The mask model's segmentation, plus the detector's own ink for any box the
+     * model did not see.
+     *
+     * The layout model misses small or slanted print that AnimeText finds, so a
+     * union would be wrong in the other direction: the ink of every box would
+     * come back and drag the frames and arrows with it. A box the segmentation
+     * left empty is the one that falls back to ink.
+     */
+    private fun maskFromSegmentation(
+        source: Bitmap,
+        texts: List<TextLayer>,
+        segmented: Bitmap?,
+    ): Bitmap? {
+        if (segmented == null) return null
+        val width = segmented.width
+        val height = segmented.height
+        val pixels = IntArray(width * height)
+        segmented.getPixels(pixels, 0, width, 0, 0, width, height)
+        // The page at mask scale, to tell which cells of a box are its ink: a
+        // box the model did not see can still catch a stray cell or two of its
+        // coarse plane, and "some cell is masked" would then leave the
+        // lettering out in the cold.
+        val pagePixels = IntArray(source.width * source.height)
+        source.getPixels(pagePixels, 0, source.width, 0, 0, source.width, source.height)
+        val pageWidth = source.width
+        val uncovered = ArrayList<TextLayer>()
+        for (layer in texts) {
+            val box = layer.box
+            val left = (box.left * TextMask.SCALE).toInt().coerceIn(0, width - 1)
+            val top = (box.top * TextMask.SCALE).toInt().coerceIn(0, height - 1)
+            val right = (box.right * TextMask.SCALE).toInt().coerceIn(left + 1, width)
+            val bottom = (box.bottom * TextMask.SCALE).toInt().coerceIn(top + 1, height)
+            var ink = 0
+            var maskedInk = 0
+            for (y in top until bottom) {
+                val sourceY = (y / TextMask.SCALE).toInt().coerceIn(0, source.height - 1)
+                val row = y * width
+                for (x in left until right) {
+                    val sourceX = (x / TextMask.SCALE).toInt().coerceIn(0, pageWidth - 1)
+                    val color = pagePixels[sourceY * pageWidth + sourceX]
+                    val luma = (android.graphics.Color.red(color) * 54 +
+                        android.graphics.Color.green(color) * 183 +
+                        android.graphics.Color.blue(color) * 19) shr 8
+                    if (luma >= 100) continue
+                    ink++
+                    if (android.graphics.Color.red(pixels[row + x]) >= 127) maskedInk++
+                }
+            }
+            // A box with almost no ink has nothing to mask; one whose ink the
+            // model covered less than half of is a box it did not read.
+            if (ink > 20 && maskedInk * 2 < ink) uncovered += layer
+        }
+        if (uncovered.isEmpty()) return segmented
+        val fallback = TextMask.build(
+            source.width,
+            source.height,
+            planes = emptyList(),
+            source = source,
+            inkBoxes = uncovered.map { it.box to it.angle },
+            denseBoxesAsBlocks = settings.smartFlatFill,
+        ) ?: return segmented
+        if (fallback.width != width || fallback.height != height) {
+            fallback.recycle()
+            return segmented
+        }
+        val extra = IntArray(width * height)
+        fallback.getPixels(extra, 0, width, 0, 0, width, height)
+        fallback.recycle()
+        var added = 0
+        for (index in pixels.indices) {
+            if (android.graphics.Color.red(extra[index]) >= 127 &&
+                android.graphics.Color.red(pixels[index]) < 127
+            ) {
+                pixels[index] = -1
+                added++
+            }
+        }
+        PipelineLog.line(
+            "mask: ${uncovered.size} of ${texts.size} box(es) fell back to ink, " +
+                "$added cell(s) added",
+        )
+        val union = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        union.setPixels(pixels, 0, width, 0, 0, width, height)
+        return union
     }
 
     /** The OCR model is read the same way: a different reader is a new instance. */
@@ -328,19 +452,45 @@ class Pipeline(
     ): Page {
         if (isCancelled()) throw kotlinx.coroutines.CancellationException("Detection stopped")
         val source = projects.pageBitmap(projectId, page) ?: return page
-        val result = detector().detect(source, isCancelled) { phase, done, total ->
+        // A separate masking model, when one is selected and it is not the
+        // detector, splits the stage in two: the detector names the boxes in
+        // the first half, the model segments the page in the second.
+        val masker = maskDetector()
+        val detected = if (masker == null) 1f else 0.5f
+        val result = detector().detect(source, isCancelled, onProgress = { phase, done, total ->
             val over = total.coerceAtLeast(1)
             when (phase) {
                 // Opening the interpreters is the first tenth of the stage; the
                 // pass count is what the rest of the bar measures.
                 DetectPhase.LOADING ->
-                    onProgress(0.1f * done / over, "Loading model ($done/$total)")
+                    onProgress(detected * 0.1f * done / over, "Loading model ($done/$total)")
 
                 DetectPhase.PASSES ->
-                    onProgress(0.1f + 0.9f * done / over, "Detecting ${page.label} ($done/$total)")
+                    onProgress(
+                        detected * (0.1f + 0.9f * done / over),
+                        "Detecting ${page.label} ($done/$total)",
+                    )
+            }
+        })
+        val mask = if (masker == null) {
+            result.mask
+        } else {
+            val segmented = masker.detect(source, isCancelled, onProgress = { _, done, total ->
+                onProgress(
+                    detected + (1f - detected) * (0.1f + 0.9f * done / total.coerceAtLeast(1)),
+                    "Masking ${page.label} ($done/$total)",
+                )
+            }, maskOnly = true)
+            val combined = maskFromSegmentation(source, result.texts, segmented.mask)
+            if (combined !== segmented.mask) segmented.mask?.recycle()
+            if (combined == null) {
+                result.mask
+            } else {
+                result.mask?.let { if (combined !== it) it.recycle() }
+                combined
             }
         }
-        val maskName = result.mask?.let { bitmap ->
+        val maskName = mask?.let { bitmap ->
             val file = projects.newMaskFile(projectId, page.id)
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
@@ -727,10 +877,13 @@ class Pipeline(
 
     fun close() {
         detector?.close()
+        masker?.close()
         ocr?.close()
         inpaint?.close()
         detector = null
         detectorKey = null
+        masker = null
+        maskerKey = null
         ocr = null
         ocrKey = null
         inpaint = null

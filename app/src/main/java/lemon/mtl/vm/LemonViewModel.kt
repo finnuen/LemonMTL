@@ -244,6 +244,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             detectorModel = settings.detectorModel,
             ocrModel = settings.ocrModel,
             inpaintModel = settings.inpaintModel,
+            maskModel = settings.maskModel,
             threadMode = settings.threadMode(),
             fontStack = settings.fonts(),
             brushSize = settings.brushSize,
@@ -1179,6 +1180,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _settings.value.detectorModel,
             _settings.value.ocrModel,
             _settings.value.inpaintModel,
+            _settings.value.maskModel,
         )
 
     private fun refreshModelState() {
@@ -1317,6 +1319,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _settings.value.detectorModel,
             _settings.value.ocrModel,
             _settings.value.inpaintModel,
+            _settings.value.maskModel,
         )
         val needed = ModelLibrary.entriesNamed(wanted).filter { ModelLibrary.fileFor(it.file) == null }
         if (needed.isEmpty()) return true
@@ -2699,6 +2702,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.inpaintModel != previous.inpaintModel) {
             settings.inpaintModel = next.inpaintModel
+            refreshModelState()
+        }
+        if (next.maskModel != previous.maskModel) {
+            settings.maskModel = next.maskModel
             refreshModelState()
         }
         if (next.threadMode != previous.threadMode) settings.threadModeName = next.threadMode.name

@@ -123,7 +123,11 @@ fun StageModelPicker(
                                 )
                                 Text(
                                     sizeSuffix(item).trimStart(' ', '·') + " · " +
-                                        if (installed) "Downloaded" else "Not downloaded",
+                                        when {
+                                        item.files.isEmpty() -> "Always available"
+                                        installed -> "Downloaded"
+                                        else -> "Not downloaded"
+                                    },
                                     style = LemonType.tiny,
                                     color = if (installed) colors.primary else colors.mutedForeground,
                                 )

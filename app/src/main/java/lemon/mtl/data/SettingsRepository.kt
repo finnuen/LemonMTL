@@ -185,6 +185,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString("inpaint_model", "") ?: ""
         set(value) = prefs.edit().putString("inpaint_model", value).apply()
 
+    /** Who draws the mask: "" (the detector's own) or a layout model id. */
+    var maskModel: String
+        get() = prefs.getString("mask_model", "") ?: ""
+        set(value) = prefs.edit().putString("mask_model", value).apply()
+
     var bubbleThreshold: Float
         get() = prefs.getFloat("threshold_bubble", 0.5f)
         set(value) = prefs.edit().putFloat("threshold_bubble", value).apply()

@@ -46,6 +46,12 @@ interface PageDetector {
         source: Bitmap,
         isCancelled: () -> Boolean = { false },
         onProgress: (DetectPhase, Int, Int) -> Unit = { _, _, _ -> },
+        /**
+         * Reads the page only to segment it: the caller wants [DetectionResult.mask]
+         * and nothing else, so regions and text layers come back empty. Used when
+         * a detection model is paired with a separate masking model.
+         */
+        maskOnly: Boolean = false,
     ): DetectionResult
 
     fun close()

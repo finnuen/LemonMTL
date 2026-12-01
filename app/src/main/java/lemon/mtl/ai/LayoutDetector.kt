@@ -182,6 +182,7 @@ class LayoutDetector(
         source: Bitmap,
         isCancelled: () -> Boolean,
         onProgress: (DetectPhase, Int, Int) -> Unit,
+        maskOnly: Boolean,
     ): DetectionResult {
         val started = System.currentTimeMillis()
         // A run stopped between pages must not open a 131 MB model for passes
@@ -387,6 +388,21 @@ class LayoutDetector(
         )
         val maskMillis = System.currentTimeMillis() - maskStarted
         val millis = System.currentTimeMillis() - started
+        if (maskOnly) {
+            // Segmentation only: the caller wants the mask, so the regions,
+            // the layers and their sampled typography are not built.
+            PipelineLog.line(
+                "layout masks-only passes=${passes.size} [$passTimings] " +
+                    "mask=${maskMillis}ms total=${millis}ms",
+            )
+            return DetectionResult(
+                regions = emptyList(),
+                texts = emptyList(),
+                mask = mask,
+                maskScale = TextMask.SCALE,
+                millis = millis,
+            )
+        }
         PipelineLog.line(
             "layout passes=${passes.size} [$passTimings] text=${layers.size} " +
                 "bubbles=${bubbleRegions.size} panels=${panels.size} ono=${onomatopoeia.size} " +

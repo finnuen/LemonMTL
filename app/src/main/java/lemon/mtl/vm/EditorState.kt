@@ -103,6 +103,8 @@ data class SettingsState(
     val ocrModel: String = "",
     /** Which inpainting model the pipeline builds; an id from [lemon.mtl.ai.StageModels]. */
     val inpaintModel: String = "",
+    /** Empty means the detector draws its own mask. */
+    val maskModel: String = "",
     val threadMode: ThreadMode = ThreadMode.HIGH,
     val fontStack: List<String> = Fonts.STACK,
     val brushSize: Float = 48f,

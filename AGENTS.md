@@ -103,7 +103,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `assets/models` | LaMa ONNX, the Hayai tokenizer and position table; read from the APK, never copied. The detection graph and the two Hayai ONNX graphs are downloaded — see `ModelLibrary` |
 | `assets/models_remote.json` | the downloaded files' names, sizes and SHA-256, validated by `tools/build_model_manifest.mjs`; each entry may name its own Hugging Face repo (`repo` + `path`) or a mirror (`base`) |
 | `model/ModelLibrary.kt` | downloads those models into `Lemon MTL/Models`, verifies size and hash, reports what is missing |
-| `ai/StageModels.kt` | the selectable detection and OCR models: id, stage, engine kind, files, note, licence; the Settings dropdowns and the download check read it |
+| `ai/StageModels.kt` | the selectable detection, OCR, inpainting and masking models: id, stage, engine kind, files, note, licence; the Settings pickers and the download check read it |
 | `ai/PageDetector.kt`, `ai/PageOcr.kt` | the two seams `Pipeline` builds against, and the result types they return |
 | `ai/AnimeTextDetector.kt` | YOLO12 text-block detection: letterbox, box decode, NMS |
 | `ai/CharSpotOcr.kt` | character-spotting OCR: grid preprocessing and the vocabulary read-back |
@@ -177,6 +177,41 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   licence. `Pipeline` switches on the choice's `kind` to build the engine, so
   adding a model is a choice, its manifest entries and a branch — nothing else.
   `PageDetector`/`PageOcr`/`InpaintEngine` are the seams.
+  **Masking is its own choice.** Settings → Pipeline carries a *Masking* row
+  beside Detection (`StageModels.MASKERS`, preference `mask_model`): *From the
+  detector* (the default) uses whatever the detector supplies — the layout
+  model's instance masks, or the ink inside AnimeText's boxes — and costs no
+  download and no extra pass. Picking the layout model there runs it **only to
+  segment**: `PageDetector.detect(..., maskOnly = true)` returns no regions and
+  no layers, `Pipeline.maskFromSegmentation` keeps that bitmap and drops the
+  detector's, and the boxes stay the detector's. That is how AnimeText can find
+  the text while the layout model decides which pixels are lettering. It costs
+  the 131 MB graph plus one 7-pass layout run per page (65 s on the emulator),
+  so the detection stage is split in half and the bar reports
+  Detecting/Masking rather than reaching 100 % and restarting. Picking the same
+  model as both detects nothing extra: `maskDetector()` returns null and the
+  detector's own mask stands.
+  **A box the segmentation did not see falls back to ink, per box.** AnimeText
+  finds small print the layout model misses — the three `110キ` on 11.jpg were
+  found by neither the whole-page pass nor any tile — so "model mask or
+  nothing" would leave that lettering behind and the fill would skip it.
+  `maskFromSegmentation` counts each box's dark cells (luma < 100) and how many
+  the mask covers; under half means the model did not read that box, and its ink
+  is stamped through `TextMask.build(inkBoxes = …)` and unioned in. Measured on
+  11.jpg: 4 of 10 boxes fell back, 5,352 cells added, and the page fills clean
+  while the caption frames' dotted rules survive — the ink mask alone eats them.
+  **The mask is white on black, not white on transparent.** `TextMask.build`
+  answers with an opaque black page and white where the hole is, and
+  `InpaintEngine` reads a cell as masked through `Color.red(...) >= 127`. A
+  coverage test on `pixel != 0` therefore counts the black background and
+  reports every box seen — which is what the fallback did first, and why 11.jpg
+  came out with no mask at all on the three `110キ`. Any code that reads a mask
+  bitmap tests the red channel, never non-zero.
+  **The layout mask also marks things that are not text** — on 11.jpg a large
+  blob over the rock at the bottom right — which is harmless for a page fill
+  because `inpaintPage` trims the mask with `MaskTrim.keepInside` to the text
+  boxes. A brush stroke uses its own mask, and a page with no boxes drops the
+  mask entirely, so nothing paints that blob by accident.
   **Nothing is bundled:** every weight, LaMa included, is a download, so the APK
   carries no model and a fresh install fetches only the stages it can run
   (101 MB for the default pair instead of a 160 MB APK). That is why
@@ -1446,7 +1481,9 @@ implementing `Translator` and a branch in `Translation.create`.
 Nothing else: the Settings dropdown, the missing-model count, the Download
 button and the download list are driven off the choice. A choice that needs
 tuning knobs of its own (`vocabPad`, `budgetCells`) gets them as documented
-fields there, never as a constant inside the engine.
+fields there, never as a constant inside the engine. A new **masking** choice is
+the same three steps with `MASKERS` and `Pipeline.maskDetector()`, and its
+`kind` has to build a `PageDetector` that honours `maskOnly`.
 
 **Judging an inpainting model** — do not judge it in the app. Put a real page
 and its mask on the device and run the instrumented test, which prints what each

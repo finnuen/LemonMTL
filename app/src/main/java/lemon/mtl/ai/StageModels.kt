@@ -52,7 +52,7 @@ data class ModelChoice(
 )
 
 /** Which engine runs a [ModelChoice]. */
-enum class ModelKind { LAYOUT, ANIMETEXT, HAYAI, CHARSPOT, LAMA, MIGAN, HAYAI_INPAINT }
+enum class ModelKind { LAYOUT, ANIMETEXT, HAYAI, CHARSPOT, LAMA, MIGAN, HAYAI_INPAINT, NONE }
 
 object StageModels {
 
@@ -188,6 +188,39 @@ object StageModels {
         ),
     )
 
+    /**
+     * Who draws the hole LaMa fills.
+     *
+     * "From the detector" is the default and the old behaviour: the layout model
+     * hands over its instance masks, AnimeText gets the ink guess. Picking the
+     * layout model here instead runs it *only* to segment - its boxes are
+     * discarded and the chosen detector's boxes are kept - so AnimeText can find
+     * the text while the model decides which pixels are lettering.
+     */
+    val MASKERS: List<ModelChoice> = listOf(
+        ModelChoice(
+            id = "detector",
+            kind = ModelKind.NONE,
+            stage = Stage.DETECTION,
+            name = "From the detector",
+            note = "Whatever the selected detector supplies: the layout model's instance masks, " +
+                "or the ink inside AnimeText's boxes. No extra download and no extra pass.",
+            files = emptyList(),
+            isDefault = true,
+        ),
+        ModelChoice(
+            id = "rfdetr-528",
+            kind = ModelKind.LAYOUT,
+            stage = Stage.DETECTION,
+            name = "Koharu Layout RF-DETR · masks only",
+            note = "Runs the layout model over the page only to segment it, and takes the mask " +
+                "from it, so a caption's dotted frame and a drawn arrow stay while the text " +
+                "goes. Adds 131 MB and one full layout pass per page.",
+            files = listOf("layout.tflite"),
+            licence = "koharu, AGPL-3.0",
+        ),
+    )
+
     fun detector(id: String): ModelChoice = DETECTORS.firstOrNull { it.id == id }
         ?: DETECTORS.firstOrNull { it.isDefault }
         ?: DETECTORS.first()
@@ -195,6 +228,10 @@ object StageModels {
     fun ocr(id: String): ModelChoice = OCRS.firstOrNull { it.id == id }
         ?: OCRS.firstOrNull { it.isDefault }
         ?: OCRS.first()
+
+    fun masker(id: String): ModelChoice = MASKERS.firstOrNull { it.id == id }
+        ?: MASKERS.firstOrNull { it.isDefault }
+        ?: MASKERS.first()
 
     fun inpaint(id: String): ModelChoice = INPAINTERS.firstOrNull { it.id == id }
         ?: INPAINTERS.firstOrNull { it.isDefault }
@@ -206,15 +243,25 @@ object StageModels {
         detectorId: String,
         ocrId: String,
         inpaintId: String = "",
+        maskId: String = "",
     ): List<String> {
         val wanted = ArrayList<String>()
         if (Stage.DETECTION in stages) wanted += detector(detectorId).files
         if (Stage.OCR in stages) wanted += ocr(ocrId).files
         if (Stage.INPAINTING in stages) wanted += inpaint(inpaintId).files
+        // The masking model is read by detection and by nothing else: a run that
+        // only reads text or fills an existing mask must not wait for 131 MB.
+        if (Stage.DETECTION in stages) wanted += masker(maskId).files
         return wanted.distinct()
     }
 
     /** Every file the current selection names, for the missing-model banner. */
-    fun activeFiles(detectorId: String, ocrId: String, inpaintId: String = ""): List<String> =
-        (detector(detectorId).files + ocr(ocrId).files + inpaint(inpaintId).files).distinct()
+    fun activeFiles(
+        detectorId: String,
+        ocrId: String,
+        inpaintId: String = "",
+        maskId: String = "",
+    ): List<String> =
+        (detector(detectorId).files + ocr(ocrId).files + inpaint(inpaintId).files +
+            masker(maskId).files).distinct()
 }

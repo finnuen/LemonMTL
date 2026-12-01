@@ -536,8 +536,9 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Lemon MTL is a fork of Koharu (koharu.rs): its layout model is the layout " +
-                                "option under Detection, and a .khr export opens in Koharu desktop.",
+                            "Lemon MTL is a fork of Koharu (koharu.rs): its layout model is the quality " +
+                                "option under Detection and, on its own, under Masking, and a .khr " +
+                                "export opens in Koharu desktop.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -1028,6 +1029,19 @@ private fun PipelineSection(
         )
         Spacer(Modifier.height(4.dp))
         ModelNote(detector)
+        Spacer(Modifier.height(10.dp))
+        Text("Masking", style = LemonType.small, color = colors.foreground)
+        Spacer(Modifier.height(4.dp))
+        val masker = StageModels.masker(settings.maskModel)
+        StageModelPicker(
+            choice = masker,
+            choices = StageModels.MASKERS,
+            modifier = Modifier.fillMaxWidth(),
+            onSelect = { picked -> update { it.copy(maskModel = picked.id) } },
+            onDelete = onDeleteModel,
+        )
+        Spacer(Modifier.height(4.dp))
+        ModelNote(masker)
         Spacer(Modifier.height(4.dp))
         ToggleRow(
             title = "Remove combined text boxes",

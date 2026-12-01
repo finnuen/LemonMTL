@@ -53,6 +53,22 @@ class StageModelsTest {
         assertEquals(files.size, files.toSet().size)
     }
 
+    /** Masking can be the detector's own, or the layout model's segmentation. */
+    @Test
+    fun `the mask model is optional and names the layout graph`() {
+        val fromDetector = StageModels.masker("")
+        assertEquals("detector", fromDetector.id)
+        assertTrue(fromDetector.files.isEmpty())
+        val layout = StageModels.masker("rfdetr-528")
+        assertEquals(ModelKind.LAYOUT, layout.kind)
+        assertEquals("layout.tflite", layout.files.single())
+        // Both models' files are what a run needs on disk.
+        assertTrue("layout.tflite" in StageModels.activeFiles("", "", "", "rfdetr-528"))
+        assertTrue(
+            "animetext_yolo12l.onnx" in StageModels.activeFiles("", "", "", "detector"),
+        )
+    }
+
     /** The one detector with instance masks; it reads the settings' thresholds. */
     @Test
     fun `the layout segmenter is offered and carries the mask graph`() {
