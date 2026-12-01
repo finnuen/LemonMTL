@@ -31,7 +31,8 @@ class StageModelsTest {
 
     @Test
     fun `every AnimeText size is offered with its own file and threshold`() {
-        val sizes = StageModels.DETECTORS.map { it.id }
+        val animetext = StageModels.DETECTORS.filter { it.kind == ModelKind.ANIMETEXT }
+        val sizes = animetext.map { it.id }
         assertEquals(
             listOf(
                 "animetext-yolo12x",
@@ -42,13 +43,25 @@ class StageModelsTest {
             ),
             sizes,
         )
-        for (choice in StageModels.DETECTORS) {
+        for (choice in animetext) {
             assertTrue("${choice.id} has no threshold", choice.scoreThreshold in 0.1f..0.9f)
             assertEquals(1, choice.files.size)
         }
         // Each size must have its own weights, or two entries would share a file
         // and the download check would call one of them installed.
-        assertEquals(sizes.size, StageModels.DETECTORS.map { it.files.first() }.toSet().size)
+        val files = StageModels.DETECTORS.map { it.files.first() }
+        assertEquals(files.size, files.toSet().size)
+    }
+
+    /** The one detector with instance masks; it reads the settings' thresholds. */
+    @Test
+    fun `the layout segmenter is offered and carries the mask graph`() {
+        val layout = StageModels.DETECTORS.firstOrNull { it.kind == ModelKind.LAYOUT }
+        assertTrue("no layout detector", layout != null)
+        requireNotNull(layout)
+        assertEquals("layout.tflite", layout.files.single())
+        // Its score field is unused: text, bubble and panel thresholds come from
+        // the settings, and onomatopoeia has its own constant.
     }
 
     @Test

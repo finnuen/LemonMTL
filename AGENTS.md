@@ -130,7 +130,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `ui/editor/ExportSheet.kt` | pages, format, save location, export |
 | `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export |
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
-| `ui/settings/SettingsScreen.kt` | tabs: theme, thresholds (detection, threading, smart flat-fill), provider, translation (profiles), fonts, about |
+| `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, smart flat-fill, models; the detection thresholds are hidden behind `SHOW_DETECTION_THRESHOLDS`), provider, translation (profiles), fonts, about |
 | `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
 
@@ -529,9 +529,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   source and translation; inpainting writes a brand-new overlay
   (it must not composite onto the old one, or a re-run fixes nothing);
   translation overwrites. The one exception is a text box-scope run, which
-  touches only its layers and composites its inpaint. A missing Gemini key does
-  not block the run - the translation stage is dropped, the rest runs, and a
-  banner says so.
+  touches only its layers and composites its inpaint. A missing key does not
+  block the run - the translation stage is dropped, the rest runs, and the
+  banner reads "No usable <provider> API key; translation is skipped." It used
+  to name Gemini whatever provider was chosen.
   **The scope rule lives in one place.** `domain/RunScope` answers what a scope
   covers and which stages apply; the corner Run, the sheet and `runWith` all use
   it, so a text box scope with nothing selected dims both buttons.
@@ -785,9 +786,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   do not write the setting on every drag.
 - **Multi-select in Properties.** A layer row selects that layer; the tick on
   its left adds or removes it, exactly like a page tick. **Select all** and
-  **Deselect all** (layers, and the same control in the pages rail) mean "all
-  not ticked -> tick everything, all ticked -> clear", so a partial selection is
-  completed rather than cleared. The sheet is one scroll sized by its content:
+  **Deselect all** in the layer list mean "all not ticked -> tick everything,
+  all ticked -> clear", so a partial selection is completed rather than
+  cleared. Pages and projects moved to **Select...**, below.
+  The sheet is one scroll sized by its content:
   type controls above, layer list below, capped with the **same 72 % of the
   window** as the Processing sheet (`heightIn(max = 0.72 * container height)` in
   `PropertiesSheet`, the same in `InferenceSheet`), so both sheets behave
@@ -808,7 +810,19 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   text box selected is what made it reproducible. Do not remove that wrapper.
   Do not put the type
   block in its own fixed-height scroll pane again - it reads as a window and was
-  rejected. The Cleanup row carries a trash button that clears the page's
+  rejected.
+  **A list is ticked through one Select... dialog.** The pages rail and the
+  project list show *Select...* where *Select all* used to sit. It opens
+  `ui/components/SelectRangeDialog`: *Select all*, *Deselect all*, and a range
+  field parsed by `domain/parsePositions` - "10-20", "3", "1-3, 7"; a
+  backwards range is the same range, a number past the end is clamped, and a
+  junk token is skipped without losing the rest. **A range adds to the tick,
+  it never replaces it** (tick pages 1-3 by hand, ask for 10-20, all six are
+  ticked); only *Deselect all* clears anything. Positions are 1-based rows as
+  the list is shown. `vm.selectPages` unions and `vm.clearPageSelection` is
+  the only clear - keep that asymmetry, because a dialog that silently dropped
+  a hand-made selection is what this replaced.
+  The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
 - **Selection size bar.** When Select has a text box selected, `EditorScreen`
   shows `TextSizeBar` in place of `EditorToolbar`: two `[<] [number] [>]` groups
@@ -832,7 +846,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Smart flat-fill does most of the inpainting.** `InpaintEngine` fills a
   text box from its background instead of running LaMa when the sample is flat,
   and this is the setting `smart_flat_fill` (default on, *Settings →
-  Thresholds → Inpainting*). Two passes keep the old behaviour: a balloon whose
+  Pipeline → Inpainting*). The switch carries a warning in red, because it can
+  misfire: a balloon whose inside is tone, art or a shading gradient can read as
+  flat and be painted one colour, and a dense box over artwork can lose the
+  background behind it. Two passes keep the old behaviour: a balloon whose
   interior (3 px inside the edge) is flat fills every text box whose centre is
   inside it, and a text box whose 6 px ring, or failing that whose interior with
   the masked ink skipped, is flat is filled with that background. Flatness there

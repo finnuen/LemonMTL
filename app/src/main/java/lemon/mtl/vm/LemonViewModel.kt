@@ -890,6 +890,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = _state.value.copy(selectedPages = selected)
     }
 
+    /**
+     * Adds pages to the tick, without touching what is already ticked: the
+     * pages rail's select dialog only ever adds, so a hand-made selection
+     * survives a range.
+     */
+    fun selectPages(pageIds: Set<String>) {
+        if (pageIds.isEmpty()) return
+        _state.value = _state.value.copy(
+            selectedPages = _state.value.selectedPages + pageIds,
+        )
+    }
+
+    fun clearPageSelection() {
+        if (_state.value.selectedPages.isEmpty()) return
+        _state.value = _state.value.copy(selectedPages = emptySet())
+    }
+
     fun renamePage(pageId: String, label: String) = mutatePage(pageId) { it.copy(label = label) }
 
     fun deletePage(pageId: String) {
@@ -1744,11 +1761,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // no key at all, so only the hosted services are refused.
         if (Stage.TRANSLATION in stages && provider != Provider.CUSTOM && _settings.value.geminiKey.isBlank()) {
             stages = stages - Stage.TRANSLATION
-            note = "${provider.label} API key is missing; running the selected stages except translation."
+            note = "No usable ${provider.label} API key; translation is skipped."
         }
         if (stages.isEmpty()) {
             _state.value = _state.value.copy(
-                error = "${provider.label} API key is missing, so there is nothing to run. Add one in Settings → Provider.",
+                error = "No usable ${provider.label} API key, so there is nothing to run. Add one in Settings → Provider.",
             )
             return
         }
@@ -1807,12 +1824,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             stages = stages - Stage.TRANSLATION
             if (stages.isEmpty()) {
                 _state.value = _state.value.copy(
-                    error = "${provider.label} API key is missing, so there is nothing to run. Add one in Settings → Provider.",
+                    error = "No usable ${provider.label} API key, so there is nothing to run. Add one in Settings → Provider.",
                 )
                 return null
             }
             _state.value = _state.value.copy(
-                message = "${provider.label} API key is missing; running the selected stages except translation.",
+                message = "No usable ${provider.label} API key; translation is skipped.",
             )
         }
         return stages

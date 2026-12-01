@@ -60,6 +60,7 @@ import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -88,6 +89,7 @@ fun PageRailContent(
     var renameValue by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<Page?>(null) }
     var confirmingDeletePages by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -110,15 +112,15 @@ fun PageRailContent(
             }
             Spacer(Modifier.weight(1f))
             if (project.pages.isNotEmpty()) {
-                // One tick for every page, or a way to clear them all again.
-                val allTicked = state.selectedPages.containsAll(project.pages.map { it.id })
+                // One entry point for ticking a lot: all, none, or a range, and
+                // a range adds to what is ticked rather than replacing it.
                 Text(
-                    if (allTicked) "Deselect all" else "Select all",
+                    "Select…",
                     style = LemonType.tiny,
                     color = colors.primary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable { vm.toggleAllPageSelection() }
+                        .clickable { selecting = true }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
                 Spacer(Modifier.width(2.dp))
@@ -192,6 +194,26 @@ fun PageRailContent(
                 }
             }
         }
+    }
+
+    if (selecting) {
+        SelectRangeDialog(
+            title = "Select pages",
+            unit = "page",
+            total = project.pages.size,
+            selectedCount = state.selectedPages.size,
+            onAll = { vm.selectPages(project.pages.map { it.id }.toSet()) },
+            onNone = { vm.clearPageSelection() },
+            onRange = { positions ->
+                vm.selectPages(
+                    project.pages
+                        .filterIndexed { index, _ -> index + 1 in positions }
+                        .map { it.id }
+                        .toSet(),
+                )
+            },
+            onDismiss = { selecting = false },
+        )
     }
 
     if (confirmingDeletePages) {

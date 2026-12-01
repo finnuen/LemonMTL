@@ -61,6 +61,7 @@ import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.ui.editor.InferenceSheet
 import lemon.mtl.ui.editor.ProcessingStrip
 import lemon.mtl.domain.pluralize
@@ -111,6 +112,7 @@ fun StartScreen(
     var showExport by remember { mutableStateOf(false) }
     var showRunSheet by remember { mutableStateOf(false) }
     var confirmingDeleteSelected by remember { mutableStateOf(false) }
+    var selectingProjects by remember { mutableStateOf(false) }
 
     // A batch pick imports everything and stays here; a single file opens.
     val importLauncher = rememberLauncherForActivityResult(
@@ -328,22 +330,15 @@ fun StartScreen(
                     }
                     Spacer(Modifier.weight(1f))
                     if (projects.isNotEmpty()) {
-                        // One tick for every project, or a way to clear them again;
-                        // same rule as the pages rail.
-                        val allTicked = selected.containsAll(projects.map { it.id })
+                        // The same entry point as the pages rail: all, none, or
+                        // a range, and a range adds instead of replacing.
                         Text(
-                            if (allTicked) "Deselect all" else "Select all",
+                            "Select…",
                             style = LemonType.tiny,
                             color = colors.primary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable {
-                                    selectedProjects = if (allTicked) {
-                                        emptySet()
-                                    } else {
-                                        projects.map { it.id }.toSet()
-                                    }
-                                }
+                                .clickable { selectingProjects = true }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                         Spacer(Modifier.width(6.dp))
@@ -457,6 +452,23 @@ fun StartScreen(
                 TextButton(onClick = { confirmingClose = false }) { Text("Cancel") }
             },
             containerColor = colors.popover,
+        )
+    }
+
+    if (selectingProjects) {
+        SelectRangeDialog(
+            title = "Select projects",
+            unit = "project",
+            total = projects.size,
+            selectedCount = selected.size,
+            onAll = { selectedProjects = selected + projects.map { it.id } },
+            onNone = { selectedProjects = emptySet() },
+            onRange = { positions ->
+                selectedProjects = selected + projects
+                    .filterIndexed { index, _ -> index + 1 in positions }
+                    .map { it.id }
+            },
+            onDismiss = { selectingProjects = false },
         )
     }
 

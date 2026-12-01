@@ -8,6 +8,23 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.54 - one Select… per list, and honest labels
+
+- **"Select…" replaces "Select all" on the project list and in the pages rail.**
+  It opens a small dialog with *Select all*, *Deselect all* and a range field
+  (10-20, or 3 or 1-3, 7), and a range **adds to what is already ticked**:
+  tick pages 1-3 by hand, ask for 10-20, and all six end up ticked. Only
+  *Deselect all* clears anything.
+- **The three detection-threshold sliders are hidden**, not deleted: AnimeText
+  never reads them (each size carries its own score from the model card), so
+  under the default detector they only forced the detector to reopen.
+  SHOW_DETECTION_THRESHOLDS in SettingsScreen.kt brings them back for the
+  layout model, which does read them.
+- **Smart fill carries a warning**: a balloon whose inside is tone, art or a
+  shading gradient can be read as flat and painted one colour, and a dense box
+  over artwork can lose the background behind it.
+- **The missing-key message stops naming Gemini**: "No usable <provider> API
+  key; translation is skipped."
 ## 1.53 - the segmentation detector is back
 
 - **Koharu Layout RF-DETR Seg 2XL can be chosen again under Detection.** It was

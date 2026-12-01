@@ -779,6 +779,16 @@ private enum class SettingsTab(val label: String) {
 /** Readable floors offered for auto-fit, in page pixels. */
 private val MIN_FONT_PRESETS = listOf(10f, 12f, 14f, 16f, 18f, 20f, 24f, 28f, 32f)
 
+/**
+ * The three detection-threshold sliders, hidden but not removed.
+ *
+ * They only reach `LayoutDetector`: AnimeText carries its own per-size score in
+ * `StageModels`, so under the default detector a slider changes nothing but
+ * throws the detector away and reopens it. Set this to true to bring them back
+ * for the layout model without touching anything else.
+ */
+private const val SHOW_DETECTION_THRESHOLDS = false
+
 @Composable
 internal fun Card(content: @Composable () -> Unit) {
     val colors = LocalLemon.current
@@ -913,30 +923,32 @@ private fun PipelineSection(
 ) {
     val colors = LocalLemon.current
     Card {
-        Text("Detection thresholds", style = LemonType.label, color = colors.foreground)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "Lower values find more regions; higher values are stricter.",
-            style = LemonType.small,
-            color = colors.mutedForeground,
-        )
-        Spacer(Modifier.height(10.dp))
-        ThresholdRow("Text", settings.textThreshold) { update { s -> s.copy(textThreshold = it) } }
-        ThresholdRow("Bubble", settings.bubbleThreshold) { update { s -> s.copy(bubbleThreshold = it) } }
-        ThresholdRow("Panel", settings.panelThreshold) { update { s -> s.copy(panelThreshold = it) } }
-        Spacer(Modifier.height(8.dp))
-        OutlineButton("Reset to default") {
-            update {
-                it.copy(
-                    textThreshold = 0.25f,
-                    bubbleThreshold = 0.5f,
-                    panelThreshold = 0.4f,
-                )
+        if (SHOW_DETECTION_THRESHOLDS) {
+            Text("Detection thresholds", style = LemonType.label, color = colors.foreground)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Lower values find more regions; higher values are stricter.",
+                style = LemonType.small,
+                color = colors.mutedForeground,
+            )
+            Spacer(Modifier.height(10.dp))
+            ThresholdRow("Text", settings.textThreshold) { update { s -> s.copy(textThreshold = it) } }
+            ThresholdRow("Bubble", settings.bubbleThreshold) { update { s -> s.copy(bubbleThreshold = it) } }
+            ThresholdRow("Panel", settings.panelThreshold) { update { s -> s.copy(panelThreshold = it) } }
+            Spacer(Modifier.height(8.dp))
+            OutlineButton("Reset to default") {
+                update {
+                    it.copy(
+                        textThreshold = 0.25f,
+                        bubbleThreshold = 0.5f,
+                        panelThreshold = 0.4f,
+                    )
+                }
             }
+            Spacer(Modifier.height(12.dp))
+            Divider()
+            Spacer(Modifier.height(10.dp))
         }
-        Spacer(Modifier.height(12.dp))
-        Divider()
-        Spacer(Modifier.height(10.dp))
         Text("Threading", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
@@ -970,6 +982,15 @@ private fun PipelineSection(
             title = "Smart fill",
             checked = settings.smartFlatFill,
             onCheckedChange = { checked -> update { it.copy(smartFlatFill = checked) } },
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Careful: it can misfire. A balloon whose inside is tone, art or a shading gradient " +
+                "can be read as flat and painted one colour, and a dense box over artwork can " +
+                "lose the background behind it. Turn it off for a page like that and let LaMa " +
+                "do the whole fill.",
+            style = LemonType.small,
+            color = colors.destructive,
         )
         Spacer(Modifier.height(12.dp))
         Divider()
