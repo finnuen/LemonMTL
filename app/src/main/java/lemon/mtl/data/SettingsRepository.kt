@@ -257,11 +257,6 @@ class SettingsRepository(context: Context) {
         get() = prefs.getFloat("default_border_width", 4f)
         set(value) = prefs.edit().putFloat("default_border_width", value).apply()
 
-    /** 0 means Auto: auto-fit keeps choosing the size per box. */
-    var defaultFontSize: Float
-        get() = prefs.getFloat("default_font_size", 0f)
-        set(value) = prefs.edit().putFloat("default_font_size", value).apply()
-
     /** 0 means Auto: the engine's built-in 9 px floor. */
     var minFontSize: Float
         get() = prefs.getFloat("min_font_size", 0f)

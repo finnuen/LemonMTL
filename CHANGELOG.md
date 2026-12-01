@@ -8,6 +8,18 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.47 — apply the minimum size, not a size for everything
+
+- **`Apply font size` is `Apply minimum font size`.** It raises only the fixed
+  sizes that sit below `Settings → Fonts → Minimum font size`; boxes on
+  auto-fit are already floored when they lay out, and text that is large enough
+  is untouched. A single size for every box would have flattened a page that was
+  set up on purpose.
+- The three buttons wrap to two lines at a readable size instead of shrinking to
+  fit one row, and the middle one is dimmed until a minimum is set.
+- The `Font size` field that 1.46 added is gone: it was a fixed size for all
+  text, which is the thing this replaces.
+
 ## 1.46 — a model is picked in a window, and the style applies one field at a time
 
 - **The stage's model is a window now**, like the font picker. Every entry shows

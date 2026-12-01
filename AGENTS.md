@@ -1302,12 +1302,12 @@ in `data/SettingsRepository.kt`, copy it in `LemonViewModel.readSettings()` and
 
 **A setting that applies to a whole project** — three parts: the field, a
 button in `ApplyDefaultFontCard` (`ui/settings/FontsTab.kt`), and a
-`LemonViewModel.applyDefault…ToProject` that goes through
-`applyDefaultToProject(what) { typography -> … }` so every such action is one
-`mutateProject` and therefore one undo step. The confirmation dialog is shared
-and its sentence comes from `describe()`, which must name the value being
-written — a dialog that says "apply to all text" without the size is the thing
-the user cannot check before pressing it.
+`LemonViewModel` command that calls `rewriteTypography { … }`, so every such
+action is one `mutateProject` and therefore one undo step. The confirmation is
+shared and its sentence comes from `describe()`, which must name the value being
+written and what it will *not* touch — `Apply minimum font size` raises only the
+fixed sizes below the floor, and the dialog says so, because "apply a size to
+all text" is what the user feared.
 
 **A new canvas tool** — add to `enum class Tool` (`vm/EditorState.kt`), an icon
 in `ui/editor/ToolRail.kt`, and a branch in `canvasGestures`' `when (host.tool)`

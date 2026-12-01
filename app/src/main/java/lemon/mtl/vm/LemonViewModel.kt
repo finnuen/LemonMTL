@@ -254,7 +254,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             defaultTextColor = settings.defaultTextColor,
             defaultBorderColor = settings.defaultBorderColor,
             defaultBorderWidth = settings.defaultBorderWidth,
-            defaultFontSize = settings.defaultFontSize,
             minFontSize = settings.minFontSize,
             showTextBorders = settings.showTextBorders,
         cleanupOpacity = settings.cleanupOpacity,
@@ -1374,35 +1373,79 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         mutateActivePage { LayerEdits.setRole(it, layerId, role) }
     }
 
-    /**
-     * Applies one part of the default text style to every text box in the open
-     * project, in one undo step. The card asks which of the three first, and
-     * each button touches only its own field — a project whose faces are right
-     * but whose sizes are wrong should not have its faces rewritten to fix a
-     * size.
-     */
-    fun applyDefaultFontToProject() = applyDefaultToProject("face") { it.copy(font = settings.defaultFont) }
-        .also { ensureFont(settings.defaultFont) }
-
-    fun applyDefaultSizeToProject() = applyDefaultToProject("size") { typography ->
-        val size = settings.defaultFontSize
-        // Auto means "let auto-fit choose again", which is a real thing to
-        // apply: a page of fixed sizes going back to fitting is the undo of
-        // applying a size.
-        if (size <= 0f) typography.copy(autoFit = true)
-        else typography.copy(size = size, autoFit = false)
-    }
-
-    fun applyDefaultBorderToProject() =
-        applyDefaultToProject("border width") { it.copy(strokeWidth = settings.defaultBorderWidth) }
-
-    private fun applyDefaultToProject(what: String, transform: (Typography) -> Typography) {
+    /** Switches every text box in the open project to the default face, one undo step. */
+    fun applyDefaultFontToProject() {
         val project = _state.value.project ?: return
         val count = project.pages.sumOf { it.text.size }
         if (count == 0) {
             _state.value = _state.value.copy(message = "This project has no text boxes yet.")
             return
         }
+        val font = settings.defaultFont
+        rewriteTypography { it.copy(font = font) }
+        ensureFont(font)
+        _state.value = _state.value.copy(
+            message = "Applied ${FontCatalog.label(font)} to ${pluralize(count, "text box", "text boxes")}",
+        )
+    }
+
+    /**
+     * Raises every **fixed** size below the minimum to it.
+     *
+     * Not a size for all text: auto-fit boxes are already floored when they are
+     * laid out (`TextLayoutEngine`'s `minFontSizeFloor`), so the only boxes this
+     * can help are the ones whose size was set by hand and left too small. Text
+     * at or above the minimum is untouched, which is why it can be pressed on a
+     * finished page.
+     */
+    fun applyMinSizeToProject() {
+        val project = _state.value.project ?: return
+        val floor = settings.minFontSize
+        val boxes = project.pages.sumOf { it.text.size }
+        if (boxes == 0) {
+            _state.value = _state.value.copy(message = "This project has no text boxes yet.")
+            return
+        }
+        if (floor <= 0f) {
+            _state.value = _state.value.copy(
+                message = "Set a minimum font size first; 0 means the engine's own 9 px floor.",
+            )
+            return
+        }
+        val tooSmall = project.pages.sumOf { page ->
+            page.text.count { !it.typography.autoFit && it.typography.size < floor }
+        }
+        if (tooSmall == 0) {
+            _state.value = _state.value.copy(
+                message = "No fixed size is below the ${floor.toInt()} px minimum.",
+            )
+            return
+        }
+        rewriteTypography {
+            if (!it.autoFit && it.size < floor) it.copy(size = floor) else it
+        }
+        _state.value = _state.value.copy(
+            message = "Raised ${pluralize(tooSmall, "text box", "text boxes")} to ${floor.toInt()} px",
+        )
+    }
+
+    /** Gives every text box the default outline width, one undo step. */
+    fun applyDefaultBorderToProject() {
+        val project = _state.value.project ?: return
+        val count = project.pages.sumOf { it.text.size }
+        if (count == 0) {
+            _state.value = _state.value.copy(message = "This project has no text boxes yet.")
+            return
+        }
+        val width = settings.defaultBorderWidth
+        rewriteTypography { it.copy(strokeWidth = width) }
+        _state.value = _state.value.copy(
+            message = "Applied a ${width} px outline to ${pluralize(count, "text box", "text boxes")}",
+        )
+    }
+
+    /** One `mutateProject` over every layer's typography, so one undo step. */
+    private fun rewriteTypography(transform: (Typography) -> Typography) {
         mutateProject { current ->
             current.copy(
                 pages = current.pages.map { page ->
@@ -1410,9 +1453,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 },
             )
         }
-        _state.value = _state.value.copy(
-            message = "Applied the default $what to ${pluralize(count, "text box", "text boxes")}",
-        )
     }
 
     /** Every file of [choice] that this install has, removed from the phone. */
@@ -2601,9 +2641,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.defaultBorderWidth != previous.defaultBorderWidth) {
             settings.defaultBorderWidth = next.defaultBorderWidth
-        }
-        if (next.defaultFontSize != previous.defaultFontSize) {
-            settings.defaultFontSize = next.defaultFontSize
         }
         if (next.minFontSize != previous.minFontSize) settings.minFontSize = next.minFontSize
         if (next.showTextBorders != previous.showTextBorders) {

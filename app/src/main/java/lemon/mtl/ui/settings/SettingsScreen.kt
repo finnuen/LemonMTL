@@ -463,29 +463,6 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(10.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                FieldLabel("Font size")
-                                Spacer(Modifier.weight(1f))
-                                Box(Modifier.width(72.dp)) {
-                                    NumberField(
-                                        value = settings.defaultFontSize,
-                                        min = 0f,
-                                        max = 300f,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onCommit = { size ->
-                                            vm.updateSettings { it.copy(defaultFontSize = size) }
-                                        },
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                "0 means Auto: the size is fitted per box. A number fixes it, and " +
-                                    "Apply font size writes it to every text box.",
-                                style = LemonType.small,
-                                color = colors.mutedForeground,
-                            )
                         }
                         Spacer(Modifier.height(12.dp))
                         Divider()
@@ -526,7 +503,7 @@ fun SettingsScreen(
                         projectName = projectName,
                         textCount = textCount,
                         onApplyDefaultFont = vm::applyDefaultFontToProject,
-                        onApplyDefaultSize = vm::applyDefaultSizeToProject,
+                        onApplyMinSize = vm::applyMinSizeToProject,
                         onApplyDefaultBorder = vm::applyDefaultBorderToProject,
                     )
                     Spacer(Modifier.height(12.dp))

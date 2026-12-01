@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -133,7 +134,7 @@ fun ApplyDefaultFontCard(
     projectName: String?,
     textCount: Int,
     onApplyDefaultFont: () -> Unit,
-    onApplyDefaultSize: () -> Unit,
+    onApplyMinSize: () -> Unit,
     onApplyDefaultBorder: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -157,7 +158,13 @@ fun ApplyDefaultFontCard(
             ApplyFieldButton("Apply font", enabled, Modifier.weight(1f)) {
                 confirming = ApplyField.FONT
             }
-            ApplyFieldButton("Apply font size", enabled, Modifier.weight(1f)) {
+            // Nothing to raise until a minimum is set, and the button would
+            // otherwise look broken on a fresh install (where it is 0/Auto).
+            ApplyFieldButton(
+                "Apply minimum font size",
+                enabled && settings.minFontSize > 0f,
+                Modifier.weight(1f),
+            ) {
                 confirming = ApplyField.SIZE
             }
             ApplyFieldButton("Apply border width", enabled, Modifier.weight(1f)) {
@@ -172,9 +179,7 @@ fun ApplyDefaultFontCard(
         title = { Text("Apply to all text?", style = LemonType.heading) },
         text = {
             Text(
-                "All ${pluralize(textCount, "text box", "text boxes")} in " +
-                    "“${projectName ?: "the open project"}” ${describe(field, settings)} " +
-                    "Colours, positions and everything else stay as they are.",
+                describe(field, settings, textCount, projectName ?: "the open project"),
                 style = LemonType.body,
             )
         },
@@ -184,7 +189,7 @@ fun ApplyDefaultFontCard(
                     confirming = null
                     when (field) {
                         ApplyField.FONT -> onApplyDefaultFont()
-                        ApplyField.SIZE -> onApplyDefaultSize()
+                        ApplyField.SIZE -> onApplyMinSize()
                         ApplyField.BORDER -> onApplyDefaultBorder()
                     }
                 },
@@ -199,23 +204,30 @@ fun ApplyDefaultFontCard(
 
 private enum class ApplyField { FONT, SIZE, BORDER }
 
-/** What the confirm dialog promises, in the words of the value being applied. */
-private fun describe(field: ApplyField, settings: SettingsState): String = when (field) {
-    ApplyField.FONT -> "will use ${FontCatalog.label(settings.defaultFont)}."
-    ApplyField.SIZE -> if (settings.defaultFontSize <= 0f) {
-        "will go back to auto-fit, so the size is chosen per box again."
-    } else {
-        "will be set to ${settings.defaultFontSize.toInt()} px."
-    }
+/** The confirmation, written out for the value being applied. */
+private fun describe(
+    field: ApplyField,
+    settings: SettingsState,
+    count: Int,
+    project: String,
+): String = when (field) {
+    ApplyField.FONT -> "All ${pluralize(count, "text box", "text boxes")} in “$project” move to " +
+        "${FontCatalog.label(settings.defaultFont)}. Colours, positions and sizes stay as they are."
 
-    ApplyField.BORDER -> "will use a ${settings.defaultBorderWidth} px outline."
+    // Not "every box becomes this size": auto-fit boxes are already floored when
+    // they lay out, so only a fixed size below the minimum is raised.
+    ApplyField.SIZE -> "Of the ${pluralize(count, "text box", "text boxes")} in “$project”, the " +
+        "fixed sizes below ${settings.minFontSize.toInt()} px are raised to it. Boxes on auto-fit " +
+        "already respect this minimum, and text that is large enough is untouched."
+
+    ApplyField.BORDER -> "All ${pluralize(count, "text box", "text boxes")} in “$project” get a " +
+        "${settings.defaultBorderWidth} px outline. Colours and sizes stay as they are."
 }
 
 /**
- * One of the three apply buttons. The labels have to share a single row, and
- * "Apply border width" does not fit on one line at the button's usual size, so
- * this wraps to two lines in a slightly taller box instead of shortening the
- * words.
+ * One of the three apply buttons. The labels share a single row, and "Apply
+ * minimum font size" is too long for one line at a readable size, so the text
+ * wraps to two lines rather than shrinking to fit.
  */
 @Composable
 private fun ApplyFieldButton(
@@ -227,16 +239,16 @@ private fun ApplyFieldButton(
     val colors = LocalLemon.current
     Box(
         modifier = modifier
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(8.dp))
             .border(1.dp, colors.border, RoundedCornerShape(8.dp))
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             label,
-            style = LemonType.tiny,
+            style = LemonType.small,
             color = if (enabled) colors.foreground else colors.mutedForeground,
             textAlign = TextAlign.Center,
             maxLines = 2,
