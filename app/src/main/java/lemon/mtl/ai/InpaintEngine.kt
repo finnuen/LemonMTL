@@ -361,7 +361,8 @@ class InpaintEngine(
             )
         }
         val plane = tileSize * tileSize
-        val input = FloatArray(4 * plane)
+        val rgb = FloatArray(3 * plane)
+        val hole = FloatArray(plane)
         for (ty in 0 until tileSize) {
             val sy = (top + ty.toFloat() * side / tileSize).toInt().coerceIn(0, height - 1)
             for (tx in 0 until tileSize) {
@@ -371,48 +372,76 @@ class InpaintEngine(
                 val label = labels[sourceIndex]
                 val masked = maskBits[sourceIndex] &&
                     label in 1..tileLabels.size - 1 && tileLabels[label]
-                if (masked) {
-                    input[index] = 0f
-                    input[plane + index] = 0f
-                    input[2 * plane + index] = 0f
-                    input[3 * plane + index] = 1f
-                } else {
-                    val color = sourcePixels[sourceIndex]
-                    input[index] = Color.red(color) / 255f
-                    input[plane + index] = Color.green(color) / 255f
-                    input[2 * plane + index] = Color.blue(color) / 255f
-                    input[3 * plane + index] = 0f
-                }
+                if (masked) hole[index] = 1f
+                val color = sourcePixels[sourceIndex]
+                rgb[index] = Color.red(color) / 255f
+                rgb[plane + index] = Color.green(color) / 255f
+                rgb[2 * plane + index] = Color.blue(color) / 255f
             }
         }
 
         val env = environment ?: OrtEnvironment.getEnvironment()
+        val shape = longArrayOf(1, 3, tileSize.toLong(), tileSize.toLong())
         val result = IntArray(plane)
-        OnnxTensor.createTensor(
-            env,
-            FloatBuffer.wrap(input),
-            longArrayOf(1, 4, tileSize.toLong(), tileSize.toLong()),
-        ).use { tensor ->
-            engine.run(mapOf(inputName to tensor)).use { output ->
-                @Suppress("UNCHECKED_CAST")
-                val values = output[0].value as Array<Array<Array<FloatArray>>>
-                val red = values[0][0]
-                val green = values[0][1]
-                val blue = values[0][2]
-                for (y in 0 until tileSize) {
-                    val row = y * tileSize
-                    for (x in 0 until tileSize) {
-                        val r = (red[y][x].coerceIn(0f, 1f) * 255f).toInt()
-                        val g = (green[y][x].coerceIn(0f, 1f) * 255f).toInt()
-                        val b = (blue[y][x].coerceIn(0f, 1f) * 255f).toInt()
-                        result[row + x] = Color.rgb(r, g, b)
+        // Read while the result is open: `value` hands back Java arrays, and
+        // the native buffer is released with the result.
+        fun decode(output: OrtSession.Result) {
+            @Suppress("UNCHECKED_CAST")
+            val values = output[0].value as Array<Array<Array<FloatArray>>>
+            val red = values[0][0]
+            val green = values[0][1]
+            val blue = values[0][2]
+            for (y in 0 until tileSize) {
+                val row = y * tileSize
+                for (x in 0 until tileSize) {
+                    val r = (red[y][x].coerceIn(0f, 1f) * 255f).toInt()
+                    val g = (green[y][x].coerceIn(0f, 1f) * 255f).toInt()
+                    val b = (blue[y][x].coerceIn(0f, 1f) * 255f).toInt()
+                    result[row + x] = Color.rgb(r, g, b)
+                }
+            }
+        }
+
+        if (model.kind == ModelKind.HAYAI_INPAINT) {
+            // Hayai Inpaint Nano takes the crop and the hole separately, masks
+            // the image itself, and composites the result: `img` in [0, 1] with
+            // `hole_mask` 1 where the lettering is, `rgb_comp` out.
+            val names = engine.inputNames.toList()
+            val imgName = names.firstOrNull { it.contains("img", ignoreCase = true) } ?: names[0]
+            val holeName = names.firstOrNull { it.contains("mask", ignoreCase = true) } ?: names[1]
+            OnnxTensor.createTensor(env, FloatBuffer.wrap(rgb), shape).use { image ->
+                OnnxTensor.createTensor(
+                    env,
+                    FloatBuffer.wrap(hole),
+                    longArrayOf(1, 1, tileSize.toLong(), tileSize.toLong()),
+                ).use { mask ->
+                    engine.run(mapOf(imgName to image, holeName to mask)).use { output ->
+                        decode(output)
                     }
+                }
+            }
+        } else {
+            // LaMa's export: four channels, the masked image zeroed and the hole.
+            val input = FloatArray(4 * plane)
+            for (index in 0 until plane) {
+                val masked = hole[index] > 0.5f
+                input[index] = if (masked) 0f else rgb[index]
+                input[plane + index] = if (masked) 0f else rgb[plane + index]
+                input[2 * plane + index] = if (masked) 0f else rgb[2 * plane + index]
+                input[3 * plane + index] = hole[index]
+            }
+            OnnxTensor.createTensor(
+                env,
+                FloatBuffer.wrap(input),
+                longArrayOf(1, 4, tileSize.toLong(), tileSize.toLong()),
+            ).use { tensor ->
+                engine.run(mapOf(inputName to tensor)).use { output ->
+                    decode(output)
                 }
             }
         }
         return result
     }
-
     /**
      * MI-GAN's tile: the crop and its keep-mask as two uint8 tensors, the way
      * the export asks for them — `image` [1,3,H,W] and `mask` [1,1,H,W] with

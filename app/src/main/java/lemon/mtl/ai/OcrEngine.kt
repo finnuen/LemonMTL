@@ -844,17 +844,3 @@ class OcrEngine(
         }
     }
 }
-
-object PipelineLog {
-    private val lines = ArrayDeque<String>()
-
-    fun line(message: String) {
-        synchronized(lines) {
-            lines.addLast(message)
-            while (lines.size > 200) lines.removeFirst()
-        }
-        android.util.Log.d("LemonMTL", message)
-    }
-
-    fun snapshot(): List<String> = synchronized(lines) { lines.toList() }
-}

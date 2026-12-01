@@ -552,6 +552,18 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {
+                        Text("Logs", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Every run writes to Lemon MTL/logs, one file per launch and the ten " +
+                                "newest kept. A batch that stopped overnight says which stage failed " +
+                                "and why, even after the banner is gone.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card {
                         Text("Updates", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         Text(

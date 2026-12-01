@@ -52,7 +52,7 @@ data class ModelChoice(
 )
 
 /** Which engine runs a [ModelChoice]. */
-enum class ModelKind { LAYOUT, ANIMETEXT, HAYAI, CHARSPOT, LAMA, MIGAN }
+enum class ModelKind { LAYOUT, ANIMETEXT, HAYAI, CHARSPOT, LAMA, MIGAN, HAYAI_INPAINT }
 
 object StageModels {
 
@@ -173,6 +173,18 @@ object StageModels {
                 "blank.",
             files = listOf("lama_512_int8.onnx"),
             licence = "lama-cleaner / advimman, Apache-2.0",
+            isDefault = true,
+        ),
+        ModelChoice(
+            id = "hayai_inpaint",
+            kind = ModelKind.HAYAI_INPAINT,
+            stage = Stage.INPAINTING,
+            name = "Hayai Inpaint Nano",
+            note = "Two tensors: the crop and the hole. Eight times faster, trained on Manga109, " +
+                "so ink lines and panel borders come back cleanly. A screentone under the " +
+                "lettering blurs instead of continuing, so LaMa stays the cleaner one on tone.",
+            files = listOf("hayai_inpaint_nano_512.onnx"),
+            licence = "JustANormalTinkerer/hayai-inpaint-nano, Apache-2.0",
         ),
     )
 

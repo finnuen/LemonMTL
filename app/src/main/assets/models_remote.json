@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/",
-  "total": 721376142,
+  "total": 730574409,
   "models": [
     {
       "file": "layout.tflite",
@@ -19,9 +19,7 @@
         "detection"
       ],
       "bytes": 236662175,
-      "sha256": "5dd2bb9f3bd1562d4a2207e38ccbfa4c81b8161552b3120cd0f7936399fe1fdd",
-      "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
-      "path": "yolo12x_animetext/model.onnx"
+      "sha256": "5dd2bb9f3bd1562d4a2207e38ccbfa4c81b8161552b3120cd0f7936399fe1fdd"
     },
     {
       "file": "animetext_yolo12l.onnx",
@@ -30,9 +28,7 @@
         "detection"
       ],
       "bytes": 105843236,
-      "sha256": "a5bf575476d244bd5e7f31fe3a4bfa94f7188c89befda104f0c878b98b31cc24",
-      "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
-      "path": "yolo12l_animetext/model.onnx"
+      "sha256": "a5bf575476d244bd5e7f31fe3a4bfa94f7188c89befda104f0c878b98b31cc24"
     },
     {
       "file": "animetext_yolo12m.onnx",
@@ -41,9 +37,7 @@
         "detection"
       ],
       "bytes": 80709725,
-      "sha256": "c1ab3098b067ffa0368d9a52520e5e5b20faacd25a780aa9405e743f788b29db",
-      "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
-      "path": "yolo12m_animetext/model.onnx"
+      "sha256": "c1ab3098b067ffa0368d9a52520e5e5b20faacd25a780aa9405e743f788b29db"
     },
     {
       "file": "animetext_yolo12s.onnx",
@@ -52,9 +46,7 @@
         "detection"
       ],
       "bytes": 37199730,
-      "sha256": "836da98a0fb1bc5f9b3ce38812cebe59e9bf11bfbeb22aefdc01ea10060a36b1",
-      "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
-      "path": "yolo12s_animetext/model.onnx"
+      "sha256": "836da98a0fb1bc5f9b3ce38812cebe59e9bf11bfbeb22aefdc01ea10060a36b1"
     },
     {
       "file": "animetext_yolo12n.onnx",
@@ -63,9 +55,7 @@
         "detection"
       ],
       "bytes": 10502045,
-      "sha256": "1964b71a8ff4f12920ac4fba9abde57ed7b0ef5c41bd50a78df85b7dc19c2e14",
-      "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
-      "path": "yolo12n_animetext/model.onnx"
+      "sha256": "1964b71a8ff4f12920ac4fba9abde57ed7b0ef5c41bd50a78df85b7dc19c2e14"
     },
     {
       "file": "charspot_small.onnx",
@@ -74,9 +64,7 @@
         "ocr"
       ],
       "bytes": 43992111,
-      "sha256": "05fb79760f8e3dbc989b61f23a34c46b511818a2166573ce7e41d994f4403843",
-      "repo": "muscgab/manga-ocr-charspot-small",
-      "path": "model.onnx"
+      "sha256": "05fb79760f8e3dbc989b61f23a34c46b511818a2166573ce7e41d994f4403843"
     },
     {
       "file": "charspot_small_vocab.json",
@@ -85,9 +73,7 @@
         "ocr"
       ],
       "bytes": 62244,
-      "sha256": "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5",
-      "repo": "muscgab/manga-ocr-charspot-small",
-      "path": "vocab.json"
+      "sha256": "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5"
     },
     {
       "file": "charspot_nano.onnx",
@@ -96,9 +82,7 @@
         "ocr"
       ],
       "bytes": 6926056,
-      "sha256": "f4fc3f4d59f982f050dd4f57bde0e8d7335041a224c3813a5dfbc20c34b0e28c",
-      "repo": "muscgab/manga-ocr-charspot-nano",
-      "path": "model.onnx"
+      "sha256": "f4fc3f4d59f982f050dd4f57bde0e8d7335041a224c3813a5dfbc20c34b0e28c"
     },
     {
       "file": "charspot_nano_vocab.json",
@@ -107,9 +91,7 @@
         "ocr"
       ],
       "bytes": 48538,
-      "sha256": "9f1059427b54216c869dbf1244157f86bef74b1a0061c46a6001402c6f0c1dbf",
-      "repo": "muscgab/manga-ocr-charspot-nano",
-      "path": "vocab.json"
+      "sha256": "9f1059427b54216c869dbf1244157f86bef74b1a0061c46a6001402c6f0c1dbf"
     },
     {
       "file": "lama_512_int8.onnx",
@@ -119,6 +101,15 @@
       ],
       "bytes": 62074990,
       "sha256": "cab19978adc306622fe37ef60d4a52103b99c98141d499c2a2366a7ed1255dbe"
+    },
+    {
+      "file": "hayai_inpaint_nano_512.onnx",
+      "label": "Inpainting",
+      "stages": [
+        "inpainting"
+      ],
+      "bytes": 9198267,
+      "sha256": "2907e07648d28f26efbad73b8e49e955b4febfbf5dfebc753277ae01c51a034e"
     }
   ]
 }

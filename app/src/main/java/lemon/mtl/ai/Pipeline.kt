@@ -191,17 +191,52 @@ class Pipeline(
             pageStages.isEmpty() -> 1f
             else -> 0.12f
         }
+        // Inpainting is the long one, so when a run has both it, and translation
+        // it goes last: the chapter's words are saved before the slow half
+        // starts, and a run stopped in the middle keeps its translations. The
+        // stage rows keep their numbers; only the order of the work changes.
+        val inpaintLast = Stage.INPAINTING in stages && translating
         fun report(index: Int, stage: Stage, message: String, fraction: Float) {
             val clamped = fraction.coerceIn(0f, 1f)
-            val overall = if (stage == Stage.TRANSLATION) {
-                (1f - tail) + tail * clamped
-            } else {
-                val slot = pageStages.indexOf(stage)
-                val within = if (slot < 0) clamped else (slot + clamped) / pageStages.size
-                (1f - tail) * ((index + within) / ordered.size.coerceAtLeast(1))
+            val overall = when {
+                inpaintLast -> {
+                    // Four fixed shares: detect, read, translate, fill.
+                    val (from, to) = when (stage) {
+                        Stage.DETECTION -> 0f to 0.25f
+                        Stage.OCR -> 0.25f to 0.40f
+                        Stage.TRANSLATION -> 0.40f to 0.55f
+                        else -> 0.55f to 1f
+                    }
+                    from + (to - from) * ((index + clamped) / ordered.size.coerceAtLeast(1))
+                }
+
+                stage == Stage.TRANSLATION -> (1f - tail) + tail * clamped
+
+                else -> {
+                    val slot = pageStages.indexOf(stage)
+                    val within = if (slot < 0) clamped else (slot + clamped) / pageStages.size
+                    (1f - tail) * ((index + within) / ordered.size.coerceAtLeast(1))
+                }
             }
             onProgress(Progress(stage, message, overall.coerceIn(0f, 1f)))
         }
+
+        suspend fun inpaintOne(index: Int, working: Page): Page =
+            if (textIds != null) {
+                // Per-textbox: only the boxes this run targets are filled,
+                // and the result is composited onto the existing overlay.
+                inpaintLayers(project.id, working, textIds) { message, fraction ->
+                    report(index, Stage.INPAINTING, message, fraction)
+                }
+            } else {
+                // Always a fresh overlay: compositing onto the old one kept
+                // the previous (possibly wrong) fills and made a re-run a no-op.
+                report(index, Stage.INPAINTING, "Inpainting ${working.label}", 0f)
+                inpaintPage(project.id, working) { fraction ->
+                    report(index, Stage.INPAINTING, "Inpainting ${working.label}", fraction)
+                }
+            }
+
         for ((index, page) in ordered.withIndex()) {
             if (isCancelled()) break
             onPausePoint()
@@ -234,21 +269,8 @@ class Pipeline(
                 }
             }
 
-            if (Stage.INPAINTING in stages && !isCancelled()) {
-                if (textIds != null) {
-                    // Per-textbox: only the boxes this run targets are filled,
-                    // and the result is composited onto the existing overlay.
-                    working = inpaintLayers(project.id, working, textIds) { message, fraction ->
-                        report(index, Stage.INPAINTING, message, fraction)
-                    }
-                } else {
-                    // Always a fresh overlay: compositing onto the old one kept
-                    // the previous (possibly wrong) fills and made a re-run a no-op.
-                    report(index, Stage.INPAINTING, "Inpainting ${working.label}", 0f)
-                    working = inpaintPage(project.id, working) { fraction ->
-                        report(index, Stage.INPAINTING, "Inpainting ${working.label}", fraction)
-                    }
-                }
+            if (Stage.INPAINTING in stages && !isCancelled() && !inpaintLast) {
+                working = inpaintOne(index, working)
                 current = replace(current, working)
                 onPageUpdated(working)
             }
@@ -277,6 +299,19 @@ class Pipeline(
                 for (page in targets) {
                     current.pages.firstOrNull { it.id == page.id }?.let(onPageUpdated)
                 }
+            }
+        }
+
+        // The slow half, after the words are safe: a page at a time, each on
+        // the mask its own detection wrote.
+        if (inpaintLast && !isCancelled()) {
+            for ((index, page) in ordered.withIndex()) {
+                if (isCancelled()) break
+                onPausePoint()
+                val working = current.pages.firstOrNull { it.id == page.id } ?: continue
+                val filled = inpaintOne(index, working)
+                current = replace(current, filled)
+                onPageUpdated(filled)
             }
         }
         current

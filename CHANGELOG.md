@@ -8,6 +8,33 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.55 - a loupe you can aim with, and a log for the morning
+
+- **The brush, eraser and remove loupe now sits above the finger**, like the
+  eyedropper's, and what it shows inside is **the brush** at its magnification
+  instead of a crosshair: the true footprint stays on the canvas under the
+  finger. The gap between the two is 48 px (four times what it was), so the hand
+  does not cover the thing being aimed at.
+- **Hayai Inpaint Nano is a selectable inpainter** again (8.8 MB, eight times
+  LaMa's speed, trained on Manga109). It blurs a screentone under the lettering
+  where LaMa continues the dots, so LaMa stays the default.
+- **OpenCode Go starts on `deepseek-v4.1-flash`** instead of `hy4-flash-free`.
+- **A run that has both translation and inpainting translates first and fills
+  last.** The words are on disk before the slow half starts, so a run stopped in
+  the middle keeps them. The stage rows keep their numbers and the bar stays
+  monotonic (detect, read, translate, fill).
+- **A batch of images is one project.** Picking 38 pages at once used to make 38
+  projects, one page each; now it makes one project, named after the first file,
+  with the pages in the order the picker listed them. Archives and translation
+  sheets still import as themselves.
+- **Every run writes a log file**: `Lemon MTL/logs/run-YYMMDD-HHMMSS.log`, one
+  per launch, the ten newest kept, and Settings → About says where. A batch left
+  overnight now says why it stopped.
+- **The model index points only at this project's Hugging Face repository.**
+  The five AnimeText sizes and both CharSpot readers were mirrored from
+  ModelScope and their authors' repos, so nothing depends on someone else's
+  branch moving.
+
 ## 1.54 - one Select… per list, and honest labels
 
 - **"Select…" replaces "Select all" on the project list and in the pages rail.**

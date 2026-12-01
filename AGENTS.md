@@ -44,7 +44,10 @@ detection graph is the 528 TFLite file in the **model** repo
 [huggingface.co/finnuen/lemon-mtl-models](https://huggingface.co/finnuen/lemon-mtl-models);
 the two OCR ONNX graphs (INT4 prefill, INT8 decode) live in
 `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`. The catalogue entry can name
-its own repo; an entry without one uses the shared `base`. The app resolves
+its own repo; an entry without one uses the shared `base`. **Every entry now
+uses the shared `base`** - the five AnimeText sizes and both CharSpot readers
+were mirrored into `finnuen/lemon-mtl-models` (same bytes, same SHA-256), so a
+release does not depend on ModelScope or another author's branch moving. The app resolves
 `https://huggingface.co/<repo>/resolve/main/<path>?download=true`. The query is
 required: without it the Hub answers `EntryNotFound` for a non-LFS `.json`, and
 the Hayai repo's `tokenizer.json` is `EntryNotFound` even with it, which is why
@@ -244,9 +247,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
     readable if the padding length is known. Japanese only, and
     **CC BY-NC-SA 4.0**, so it is downloaded, not bundled. The two variants
     differ in size and cell budget (256 small, 196 nano), nothing else.
-  - **Inpainting is LaMa only.** `lama_512_int8.onnx` is INT8 weight-only (see
-    the LaMa bullet under *What must keep working*) and is downloaded from
-    `finnuen/lemon-mtl-models` like everything else. **MI-GAN was offered in
+  - **LaMa is the default inpainter; Hayai Inpaint Nano is the fast one.**
+    `lama_512_int8.onnx` is INT8 weight-only (see the LaMa bullet under *What must
+    keep working*); `hayai_inpaint_nano_512.onnx` is 1.78 M parameters and 8.8 MB,
+    takes `img` + `hole_mask` as two tensors, composites its own result and runs
+    about eight times faster (measured 4.6 s against 37.1 s on 09.jpg's four
+    tiles). It blurs a screentone where LaMa continues the dots, which is why
+    LaMa stays `isDefault` and the picker's note says so. The input packing is
+    one branch in `runTile`; MI-GAN's branch is still there and unused. **MI-GAN was offered in
     1.42 and withdrawn:** it is a Places2 *photo* inpainter, so on 18.jpg's tall
     narration box it filled blank paper with a saturated yellow object
     (#EBE136) — correct behaviour for a photograph, wrong for manga. Its
@@ -315,6 +323,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **The project list takes a batch.** `StartScreen`'s Import uses
   `OpenMultipleDocuments`; `vm.importProject` imports every file and stays on
   the list when more than one was picked (a single image/archive still opens).
+  **Plain images in one batch become one project**, named after the first file
+  and with the pages in the picker's order - a chapter picked as 38 files used to
+  make 38 projects of one page each. Archives and translation sheets keep their
+  own path, so a mixed batch gives one project for the images plus whatever the
+  archives are. The empty-project guard still runs: a batch nothing could be read
+  from is deleted again and counted as skipped.
   A `.csv` there is not a project: `TranslationCsv.projectNameOf` strips
   `_translated`, the name is compared in exporter-safe form, and the sheet is
   applied to the matching project. The rows carry the same tick as the pages
@@ -590,6 +604,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   free tier runs dry. A single page is one request. Each chunk reports
   **Sending to <provider> (i/n)**, **Translating N pages (i/n)** and
   **Applied x/y**, so the strip moves while the provider works.
+  **Translation runs before inpainting when both are selected.** Inpainting is
+  the long stage, so the chapter's words are saved first and a run stopped in the
+  middle keeps them: detect and read every page, translate the batch, then fill
+  page by page. The rows keep their numbers and `Pipeline.run` maps the four
+  phases onto fixed shares of the bar (0-25 % detect, 25-40 % read, 40-55 %
+  translate, 55-100 % fill) so it never goes backwards. A run with one of the two
+  keeps the old per-page order.
   **A short answer is an error.** When the provider returns a number of strings
   different from the segments sent, that chunk fails with both counts; it used
   to put the source text into the translation, which looked translated and was
@@ -1199,7 +1220,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `ChatTranslator` leaves out `temperature` for reasoning models (o1/o3/o4,
   GPT-5, DeepSeek reasoner): they reject anything but the default and every
   translation returned a 400 before. **OpenCode Go**
-  (`https://opencode.ai/zen/go/v1`) answers `missing_session_id` unless every
+  (`https://opencode.ai/zen/go/v1`, default model `deepseek-v4.1-flash`) answers
+  `missing_session_id` unless every
   request carries `x-opencode-session`; `ChatTranslator` sends a per-install
   UUID from `SettingsRepository.opencodeSession()` and a `LemonMTL/<version>`
   User-Agent when the base URL is on `opencode.ai`. Its free models
@@ -1262,9 +1284,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   crosshair, colour swatch) over the canvas; the release samples
   `composite.sample(viewport.toPage(last))`, and `vm.setBrushColor` remembers
   the colour in the shared palette. **Brush, eraser and remove get the same
-  loupe**, drawn by `drawBrushLoupe`: one disc centred on the finger, not lifted
-  above it, with the artwork at 2.5x, an outer loupe ring, the brush's true size
-  over it and a small centre cross. The size ring is a black under-stroke plus a
+  loupe**, drawn by `drawBrushLoupe`: a magnified disc **above the finger** (the
+  eyedropper's geometry, `BRUSH_LOUPE_GAP` = 48 px of clear space), and inside it
+  **the brush** at the loupe's magnification instead of a crosshair, so the ring
+  is where the brush will land. The true footprint stays on the canvas under the
+  finger via `drawBrushCursor`. The disc is sized so the magnified brush fits
+  with a margin (`BRUSH_LOUPE_MIN` 62 dp, capped at 45 % of the view) and falls
+  below the finger when there is no room above it. The size ring is a black under-stroke plus a
   white over-stroke, because a white-only ring vanished on paper and a
   colour-only one on black tone. The `+` at the end of the compact row opens the
   full colour box.
@@ -1553,8 +1579,14 @@ composited over it, so two runs are a diff.
   `LemonMTL.apk`; the README download block points at
   `releases/latest/download/LemonMTL.apk`. A later release mirrors the asset the
   same way (see the global release rules).
-- `PipelineLog` writes to logcat and an in-memory ring, not a file; a user
-  report cannot attach the log. A rotating file would be better.
+- **The pipeline log is a file now, and that is where a morning run is read.**
+  `PipelineLog.attach(storageRoot/logs)` at startup opens
+  `run-YYMMDD-HHMMSS.log`, one per launch, flushed per line, with the ten newest
+  kept (`prune`); Settings → About names the folder. Every stage and the
+  `run failed: …` line go through it, so a batch left overnight says why it
+  stopped. Do not call `Log.d` directly in a stage. The in-memory ring stays for
+  the UI; there is still no log a user can attach to a report from inside the
+  app, which is the half of the old debt that remains.
 - `LemonViewModel.kt`, `SettingsScreen.kt` and `Canvas.kt` are long enough that
   an edit can land in the wrong section; split them by job when a change
   already goes into one.

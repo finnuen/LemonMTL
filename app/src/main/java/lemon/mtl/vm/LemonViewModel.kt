@@ -162,6 +162,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // Models fetched before the storage grant sit in the private folder; move
         // them out rather than ask for the same 708 MB again.
         if (projects.hasPublicAccess()) ModelLibrary.migrateFrom(File(app.filesDir, "models"))
+        // The log file exists for the run nobody watched: 'logs/run-...log' under
+        // the app's own tree, the ten newest kept.
+        PipelineLog.attach(File(projects.storageRoot(), "logs"))
         refreshModelState()
         ColorHistory.attach(settings)
         // Keep Lemon MTL/settings.json current from the first frame, and create
@@ -318,6 +321,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     var imported = 0
                     var applied = 0
                     var translated = 0
+                    val images = ArrayList<Uri>()
                     var skipped = 0
                     var guidance: String? = null
                     for (uri in uris) {
@@ -354,14 +358,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             if (opened == null) opened = archive
                             continue
                         }
-                        val label = imports.displayName(uri).substringBeforeLast('.').ifBlank { "Imported" }
+                        images += uri
+                    }
+                    // Pages of one chapter are picked together and belong in
+                    // one project: a batch of images is many pages, not many
+                    // projects. The name is the first file's, since that is
+                    // what the picker showed first, and the order is the
+                    // picker's.
+                    if (images.isNotEmpty()) {
+                        val label = imports.displayName(images.first())
+                            .substringBeforeLast('.')
+                            .ifBlank { "Imported" }
                         val project = projects.create(label)
-                        val pageResult = imports.import(project, listOf(uri))
+                        val pageResult = imports.import(project, images)
                         if (pageResult.added == 0) {
-                            // Not a readable image or archive: do not leave an
-                            // empty project behind.
+                            // Not readable images at all: do not leave an empty
+                            // project behind.
                             projects.delete(project)
-                            skipped++
+                            skipped += images.size
                         } else {
                             imported++
                             known += pageResult.project

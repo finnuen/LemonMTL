@@ -38,7 +38,7 @@ enum class Provider(
     ),
     OPENCODE_GO(
         "opencode-go", "OpenCode Go", Kind.OPENAI, "https://opencode.ai/zen/go/v1",
-        "hy4-flash-free", "oc_sk_…",
+        "deepseek-v4.1-flash", "oc_sk_…",
     ),
     DEEPL("deepl", "DeepL", Kind.DEEPL, "https://api-free.deepl.com/v2", "", "…:fx"),
     CUSTOM("custom", "Custom endpoint", Kind.OPENAI, "", "", ""),
