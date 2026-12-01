@@ -1053,22 +1053,24 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   512 is the resolution that makes screentone continue instead of turning white.
   Region crops are square, `max(512, region)`, pasted back only where the mask is
   set.
-- **Deleting several things goes through one dialog.** `ui/components/
-  DeleteSelectedDialog` takes a title, a note and the labels, and puts them in a
-  `LazyColumn` capped at 260 dp so a long selection scrolls instead of growing
-  past the screen. The ticks decide the scope, and the label says which:
-  - projects — *Delete selected (N)* under Export/Run, always present and dimmed
-    while nothing is ticked. It must **not** appear and disappear with the
-    selection: an appearing row pushes the whole list down, and the next tap
-    lands on the wrong project (that is how a mis-tap opened a delete dialog
-    while this was being written). `deleteProjects` stops each project's session
-    before removing its folder and reports how many failed; a project is gone for
-    good, so the note says so.
-  - pages — the trash beside "N selected" in the page rail's header, with
-    `deletePages` in one `mutateProject`, so Undo brings the pages and their text
-    back.
-  - text boxes — the Text Layer header's trash, which deletes the ticked boxes or
-    everything when nothing is ticked (its old meaning). Labels are
+- **The delete button already there acts on the ticks.** There is no separate
+  batch button, and there must not be one: each place keeps its single delete
+  control, and that control has two jobs. With nothing ticked it deletes its own
+  entry, immediately, exactly as before. With a tick or more it deletes whatever
+  is ticked and asks first, through `ui/components/DeleteSelectedDialog` — a
+  title, a note, and the entries in a `LazyColumn` capped at 260 dp, so a long
+  selection scrolls instead of growing past the screen.
+  - projects - the trash on a project row. `deleteProjects` stops each project's
+    session before removing its folder (a page in flight would recreate it) and
+    reports how many failed; a project is gone for good, so the note says so.
+    Do not add a "Delete selected" row under Export/Run: one was tried in 1.50
+    and it was not what the delete button was supposed to mean.
+  - pages - *Delete page* in a page row's menu, which becomes *Delete N selected
+    pages* while ticks exist. `deletePages` is one `mutateProject`, so Undo
+    brings the pages and their text back.
+  - text boxes - the trash on a text box row, which deletes the ticked boxes when
+    there are any. The list header's trash keeps its older job, deleting every
+    box on the page, and now asks first. Labels are
     `<project> / <page> / <text>` via `domain/textBoxLabel`: translation, else
     source, else `Text N` by position.
   The note always says whether Undo brings the deletion back, because one of the

@@ -107,15 +107,6 @@ fun PageRailContent(
             if (state.selectedPages.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
                 Text("${state.selectedPages.size} selected", style = LemonType.tiny, color = colors.mutedForeground)
-                Spacer(Modifier.width(4.dp))
-                // Deleting the ticked pages, from the row that counts them.
-                GhostIconButton(
-                    Icons.Filled.Delete,
-                    "Delete selected pages",
-                    size = 28,
-                    tint = colors.mutedForeground,
-                    onClick = { confirmingDeletePages = true },
-                )
             }
             Spacer(Modifier.weight(1f))
             if (project.pages.isNotEmpty()) {
@@ -239,9 +230,22 @@ fun PageRailContent(
                     Spacer(Modifier.height(6.dp))
                     Divider()
                     Spacer(Modifier.height(6.dp))
-                    MenuRow("Delete page", Icons.Filled.Delete, destructive = true) {
-                        vm.deletePage(page.id)
-                        menuFor = null
+                    if (state.selectedPages.isEmpty()) {
+                        MenuRow("Delete page", Icons.Filled.Delete, destructive = true) {
+                            vm.deletePage(page.id)
+                            menuFor = null
+                        }
+                    } else {
+                        // The same button, acting on the ticks: a page rail with
+                        // three ticked pages deletes those three, and asks first.
+                        MenuRow(
+                            "Delete ${pluralize(state.selectedPages.size, "selected page", "selected pages")}",
+                            Icons.Filled.Delete,
+                            destructive = true,
+                        ) {
+                            menuFor = null
+                            confirmingDeletePages = true
+                        }
                     }
                 }
             },

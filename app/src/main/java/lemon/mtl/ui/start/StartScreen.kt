@@ -290,22 +290,9 @@ fun StartScreen(
                             onClick = { showRunSheet = true },
                         )
                     }
-                    // Always in the same place, dimmed while nothing is ticked:
-                    // a row that appears only when something is selected pushes
-                    // the whole project list down, and the next tap lands on the
-                    // wrong row — which is how a mis-tap became a delete dialog
-                    // while this was being written.
-                    Spacer(Modifier.height(8.dp))
-                    OutlineButton(
-                        text = if (selected.isEmpty()) {
-                            "Delete selected"
-                        } else {
-                            "Delete selected (${selected.size})"
-                        },
-                        enabled = selected.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { confirmingDeleteSelected = true },
-                    )
+                    // No batch button: the delete button on a row is the one
+                    // delete button, and it acts on the ticks when there are
+                    // any. See [ProjectRow]'s onDelete below.
                     Spacer(Modifier.height(10.dp))
                     Text(
                         if (storageGranted) {
@@ -403,7 +390,17 @@ fun StartScreen(
                                         selected + project.id
                                     }
                                 },
-                                onDelete = { pendingDelete = project },
+                                onDelete = {
+                                    // One delete button per row, two jobs: with
+                                    // nothing ticked it is that project, with a
+                                    // tick or more it is whatever is ticked —
+                                    // and then it asks, listing them.
+                                    if (selected.isEmpty()) {
+                                        pendingDelete = project
+                                    } else {
+                                        confirmingDeleteSelected = true
+                                    }
+                                },
                                 onRename = {
                                     renameText = project.name
                                     pendingRename = project

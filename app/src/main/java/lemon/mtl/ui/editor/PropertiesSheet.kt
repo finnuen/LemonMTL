@@ -309,7 +309,16 @@ fun PropertiesSheet(
                                 onSelect = { vm.selectText(layer.id, false) },
                                 onToggle = { vm.selectText(layer.id, true) },
                                 onVisibility = { vm.toggleVisibility(layer.id) },
-                                onDelete = { vm.deleteLayers(setOf(layer.id)) },
+                                onDelete = {
+                                    // The row's trash means that row until
+                                    // something is ticked, and the ticks after
+                                    // that — in which case it asks, listing them.
+                                    if (selected.isEmpty()) {
+                                        vm.deleteLayers(setOf(layer.id))
+                                    } else {
+                                        deletingLayers = selected.map { it.id }.toSet()
+                                    }
+                                },
                                 onMoveUp = { vm.reorderLayer(layer.id, 1) },
                                 onMoveDown = { vm.reorderLayer(layer.id, -1) },
                             )
