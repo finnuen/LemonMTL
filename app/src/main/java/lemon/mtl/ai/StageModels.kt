@@ -62,24 +62,21 @@ object StageModels {
             kind = ModelKind.LAYOUT,
             stage = Stage.DETECTION,
             name = "Koharu Layout RF-DETR Seg 2XL",
-            note = "Text, bubbles, panels and sound effects from one model, run over " +
-                "overlapping tiles so small lettering survives the 528 px input. The only " +
-                "detector that returns instance masks, so a fill follows the lettering " +
-                "instead of a box, and a balloon's paper is what it samples. The slowest: " +
-                "seven passes on a full page.",
+            note = "Finds text, speech balloons, panels and sound effects in one go, and it is " +
+                "the only one that marks the letters themselves rather than the whole box. " +
+                "Big (131 MB) and slow, but the drawing around the text survives better.",
             files = listOf("layout.tflite"),
-            licence = "koharu, AGPL-3.0",
+            licence = "koharu · AGPL-3.0",
         ),
         ModelChoice(
             id = "animetext-yolo12x",
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12X",
-            note = "The largest of the five and the most accurate on the author's benchmark " +
-                "(F1 0.90). Text blocks only: no bubbles, panels or instance masks. Slow to " +
-                "download and slow to run; worth it on a chapter that only runs once.",
+            note = "The largest AnimeText size and usually the most accurate. 226 MB and slow: " +
+                "worth it for a chapter you only process once.",
             files = listOf("animetext_yolo12x.onnx"),
-            licence = "deepghs/AnimeText_yolo, GPL-3.0",
+            licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.425f,
         ),
         ModelChoice(
@@ -87,11 +84,11 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12L",
-            note = "The default: within a point of X on the same benchmark at half the size, " +
-                "and it reads small, slanted and vertical print the layout model missed. Text " +
-                "blocks only — a balloon is framed as a plain box.",
+            note = "The best all-round choice: nearly as accurate as X at half the size, and it " +
+                "finds small, slanted and sideways writing. It finds text only — a speech " +
+                "balloon becomes a plain box.",
             files = listOf("animetext_yolo12l.onnx"),
-            licence = "deepghs/AnimeText_yolo, GPL-3.0",
+            licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.426f,
             isDefault = true,
         ),
@@ -100,10 +97,10 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12M",
-            note = "A middle size: the same F1 as L on paper at three-quarters of the weights. " +
-                "Its own threshold is lower (0.30), so it reports slightly softer boxes.",
+            note = "Almost as accurate as L in a smaller file, and quicker. A good middle for a " +
+                "mid-range phone.",
             files = listOf("animetext_yolo12m.onnx"),
-            licence = "deepghs/AnimeText_yolo, GPL-3.0",
+            licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.299f,
         ),
         ModelChoice(
@@ -111,10 +108,10 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12S",
-            note = "Small enough for an older phone, and still close to the large models on " +
-                "ordinary pages; the first to lose faint narration over tone.",
+            note = "For an older phone. Close to the big ones on ordinary pages; faint grey " +
+                "narration over tone is the first thing it misses.",
             files = listOf("animetext_yolo12s.onnx"),
-            licence = "deepghs/AnimeText_yolo, GPL-3.0",
+            licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.272f,
         ),
         ModelChoice(
@@ -122,10 +119,10 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12N",
-            note = "The smallest at 2.6 M parameters: the only one that runs comfortably on a " +
-                "weak CPU, and it does miss small print. Its threshold is 0.25.",
+            note = "The smallest and quickest. Fine on a slow device, but it does miss small " +
+                "print.",
             files = listOf("animetext_yolo12n.onnx"),
-            licence = "deepghs/AnimeText_yolo, GPL-3.0",
+            licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.251f,
         ),
     )
@@ -136,22 +133,23 @@ object StageModels {
             kind = ModelKind.CHARSPOT,
             stage = Stage.OCR,
             name = "Manga OCR CharSpot small",
-            note = "Spots every character, classifies it and sorts the box by a learned reading " +
-                "order. No decoder, so a long line costs one pass; Japanese only.",
+            note = "Reads the Japanese inside each box. More sure of long or handwritten lines " +
+                "than nano. 42 MB.",
             files = listOf("charspot_small.onnx", "charspot_small_vocab.json"),
-            licence = "muscgab/manga-ocr-charspot-small, CC BY-NC-SA 4.0",
+            licence = "muscgab/manga-ocr-charspot-small · CC BY-NC-SA 4.0",
             vocabPad = 6818,
             budgetCells = 256,
+            isDefault = true,
         ),
         ModelChoice(
             id = "charspot-nano",
             kind = ModelKind.CHARSPOT,
             stage = Stage.OCR,
             name = "Manga OCR CharSpot nano",
-            note = "The same reader at a seventh of the size: quicker, and a little less sure of " +
-                "long or hand-lettered lines. 6.9 MB against 42.",
+            note = "A seventh of the size and quicker; a little less sure on long or handwritten " +
+                "lines. 7 MB.",
             files = listOf("charspot_nano.onnx", "charspot_nano_vocab.json"),
-            licence = "muscgab/manga-ocr-charspot-nano, CC BY-NC-SA 4.0",
+            licence = "muscgab/manga-ocr-charspot-nano · CC BY-NC-SA 4.0",
             vocabPad = 6818,
             budgetCells = 196,
         ),
@@ -167,33 +165,31 @@ object StageModels {
             kind = ModelKind.LAMA,
             stage = Stage.INPAINTING,
             name = "LaMa Manga",
-            note = "A 512 px crop, four channels: the masked image and the hole. The " +
-                "slowest of the two and the cleanest on screentone and line work.",
+            note = "Paints over the letters. The best on screentone, gradients and fine lines, " +
+                "and the slowest. 59 MB.",
             files = listOf("lama_512_int8.onnx"),
-            licence = "lama-cleaner / advimman, Apache-2.0",
-            isDefault = true,
+            licence = "lama-cleaner / advimman · Apache-2.0",
         ),
         ModelChoice(
             id = "hayai_inpaint",
             kind = ModelKind.HAYAI_INPAINT,
             stage = Stage.INPAINTING,
             name = "Hayai Inpaint Nano",
-            note = "Two tensors: the crop and the hole. Eight times faster, trained on Manga109, " +
-                "so ink lines and panel borders come back cleanly. A screentone under the " +
-                "lettering blurs instead of continuing, so LaMa stays the cleaner one on tone.",
+            note = "Paints over the letters, about eight times faster. Good on most pages; a " +
+                "screentone under the letters comes out a little soft. 9 MB.",
             files = listOf("hayai_inpaint_nano_512.onnx"),
-            licence = "JustANormalTinkerer/hayai-inpaint-nano, Apache-2.0",
+            licence = "JustANormalTinkerer/hayai-inpaint-nano · Apache-2.0",
+            isDefault = true,
         ),
     )
 
     /**
-     * Who draws the hole LaMa fills.
+     * Who draws the hole the inpainter fills.
      *
-     * "From the detector" is the default and the old behaviour: the layout model
-     * hands over its instance masks, AnimeText gets the ink guess. Picking the
-     * layout model here instead runs it *only* to segment - its boxes are
-     * discarded and the chosen detector's boxes are kept - so AnimeText can find
-     * the text while the model decides which pixels are lettering.
+     * "From the detector" is the default and costs nothing: the detector's own
+     * mask, whether that is the layout model's instance masks or AnimeText's ink
+     * inside its boxes. The comic text mask is a model of its own that reads each
+     * box and marks just the lettering.
      */
     val MASKERS: List<ModelChoice> = listOf(
         ModelChoice(
@@ -201,33 +197,21 @@ object StageModels {
             kind = ModelKind.NONE,
             stage = Stage.DETECTION,
             name = "From the detector",
-            note = "Whatever the selected detector supplies: the layout model's instance masks, " +
-                "or the ink inside AnimeText's boxes. No extra download and no extra pass.",
+            note = "The detector's own mask: the layout model marks the letters themselves, " +
+                "AnimeText marks the letters it can pick out inside each box. Free — it runs " +
+                "as part of detection.",
             files = emptyList(),
             isDefault = true,
-        ),
-        ModelChoice(
-            id = "rfdetr-528",
-            kind = ModelKind.LAYOUT,
-            stage = Stage.DETECTION,
-            name = "Koharu Layout RF-DETR · masks only",
-            note = "Runs the layout model over the page only to segment it, and takes the mask " +
-                "from it, so a caption's dotted frame and a drawn arrow stay while the text " +
-                "goes. Adds 131 MB and one full layout pass per page, and it marks a few " +
-                "things that are not text.",
-            files = listOf("layout.tflite"),
-            licence = "koharu, AGPL-3.0",
         ),
         ModelChoice(
             id = "comic-text-mask",
             kind = ModelKind.TEXT_MASK,
             stage = Stage.DETECTION,
             name = "Comic text mask",
-            note = "A 384 px text-or-not segmenter run on each text box, with a little " +
-                "context, so the mask hugs the lettering and cannot mark art the detector " +
-                "did not call text. About a tenth of a second a box; 57 MB.",
+            note = "Marks just the letters inside each box, so frames, borders and drawings " +
+                "around them stay. About a second a box; 55 MB.",
             files = listOf("comic_text_mask_384.onnx"),
-            licence = "TareHimself/comic-text-mask, MIT",
+            licence = "TareHimself/comic-text-mask · MIT",
         ),
     )
 

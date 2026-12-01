@@ -72,20 +72,18 @@ class StageModelsTest {
         )
     }
 
-    /** Masking can be the detector's own, or the layout model's segmentation. */
+    /** Masking is the detector's own, or the comic text mask; the layout model left it. */
     @Test
-    fun `the mask model is optional and names the layout graph`() {
+    fun `masking offers the detector or the comic text mask`() {
         val fromDetector = StageModels.masker("")
         assertEquals("detector", fromDetector.id)
         assertTrue(fromDetector.files.isEmpty())
-        val layout = StageModels.masker("rfdetr-528")
-        assertEquals(ModelKind.LAYOUT, layout.kind)
-        assertEquals("layout.tflite", layout.files.single())
-        // Both models' files are what a run needs on disk.
-        assertTrue("layout.tflite" in StageModels.activeFiles("", "", "", "rfdetr-528"))
-        assertTrue(
-            "animetext_yolo12l.onnx" in StageModels.activeFiles("", "", "", "detector"),
-        )
+        assertEquals(listOf("detector", "comic-text-mask"), StageModels.MASKERS.map { it.id })
+        // The layout model is still a detector, but it is no longer offered as a
+        // masker: it costs the same 65 s a page and marks art besides.
+        assertTrue(StageModels.DETECTORS.any { it.id == "rfdetr-528" })
+        assertFalse(StageModels.MASKERS.any { it.id == "rfdetr-528" })
+        assertFalse(StageModels.MASKERS.any { "layout.tflite" in it.files })
     }
 
     /** The one detector with instance masks; it reads the settings' thresholds. */
@@ -109,11 +107,33 @@ class StageModelsTest {
     fun `an unknown id falls back to the default`() {
         // An install that had selected a model a later build dropped must still
         // open a page rather than crash on a missing id.
-        val fallback = StageModels.DETECTORS.first { it.isDefault }
-        assertEquals(fallback, StageModels.detector("no-such-detector"))
-        assertEquals(fallback, StageModels.detector(""))
-        assertEquals(StageModels.OCRS.first(), StageModels.ocr("no-such-reader"))
-        assertEquals(StageModels.INPAINTERS.first(), StageModels.inpaint("no-such-inpainter"))
+        assertEquals(
+            StageModels.DETECTORS.first { it.isDefault },
+            StageModels.detector("no-such-detector"),
+        )
+        assertEquals(StageModels.detector(""), StageModels.detector("no-such-detector"))
+        assertEquals(
+            StageModels.OCRS.first { it.isDefault },
+            StageModels.ocr("no-such-reader"),
+        )
+        assertEquals(
+            StageModels.INPAINTERS.first { it.isDefault },
+            StageModels.inpaint("no-such-inpainter"),
+        )
+    }
+
+    /** What a fresh install runs, which is a product decision worth pinning. */
+    @Test
+    fun `the default pipeline is L, its own mask, CharSpot small and Hayai`() {
+        assertEquals("animetext-yolo12l", StageModels.detector("").id)
+        assertEquals("detector", StageModels.masker("").id)
+        assertEquals("charspot-small", StageModels.ocr("").id)
+        assertEquals("hayai_inpaint", StageModels.inpaint("").id)
+        // One default per stage, and only one.
+        assertTrue(StageModels.DETECTORS.count { it.isDefault } == 1)
+        assertTrue(StageModels.OCRS.count { it.isDefault } == 1)
+        assertTrue(StageModels.INPAINTERS.count { it.isDefault } == 1)
+        assertTrue(StageModels.MASKERS.count { it.isDefault } == 1)
     }
 
     @Test

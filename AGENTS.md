@@ -178,29 +178,27 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   adding a model is a choice, its manifest entries and a branch — nothing else.
   `PageDetector`/`PageOcr`/`InpaintEngine` are the seams.
   **Masking is its own choice.** Settings → Pipeline carries a *Masking* row
-  beside Detection (`StageModels.MASKERS`, preference `mask_model`) with three
-  answers: *From the detector* (the default), the layout model's segmentation,
-  and *Comic text mask*. The default uses whatever the detector supplies — the
-  layout model's instance masks, or the ink inside AnimeText's boxes — and
-  costs no download and no extra pass, so a fresh install behaves as it always
-  did. Picking the layout model there runs it **only to segment**: `PageDetector.detect(..., maskOnly = true)` returns no regions and
-  no layers, `Pipeline.maskFromSegmentation` keeps that bitmap and drops the
-  detector's, and the boxes stay the detector's. That is how AnimeText can find
-  the text while the layout model decides which pixels are lettering. It costs
-  the 131 MB graph plus one 7-pass layout run per page (65 s on the emulator),
-  so the detection stage is split in half and the bar reports
-  Detecting/Masking rather than reaching 100 % and restarting. Picking the same
-  model as both detects nothing extra: `maskDetector()` returns null and the
-  detector's own mask stands.
-  **Comic text mask is the third choice, and the cheapest good mask.** It is a
+  beside Detection (`StageModels.MASKERS`, preference `mask_model`) with two
+  answers: *From the detector* (the default) and *Comic text mask*. The
+  default uses whatever the detector supplies — the layout model's instance
+  masks, or the ink inside AnimeText's boxes — and costs no download and no
+  extra pass, so a fresh install behaves as it always did.
+  **The layout model used to be a masker and was removed in 1.59.** `maskOnly`
+  skipped only the region and typography assembly, so it ran the same nine
+  passes and cost within a few seconds of detecting with it (65–77 s on the
+  emulator): pairing it with AnimeText paid for detection twice. Its extra
+  coverage outside the boxes was trimmed away anyway (`keepInside`), and on
+  11.jpg it missed four boxes and marked a blob of rock. It is still a
+  Detection option, where its 65 s buys boxes as well.
+  **Comic text mask is the second choice, and the cheapest good mask.** It is a
   384 px UNet (resnet18) that answers "text or not" for one crop, so it is not
   a `PageDetector` at all: `ai/TextMaskModel.kt` runs it on each text box with
   12 % context, letterboxed, and stamps the answer back into a page mask at
   `TextMask.SCALE`. Measured on 11.jpg on the emulator: 10 boxes in 8.8 s end
   to end (the graph opens in 3.6 s), 14,272 mask cells, and **no box fell back
   to ink** — the three `110キ` the layout model missed came back covered. It
-  cannot mark art the detector did not call text, which is the layout model's
-  one real failure on that page (a blob over the rock at the bottom right).
+  cannot mark art the detector did not call text — the layout model's one real
+  failure on that page was a blob over the rock at the bottom right.
   **ONNX, not TFLite.** Upstream's `model.pt` is TorchScript with /255, the
   ImageNet normalisation and the sigmoid baked in, and `torch.onnx.export(_,
   _, dynamo=False)` copies it faithfully: ONNX Runtime agrees with Torch to
@@ -214,9 +212,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   nothing" would leave that lettering behind and the fill would skip it.
   `maskFromSegmentation` counts each box's dark cells (luma < 100) and how many
   the mask covers; under half means the model did not read that box, and its ink
-  is stamped through `TextMask.build(inkBoxes = …)` and unioned in. With the
-  layout model on 11.jpg: 4 of 10 boxes fell back, 5,352 cells added, and the page fills clean
-  while the caption frames' dotted rules survive — the ink mask alone eats them.
+  is stamped through `TextMask.build(inkBoxes = …)` and unioned in. On 11.jpg
+  the comic mask needed no fallback at all; the rule is there for a box the
+  model answers as empty — a blank crop, a box around nothing but art — so that
+  no box loses its lettering.
   **The mask is white on black, not white on transparent.** `TextMask.build`
   answers with an opaque black page and white where the hole is, and
   `InpaintEngine` reads a cell as masked through `Color.red(...) >= 127`. A
@@ -224,18 +223,19 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   reports every box seen — which is what the fallback did first, and why 11.jpg
   came out with no mask at all on the three `110キ`. Any code that reads a mask
   bitmap tests the red channel, never non-zero.
-  **The layout mask also marks things that are not text** — on 11.jpg a large
-  blob over the rock at the bottom right — which is harmless for a page fill
-  because `inpaintPage` trims the mask with `MaskTrim.keepInside` to the text
-  boxes. A brush stroke uses its own mask, and a page with no boxes drops the
-  mask entirely, so nothing paints that blob by accident.
+  **A mask is trimmed to the boxes on the page.** `inpaintPage` runs
+  `MaskTrim.keepInside`, so a mask cell no text box claims is dropped before
+  any fill: deleting a box must not let its old lettering be painted. A brush
+  stroke passes its own mask and a page with no boxes drops the mask entirely.
   **Nothing is bundled:** every weight, LaMa included, is a download, so the APK
   carries no model and a fresh install fetches only the stages it can run
   (101 MB for the default pair instead of a 160 MB APK). That is why
   `refreshModelState` counts only the **selected** models' files.
   **`isDefault` decides what an unset preference runs**, not "the first entry":
   the detection list is ordered largest first, so the first entry would fetch
-  236 MB on a fresh install. L is the default.
+  236 MB on a fresh install. The defaults are AnimeText YOLO12L, the detector's
+  own mask, CharSpot small and Hayai Inpaint Nano (1.59); a stored choice always
+  wins, so an install that had picked LaMa keeps LaMa.
   **The download lives in Settings, not on the banner.** The project list's
   "these are missing" banner opens Settings → Pipeline (which is the tab
   Settings opens on) and its button reads *Choose models*; the Pipeline tab has
@@ -299,13 +299,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
     readable if the padding length is known. Japanese only, and
     **CC BY-NC-SA 4.0**, so it is downloaded, not bundled. The two variants
     differ in size and cell budget (256 small, 196 nano), nothing else.
-  - **LaMa is the default inpainter; Hayai Inpaint Nano is the fast one.**
+  - **Hayai Inpaint Nano is the default inpainter; LaMa is the slow, clean one.**
     `lama_512_int8.onnx` is INT8 weight-only (see the LaMa bullet under *What must
     keep working*); `hayai_inpaint_nano_512.onnx` is 1.78 M parameters and 8.8 MB,
     takes `img` + `hole_mask` as two tensors, composites its own result and runs
     about eight times faster (measured 4.6 s against 37.1 s on 09.jpg's four
-    tiles). It blurs a screentone where LaMa continues the dots, which is why
-    LaMa stays `isDefault` and the picker's note says so. The input packing is
+    tiles). It blurs a screentone where LaMa continues the dots, which the
+    picker's note says; 1.59 made it `isDefault` anyway, because a chapter of
+    ordinary balloons does not care and the wait is the thing people notice.
+    The input packing is
     one branch in `runTile`; MI-GAN's branch is still there and unused. **MI-GAN was offered in
     1.42 and withdrawn:** it is a Places2 *photo* inpainter, so on 18.jpg's tall
     narration box it filled blank paper with a saturated yellow object
@@ -378,7 +380,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   active profile, in the editor and on the project list.
 - **The project list takes a batch.** `StartScreen`'s Import uses
   `OpenMultipleDocuments`; `vm.importProject` imports every file and stays on
-  the list when more than one was picked (a single image/archive still opens).
+  the list for every import, single file included: nothing opens itself.
+  `createProject` does the same (`Created <name>` and back to the list), so a
+  batch of new or imported projects is a list of rows, not a trip in and out
+  of each one.
   **Plain images in one batch become one project**, with the pages in the
   picker's order - a chapter picked as 38 files used to make 38 projects of one
   page each. Its name is `untitled N` from the counter `SettingsRepository`
@@ -1453,10 +1458,11 @@ Nothing else: the Settings dropdown, the missing-model count, the Download
 button and the download list are driven off the choice. A choice that needs
 tuning knobs of its own (`vocabPad`, `budgetCells`) gets them as documented
 fields there, never as a constant inside the engine. A new **masking** choice is
-the same three steps with `MASKERS`: a whole-page `kind` is built by
-`Pipeline.maskDetector()` and has to honour `maskOnly`, and a per-box one is
-built by `Pipeline.textMasker()` and answers a mask bitmap for a list of boxes
-(`ai/TextMaskModel.kt` is the pattern).
+the same three steps with `MASKERS`: a per-box one is built by
+`Pipeline.textMasker()` and answers a mask bitmap for a list of boxes
+(`ai/TextMaskModel.kt` is the pattern). A whole-page masker is possible again
+only with a model that reads the page faster than a detector, which is why
+the layout model's `maskOnly` mode was removed rather than kept.
 
 **Judging an inpainting model** — do not judge it in the app. Put a real page
 and its mask on the device and run the instrumented test, which prints what each

@@ -292,7 +292,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return@launch
             }
-            openProject(created)
+            // Creating stays on the list, exactly as importing does: a new
+            // project is one row to name, fill and run, and being pulled into
+            // an empty canvas makes a batch of chapters a trip in and out of
+            // each one.
+            refreshProjects()
+            _state.update { it.copy(message = "Created ${created.name}") }
         }
     }
 
@@ -328,7 +333,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     val known = projects.list().toMutableList()
-                    var opened: Project? = null
                     var imported = 0
                     var applied = 0
                     var translated = 0
@@ -366,7 +370,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         if (archive != null) {
                             imported++
                             known += archive
-                            if (opened == null) opened = archive
                             continue
                         }
                         images += uri
@@ -391,12 +394,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         } else {
                             imported++
                             known += pageResult.project
-                            if (opened == null) opened = pageResult.project
                         }
                     }
                     ProjectImport(
-                        opened = opened,
-                        openIt = uris.size == 1 && opened != null && !imports.isCsv(uris[0]),
                         imported = imported,
                         applied = applied,
                         translated = translated,
@@ -427,8 +427,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     return@onSuccess
                 }
+                // Always the list, even for a single file: what was imported
+                // is a row to open when the user says so.
                 refreshProjects()
-                outcome.opened?.let { if (outcome.openIt) openProject(it) }
                 _state.value = _state.value.copy(message = parts.joinToString(" · "))
             }.onFailure { error ->
                 _state.value = _state.value.copy(error = error.message ?: "Import failed")
@@ -437,9 +438,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private data class ProjectImport(
-        val opened: Project?,
-        /** True for a single image/archive import; a batch stays on the list. */
-        val openIt: Boolean,
         val imported: Int,
         val applied: Int,
         val translated: Int,

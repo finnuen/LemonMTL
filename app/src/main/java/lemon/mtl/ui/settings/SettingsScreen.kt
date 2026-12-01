@@ -527,18 +527,18 @@ fun SettingsScreen(
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "Detection, OCR and inpainting run on this device. No model ships in the " +
-                                "APK: the ones the chosen pipeline needs download from Hugging Face the " +
-                                "first time a stage runs, and only those count as missing — about 101 MB " +
-                                "for the default pair, or 8.8 MB of inpainting with Hayai Inpaint Nano. " +
-                                "Translation uses the provider chosen under Settings → Provider.",
+                                "APK: the ones the chosen pipeline needs download from Hugging Face " +
+                                "the first time a stage runs, and only those count as missing. The " +
+                                "defaults come to about 152 MB: 101 for detection, 42 for reading the " +
+                                "text, 9 for inpainting. Translation uses the provider chosen under " +
+                                "Settings → Provider.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "Lemon MTL is a fork of Koharu (koharu.rs): its layout model is the quality " +
-                                "option under Detection and, on its own, under Masking, and a .khr " +
-                                "export opens in Koharu desktop.",
+                                "option under Detection, and a .khr export opens in Koharu desktop.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -965,9 +965,8 @@ private fun PipelineSection(
         Text("Threading", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
-            "CPU threads for detection, OCR and inpainting. More is faster; fewer run cooler and " +
-                "leave the rest of the phone alone. Applies to the next run. On High, detection may " +
-                "briefly open four runners on a six-core phone.",
+            "How much of the CPU the work may use. More is faster; fewer run cooler and " +
+                "leave the rest of the phone alone. Takes effect on the next run.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
@@ -986,6 +985,13 @@ private fun PipelineSection(
         Text(
             "What the pipeline runs. A model downloads the first time a stage needs it; " +
                 "the project list says how much is still missing.",
+            style = LemonType.small,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "As a rule, a bigger model is slower and gets more right. On a slow phone, " +
+                "step down to a smaller one for the next chapter rather than fighting it.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
@@ -1022,9 +1028,8 @@ private fun PipelineSection(
             onCheckedChange = { checked -> update { it.copy(removeCombinedBoxes = checked) } },
         )
         Text(
-            "When detection reports a box that is only the union of two others — 「鉛筆」 and " +
-                "「くるま」 next to 「鉛筆くるま」 — the union is dropped and the two real boxes are " +
-                "kept. A big box that merely holds two small ones in its corners stays.",
+            "Sometimes the detector draws one box around two neighbouring lines. This " +
+                "drops that box and keeps the two, so each line gets its own translation.",
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
@@ -1116,7 +1121,7 @@ private fun ModelNote(choice: ModelChoice) {
     if (choice.licence.isNotBlank()) {
         Spacer(Modifier.height(2.dp))
         Text(
-            "Weights: ${choice.licence}",
+            "Source: ${choice.licence}",
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )

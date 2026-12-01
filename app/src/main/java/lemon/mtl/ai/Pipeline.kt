@@ -50,9 +50,6 @@ class Pipeline(
     private var detector: PageDetector? = null
     /** The detector's model id and thresholds the cached instance was built with. */
     private var detectorKey: String? = null
-    /** The model that draws the mask when it is not the one detecting; null when unused. */
-    private var masker: PageDetector? = null
-    private var maskerKey: String? = null
     /** The per-box text masker, when that is the masking choice. */
     private var textMasker: TextMaskModel? = null
     private var textMaskerKey: String? = null
@@ -74,14 +71,11 @@ class Pipeline(
         if (threads == engineThreads) return
         PipelineLog.line("threading: ${settings.threadMode()} -> $threads thread(s)")
         detector?.close()
-        masker?.close()
         textMasker?.close()
         ocr?.close()
         inpaint?.close()
         detector = null
         detectorKey = null
-        masker = null
-        maskerKey = null
         textMasker = null
         textMaskerKey = null
         ocr = null
@@ -126,36 +120,6 @@ class Pipeline(
     }
 
     /**
-     * The model that draws the hole when the detector does not.
-     *
-     * Null in the two cases where nothing extra should run: the setting is
-     * "From the detector", or the detector already *is* this model - its own
-     * mask comes from the same seven passes, and a second one would produce the
-     * same bitmap for twice the time.
-     */
-    private fun maskDetector(): PageDetector? {
-        val choice = StageModels.masker(settings.maskModel)
-        if (choice.kind != ModelKind.LAYOUT) return null
-        if (StageModels.detector(settings.detectorModel).id == choice.id) return null
-        val key = "${choice.id}/${settings.textThreshold}/" +
-            "${settings.bubbleThreshold}/${settings.panelThreshold}"
-        val current = masker
-        if (current != null && maskerKey == key) return current
-        current?.close()
-        val created: PageDetector = LayoutDetector(
-            context,
-            settings.textThreshold,
-            settings.bubbleThreshold,
-            settings.panelThreshold,
-            engineThreads,
-        )
-        PipelineLog.line("masking model: ${choice.name}")
-        masker = created
-        maskerKey = key
-        return created
-    }
-
-    /**
      * The per-box text masker, when that is the masking choice.
      *
      * It answers a mask for each text box rather than for the page, so it is not
@@ -177,13 +141,11 @@ class Pipeline(
     }
 
     /**
-     * The mask model's segmentation, plus the detector's own ink for any box the
-     * model did not see.
+     * The mask model's answer, plus the detector's own ink for any box it missed.
      *
-     * The layout model misses small or slanted print that AnimeText finds, so a
-     * union would be wrong in the other direction: the ink of every box would
-     * come back and drag the frames and arrows with it. A box the segmentation
-     * left empty is the one that falls back to ink.
+     * A union of both would be wrong in the other direction: the ink of every
+     * box would come back and drag the frames and arrows with it. Only a box the
+     * model read as empty falls back to ink.
      */
     private fun maskFromSegmentation(
         source: Bitmap,
@@ -473,12 +435,11 @@ class Pipeline(
     ): Page {
         if (isCancelled()) throw kotlinx.coroutines.CancellationException("Detection stopped")
         val source = projects.pageBitmap(projectId, page) ?: return page
-        // A separate masking model, when one is selected and it is not the
-        // detector, splits the stage in two: the detector names the boxes in
-        // the first half, the model segments the page in the second.
-        val masker = maskDetector()
+        // A masking model splits the stage in two: the detector names the
+        // boxes in the first half, the model marks the lettering in the
+        // second.
         val textMask = textMasker()
-        val detected = if (masker == null && textMask == null) 1f else 0.5f
+        val detected = if (textMask == null) 1f else 0.5f
         val result = detector().detect(source, isCancelled, onProgress = { phase, done, total ->
             val over = total.coerceAtLeast(1)
             when (phase) {
@@ -495,9 +456,8 @@ class Pipeline(
             }
         })
         val mask = when {
-            // One model pass per text box, then the same per-box ink fallback
-            // the page masker uses: a box the model read as empty keeps its
-            // lettering masked.
+            // One model pass per text box, then the ink fallback for a box it
+            // read as empty, so no box loses its lettering.
             textMask != null -> {
                 val segmented = textMask.mask(source, result.texts, isCancelled) { done, total ->
                     onProgress(
@@ -507,24 +467,6 @@ class Pipeline(
                 }
                 val combined = maskFromSegmentation(source, result.texts, segmented)
                 if (combined !== segmented) segmented?.recycle()
-                if (combined == null) {
-                    result.mask
-                } else {
-                    result.mask?.let { if (combined !== it) it.recycle() }
-                    combined
-                }
-            }
-
-            // The layout model over the whole page, then the same fallback.
-            masker != null -> {
-                val segmented = masker.detect(source, isCancelled, onProgress = { _, done, total ->
-                    onProgress(
-                        detected + (1f - detected) * (0.1f + 0.9f * done / total.coerceAtLeast(1)),
-                        "Masking ${page.label} ($done/$total)",
-                    )
-                }, maskOnly = true)
-                val combined = maskFromSegmentation(source, result.texts, segmented.mask)
-                if (combined !== segmented.mask) segmented.mask?.recycle()
                 if (combined == null) {
                     result.mask
                 } else {
@@ -918,14 +860,11 @@ class Pipeline(
 
     fun close() {
         detector?.close()
-        masker?.close()
         textMasker?.close()
         ocr?.close()
         inpaint?.close()
         detector = null
         detectorKey = null
-        masker = null
-        maskerKey = null
         textMasker = null
         textMaskerKey = null
         ocr = null

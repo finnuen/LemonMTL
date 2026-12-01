@@ -82,7 +82,6 @@ class AnimeTextDetector(
         source: Bitmap,
         isCancelled: () -> Boolean,
         onProgress: (DetectPhase, Int, Int) -> Unit,
-        maskOnly: Boolean,
     ): DetectionResult {
         val started = System.currentTimeMillis()
         if (isCancelled()) throw CancellationException("Detection stopped")
