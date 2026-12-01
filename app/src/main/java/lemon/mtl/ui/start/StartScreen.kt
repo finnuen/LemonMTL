@@ -55,6 +55,7 @@ import lemon.mtl.model.Project
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportImageFormat
 import lemon.mtl.ui.components.CountPill
+import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
@@ -83,6 +84,7 @@ fun StartScreen(
     onExportFolderChosen: (Uri) -> Unit,
     onResetExportFolder: () -> Unit,
     onDelete: (Project) -> Unit,
+    onDeleteProjects: (Set<String>) -> Unit,
     onRename: (Project, String) -> Unit,
     onSettings: () -> Unit,
     onCloseApp: () -> Unit,
@@ -108,6 +110,7 @@ fun StartScreen(
     var selectedProjects by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showExport by remember { mutableStateOf(false) }
     var showRunSheet by remember { mutableStateOf(false) }
+    var confirmingDeleteSelected by remember { mutableStateOf(false) }
 
     // A batch pick imports everything and stays here; a single file opens.
     val importLauncher = rememberLauncherForActivityResult(
@@ -287,6 +290,22 @@ fun StartScreen(
                             onClick = { showRunSheet = true },
                         )
                     }
+                    // Always in the same place, dimmed while nothing is ticked:
+                    // a row that appears only when something is selected pushes
+                    // the whole project list down, and the next tap lands on the
+                    // wrong row — which is how a mis-tap became a delete dialog
+                    // while this was being written.
+                    Spacer(Modifier.height(8.dp))
+                    OutlineButton(
+                        text = if (selected.isEmpty()) {
+                            "Delete selected"
+                        } else {
+                            "Delete selected (${selected.size})"
+                        },
+                        enabled = selected.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { confirmingDeleteSelected = true },
+                    )
                     Spacer(Modifier.height(10.dp))
                     Text(
                         if (storageGranted) {
@@ -459,6 +478,22 @@ fun StartScreen(
                 TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,
+        )
+    }
+
+    if (confirmingDeleteSelected) {
+        val chosen = projects.filter { it.id in selected }
+        DeleteSelectedDialog(
+            title = "Delete ${pluralize(chosen.size, "project", "projects")}?",
+            note = "These folders and every page in them are removed from this device. " +
+                "A project can only come back from a checkpoint or a backup.",
+            items = chosen.map { it.name },
+            onConfirm = {
+                confirmingDeleteSelected = false
+                onDeleteProjects(selected)
+                selectedProjects = emptySet()
+            },
+            onDismiss = { confirmingDeleteSelected = false },
         )
     }
 

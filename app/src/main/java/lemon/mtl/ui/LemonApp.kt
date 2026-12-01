@@ -150,6 +150,7 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         },
                         onResetExportFolder = { vm.resetExportFolder() },
                         onDelete = { vm.deleteProject(it) },
+                        onDeleteProjects = vm::deleteProjects,
                         onRename = { project, name -> vm.renameProject(project.id, name) },
                         onSettings = { settingsOpen = true },
                         onCloseApp = { vm.shutdown(onQuit) },

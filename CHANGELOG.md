@@ -8,6 +8,21 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.50 — delete what is ticked, and see it listed first
+
+- **Bulk delete, in all three places, through one confirmation that lists what
+  is about to go** — scrollable, because a selection can be long.
+  - **Projects**: *Delete selected (N)* under Export/Run; the dialog lists the
+    project names and says a deleted project only comes back from a checkpoint.
+  - **Pages**: a trash beside *N selected* in the page rail, listing
+    `project / page`; Undo restores the pages and their text.
+  - **Text boxes**: the Text Layer header's trash deletes the ticked boxes, or
+    everything when nothing is ticked (what it did before). Entries read
+    `project / page / translation` (or the source, or `Text 3`).
+- The project button is always in place, dimmed while nothing is ticked: a row
+  that appears with the first tick pushes the list down, and the next tap lands
+  on the wrong project.
+
 ## 1.49 — a box drawn around one text box goes too
 
 - **AnimeText also doubles a text box inside a square balloon**: one box hugging

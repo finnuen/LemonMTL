@@ -520,6 +520,42 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Deletes every project in [ids]. One refresh for the lot, and the open
+     * project is closed if it is one of them.
+     *
+     * Each folder is removed through the same path as a single delete — a
+     * project's run is stopped first, or a page in flight would recreate the
+     * folder while it is being removed.
+     */
+    fun deleteProjects(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val chosen = _state.value.projects.filter { it.id in ids }
+        if (chosen.isEmpty()) return
+        viewModelScope.launch {
+            var failed = 0
+            withContext(Dispatchers.IO) {
+                for (project in chosen) {
+                    sessionFor(project.id)?.let { stopRun(it.id) }
+                    val result = runCatching { projects.delete(project) }
+                    if (result.isFailure) {
+                        failed++
+                        PipelineLog.line("delete: ${project.name} failed (${result.exceptionOrNull()?.message})")
+                    }
+                }
+            }
+            if (_state.value.project?.id in ids) closeProject()
+            refreshProjects()
+            _state.value = _state.value.copy(
+                message = if (failed == 0) {
+                    "Deleted ${pluralize(chosen.size, "project", "projects")}"
+                } else {
+                    "Deleted ${chosen.size - failed} of ${chosen.size} projects; $failed could not be removed"
+                },
+            )
+        }
+    }
+
     fun renameProject(name: String) = mutateProject { it.copy(name = name) }
 
     /**
@@ -867,6 +903,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 _state.value.activePageId
             },
+        )
+    }
+
+    /**
+     * Deletes several pages in one undo step, clearing their ticks and moving
+     * the canvas off one that is going.
+     */
+    fun deletePages(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val project = _state.value.project ?: return
+        val gone = project.pages.filter { it.id in ids }.size
+        if (gone == 0) return
+        mutateProject { current -> current.copy(pages = current.pages.filterNot { it.id in ids }) }
+        val active = _state.value.activePageId
+        _state.value = _state.value.copy(
+            selectedPages = _state.value.selectedPages - ids,
+            activePageId = if (active in ids) _state.value.project?.pages?.firstOrNull()?.id else active,
+            message = "Deleted ${pluralize(gone, "page", "pages")}",
         )
     }
 

@@ -55,10 +55,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import lemon.mtl.model.Page
 import lemon.mtl.ui.components.CountPill
+import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
@@ -85,6 +87,7 @@ fun PageRailContent(
     var renaming by remember { mutableStateOf<Page?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<Page?>(null) }
+    var confirmingDeletePages by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -104,6 +107,15 @@ fun PageRailContent(
             if (state.selectedPages.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
                 Text("${state.selectedPages.size} selected", style = LemonType.tiny, color = colors.mutedForeground)
+                Spacer(Modifier.width(4.dp))
+                // Deleting the ticked pages, from the row that counts them.
+                GhostIconButton(
+                    Icons.Filled.Delete,
+                    "Delete selected pages",
+                    size = 28,
+                    tint = colors.mutedForeground,
+                    onClick = { confirmingDeletePages = true },
+                )
             }
             Spacer(Modifier.weight(1f))
             if (project.pages.isNotEmpty()) {
@@ -189,6 +201,20 @@ fun PageRailContent(
                 }
             }
         }
+    }
+
+    if (confirmingDeletePages) {
+        val chosen = project.pages.filter { it.id in state.selectedPages }
+        DeleteSelectedDialog(
+            title = "Delete ${pluralize(chosen.size, "page", "pages")}?",
+            note = "They are removed from “${project.name}”. Undo brings them and their text back.",
+            items = chosen.map { "${project.name} / ${it.label}" },
+            onConfirm = {
+                confirmingDeletePages = false
+                vm.deletePages(state.selectedPages)
+            },
+            onDismiss = { confirmingDeletePages = false },
+        )
     }
 
     menuFor?.let { page ->

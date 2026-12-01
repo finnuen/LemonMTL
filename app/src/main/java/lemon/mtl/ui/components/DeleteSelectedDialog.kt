@@ -1,0 +1,72 @@
+package lemon.mtl.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
+
+/**
+ * The one confirmation for deleting more than one thing.
+ *
+ * It lists what is about to go, because "delete 3 items" is not something a
+ * person can check: at this point in the app the only record of what was ticked
+ * is the list itself, which is behind the dialog. [note] says whether the
+ * deletion comes back with Undo.
+ */
+@Composable
+fun DeleteSelectedDialog(
+    title: String,
+    note: String,
+    items: List<String>,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = LemonType.heading) },
+        text = {
+            Column {
+                Text(note, style = LemonType.body, color = colors.foreground)
+                if (items.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.muted)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        itemsIndexed(items) { index, label ->
+                            if (index > 0) Spacer(Modifier.height(6.dp))
+                            Text(label, style = LemonType.small, color = colors.foreground)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Delete", color = colors.destructive) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+        containerColor = colors.popover,
+    )
+}

@@ -38,8 +38,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import lemon.mtl.domain.pluralize
+import lemon.mtl.domain.textBoxLabel
 import lemon.mtl.model.TextRole
 import lemon.mtl.ui.components.CommitTextField
+import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.NoOverscroll
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.FieldLabel
@@ -80,6 +83,8 @@ fun PropertiesSheet(
     val primary = selected.firstOrNull()
     val layers = page?.text.orEmpty()
     var textExpanded by remember { mutableStateOf(true) }
+    /** Which layers the header's trash is about to delete, or null when idle. */
+    var deletingLayers by remember { mutableStateOf<Set<String>?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -274,10 +279,23 @@ fun PropertiesSheet(
                         )
                         GhostIconButton(
                             Icons.Filled.Delete,
-                            "Delete all text layers",
+                            if (selected.isEmpty()) {
+                                "Delete all text layers"
+                            } else {
+                                "Delete the ${selected.size} ticked text boxes"
+                            },
                             size = 28,
                             tint = colors.mutedForeground,
-                            onClick = { vm.deleteLayers(layers.map { it.id }.toSet()) },
+                            // The tick decides the scope: ticked boxes when there
+                            // are any, everything when there are none — which is
+                            // what the trash meant before, so nothing is lost.
+                            onClick = {
+                                deletingLayers = if (selected.isEmpty()) {
+                                    layers.map { it.id }.toSet()
+                                } else {
+                                    selected.map { it.id }.toSet()
+                                }
+                            },
                         )
                     }
                     if (textExpanded) {
@@ -302,5 +320,24 @@ fun PropertiesSheet(
                 Spacer(Modifier.height(24.dp))
             }
         }
+    }
+
+    deletingLayers?.let { ids ->
+        val project = state.project
+        val labels = layers.mapIndexedNotNull { index, layer ->
+            if (layer.id !in ids) return@mapIndexedNotNull null
+            val name = textBoxLabel(layer.translation, layer.source, index)
+            if (project != null && page != null) "${project.name} / ${page.label} / $name" else name
+        }
+        DeleteSelectedDialog(
+            title = "Delete ${pluralize(labels.size, "text box", "text boxes")}?",
+            note = "They are removed from this page. Undo brings them and their text back.",
+            items = labels,
+            onConfirm = {
+                deletingLayers = null
+                vm.deleteLayers(ids)
+            },
+            onDismiss = { deletingLayers = null },
+        )
     }
 }

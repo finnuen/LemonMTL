@@ -1053,6 +1053,26 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   512 is the resolution that makes screentone continue instead of turning white.
   Region crops are square, `max(512, region)`, pasted back only where the mask is
   set.
+- **Deleting several things goes through one dialog.** `ui/components/
+  DeleteSelectedDialog` takes a title, a note and the labels, and puts them in a
+  `LazyColumn` capped at 260 dp so a long selection scrolls instead of growing
+  past the screen. The ticks decide the scope, and the label says which:
+  - projects — *Delete selected (N)* under Export/Run, always present and dimmed
+    while nothing is ticked. It must **not** appear and disappear with the
+    selection: an appearing row pushes the whole list down, and the next tap
+    lands on the wrong project (that is how a mis-tap opened a delete dialog
+    while this was being written). `deleteProjects` stops each project's session
+    before removing its folder and reports how many failed; a project is gone for
+    good, so the note says so.
+  - pages — the trash beside "N selected" in the page rail's header, with
+    `deletePages` in one `mutateProject`, so Undo brings the pages and their text
+    back.
+  - text boxes — the Text Layer header's trash, which deletes the ticked boxes or
+    everything when nothing is ticked (its old meaning). Labels are
+    `<project> / <page> / <text>` via `domain/textBoxLabel`: translation, else
+    source, else `Text N` by position.
+  The note always says whether Undo brings the deletion back, because one of the
+  three does not.
 - **Deleting a text box leaves that area alone.** The page mask is built once by
   detection and outlives the boxes it was built from, so a page-level inpaint
   used to repaint a box the user had just deleted (ten boxes, two deleted, ten
