@@ -8,6 +8,19 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.49 — a box drawn around one text box goes too
+
+- **AnimeText also doubles a text box inside a square balloon**: one box hugging
+  the lettering, one on the balloon. The container is dropped and the small box
+  is kept — it is what OCR and the ink mask want, and the font floor keeps the
+  translation readable.
+- **Exactly one, on purpose.** Two or more boxes inside is the union rule's case,
+  which keeps the pieces and drops the box around them; asking for both at once
+  would have removed the pieces *and* the container and left nothing on the page.
+- Measured on 07.jpg: 15 boxes detected, 3 containers and 2 unions dropped, 10
+  kept. Each of the three square balloons now carries one box, and the detector
+  drops them before OCR and before the mask is built.
+
 ## 1.48 — a box that is just two boxes is dropped
 
 - **AnimeText sometimes reports a union box**: `鉛筆` and `くるま` inline, plus a

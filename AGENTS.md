@@ -219,6 +219,19 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
     toggle changes because it is part of the detector's key. Dropping the union
     never loses lettering: by definition two surviving boxes cover it. Measured
     on 18.jpg: 21 boxes detected, 3 unions dropped, 18 kept.
+    **It also doubles a text box inside a square balloon** — one box hugging the
+    lettering, one on the balloon — so `singleContainerIndices` drops the
+    container: exactly one box inside it, ≥90 % contained, under 85 % of its
+    area. **The small one is the one kept**, because it hugs the lettering (what
+    OCR and the ink mask want) and the font floor keeps the translation
+    readable. Keeping the balloon box was the first idea and is wrong: it
+    typesets into empty space, and it would have fought the union rule, which
+    drops the box *around* two pieces — a container holding two pieces would
+    have lost the pieces to one rule and the container to the other, leaving
+    neither. `singleContainerIndices` therefore skips the union rule's dropped
+    indices and only fires on a single child. Measured on 07.jpg: 15 boxes
+    detected, 3 containers and 2 unions dropped, 10 kept — one box per square
+    balloon.
   - **Manga OCR CharSpot small and nano** (`CharSpotOcr`,
     `muscgab/manga-ocr-charspot-*`) spot characters and return a learned reading
     order, with no decoder: one crop is one session call. The ONNX holds the

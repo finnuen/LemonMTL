@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import kotlinx.coroutines.CancellationException
+import lemon.mtl.domain.singleContainerIndices
 import lemon.mtl.domain.unionBoxIndices
 import lemon.mtl.model.Box
 import lemon.mtl.model.ModelLibrary
@@ -109,8 +110,9 @@ class AnimeTextDetector(
         // A box that is only the union of two others is a duplicate of what is
         // already there: remove it before anything downstream sees it, or the
         // OCR reads it as one long line and the mask erases the same lettering
-        // twice. See [dropCombinedBoxes].
-        val kept = if (dropCombinedBoxes) dropUnions(hits) else hits
+        // twice. See [dropCombinedBoxes], and [dropDuplicates] for the single
+        // container case.
+        val kept = if (dropCombinedBoxes) dropDuplicates(hits) else hits
 
         val regions = ArrayList<Region>(kept.size)
         val layers = ArrayList<TextLayer>(kept.size)
@@ -164,12 +166,22 @@ class AnimeTextDetector(
 
     private data class Hit(val box: Box, val score: Float)
 
-    /** Drops every hit whose box is the union of two or more smaller hits. */
-    private fun dropUnions(hits: List<Hit>): List<Hit> {
-        val unions = unionBoxIndices(hits.map { it.box })
-        if (unions.isEmpty()) return hits
-        PipelineLog.line("animetext: dropped ${unions.size} combined box(es)")
-        return hits.filterIndexed { index, _ -> index !in unions }
+    /**
+     * Drops the duplicate boxes the model draws around one text: a box that is
+     * the union of two others, and a bubble-shaped box around a single text box.
+     * Both keep the box that hugs the lettering — see [singleContainerIndices]
+     * for why the small one wins.
+     */
+    private fun dropDuplicates(hits: List<Hit>): List<Hit> {
+        val boxes = hits.map { it.box }
+        val unions = unionBoxIndices(boxes)
+        val containers = singleContainerIndices(boxes, unions)
+        val dropped = unions + containers
+        if (dropped.isEmpty()) return hits
+        PipelineLog.line(
+            "animetext: dropped ${unions.size} combined and ${containers.size} container box(es)",
+        )
+        return hits.filterIndexed { index, _ -> index !in dropped }
     }
 
     /** Half the page's longest side, rounded up to 32 and clamped to a sane pair of bounds. */
