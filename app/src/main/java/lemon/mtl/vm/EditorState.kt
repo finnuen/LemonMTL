@@ -122,6 +122,12 @@ data class SettingsState(
     val minFontSize: Float = 0f,
     /** Draw an outline around every textbox, not only the selected one. */
     val showTextBorders: Boolean = false,
+    /**
+     * Drop a detected text box that is just the union of two others — `鉛筆`
+     * and `くるま` next to `鉛筆くるま`. On by default: the union box is OCR'd
+     * as one long line and translated as one, which is never what the page says.
+     */
+    val removeCombinedBoxes: Boolean = true,
     /** How strongly the cleanup overlay is drawn on the canvas; 0.8 by default. */
     val cleanupOpacity: Float = 0.8f,
     /** Fill solid balloons and flat boxes without running the neural inpainter. */

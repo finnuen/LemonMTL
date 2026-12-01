@@ -256,6 +256,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             defaultBorderWidth = settings.defaultBorderWidth,
             minFontSize = settings.minFontSize,
             showTextBorders = settings.showTextBorders,
+            removeCombinedBoxes = settings.removeCombinedBoxes,
         cleanupOpacity = settings.cleanupOpacity,
             smartFlatFill = settings.smartFlatFill,
             favoriteFonts = settings.favoriteFontList(),
@@ -2643,6 +2644,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             settings.defaultBorderWidth = next.defaultBorderWidth
         }
         if (next.minFontSize != previous.minFontSize) settings.minFontSize = next.minFontSize
+        if (next.removeCombinedBoxes != previous.removeCombinedBoxes) {
+            settings.removeCombinedBoxes = next.removeCombinedBoxes
+        }
         if (next.showTextBorders != previous.showTextBorders) {
             settings.showTextBorders = next.showTextBorders
         }

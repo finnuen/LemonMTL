@@ -8,6 +8,16 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.48 — a box that is just two boxes is dropped
+
+- **AnimeText sometimes reports a union box**: `鉛筆` and `くるま` inline, plus a
+  third box over both that reads and translates as one line the page does not
+  say. The detector now drops it with the rule the layout model already used —
+  two smaller boxes at least 90 % inside it that together fill 75 % of it — and
+  the two real boxes are kept, so no lettering is lost.
+- **`Settings → Pipeline → Remove combined text boxes`** turns it off, on by
+  default. On 18.jpg it removed 3 of the 21 boxes.
+
 ## 1.47 — apply the minimum size, not a size for everything
 
 - **`Apply font size` is `Apply minimum font size`.** It raises only the fixed

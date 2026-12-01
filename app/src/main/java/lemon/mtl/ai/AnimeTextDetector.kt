@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import kotlinx.coroutines.CancellationException
+import lemon.mtl.domain.unionBoxIndices
 import lemon.mtl.model.Box
 import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Region
@@ -44,6 +45,14 @@ import kotlin.math.roundToInt
 class AnimeTextDetector(
     private val file: String,
     private val scoreThreshold: Float,
+    /**
+     * Drop a box that is the union of two smaller ones: the model reports
+     * `鉛筆` and `くるま` inline as a third box `鉛筆くるま` often enough to
+     * matter, and that box reads and translates as one line the page does not
+     * say. The rule is `domain/unionBoxIndices`, the same one the layout
+     * model's merge uses.
+     */
+    private val dropCombinedBoxes: Boolean,
     private val threads: Int,
 ) : PageDetector {
 
@@ -97,9 +106,15 @@ class AnimeTextDetector(
         if (isCancelled()) throw CancellationException("Detection stopped")
         onProgress(DetectPhase.PASSES, 1, 1)
 
-        val regions = ArrayList<Region>(hits.size)
-        val layers = ArrayList<TextLayer>(hits.size)
-        for (hit in hits) {
+        // A box that is only the union of two others is a duplicate of what is
+        // already there: remove it before anything downstream sees it, or the
+        // OCR reads it as one long line and the mask erases the same lettering
+        // twice. See [dropCombinedBoxes].
+        val kept = if (dropCombinedBoxes) dropUnions(hits) else hits
+
+        val regions = ArrayList<Region>(kept.size)
+        val layers = ArrayList<TextLayer>(kept.size)
+        for (hit in kept) {
             val region = Region(
                 id = newId("rg"),
                 kind = RegionKind.TEXT,
@@ -131,7 +146,7 @@ class AnimeTextDetector(
             source.height,
             planes = emptyList(),
             source = source,
-            inkBoxes = hits.map { it.box to 0f },
+            inkBoxes = kept.map { it.box to 0f },
         )
         val millis = System.currentTimeMillis() - started
         PipelineLog.line(
@@ -148,6 +163,14 @@ class AnimeTextDetector(
     }
 
     private data class Hit(val box: Box, val score: Float)
+
+    /** Drops every hit whose box is the union of two or more smaller hits. */
+    private fun dropUnions(hits: List<Hit>): List<Hit> {
+        val unions = unionBoxIndices(hits.map { it.box })
+        if (unions.isEmpty()) return hits
+        PipelineLog.line("animetext: dropped ${unions.size} combined box(es)")
+        return hits.filterIndexed { index, _ -> index !in unions }
+    }
 
     /** Half the page's longest side, rounded up to 32 and clamped to a sane pair of bounds. */
     private fun sideFor(width: Int, height: Int): Int {

@@ -995,6 +995,19 @@ private fun PipelineSection(
         )
         Spacer(Modifier.height(4.dp))
         ModelNote(detector)
+        Spacer(Modifier.height(4.dp))
+        ToggleRow(
+            title = "Remove combined text boxes",
+            checked = settings.removeCombinedBoxes,
+            onCheckedChange = { checked -> update { it.copy(removeCombinedBoxes = checked) } },
+        )
+        Text(
+            "When detection reports a box that is only the union of two others — 「鉛筆」 and " +
+                "「くるま」 next to 「鉛筆くるま」 — the union is dropped and the two real boxes are " +
+                "kept. A big box that merely holds two small ones in its corners stays.",
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+        )
         Spacer(Modifier.height(10.dp))
         Text("OCR", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))

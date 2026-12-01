@@ -210,6 +210,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
     in the index was taken from the ModelScope files the app actually pulls.
     **Its weights are GPL-3.0**, which is why they are downloaded and never
     bundled.
+    **It reports a union box now and then** — `鉛筆` and `くるま` inline, plus a
+    third box `鉛筆くるま` over both — so `dropUnions` runs `domain/unionBoxIndices`
+    on the decoded hits before anything downstream sees them (the same rule the
+    layout model's `mergeText` uses: two smaller boxes ≥90 % inside, together
+    ≥75 % of it). It is `Settings → Pipeline → Remove combined text boxes`
+    (`removeCombinedBoxes`, on by default), and the detector is rebuilt when the
+    toggle changes because it is part of the detector's key. Dropping the union
+    never loses lettering: by definition two surviving boxes cover it. Measured
+    on 18.jpg: 21 boxes detected, 3 unions dropped, 18 kept.
   - **Manga OCR CharSpot small and nano** (`CharSpotOcr`,
     `muscgab/manga-ocr-charspot-*`) spot characters and return a learned reading
     order, with no decoder: one crop is one session call. The ONNX holds the

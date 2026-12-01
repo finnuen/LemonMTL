@@ -90,7 +90,7 @@ class Pipeline(
     private fun detector(): PageDetector {
         val choice = StageModels.detector(settings.detectorModel)
         val key = "${choice.id}/${settings.textThreshold}/" +
-            "${settings.bubbleThreshold}/${settings.panelThreshold}"
+            "${settings.bubbleThreshold}/${settings.panelThreshold}/${settings.removeCombinedBoxes}"
         val current = detector
         if (current != null && detectorKey == key) return current
         current?.close()
@@ -98,6 +98,7 @@ class Pipeline(
             ModelKind.ANIMETEXT -> AnimeTextDetector(
                 file = choice.files.first(),
                 scoreThreshold = choice.scoreThreshold,
+                dropCombinedBoxes = settings.removeCombinedBoxes,
                 threads = engineThreads,
             )
 

@@ -267,6 +267,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean("show_text_borders", false)
         set(value) = prefs.edit().putBoolean("show_text_borders", value).apply()
 
+    /** Drop a detected box that is the union of two smaller ones. */
+    var removeCombinedBoxes: Boolean
+        get() = prefs.getBoolean("remove_combined_boxes", true)
+        set(value) = prefs.edit().putBoolean("remove_combined_boxes", value).apply()
+
     /** Opacity of the cleanup overlay on the canvas; 0.8 by default. */
     var cleanupOpacity: Float
         get() = prefs.getFloat("cleanup_opacity", 0.8f)
