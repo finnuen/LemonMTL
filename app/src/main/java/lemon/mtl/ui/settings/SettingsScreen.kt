@@ -526,18 +526,18 @@ fun SettingsScreen(
                         Text("Manga translation tools. Version $version.", style = LemonType.small, color = colors.mutedForeground)
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Detection, OCR and inpainting run on this device. LaMa Manga ships in the " +
-                                "APK; the detection and OCR models (Koharu Layout RF-DETR Seg 2XL and " +
-                                "Hayai OCR v2.7 Supernova, about 708 MB) download from Hugging Face the " +
-                                "first time a run needs them. Translation uses the provider chosen " +
-                                "under Settings → Provider.",
+                            "Detection, OCR and inpainting run on this device. No model ships in the " +
+                                "APK: the ones the chosen pipeline needs download from Hugging Face the " +
+                                "first time a stage runs, and only those count as missing — about 101 MB " +
+                                "for the default pair, or 8.8 MB of inpainting with Hayai Inpaint Nano. " +
+                                "Translation uses the provider chosen under Settings → Provider.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Lemon MTL is a fork of Koharu (koharu.rs), which supplies the layout and OCR " +
-                                "models this port runs.",
+                            "Lemon MTL is a fork of Koharu (koharu.rs): its layout model is the layout " +
+                                "option under Detection, and a .khr export opens in Koharu desktop.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )

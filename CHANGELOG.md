@@ -8,6 +8,19 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.56 - Hayai Inpaint Nano re-pinned to the author's newer weights
+
+- The upstream repository replaced `hayai_inpaint_nano_512.onnx` in place twice
+  on 1 Dec ("fix screw up", then "better... hopefully"). Same size, different
+  bytes, and a silent change is exactly what the app's hash check exists for: the
+  index now carries `77780a30…` and this build re-downloads the file under its
+  new content name.
+- No speed change (measured 372 ms against 382 ms per 512 crop on the same page)
+  and no visible regression in the crops compared against the previous file and
+  LaMa.
+- The model card of `finnuen/lemon-mtl-models` now lists every file with its
+  size, stage, provenance and licence, says how the app pins and verifies them,
+  and records that the two `ocr_*.tflite` graphs are legacy.
 ## 1.55 - a loupe you can aim with, and a log for the morning
 
 - **The brush, eraser and remove loupe now sits above the finger**, like the
