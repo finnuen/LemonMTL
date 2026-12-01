@@ -2,6 +2,7 @@ package lemon.mtl.ai
 
 import lemon.mtl.model.Stage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,6 +52,24 @@ class StageModelsTest {
         // and the download check would call one of them installed.
         val files = StageModels.DETECTORS.map { it.files.first() }
         assertEquals(files.size, files.toSet().size)
+    }
+
+    /** The comic text mask reads boxes, so it is a masking choice and nothing else. */
+    @Test
+    fun `the comic text mask masks boxes and is only needed by detection`() {
+        val choice = StageModels.masker("comic-text-mask")
+        assertEquals(ModelKind.TEXT_MASK, choice.kind)
+        assertEquals(listOf("comic_text_mask_384.onnx"), choice.files)
+        assertTrue("comic_text_mask_384.onnx" in StageModels.activeFiles("", "", "", "comic-text-mask"))
+        assertTrue(
+            "comic_text_mask_384.onnx" in
+                StageModels.filesFor(setOf(Stage.DETECTION), "", "", "", "comic-text-mask"),
+        )
+        // Reading text or filling an existing mask must not wait for 55 MB.
+        assertFalse(
+            "comic_text_mask_384.onnx" in
+                StageModels.filesFor(setOf(Stage.OCR, Stage.INPAINTING), "", "charspot-nano", "hayai_inpaint", "comic-text-mask"),
+        )
     }
 
     /** Masking can be the detector's own, or the layout model's segmentation. */

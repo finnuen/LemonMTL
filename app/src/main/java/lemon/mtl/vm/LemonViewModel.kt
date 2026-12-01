@@ -262,7 +262,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             showTextBorders = settings.showTextBorders,
             removeCombinedBoxes = settings.removeCombinedBoxes,
         cleanupOpacity = settings.cleanupOpacity,
-            smartFlatFill = settings.smartFlatFill,
             favoriteFonts = settings.favoriteFontList(),
             localFonts = settings.localFontList(),
         )
@@ -306,6 +305,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * opens as before; a batch imports everything and stays on the list, which
      * is what makes “import ch1, ch2, ch3, then select them” work.
      */
+    /** The highest `untitled N` already on disk, so a reset counter cannot clash. */
+    private fun highestUntitled(projects: List<Project>): Int = projects
+        .mapNotNull { project ->
+            Regex("^untitled (\\d+)$", RegexOption.IGNORE_CASE)
+                .find(project.name.trim())
+                ?.groupValues
+                ?.get(1)
+                ?.toIntOrNull()
+        }
+        .maxOrNull() ?: 0
+
     fun importProject(uris: List<Uri>) {
         if (uris.isEmpty()) return
         // A run saves a whole project after each page; importing into one while
@@ -363,13 +373,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     // Pages of one chapter are picked together and belong in
                     // one project: a batch of images is many pages, not many
-                    // projects. The name is the first file's, since that is
-                    // what the picker showed first, and the order is the
-                    // picker's.
+                    // projects, and the order is the picker's.
+                    //
+                    // The name is `untitled N` from a stored counter, not the
+                    // first file's: every later chapter used to want the same
+                    // name. The counter only moves forward, so a rename or a
+                    // delete never reuses a number.
                     if (images.isNotEmpty()) {
-                        val label = imports.displayName(images.first())
-                            .substringBeforeLast('.')
-                            .ifBlank { "Imported" }
+                        val label = "untitled ${settings.nextUntitled(highestUntitled(known))}"
                         val project = projects.create(label)
                         val pageResult = imports.import(project, images)
                         if (pageResult.added == 0) {
@@ -1338,13 +1349,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val app = getApplication<Application>()
         updateActivity(entry.id) { it.copy(title = "Downloading ${needed.first().label} model", progress = 0f) }
-        val ok = withContext(Dispatchers.IO) {
-            ModelLibrary.ensureAll(app, needed, { cancelled }) { label, fraction ->
-                updateActivity(entry.id) { it.copy(title = "Downloading $label model", progress = fraction) }
-                notifyProgress("Lemon MTL · $label", "${(fraction * 100).toInt()}%", (fraction * 100).toInt())
+        // The project page's banner reads as "these are missing" and must not
+        // stand there while this transfer fetches exactly those files: the
+        // activity strip is the progress UI.
+        _state.update { it.copy(modelFetching = true) }
+        val ok = try {
+            withContext(Dispatchers.IO) {
+                ModelLibrary.ensureAll(app, needed, { cancelled }) { label, fraction ->
+                    updateActivity(entry.id) { it.copy(title = "Downloading $label model", progress = fraction) }
+                    notifyProgress("Lemon MTL · $label", "${(fraction * 100).toInt()}%", (fraction * 100).toInt())
+                }
             }
+        } finally {
+            _state.update { it.copy(modelFetching = false) }
+            // A failed or cancelled transfer still saved what it finished.
+            refreshModelState()
         }
-        if (ok) refreshModelState()
         return ok
     }
 
@@ -2745,7 +2765,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.cleanupOpacity != previous.cleanupOpacity) {
             settings.cleanupOpacity = next.cleanupOpacity
         }
-        if (next.smartFlatFill != previous.smartFlatFill) settings.smartFlatFill = next.smartFlatFill
         if (next.favoriteFonts != previous.favoriteFonts) {
             settings.favoriteFonts = next.favoriteFonts.joinToString(",")
         }

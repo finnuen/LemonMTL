@@ -97,6 +97,8 @@ fun StartScreen(
     missingModelBytes: Long = 0,
     modelDownload: Float? = null,
     modelDownloadLabel: String = "",
+    /** True while any transfer runs, including one a run started. */
+    modelFetching: Boolean = false,
     modelBannerDismissed: Boolean = false,
     onDownloadModels: () -> Unit = {},
     onCancelModelDownload: () -> Unit = {},
@@ -147,8 +149,12 @@ fun StartScreen(
             // running the strip below is the progress UI, and two bars for the
             // same download read as two downloads. Hide the banner for the
             // duration and bring it back if anything is still missing when the
-            // transfer stops.
-            if (missingModels > 0 && !modelBannerDismissed && modelDownload == null) {
+            // transfer stops. `modelFetching` is what a run's own download sets:
+            // the banner's `modelDownload` alone left it standing under a run's
+            // "Downloading Layout model 42 %" strip.
+            if (missingModels > 0 && !modelBannerDismissed && modelDownload == null &&
+                !modelFetching
+            ) {
                 ModelBanner(
                     count = missingModels,
                     bytes = missingModelBytes,

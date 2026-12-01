@@ -58,6 +58,12 @@ data class UiState(
     /** 0..1 while a model download runs; null when idle. */
     val modelDownload: Float? = null,
     val modelDownloadLabel: String = "",
+    /**
+     * True while any model transfer is running, including one a run started.
+     * The project page's banner hides for the duration: two progress bars for
+     * one download read as two downloads.
+     */
+    val modelFetching: Boolean = false,
     /** The "download over mobile data?" confirmation is open. */
     val modelPrompt: Boolean = false,
     /** The project page's model banner was dismissed for this launch. */
@@ -132,8 +138,7 @@ data class SettingsState(
     val removeCombinedBoxes: Boolean = true,
     /** How strongly the cleanup overlay is drawn on the canvas; 0.8 by default. */
     val cleanupOpacity: Float = 0.8f,
-    /** Fill solid balloons and flat boxes without running the neural inpainter. */
-    val smartFlatFill: Boolean = true,
+
     /** Fonts starred in the font picker; they sort to the top. */
     val favoriteFonts: Set<String> = emptySet(),
     /** Font files the user imported. */

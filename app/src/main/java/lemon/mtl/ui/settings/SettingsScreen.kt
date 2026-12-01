@@ -978,34 +978,7 @@ private fun PipelineSection(
             modifier = Modifier.fillMaxWidth(),
             onSelect = { mode -> update { it.copy(threadMode = mode) } },
         )
-        Spacer(Modifier.height(12.dp))
-        Divider()
-        Spacer(Modifier.height(10.dp))
-        Text("Inpainting", style = LemonType.label, color = colors.foreground)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            "Flat balloons, plain backgrounds and smooth gradients are rebuilt from the paper " +
-                "around them without running LaMa. This is what keeps a page of ordinary bubbles " +
-                "fast; turn it off to send every region through the model.",
-            style = LemonType.small,
-            color = colors.mutedForeground,
-        )
-        Spacer(Modifier.height(4.dp))
-        ToggleRow(
-            title = "Smart fill",
-            checked = settings.smartFlatFill,
-            onCheckedChange = { checked -> update { it.copy(smartFlatFill = checked) } },
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Careful: it can misfire. A balloon whose inside is tone, art or a shading gradient " +
-                "can be read as flat and painted one colour, and a dense box over artwork can " +
-                "lose the background behind it. Turn it off for a page like that and let LaMa " +
-                "do the whole fill.",
-            style = LemonType.small,
-            color = colors.destructive,
-        )
-        Spacer(Modifier.height(12.dp))
+
         Divider()
         Spacer(Modifier.height(10.dp))
         Text("Models", style = LemonType.label, color = colors.foreground)

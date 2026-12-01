@@ -18,7 +18,7 @@ $env:JAVA_HOME="$env:LOCALAPPDATA\Programs\jdk21"
 $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
 
 .\gradlew.bat :app:testDebugUnitTest           # pure-logic tests, seconds
-.\gradlew.bat -PnoGeminiKey :app:connectedDebugAndroidTest # Telea/tier fill on a device, ~30 s
+.\gradlew.bat -PnoGeminiKey :app:connectedDebugAndroidTest # inpainting on a device, ~30 s
 .\gradlew.bat -PnoGeminiKey :app:assembleDebug # no credential in the APK
 ```
 
@@ -116,7 +116,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `render/PageRenderer.kt` | artwork + cleanup + text into one bitmap; applies `TextDefaults` |
 | `render/TextLayoutEngine.kt` | wrap and binary-search the font size; `minFontSizeFloor` is the readability floor |
 | `ai/` | detection, OCR, inpainting, `Provider`/`Translation` and the three translator clients, `Pipeline` |
-| `ai/Telea.kt` | OpenCV's Telea fast-marching fill, ported for the smooth-background inpainting tier; JVM-tested and licence-headed |
+| `ai/TextMaskModel.kt` | `comic-text-mask` on ONNX Runtime: one 384 px letterboxed crop per text box, thresholded into the page mask |
 | `ai/InpaintTiles.kt` | mask components and the 512-crop plan (per panel); pure functions, JVM-tested |
 | `ai/OcrText.kt` | assembling a read line from token ids, first token included; JVM-tested |
 | `data/` | `SettingsRepository` (all saved preferences), `SettingsMirror` (their phone-storage copy), `UpdateChecker` (GitHub releases), `ProjectRepository`, `ImportRepository`, `KoharuImport` (`.khr` reader), `StrokePainter` |
@@ -133,7 +133,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `ui/editor/ExportSheet.kt` | pages, format, save location, export |
 | `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export |
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
-| `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, smart flat-fill, models; the detection thresholds are hidden behind `SHOW_DETECTION_THRESHOLDS`), provider, translation (profiles), fonts, about |
+| `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models, masking; the detection thresholds are hidden behind `SHOW_DETECTION_THRESHOLDS`), provider, translation (profiles), fonts, about |
 | `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
 
@@ -178,11 +178,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   adding a model is a choice, its manifest entries and a branch — nothing else.
   `PageDetector`/`PageOcr`/`InpaintEngine` are the seams.
   **Masking is its own choice.** Settings → Pipeline carries a *Masking* row
-  beside Detection (`StageModels.MASKERS`, preference `mask_model`): *From the
-  detector* (the default) uses whatever the detector supplies — the layout
-  model's instance masks, or the ink inside AnimeText's boxes — and costs no
-  download and no extra pass. Picking the layout model there runs it **only to
-  segment**: `PageDetector.detect(..., maskOnly = true)` returns no regions and
+  beside Detection (`StageModels.MASKERS`, preference `mask_model`) with three
+  answers: *From the detector* (the default), the layout model's segmentation,
+  and *Comic text mask*. The default uses whatever the detector supplies — the
+  layout model's instance masks, or the ink inside AnimeText's boxes — and
+  costs no download and no extra pass, so a fresh install behaves as it always
+  did. Picking the layout model there runs it **only to segment**: `PageDetector.detect(..., maskOnly = true)` returns no regions and
   no layers, `Pipeline.maskFromSegmentation` keeps that bitmap and drops the
   detector's, and the boxes stay the detector's. That is how AnimeText can find
   the text while the layout model decides which pixels are lettering. It costs
@@ -191,14 +192,30 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   Detecting/Masking rather than reaching 100 % and restarting. Picking the same
   model as both detects nothing extra: `maskDetector()` returns null and the
   detector's own mask stands.
+  **Comic text mask is the third choice, and the cheapest good mask.** It is a
+  384 px UNet (resnet18) that answers "text or not" for one crop, so it is not
+  a `PageDetector` at all: `ai/TextMaskModel.kt` runs it on each text box with
+  12 % context, letterboxed, and stamps the answer back into a page mask at
+  `TextMask.SCALE`. Measured on 11.jpg on the emulator: 10 boxes in 8.8 s end
+  to end (the graph opens in 3.6 s), 14,272 mask cells, and **no box fell back
+  to ink** — the three `110キ` the layout model missed came back covered. It
+  cannot mark art the detector did not call text, which is the layout model's
+  one real failure on that page (a blob over the rock at the bottom right).
+  **ONNX, not TFLite.** Upstream's `model.pt` is TorchScript with /255, the
+  ImageNet normalisation and the sigmoid baked in, and `torch.onnx.export(_,
+  _, dynamo=False)` copies it faithfully: ONNX Runtime agrees with Torch to
+  1.2e-5 on a 384 crop. TFLite would need TensorFlow in the toolchain and a
+  second runtime in the APK to gain nothing. **Dynamic int8 is a trap on this
+  graph**: 57 MB becomes 14 MB, a crop goes from 95 ms to 1,488 ms (desktop
+  CPU), and the output disagrees with fp32 by 0.87. Ship fp32.
   **A box the segmentation did not see falls back to ink, per box.** AnimeText
   finds small print the layout model misses — the three `110キ` on 11.jpg were
   found by neither the whole-page pass nor any tile — so "model mask or
   nothing" would leave that lettering behind and the fill would skip it.
   `maskFromSegmentation` counts each box's dark cells (luma < 100) and how many
   the mask covers; under half means the model did not read that box, and its ink
-  is stamped through `TextMask.build(inkBoxes = …)` and unioned in. Measured on
-  11.jpg: 4 of 10 boxes fell back, 5,352 cells added, and the page fills clean
+  is stamped through `TextMask.build(inkBoxes = …)` and unioned in. With the
+  layout model on 11.jpg: 4 of 10 boxes fell back, 5,352 cells added, and the page fills clean
   while the caption frames' dotted rules survive — the ink mask alone eats them.
   **The mask is white on black, not white on transparent.** `TextMask.build`
   answers with an opaque black page and white where the hole is, and
@@ -316,10 +333,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   an active download before checking what is missing, so a run cannot start a
   second transfer of the same graph.
   **One progress bar, and a transfer that resumes.** The banner is the
-  "these are missing" notice, so it is hidden while `modelDownload` is non-null
-  — the activity strip is the progress UI, and two bars for one transfer read
-  as two downloads. It comes back when the transfer stops if anything is still
-  missing, and the `finally` calls `refreshModelState()` so the count is real
+  "these are missing" notice, so it is hidden while any transfer runs: the
+  activity strip is the progress UI, and two bars for one transfer read as two
+  downloads. `modelDownload` is the banner's own transfer; `modelFetching` is
+  what `ensureModelsFor` sets for one a run started, because the banner
+  otherwise stood there under the run's "Downloading Layout model 42 %" strip.
+  It comes back when the transfer stops if anything is still missing, and
+  both paths clear their flag in a `finally` that calls
+  `refreshModelState()`, so the count is real
   (the layout graph can finish while the OCR graph fails). `ModelLibrary`
   keeps the `.part` when a transfer fails or is cancelled and the next attempt
   asks only for the missing bytes with `Range`; a *short read* is another
@@ -358,9 +379,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **The project list takes a batch.** `StartScreen`'s Import uses
   `OpenMultipleDocuments`; `vm.importProject` imports every file and stays on
   the list when more than one was picked (a single image/archive still opens).
-  **Plain images in one batch become one project**, named after the first file
-  and with the pages in the picker's order - a chapter picked as 38 files used to
-  make 38 projects of one page each. Archives and translation sheets keep their
+  **Plain images in one batch become one project**, with the pages in the
+  picker's order - a chapter picked as 38 files used to make 38 projects of one
+  page each. Its name is `untitled N` from the counter `SettingsRepository`
+  keeps (`untitled_counter`, never reset), so the second import is `untitled 2`
+  even after the first was renamed or deleted; `vm.highestUntitled` raises the
+  number past any `untitled N` already on disk. Archives and translation sheets keep their
   own path, so a mixed batch gives one project for the images plus whatever the
   archives are. The empty-project guard still runs: a batch nothing could be read
   from is deleted again and counted as skipped.
@@ -610,9 +634,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   never sits still while a model opens.
   `OcrEngine.recognizePage` reports the share of crops done, and inside a batch
   reports `0.2 + 0.8 * step / MAX_TOKENS` of that chunk (the encoder is the
-  first fifth). `Pipeline.inpaintPage` gets the engine's own fractions: mask
-  3 %, flat fills 6 %, tiers 6–42 % per component, specks 50 %, then each LaMa
-  tile. `Pipeline.run` weights the selected stages inside each page equally and
+  first fifth). `Pipeline.inpaintPage` gets the engine's own fractions: 5 % for
+  the mask, then one equal share per tile. `Pipeline.run` weights the selected
+  stages inside each page equally and
   keeps the last 12 % of the bar for the batched translation request, so
   `Progress.fraction` is already the run's overall share and the view model uses
   it directly. Keep every callback monotonic or the bar jumps backwards;
@@ -899,67 +923,26 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Import selects the page.** `vm.importUris` sets `activePageId` to the first
   page when the open project had none (or the current one vanished), so a page
   imported into an empty project is on the canvas without touching the rail.
-- **Smart flat-fill does most of the inpainting.** `InpaintEngine` fills a
-  text box from its background instead of running LaMa when the sample is flat,
-  and this is the setting `smart_flat_fill` (default on, *Settings →
-  Pipeline → Inpainting*). The switch carries a warning in red, because it can
-  misfire: a balloon whose inside is tone, art or a shading gradient can read as
-  flat and be painted one colour, and a dense box over artwork can lose the
-  background behind it. Two passes keep the old behaviour: a balloon whose
-  interior (3 px inside the edge) is flat fills every text box whose centre is
-  inside it, and a text box whose 6 px ring, or failing that whose interior with
-  the masked ink skipped, is flat is filled with that background. Flatness there
-  is `robustFill`: the per-channel **median** plus its MAD (outliers are the
-  strokes the mask missed), the 90th-percentile deviation (a screentone's
-  dots sit in that tail), and the **outlier share** — the fraction of the
-  sample further than 32 from the median. The share is what separates paper
-  from a sparse screentone, whose dots can be under a tenth of the sample and
-  invisible to the median and p90. A **balloon** tolerates 3 % (its own
-  interior line — 18.jpg's two touching balloons — sits at 2.4 %); a **text
-  box** tolerates 1 % (paper boxes on 18.jpg measure 0.0-0.5 %, the 踏む label
-  over tone 2.8 %). That is the "word over a background counted as a bubble"
-  fix: the label now goes to the tiers/LaMa and only its lettering mask is
-  touched.
-  **A fill paints the lettering, never a rectangle.** The whole-box fill is
-  gone: `fillBox` with `onlyMasked` is what every pass uses, inside a balloon
-  and outside one, so the tone, the art and the lines beside the lettering stay
-  and only the masked strokes are replaced. The balloon polygon still clips the
-  fill (`CLIP_EDGE`, 2 px inside the outline) so a box that sticks out cannot
-  paint over the outline. On 18.jpg the rectangle fill used to erase the arrow
-  under 踏む and the line where two touching balloons meet; the arrow now stays,
-  and the seam is only lost where the model merged the two balloons into one
-  region and the lettering touches the line (see *Known debts*).
-  Outside a balloon the flat pass paints only the masked ink, where a box over
-  artwork can pass a flat test with the art as a minority of its pixels.
-  **Rotation is honoured**: `TextMask.ink` takes the angle per box and samples
-  the box in its own frame (`stampRotatedBoxInk`), and `fillBox` follows the
-  turned rectangle, so a 45-degree custom box no longer gets a straight white
-  box; `fillFlatBoxes` skips rotated boxes and leaves them to the ink mask and
-  the tiers.
-  Everything left then goes through 0.102's **tiers** (`fillTiers`): a ring 4 px
-  out from the component, read inside its balloon (3 px from the outline) or its
-  panel, must be one colour within 16 of the median, or a median-flat paper
-  (mean under 10, no pixel over 64), or a plane fitted to it must be smooth
-  within the same bounds, which Telea then fills. A ring that meets a line, art
-  or screentone is retried per connected piece (`piecewise`), and only what is
-  still left reaches the model. `ai/Telea.kt` is a faithful port of OpenCV's
-  fast marching; its JVM test covers a flat hole, a linear gradient and a hole
-  at the border. A filled box also clears mask pixels up to 8 px outside it,
-  because the dilated mask leaves a rim that would otherwise become one LaMa
-  region per box. Leftover components of 400 px or fewer are filled from their
-  6 px ring instead of a 512x512 pass (`fillSpeck`).
-  The remaining components are grouped into 512 crops the way koharu's window
-  plan is: a component joins the tile that grows least while the union stays
-  within the model's side and inside the same panel, so three tone balloons cost
-  one pass, not three, and a crop on one side of a gutter cannot bring the next
-  panel's artwork in as context. `ai/InpaintTiles.kt` holds `labelAll` and
-  `planTiles`; they are pure mask functions, so the grouping is JVM-testable. On
-  the raw test pages this turned 12 LaMa regions into 0 and inpainting from 98 s
-  to under 1 s on the emulator. `working` is a copy of the page that every tier
-  writes as well as the overlay, so a later ring or Telea reads the paper an
-  earlier tier rebuilt rather than the lettering it replaced. When nothing is
-  left for LaMa the overlay is still returned with the fills written into it -
-  a fresh bitmap there would discard them.
+- **Everything the mask claims goes to the model.** There is no flat-fill or
+  plane-fit pass in between: the fill is the chosen inpainter over the mask,
+  and nothing else. 1.58 removed them (setting, warning, `fillFlatBoxes`,
+  `fillTiers`, `fillSpeck`, the Telea port) because they were worth less than
+  the pass they saved once Hayai Inpaint Nano ran a 512 crop in a fraction of
+  a second, and because each one could misfire on a page with tone under the
+  lettering — a flat balloon painted one colour, a dense box over art losing
+  the art behind it. If a page comes out wrong now, the mask and the model are
+  the only two things to look at.
+  **Mask pixels become crops.** `labelAll` labels the mask's connected
+  components and `planTiles` groups them into 512 squares the way koharu's
+  window plan does: a component joins the tile that grows least while the union
+  stays within the model's side and inside the same panel, so three tone
+  balloons cost one pass, not three, and a crop on one side of a gutter cannot
+  bring the next panel's artwork in as context. `ai/InpaintTiles.kt` holds both;
+  they are pure mask functions, so the grouping is JVM-testable. A brush
+  stroke's own mask goes through the same plan, and a page whose mask is empty
+  returns a transparent overlay without opening the model.
+  **Only masked pixels are written back**, so a model that returns its whole
+  crop cannot paint over artwork beside the hole.
 - **Three kinds of hiding.** `UiState.hideAllLayers` is the page-bar eye and a
   pure view state: the composite is built with no text and no cleanup overlay.
   The Text Layer eye edits every layer's `visible` flag in one undoable step.
@@ -1107,11 +1090,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   which is what made the fill look like a white block. The dilation is
   deliberately small: the desktop's 9 px dilation assumes glyph-tight masks, and
   a large dilation runs over the line.
-- **Inpainting decides like this.** The flat tests use `robustFill` (median,
-  MAD, 90th percentile), not a standard deviation: the mask misses the odd
-  stroke and an outlier would move a sigma but not the median. Anything that is
-  not flat goes through `fillTiers`, and only what still cannot be rebuilt
-  reaches LaMa. Keep the log line ("balloon not flat ... using LaMa").
+- **Inpainting is the model, and only the model.** Since 1.58 there is no
+  flat-fill decision left to make: the mask's components become 512 crops and
+  each crop goes through the chosen inpainter. A page that comes out wrong is
+  a mask problem or a model problem, and the log says which tiles ran.
 - **LaMa runs through ONNX Runtime at 512.** `InpaintEngine` loads
   `assets/models/lama_512_int8.onnx` (the fixed-512 export of the desktop
   weights), copies it once into `filesDir` because ORT takes a path, and feeds
@@ -1122,7 +1104,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   tensor I/O is float32 — so the compute is float, the memory is a quarter of
   fp32 (59 MiB). MI-GAN, by contrast, is fp32 weights with uint8 I/O. The old
   `lama.tflite` was locked at 128x128 and `resizeInput` was refused, which is why
-  non-flat fills came out as a white smear. Do not reintroduce a smaller tile:
+  every fill came out as a white smear. Do not reintroduce a smaller tile:
   512 is the resolution that makes screentone continue instead of turning white.
   Region crops are square, `max(512, region)`, pasted back only where the mask is
   set.
@@ -1174,7 +1156,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   lines are kept out by `withoutThinLines` at page resolution instead, which
   measures what a line is: dark, 64 px long along an axis and at most 4 px
   across. The trade is recorded: a diagonal arrow inside a box now reaches the
-  model (and the paper fill, when the smart fill is on) instead of being kept.
+  model instead of being kept.
   Both pages were measured before and after, and every area that changed is
   lettering that now comes out.
   A box whose ink fills more than `INK_MAX_FRACTION` (70 %) of itself is a
@@ -1199,24 +1181,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `INK_MAX_FRACTION` still falls back to the instance block. The rotated path
   makes the same attempt and uses the same 2.5 long-thin ratio — the two must
   always agree.
-- **A dense box is masked as a box only when a fill will paint it.** `stampBoxInk`
-  answers with a verdict, not a boolean: stamped, no strokes of its own, or
-  **indistinct** — the case where the ink test cannot separate the lettering at
-  all (anchored on 70.9 % of the box). An indistinct box masks its **whole
-  rectangle** (`stampBoxRect`) instead of the model's coarse plane, and the
-  thin-line pass afterwards still removes a frame the box sits on. Then
-  `fillFlatBoxes`, after the ring and the interior both fail to read as one
-  colour, samples the **brightest third** of the box (`PAPER_SHARE`, and only
-  when a quarter of the box is dark ink) and fills the mask with it. Dense
-  lettering covers most of its box, so the paper is what is left at the top of
-  the luma range; LaMa given a mostly-masked patch invents mush, which is what
-  smeared the 18.jpg label.
-  **The rectangle is gated on the smart fill** (`maskDenseBoxes`, which
-  `Pipeline` passes from `settings.smartFlatFill`), because the block exists for
-  the paper pass to paint, not for the model to invent. With the smart fill off
-  the mask stays the model's glyph plane — that is the "LaMa-only got worse"
-  regression: a solid block for every dense box turned a clean LaMa pass into
-  mush, and it is not obvious from the image which change did it.
+- **A dense box keeps the model's plane.** `stampBoxInk` answers with a verdict,
+  not a boolean: stamped, no strokes of its own, or **indistinct** — the case
+  where the ink test cannot separate the lettering at all (anchored on 70.9 % of
+  the box). An indistinct box keeps the model's glyph plane, and the thin-line
+  pass still removes a frame the box sits on. A whole-box rectangle was tried
+  for the smart fill, which is gone: a solid block hands the network a
+  rectangle to invent, and a mostly-masked patch comes back as mush.
 - **A drawn line is never masked.** Dilation can bridge lettering into a panel
   border or an inset frame the text touches, and the fill then paints that
   segment out (the right-hand inset of 18.jpg lost its top border where the
@@ -1482,8 +1453,10 @@ Nothing else: the Settings dropdown, the missing-model count, the Download
 button and the download list are driven off the choice. A choice that needs
 tuning knobs of its own (`vocabPad`, `budgetCells`) gets them as documented
 fields there, never as a constant inside the engine. A new **masking** choice is
-the same three steps with `MASKERS` and `Pipeline.maskDetector()`, and its
-`kind` has to build a `PageDetector` that honours `maskOnly`.
+the same three steps with `MASKERS`: a whole-page `kind` is built by
+`Pipeline.maskDetector()` and has to honour `maskOnly`, and a per-box one is
+built by `Pipeline.textMasker()` and answers a mask bitmap for a list of boxes
+(`ai/TextMaskModel.kt` is the pattern).
 
 **Judging an inpainting model** — do not judge it in the app. Put a real page
 and its mask on the device and run the instrumented test, which prints what each
@@ -1545,8 +1518,8 @@ composited over it, so two runs are a diff.
   were dialogue, which is why the choice is a choice.
 - **A balloon is only as good as the detector that found it.** AnimeText has no
   bubbles, so with it selected the *merged seam* debt disappears but so does the
-  balloon frame: every box frames itself, and the flat-fill passes lose the
-  polygon they clip to. The principled fix for both is a dedicated bubble model
+  balloon frame: every box frames itself. The principled fix for both is a
+  dedicated bubble model
   (koharu 0.83.5 carries `speech_bubble_yolo11n` and
   `comic_text_bubble_detector`), which would also let a text box be classified
   as "in a bubble" instead of by how flat its background is.
@@ -1562,17 +1535,18 @@ composited over it, so two runs are a diff.
   a 1,600 px page well at 800, but a very large scan loses small print, where
   the layout model's seven tiled passes at 528 still find it. No tiling and no
   benchmark yet.
+- **Comic text mask runs once per box and ignores the box's angle.** Ten boxes
+  are ten ORT calls (0.9 s each on the emulator), so a page with forty small
+  boxes costs forty; batching them into one 384x384 call of N crops would be the
+  next lever, and the ONNX export is fixed at batch 1. A rotated box is cropped
+  by its axis-aligned bounds, so a 45-degree caption reaches the model tilted —
+  it still reads, but the mask is the crop's answer, not the turned frame's.
 - MI-GAN invents content on a large hole: on 18.jpg's tall narration box it
   painted a saturated yellow object in the middle of the paper. That is what a
   Places2 GAN does, not a bug in the tensors — the same run kept the inset
   label's frame and tone correctly, so the plumbing is right. A size guard (hand
   only small components to MI-GAN, the rest to LaMa) would make it safe at the
   cost of opening both models; not done.
-- The paper fill beat LaMa on the dense inset label when the mask was a block, but
-  with the mask back to the model's glyph plane a **LaMa-only** pass now clears
-  that label more cleanly than the paper pass does (18.jpg, both measured). The
-  paper pass is still what handles a dense box over tone, where LaMa smears. The
-  two could be chosen per box by how much tone is under it; not done.
 - **Two engines are compiled but unreachable.** `OcrEngine` (Hayai) and
   `InpaintEngine`'s `ModelKind.MIGAN` branch have no `ModelChoice` that builds
   them, because the product settled on CharSpot and LaMa. The hayai tokenizer
@@ -1591,21 +1565,21 @@ composited over it, so two runs are a diff.
   the ink mask erased the borders too. Cost: seven tiled 528 px passes, 72 s
   on the emulator against AnimeText's 8 s, and its boxes are the old 132-cell
   instance kind, which is why AnimeText is still the default.
+  **Comic text mask took the useful half of that without the cost** (1.58):
+  8.8 s for the same ten boxes, lettering-tight, and it cannot mark the rock
+  blob the page-wide model produced. What it cannot do is find text that is
+  not already in a box, so it is a masker, not a detector.
 - **MI-GAN stays out, and the measurement is why.** On 18.jpg it was five times
   faster than LaMa and kept the inset label's frame and tone; on the tall
   narration box it filled blank paper with a saturated yellow object (#EBE136).
   It is a Places2 photo inpainter, where "put a plausible object in the hole" is
   the right answer. Re-add only with a size guard that keeps large holes away
   from it, and judge it with `InpaintModelsTest`, not by eye.
-- A paper-filled dense box leaves a thin LaMa tile around its edge: the mask is
-  dilated after the block is stamped, so a rim a couple of pixels wide survives
-  the fill's own pad and still reaches the model. Harmless where it was seen
-  (the tile repaints the box's outline), but the honest fix is to clear the
-  dilated rim when a box is paper-filled instead of leaving it to the model.
-- The paper fill loses a screentone under a dense box on tone: the brightest
-  third of such a box is the paper between the dots, so the fill is white and
-  the dots under the lettering are gone. Rebuilding them needs the tile to be
-  given the tone rather than the paper.
+- **Removing the flat fill moved the risk, it did not remove it.** A page whose
+  mask is wrong now shows the model's work on paper that should have stayed
+  blank, where a flat fill would have hidden it. The mask is the thing to look
+  at first: a box shifted a few pixels leaves a rim of lettering behind, and
+  the tile fills the rim with the paper around it rather than with the glyph.
 - Swiping the app from Recents cancels the run by design and `onTaskRemoved`
   stops the service; Home and screen-off keep it running. Moving the pipeline
   into the service would let it survive a swipe, but the UI would then have to
@@ -1634,16 +1608,18 @@ composited over it, so two runs are a diff.
   there has nothing to scroll. Forcing the sheet to the cap would leave a mostly
   empty panel, so the honest fix is a fixed drag handle rather than a taller
   sheet.
-- A brushed *remove* area goes through the fill tiers too, so flat paper is
-  median-filled rather than sent to LaMa. That is deliberate and cheaper; a
-  painted area over art still reaches the model.
+- A brushed *remove* area goes to the model now, like lettering: on flat paper
+  that is a 512 crop spent on a hole a median fill could have closed. It is
+  predictable, and a stroke is rare; if a page of them ever matters, the cheap
+  path can come back behind a check that the whole stroke sits on one flat
+  colour.
 - Battery-optimisation exemption is not requested. The FGS and wake lock cover
   the normal cases; an OEM that kills background apps anyway is out of reach.
-- Inpainting runs LaMa only where the fill tiers cannot help: one 512x512 ORT
-  pass per **tile**, and a tile merges every component whose union fits the
-  model. The model is still fixed at 512, so a component larger than that is
-  scaled inside its tile, and koharu's 800 px whole-window quality would need a
-  dynamic-shape LaMa export (pad to a few sizes, or ORT re-plans per shape).
+- Inpainting costs one 512x512 ORT pass per **tile**, and a tile merges every
+  component whose union fits the model. The model is fixed at 512, so a
+  component larger than that is scaled inside its tile, and koharu's 800 px
+  whole-window quality would need a dynamic-shape LaMa export (pad to a few
+  sizes, or ORT re-plans per shape).
 - Detection is nine 528 inferences per page once tiling kicks in (seven tiles
   and the two turned passes); the runner
   pool brings a 6-core/4 GB emulator from ~45 s to ~17.5 s. A 4-core/2 GB device

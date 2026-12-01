@@ -185,6 +185,26 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString("inpaint_model", "") ?: ""
         set(value) = prefs.edit().putString("inpaint_model", value).apply()
 
+    /**
+     * The number the last image import used, or 0 before the first one.
+     *
+     * A batch of images becomes one project named `untitled N`, and N only
+     * moves forward: a counter is the only way to keep the names progressing
+     * after the project is renamed, deleted, or the picker is used twice.
+     */
+    var untitledCounter: Int
+        get() = prefs.getInt("untitled_counter", 0)
+        set(value) = prefs.edit().putInt("untitled_counter", value).apply()
+
+    /** The next `untitled N`, never a number already used. */
+    fun nextUntitled(highestExisting: Int = 0): Int = synchronized(this) {
+        val next = maxOf(getIntNow(), highestExisting) + 1
+        prefs.edit().putInt("untitled_counter", next).apply()
+        next
+    }
+
+    private fun getIntNow(): Int = prefs.getInt("untitled_counter", 0)
+
     /** Who draws the mask: "" (the detector's own) or a layout model id. */
     var maskModel: String
         get() = prefs.getString("mask_model", "") ?: ""
@@ -283,9 +303,6 @@ class SettingsRepository(context: Context) {
         set(value) = prefs.edit().putFloat("cleanup_opacity", value).apply()
 
     /** Fill solid balloons and flat boxes from their background before LaMa. */
-    var smartFlatFill: Boolean
-        get() = prefs.getBoolean("smart_flat_fill", true)
-        set(value) = prefs.edit().putBoolean("smart_flat_fill", value).apply()
 
     /** Font ids the user starred; stored comma separated. */
     var favoriteFonts: String

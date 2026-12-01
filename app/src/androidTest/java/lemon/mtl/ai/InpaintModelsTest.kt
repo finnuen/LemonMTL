@@ -53,7 +53,7 @@ class InpaintModelsTest {
             if (choice.files.isNotEmpty() && ModelLibrary.fileFor(choice.files.first()) == null) {
                 continue
             }
-            val engine = InpaintEngine(context, 4, smartFlatFill = true, model = choice)
+            val engine = InpaintEngine(context, 4, model = choice)
             val started = System.currentTimeMillis()
             val overlay = engine.inpaint(
                 InpaintEngine.Request(

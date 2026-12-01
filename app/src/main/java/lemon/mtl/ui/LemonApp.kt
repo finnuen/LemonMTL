@@ -177,6 +177,7 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         missingModelBytes = state.missingModelBytes,
                         modelDownload = state.modelDownload,
                         modelDownloadLabel = state.modelDownloadLabel,
+                        modelFetching = state.modelFetching,
                         modelBannerDismissed = state.modelBannerDismissed,
                         onDownloadModels = { settingsOpen = true },
                         onCancelModelDownload = vm::cancelModelDownload,

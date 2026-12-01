@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/",
-  "total": 730574409,
+  "total": 787886746,
   "models": [
     {
       "file": "layout.tflite",
@@ -110,6 +110,15 @@
       ],
       "bytes": 9198267,
       "sha256": "77780a305b84485df69eac2405fff715efd3ba36bef94ccec552dcda44197f4e"
+    },
+    {
+      "file": "comic_text_mask_384.onnx",
+      "label": "Masking",
+      "stages": [
+        "detection"
+      ],
+      "bytes": 57312337,
+      "sha256": "469b99ecd238ed576137c29b2830f73a28663b6bde65d7845fa4baaee65f9cc2"
     }
   ]
 }

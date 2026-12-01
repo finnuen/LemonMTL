@@ -52,7 +52,7 @@ data class ModelChoice(
 )
 
 /** Which engine runs a [ModelChoice]. */
-enum class ModelKind { LAYOUT, ANIMETEXT, HAYAI, CHARSPOT, LAMA, MIGAN, HAYAI_INPAINT, NONE }
+enum class ModelKind { LAYOUT, ANIMETEXT, HAYAI, CHARSPOT, LAMA, MIGAN, HAYAI_INPAINT, TEXT_MASK, NONE }
 
 object StageModels {
 
@@ -158,9 +158,8 @@ object StageModels {
     )
 
     /**
-     * Inpainting runs inside a mask, so the model only sees the region left over
-     * after the flat fills and Telea — it decides what the artwork behind
-     * lettering looks like, and nothing else.
+     * Inpainting runs inside a mask, so the model only sees the hole and decides
+     * what the artwork behind the lettering becomes.
      */
     val INPAINTERS: List<ModelChoice> = listOf(
         ModelChoice(
@@ -168,9 +167,8 @@ object StageModels {
             kind = ModelKind.LAMA,
             stage = Stage.INPAINTING,
             name = "LaMa Manga",
-            note = "A 512 px crop, four channels: the masked image and the hole. Rebuilds " +
-                "screentone and line work that the flat fills cannot, and leaves blank paper " +
-                "blank.",
+            note = "A 512 px crop, four channels: the masked image and the hole. The " +
+                "slowest of the two and the cleanest on screentone and line work.",
             files = listOf("lama_512_int8.onnx"),
             licence = "lama-cleaner / advimman, Apache-2.0",
             isDefault = true,
@@ -215,9 +213,21 @@ object StageModels {
             name = "Koharu Layout RF-DETR · masks only",
             note = "Runs the layout model over the page only to segment it, and takes the mask " +
                 "from it, so a caption's dotted frame and a drawn arrow stay while the text " +
-                "goes. Adds 131 MB and one full layout pass per page.",
+                "goes. Adds 131 MB and one full layout pass per page, and it marks a few " +
+                "things that are not text.",
             files = listOf("layout.tflite"),
             licence = "koharu, AGPL-3.0",
+        ),
+        ModelChoice(
+            id = "comic-text-mask",
+            kind = ModelKind.TEXT_MASK,
+            stage = Stage.DETECTION,
+            name = "Comic text mask",
+            note = "A 384 px text-or-not segmenter run on each text box, with a little " +
+                "context, so the mask hugs the lettering and cannot mark art the detector " +
+                "did not call text. About a tenth of a second a box; 57 MB.",
+            files = listOf("comic_text_mask_384.onnx"),
+            licence = "TareHimself/comic-text-mask, MIT",
         ),
     )
 

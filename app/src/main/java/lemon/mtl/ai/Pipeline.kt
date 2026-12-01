@@ -53,14 +53,16 @@ class Pipeline(
     /** The model that draws the mask when it is not the one detecting; null when unused. */
     private var masker: PageDetector? = null
     private var maskerKey: String? = null
+    /** The per-box text masker, when that is the masking choice. */
+    private var textMasker: TextMaskModel? = null
+    private var textMaskerKey: String? = null
     private var ocr: PageOcr? = null
     /** The OCR model id the cached reader was built with. */
     private var ocrKey: String? = null
     private var inpaint: InpaintEngine? = null
     /** Thread count the cached interpreters were opened with; -1 until set. */
     private var engineThreads = -1
-    /** Smart flat-fill the cached inpainter was built with; null until set. */
-    private var engineFlatFill: Boolean? = null
+
 
     /**
      * Threading is read when a run starts. A changed count closes the cached
@@ -69,23 +71,24 @@ class Pipeline(
      */
     private fun applyThreading() {
         val threads = Threading.threadsFor(settings.threadMode())
-        val flatFill = settings.smartFlatFill
-        if (threads == engineThreads && flatFill == engineFlatFill) return
+        if (threads == engineThreads) return
         PipelineLog.line("threading: ${settings.threadMode()} -> $threads thread(s)")
         detector?.close()
         masker?.close()
+        textMasker?.close()
         ocr?.close()
         inpaint?.close()
         detector = null
         detectorKey = null
         masker = null
         maskerKey = null
+        textMasker = null
+        textMaskerKey = null
         ocr = null
         ocrKey = null
         inpaint = null
         inpaintKey = null
         engineThreads = threads
-        engineFlatFill = flatFill
     }
 
     /**
@@ -114,7 +117,6 @@ class Pipeline(
                 settings.bubbleThreshold,
                 settings.panelThreshold,
                 engineThreads,
-                maskDenseBoxes = settings.smartFlatFill,
             )
         }
         PipelineLog.line("detector: ${choice.name}")
@@ -133,10 +135,10 @@ class Pipeline(
      */
     private fun maskDetector(): PageDetector? {
         val choice = StageModels.masker(settings.maskModel)
-        if (choice.kind == ModelKind.NONE) return null
+        if (choice.kind != ModelKind.LAYOUT) return null
         if (StageModels.detector(settings.detectorModel).id == choice.id) return null
         val key = "${choice.id}/${settings.textThreshold}/" +
-            "${settings.bubbleThreshold}/${settings.panelThreshold}/${settings.smartFlatFill}"
+            "${settings.bubbleThreshold}/${settings.panelThreshold}"
         val current = masker
         if (current != null && maskerKey == key) return current
         current?.close()
@@ -146,11 +148,31 @@ class Pipeline(
             settings.bubbleThreshold,
             settings.panelThreshold,
             engineThreads,
-            maskDenseBoxes = settings.smartFlatFill,
         )
         PipelineLog.line("masking model: ${choice.name}")
         masker = created
         maskerKey = key
+        return created
+    }
+
+    /**
+     * The per-box text masker, when that is the masking choice.
+     *
+     * It answers a mask for each text box rather than for the page, so it is not
+     * a [PageDetector] and gets its own cache: the model file is opened once per
+     * process and closed when the threading changes.
+     */
+    private fun textMasker(): TextMaskModel? {
+        val choice = StageModels.masker(settings.maskModel)
+        if (choice.kind != ModelKind.TEXT_MASK) return null
+        val key = "${choice.id}/${engineThreads}"
+        val current = textMasker
+        if (current != null && textMaskerKey == key) return current
+        current?.close()
+        val created = TextMaskModel(choice.files.first(), engineThreads)
+        PipelineLog.line("masking model: ${choice.name}")
+        textMasker = created
+        textMaskerKey = key
         return created
     }
 
@@ -214,7 +236,6 @@ class Pipeline(
             planes = emptyList(),
             source = source,
             inkBoxes = uncovered.map { it.box to it.angle },
-            denseBoxesAsBlocks = settings.smartFlatFill,
         ) ?: return segmented
         if (fallback.width != width || fallback.height != height) {
             fallback.recycle()
@@ -275,11 +296,11 @@ class Pipeline(
      */
     private fun inpaint(): InpaintEngine {
         val choice = StageModels.inpaint(settings.inpaintModel)
-        val key = "${choice.id}/${settings.smartFlatFill}"
+        val key = choice.id
         val current = inpaint
         if (current != null && inpaintKey == key) return current
         current?.close()
-        val created = InpaintEngine(context, engineThreads, settings.smartFlatFill, choice)
+        val created = InpaintEngine(context, engineThreads, choice)
         PipelineLog.line("inpainting: ${choice.name}")
         inpaint = created
         inpaintKey = key
@@ -456,7 +477,8 @@ class Pipeline(
         // detector, splits the stage in two: the detector names the boxes in
         // the first half, the model segments the page in the second.
         val masker = maskDetector()
-        val detected = if (masker == null) 1f else 0.5f
+        val textMask = textMasker()
+        val detected = if (masker == null && textMask == null) 1f else 0.5f
         val result = detector().detect(source, isCancelled, onProgress = { phase, done, total ->
             val over = total.coerceAtLeast(1)
             when (phase) {
@@ -472,23 +494,46 @@ class Pipeline(
                     )
             }
         })
-        val mask = if (masker == null) {
-            result.mask
-        } else {
-            val segmented = masker.detect(source, isCancelled, onProgress = { _, done, total ->
-                onProgress(
-                    detected + (1f - detected) * (0.1f + 0.9f * done / total.coerceAtLeast(1)),
-                    "Masking ${page.label} ($done/$total)",
-                )
-            }, maskOnly = true)
-            val combined = maskFromSegmentation(source, result.texts, segmented.mask)
-            if (combined !== segmented.mask) segmented.mask?.recycle()
-            if (combined == null) {
-                result.mask
-            } else {
-                result.mask?.let { if (combined !== it) it.recycle() }
-                combined
+        val mask = when {
+            // One model pass per text box, then the same per-box ink fallback
+            // the page masker uses: a box the model read as empty keeps its
+            // lettering masked.
+            textMask != null -> {
+                val segmented = textMask.mask(source, result.texts, isCancelled) { done, total ->
+                    onProgress(
+                        detected + (1f - detected) * done / total.coerceAtLeast(1),
+                        "Masking ${page.label} ($done/$total)",
+                    )
+                }
+                val combined = maskFromSegmentation(source, result.texts, segmented)
+                if (combined !== segmented) segmented?.recycle()
+                if (combined == null) {
+                    result.mask
+                } else {
+                    result.mask?.let { if (combined !== it) it.recycle() }
+                    combined
+                }
             }
+
+            // The layout model over the whole page, then the same fallback.
+            masker != null -> {
+                val segmented = masker.detect(source, isCancelled, onProgress = { _, done, total ->
+                    onProgress(
+                        detected + (1f - detected) * (0.1f + 0.9f * done / total.coerceAtLeast(1)),
+                        "Masking ${page.label} ($done/$total)",
+                    )
+                }, maskOnly = true)
+                val combined = maskFromSegmentation(source, result.texts, segmented.mask)
+                if (combined !== segmented.mask) segmented.mask?.recycle()
+                if (combined == null) {
+                    result.mask
+                } else {
+                    result.mask?.let { if (combined !== it) it.recycle() }
+                    combined
+                }
+            }
+
+            else -> result.mask
         }
         val maskName = mask?.let { bitmap ->
             val file = projects.newMaskFile(projectId, page.id)
@@ -784,8 +829,6 @@ class Pipeline(
                 mask = ink,
                 maskScale = TextMask.SCALE,
                 boxes = boxes,
-                angles = angles,
-                bubbles = bubbles,
                 panels = panels,
             ),
             onProgress = { fraction -> onProgress("Inpainting ${pluralize(targets.size, "text box", "text boxes")}", fraction) },
@@ -816,8 +859,6 @@ class Pipeline(
                 mask = mask,
                 maskScale = TextMask.SCALE,
                 boxes = boxes,
-                angles = angles,
-                bubbles = bubbles,
                 panels = panels,
                 keepInsideBoxes = true,
             ),
@@ -878,12 +919,15 @@ class Pipeline(
     fun close() {
         detector?.close()
         masker?.close()
+        textMasker?.close()
         ocr?.close()
         inpaint?.close()
         detector = null
         detectorKey = null
         masker = null
         maskerKey = null
+        textMasker = null
+        textMaskerKey = null
         ocr = null
         ocrKey = null
         inpaint = null
