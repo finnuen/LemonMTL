@@ -8,6 +8,19 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.43 — a LaMa-only fill is the model's job again
+
+- **The mask is the model's again when the smart fill is off.** A box whose
+  lettering could not be separated was masked as its whole rectangle so the
+  paper pass could paint it; with the smart fill off that handed LaMa a solid
+  block to invent, which is what made a LaMa-only page look mushy. The
+  rectangle is now used only when the smart fill will actually paint the box,
+  so a LaMa-only pass gets the model's own glyph mask back.
+- **The drawn-line filter only protects long rules.** It cleared any dark run 24
+  pixels long, which is also the length of a kanji stroke, so it punched strokes
+  out of the mask and left lettering behind. It now needs a 64 px run: a panel
+  rule or a frame border still qualifies, a glyph stroke does not.
+
 ## 1.42 — choose the inpainter, and the download moves to Settings
 
 - **Inpainting is selectable.** LaMa stays the default; **MI-GAN 512** (28 MB) is

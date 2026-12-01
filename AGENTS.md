@@ -1061,28 +1061,36 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `INK_MAX_FRACTION` still falls back to the instance block. The rotated path
   makes the same attempt and uses the same 2.5 long-thin ratio — the two must
   always agree.
-- **A dense box is masked as a box and painted with its paper.** `stampBoxInk`
+- **A dense box is masked as a box only when a fill will paint it.** `stampBoxInk`
   answers with a verdict, not a boolean: stamped, no strokes of its own, or
   **indistinct** — the case where the ink test cannot separate the lettering at
   all (anchored on 70.9 % of the box). An indistinct box masks its **whole
   rectangle** (`stampBoxRect`) instead of the model's coarse plane, and the
   thin-line pass afterwards still removes a frame the box sits on. Then
   `fillFlatBoxes`, after the ring and the interior both fail to read as one
-  colour, samples the **brightest third** of the box (`PAPER_SHARE`) and fills
-  the mask with it when that sample passes the same outlier test. Dense
+  colour, samples the **brightest third** of the box (`PAPER_SHARE`, and only
+  when a quarter of the box is dark ink) and fills the mask with it. Dense
   lettering covers most of its box, so the paper is what is left at the top of
   the luma range; LaMa given a mostly-masked patch invents mush, which is what
-  smeared the 18.jpg label. The tightness test is the guard: a box over dark
-  artwork has its brightest pixels in the lettering itself, the sample is not
-  flat, and the box keeps its route to the model.
+  smeared the 18.jpg label.
+  **The rectangle is gated on the smart fill** (`maskDenseBoxes`, which
+  `Pipeline` passes from `settings.smartFlatFill`), because the block exists for
+  the paper pass to paint, not for the model to invent. With the smart fill off
+  the mask stays the model's glyph plane — that is the "LaMa-only got worse"
+  regression: a solid block for every dense box turned a clean LaMa pass into
+  mush, and it is not obvious from the image which change did it.
 - **A drawn line is never masked.** Dilation can bridge lettering into a panel
   border or an inset frame the text touches, and the fill then paints that
   segment out (the right-hand inset of 18.jpg lost its top border where the
   label sat on it). `withoutThinLines` runs after the dilation, at **page
   resolution** — a frame is 3-4 px thick where a glyph stroke is 6-10, and at
   half scale the two overlap — and clears mask cells whose page pixel is dark
-  (`LINE_LUMA` 160) in a run of at least `LINE_RUN` (24 px) along one axis and at
-  most `LINE_THICK` (4 px) across the other.
+  (`LINE_LUMA` 160) in a run of at least `LINE_RUN` along one axis and at most
+  `LINE_THICK` (4 px) across the other. **`LINE_RUN` is 64, not 24:** at 24 a
+  kanji stroke is as long as the run it looks for, so the filter punched glyph
+  strokes out of the mask and left the lettering behind (501 cells cleared on
+  18.jpg at 24; only the frame segments at 64). Any future shortening of that
+  run must be measured on a page of small text first.
 - **Only the text mask is inpainted by default.** The page mask is the union of
   the text instance masks (balloon text reduced to its ink), so a bubble's white
   interior stays as context for LaMa. That context is what makes the fill come
@@ -1406,6 +1414,11 @@ composited over it, so two runs are a diff.
   label's frame and tone correctly, so the plumbing is right. A size guard (hand
   only small components to MI-GAN, the rest to LaMa) would make it safe at the
   cost of opening both models; not done.
+- The paper fill beat LaMa on the dense inset label when the mask was a block, but
+  with the mask back to the model's glyph plane a **LaMa-only** pass now clears
+  that label more cleanly than the paper pass does (18.jpg, both measured). The
+  paper pass is still what handles a dense box over tone, where LaMa smears. The
+  two could be chosen per box by how much tone is under it; not done.
 - A paper-filled dense box leaves a thin LaMa tile around its edge: the mask is
   dilated after the block is stamped, so a rim a couple of pixels wide survives
   the fill's own pad and still reaches the model. Harmless where it was seen

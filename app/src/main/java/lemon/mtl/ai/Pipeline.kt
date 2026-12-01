@@ -102,6 +102,7 @@ class Pipeline(
                 settings.bubbleThreshold,
                 settings.panelThreshold,
                 engineThreads,
+                maskDenseBoxes = settings.smartFlatFill,
             )
         }
         PipelineLog.line("detector: ${choice.name}")

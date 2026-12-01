@@ -49,6 +49,12 @@ class LayoutDetector(
     private val bubbleThreshold: Float,
     private val panelThreshold: Float,
     private val threads: Int,
+    /**
+     * Whether a box whose ink cannot be separated is masked as its whole
+     * rectangle. Only true when the smart fill will paint that box; see
+     * [TextMask.build].
+     */
+    private val maskDenseBoxes: Boolean = true,
 ) : PageDetector {
 
     override val name: String = "Koharu Layout RF-DETR Seg 2XL"
@@ -377,6 +383,7 @@ class LayoutDetector(
             inkBoxes = layers
                 .filter { it.angle != 0f }
                 .map { it.box to it.angle },
+            denseBoxesAsBlocks = maskDenseBoxes,
         )
         val maskMillis = System.currentTimeMillis() - maskStarted
         val millis = System.currentTimeMillis() - started
@@ -699,8 +706,15 @@ object TextMask {
     private const val INK_WINDOW = 8
     /** A cell this dark can be part of a drawn line. */
     private const val LINE_LUMA = 160
-    /** A dark run this long along one axis, no thicker than [LINE_THICK] across, is a line. */
-    private const val LINE_RUN = 24
+    /**
+     * A dark run this long along one axis, no thicker than [LINE_THICK] across,
+     * is a drawn line. It has to be long: a panel rule or a frame border runs
+     * for hundreds of pixels, while a kanji stroke is 40-60 px, so a shorter
+     * threshold punched glyph strokes out of the mask and left the lettering
+     * behind (the "LaMa-only got worse" report). At 24 the filter cleared 501
+     * cells on 18.jpg; at 64 only the frame segments it was written for.
+     */
+    private const val LINE_RUN = 64
     private const val LINE_THICK = 4
     /**
      * The most of a box that may count as ink. It rejects a blank patch of tone,
@@ -748,6 +762,15 @@ object TextMask {
         source: Bitmap? = null,
         /** Turned text without an instance plane: ink inside (box, angle). */
         inkBoxes: List<Pair<Box, Float>> = emptyList(),
+        /**
+         * Mask a dense box as its whole rectangle. That is only right when a
+         * fill will paint the box — the smart fill's paper pass — because the
+         * mask is what the model has to rebuild: a solid block hands LaMa a
+         * rectangle to invent, while the glyph plane gives it strokes to
+         * continue. With the smart fill off this stays false and the mask is
+         * the model's plane, which is what made LaMa-only fills clean.
+         */
+        denseBoxesAsBlocks: Boolean = true,
     ): Bitmap? {
         if (planes.isEmpty() && inkBoxes.isEmpty()) return null
         val width = (pageWidth * SCALE).roundToInt().coerceAtLeast(1)
@@ -793,13 +816,16 @@ object TextMask {
 
                     INK_INDISTINCT -> {
                         // The lettering fills the box and no background can be
-                        // read out of it, so mask the box itself. The fill then
-                        // paints it with its paper instead of handing a
-                        // mostly-masked patch to the model, and the thin-line
-                        // pass below still keeps a frame the box sits on.
-                        stampBoxRect(bits, width, height, plane.box)
-                        stamped = true
-                        continue
+                        // read out of it. Mask the box itself only when a fill
+                        // will paint it; otherwise the model would be handed a
+                        // rectangle to invent, which is what wrecked a LaMa-only
+                        // pass. The thin-line pass below keeps a frame either way.
+                        if (denseBoxesAsBlocks) {
+                            stampBoxRect(bits, width, height, plane.box)
+                            stamped = true
+                            continue
+                        }
+                        Unit
                     }
 
                     // A box with no strokes of its own keeps the model's plane,
