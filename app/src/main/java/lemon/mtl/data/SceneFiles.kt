@@ -20,4 +20,21 @@ object SceneFiles {
     const val MAX_PAGE_EDGE = 6000
 
     fun clampEdge(value: Int): Int = value.coerceIn(1, MAX_PAGE_EDGE)
+
+    /**
+     * The power-of-two sample factor that brings a decode within [target] on
+     * its longest edge, or 1 when it is already inside.
+     *
+     * Both the importer and the page cache use it: a compressed image can claim
+     * 20,000 px in a few kilobytes, and decoding it at native size is gigabytes.
+     */
+    fun sampleSize(width: Int, height: Int, target: Int): Int {
+        var sample = 1
+        var longest = maxOf(width, height)
+        while (longest / 2 >= target) {
+            longest /= 2
+            sample *= 2
+        }
+        return sample
+    }
 }

@@ -1,0 +1,35 @@
+package lemon.mtl.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class UntitledTest {
+
+    @Test
+    fun `the first import is one`() {
+        assertEquals(1, Untitled.next(0, emptyList()))
+    }
+
+    @Test
+    fun `the counter moves forward even with nothing on disk`() {
+        assertEquals(8, Untitled.next(7, listOf("aoi 3", "04-old")))
+    }
+
+    @Test
+    fun `a wiped counter cannot reuse a name on disk`() {
+        assertEquals(4, Untitled.next(0, listOf("untitled 1", "Untitled 3", "untitled 2")))
+    }
+
+    @Test
+    fun `a renamed project does not hold the number back`() {
+        assertEquals(3, Untitled.next(2, listOf("Chapter One")))
+    }
+
+    @Test
+    fun `similar names are not counted`() {
+        assertEquals(
+            1,
+            Untitled.next(0, listOf("untitled", "untitled 1 extra", "my untitled 4", "untitled x")),
+        )
+    }
+}

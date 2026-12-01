@@ -166,12 +166,18 @@ object ModelLibrary {
 
     fun missingBytes(names: Collection<String>): Long = missing(names).sumOf { it.bytes }
 
-    /** The downloaded file for [file], or null when it has not arrived. */
+    /**
+     * The downloaded file for [file], or null when it has not arrived.
+     *
+     * The size is checked, not just the name: a transfer cut off by a reboot
+     * leaves the right file a few megabytes short, and trusting it made every
+     * later run fail inside the model instead of fetching the rest.
+     */
     fun fileFor(file: String): File? {
         val entry = entries.firstOrNull { it.file == file } ?: return null
         val folder = dir ?: return null
         val target = File(folder, contentName(entry))
-        return target.takeIf { it.isFile }
+        return target.takeIf { it.isFile && it.length() == entry.bytes }
     }
 
     /**
@@ -385,11 +391,17 @@ object ModelLibrary {
         val folder = dir ?: return
         val expected = entries.map(::contentName).toSet()
         val stems = entries.map { it.file.substringBeforeLast('.') }
+        // Only the app's own model folders are swept. A folder somebody else
+        // put in `Models/` is not ours to delete recursively.
+        val legacyFolders = entries.map { it.file.substringBeforeLast('.') }.toSet()
         folder.listFiles()?.forEach { file ->
             if (file.isDirectory) {
                 // 1.5 stored models in `Models/<model id>/`; 1.6 keeps the flat
                 // content-named files again. Remove the abandoned folders.
-                file.deleteRecursively()
+                if (file.name in legacyFolders) {
+                    PipelineLog.line("models: removing the legacy folder ${file.name}")
+                    file.deleteRecursively()
+                }
                 return@forEach
             }
             if (file.name in expected) return@forEach
@@ -415,21 +427,28 @@ object ModelLibrary {
     fun migrateFrom(legacy: File) {
         val folder = dir ?: return
         if (legacy.absolutePath == folder.absolutePath) return
-        for (name in entries.map(::contentName)) {
+        val byName = entries.associateBy(::contentName)
+        for ((name, entry) in byName) {
             val source = File(legacy, name)
             if (!source.isFile) continue
             val target = File(folder, name)
-            if (target.isFile) {
+            // A file of the wrong size is not the model, so the copy is the
+            // one worth keeping; the old code deleted the private source
+            // whenever any target existed.
+            if (target.isFile && target.length() == entry.bytes) {
                 source.delete()
                 continue
             }
             folder.mkdirs()
-            val copied = runCatching { source.copyTo(target, overwrite = false) }.isSuccess
-            if (copied) source.delete()
+            val copied = runCatching {
+                if (target.isFile) target.delete()
+                source.copyTo(target, overwrite = true)
+            }.isSuccess
+            if (copied && target.length() == entry.bytes) source.delete()
         }
     }
 
-    /** "708 MB" for a download the user is about to start. */
+    /** A size for a download the user is about to start. */
     fun sizeLabel(bytes: Long): String = when {
         bytes <= 0 -> "0 MB"
         bytes < 1024 * 1024 -> "${(bytes + 1023) / 1024} KB"

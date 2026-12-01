@@ -1,0 +1,49 @@
+package lemon.mtl.vm
+
+import kotlinx.coroutines.Job
+import lemon.mtl.model.Stage
+
+/**
+ * One project's share of a run: its pages and, for a text-box run, the layers it
+ * touches.
+ */
+internal class RunPlan(
+    val projectId: String,
+    val projectName: String,
+    val pageIds: List<String>,
+    val textIds: Set<String>? = null,
+)
+
+/**
+ * A run and everything needed to pause it or pick it up after Android killed
+ * the process. One session may run; others stay paused.
+ *
+ * The page in flight is not tracked: a session is marked on the pages it
+ * finished, once per stage, so a resume reruns only what is missing.
+ */
+internal class RunSession(
+    val id: String,
+    val plans: List<RunPlan>,
+    val stages: Set<Stage>,
+    @Volatile var paused: Boolean = false,
+    @Volatile var stopped: Boolean = false,
+    @Volatile var atGate: Boolean = false,
+    /** Paused only because another run took the pipeline; resumes after it. */
+    @Volatile var autoPaused: Boolean = false,
+    var job: Job? = null,
+    val finished: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
+) {
+    val total: Int get() = plans.sumOf { it.pageIds.size }
+
+    /** A textbox run is short and not worth a log entry to resume. */
+    val loggable: Boolean get() = plans.all { it.textIds == null }
+
+    /**
+     * `project/page/stage`: a page is finished only once every selected
+     * stage has run on it, so a run killed after detection resumes with
+     * its OCR and inpainting still pending. A key with one slash is the
+     * older page-level form, read by `restoreRuns` as all stages done.
+     */
+    fun key(projectId: String, pageId: String, stage: Stage): String =
+        "$projectId/$pageId/${stage.name}"
+}

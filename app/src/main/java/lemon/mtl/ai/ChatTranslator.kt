@@ -99,6 +99,10 @@ class ChatTranslator(
             json.parseToJsonElement(response).jsonObject["data"]!!.jsonArray
                 .mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.content }
                 .sorted()
+        }.onFailure {
+            // An empty list in the picker reads as "this provider has no
+            // models"; the log keeps the real reason.
+            PipelineLog.line("models: the list could not be read: ${it.message}")
         }.getOrDefault(emptyList())
     }
 
@@ -114,7 +118,11 @@ class ChatTranslator(
         prepare(connection)
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
-        return readBody(connection)
+        return try {
+            readBody(connection)
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun post(path: String, body: String): String {
@@ -126,8 +134,12 @@ class ChatTranslator(
         prepare(connection)
         connection.connectTimeout = CONNECT_TIMEOUT_MS
         connection.readTimeout = READ_TIMEOUT_MS
-        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-        return readBody(connection)
+        return try {
+            connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            readBody(connection)
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private fun readBody(connection: HttpURLConnection): String {
@@ -141,7 +153,10 @@ class ChatTranslator(
     private fun normalizeBase(): String = baseUrl.cleanCredential().trimEnd('/')
 
     private fun isReasoningModel(id: String): Boolean {
-        val name = id.lowercase()
+        // OpenRouter and friends prefix the id with the vendor: the model's own
+        // name is what decides, or `openai/o3-mini` was sent a temperature it
+        // rejects.
+        val name = id.lowercase().substringAfterLast('/')
         return name.startsWith("o1") || name.startsWith("o3") || name.startsWith("o4") ||
             name.contains("gpt-5") || name.contains("gpt5") ||
             name.contains("reasoner") || name.contains("deepseek-r1")

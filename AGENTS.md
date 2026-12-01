@@ -1,10 +1,11 @@
 # AGENTS.md
 
 Lemon MTL for Android: an Android fork of the koharu manga-translation editor.
-LaMa inpainting, the font stack and the editor are in the APK; the layout
-detector and the two OCR graphs (about 350 MB) download once from Hugging Face.
-Translation goes through the provider chosen in Settings. No desktop shell, no
-companion server.
+The editor, the font stack and the renderer are in the APK; every model is a
+download, fetched the first time a stage needs it (about 101 MB for AnimeText
+YOLO12L, 42 MB for CharSpot small, 9 MB for Hayai Inpaint Nano, 55 MB more for
+the comic text mask). Translation goes through the provider chosen in Settings.
+No desktop shell, no companion server.
 
 The app id is `lemon.mtl` and the version line restarted at 1.0 when the fork was
 renamed. Upstream names stay where they name upstream things: the `Koharu Layout
@@ -31,29 +32,23 @@ adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.13.apk
 adb shell am start -n lemon.mtl/.MainActivity
 ```
 
-The APK is ~169 MB, and the device adds about 350 MB of models (528 TFLite
-detection + two Hayai ONNX graphs) on the first run that needs them, so an
-emulator with a 6 GB data partition can still run out of space after a few
-reinstalls; `adb shell pm trim-caches 1G` is usually enough to get one more
-install.
+The APK is about 100 MB; the device adds whatever the chosen pipeline downloads
+(about 152 MB for the default set). An emulator with a 6 GB data partition can
+still run out of space after a few reinstalls; `adb shell pm trim-caches 1G` is
+usually enough to get one more install.
 
 ### Models are not in the repository
 
-`assets/models` holds LaMa, the Hayai tokenizer and the position table. The
-detection graph is the 528 TFLite file in the **model** repo
-[huggingface.co/finnuen/lemon-mtl-models](https://huggingface.co/finnuen/lemon-mtl-models);
-the two OCR ONNX graphs (INT4 prefill, INT8 decode) live in
-`JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`. The catalogue entry can name
-its own repo; an entry without one uses the shared `base`. **Every entry now
-uses the shared `base`** - the five AnimeText sizes and both CharSpot readers
-were mirrored into `finnuen/lemon-mtl-models` (same bytes, same SHA-256), so a
-release does not depend on ModelScope or another author's branch moving. The app resolves
-`https://huggingface.co/<repo>/resolve/main/<path>?download=true`. The query is
-required: without it the Hub answers `EntryNotFound` for a non-LFS `.json`, and
-the Hayai repo's `tokenizer.json` is `EntryNotFound` even with it, which is why
-the tokenizer and position table are bundled instead of downloaded.
-`tools/build_model_manifest.mjs` validates the catalogue and prints the sizes;
-it does not rewrite it. `hf` comes from `uv tool install huggingface_hub`
+`assets/models` is empty: LaMa, the detection graphs, the OCR graphs and the
+comic text mask are all downloads, so the APK carries no weights at all. The
+index is `assets/models_remote.json`; every entry uses the shared `base`,
+[huggingface.co/finnuen/lemon-mtl-models](https://huggingface.co/finnuen/lemon-mtl-models)
+- the five AnimeText sizes, both CharSpot readers, the layout model, LaMa, Hayai
+Inpaint Nano and `comic_text_mask_384.onnx` were mirrored there (same bytes, same
+SHA-256), so a release does not depend on ModelScope or another author's branch
+moving. `tools/build_model_manifest.mjs` validates the catalogue and prints the
+sizes; it does not rewrite it.
+`hf` comes from `uv tool install huggingface_hub`
 (`%USERPROFILE%\.local\bin`), and `hf auth login` uses the browser device flow.
 
 A debug build can be pointed at a local copy instead of Hugging Face, which is
@@ -100,7 +95,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | Path | Job |
 |---|---|
 | `app/build.gradle.kts` | version (both fields), Gemini key injection, output name, `noCompress` for models and fonts |
-| `assets/models` | LaMa ONNX, the Hayai tokenizer and position table; read from the APK, never copied. The detection graph and the two Hayai ONNX graphs are downloaded — see `ModelLibrary` |
+| `assets/models` | empty: every weight is a download, resolved through `ModelLibrary` and checked by size and SHA-256 |
 | `assets/models_remote.json` | the downloaded files' names, sizes and SHA-256, validated by `tools/build_model_manifest.mjs`; each entry may name its own Hugging Face repo (`repo` + `path`) or a mirror (`base`) |
 | `model/ModelLibrary.kt` | downloads those models into `Lemon MTL/Models`, verifies size and hash, reports what is missing |
 | `ai/StageModels.kt` | the selectable detection, OCR, inpainting and masking models: id, stage, engine kind, files, note, licence; the Settings pickers and the download check read it |
@@ -112,13 +107,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `model/FontLibrary.kt` | the font library: the dataset index, search, on-demand download into `Lemon MTL/Fonts/`, preview cache, `revision` the canvas watches |
 | `assets/font_catalog.json` | the library's 1,019 names and sizes, generated by `tools/build_font_catalog.mjs`; no font bytes |
 | `model/TextDefaults.kt` | forced colours, border and the auto-fit floor |
-| `domain/` | pure Kotlin: `BoxMath`, `Frames`, `LayerEdits`, `Selection`, `History` |
+| `domain/` | pure Kotlin: `BoxMath`, `Frames`, `LayerEdits`, `Selection`, `History`, `StageMerge` (what a stage may overwrite), `Untitled` (the import counter) |
+| `vm/RunSession.kt` | a run's plans, stage flags and per-stage finished keys |
 | `render/PageRenderer.kt` | artwork + cleanup + text into one bitmap; applies `TextDefaults` |
 | `render/TextLayoutEngine.kt` | wrap and binary-search the font size; `minFontSizeFloor` is the readability floor |
 | `ai/` | detection, OCR, inpainting, `Provider`/`Translation` and the three translator clients, `Pipeline` |
 | `ai/TextMaskModel.kt` | `comic-text-mask` on ONNX Runtime: one 384 px letterboxed crop per text box, thresholded into the page mask |
 | `ai/InpaintTiles.kt` | mask components and the 512-crop plan (per panel); pure functions, JVM-tested |
-| `ai/OcrText.kt` | assembling a read line from token ids, first token included; JVM-tested |
 | `data/` | `SettingsRepository` (all saved preferences), `SettingsMirror` (their phone-storage copy), `UpdateChecker` (GitHub releases), `ProjectRepository`, `ImportRepository`, `KoharuImport` (`.khr` reader), `StrokePainter` |
 | `export/` | `ExportManager`, `ExportTypes` (format/scope/image format), `ExportSelection`, `ExportLocation`, `KoharuProjectWriter` (`.khr` writer) |
 | `assets/koharu_meta.json` | koharu's `meta` block (per-kernel, per-script faces), copied from a real project and written verbatim into an export |
@@ -153,24 +148,19 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the service again and reposted a finished run's "Detecting … (7/7)"
   notification, which then stayed forever. Stopping also ignores a stopped
   session's progress in `execute`'s callback, so nothing is posted at all.
-- **The detection and OCR graphs are downloaded; LaMa and the OCR assets ship
-  in the APK.** The APK carries LaMa, the Hayai tokenizer and the position
-  table. The 528 TFLite detection graph (131 MB) comes from
-  `finnuen/lemon-mtl-models`; the two Hayai ONNX graphs (INT4 prefill, INT8
-  decode; 200 MB) come from
-  `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`. `assets/models_remote.json`
-  is the index — name, label, size, SHA-256, the stages that need it, and where
-  it comes from (`repo` + `path` for Hugging Face, or a full `base` URL for a
-  mirror) — and `ModelLibrary` downloads the missing files the first time a run
-  needs them. Files are named by content (`layout-97745889.tflite`,
-  `hayai_prefill_int4-bd20e4da.onnx`), so a newer model is a different name and
-  nothing silently overwrites. The upstream OCR repo has replaced its files
-  once already (the old catalog still listed 137,923,271 bytes for a prefill
-  the CDN serves at 112,231,104), which made every download fail its size check
-  — regenerate the catalog with `tools/build_model_manifest.mjs` when the repo
-  moves. `ModelLoader` maps the downloaded `layout.tflite`;
-  `OcrEngine` opens the downloaded ONNX graphs directly and reads the
-  tokenizer/position table from the APK.
+- **Every weight is a download.** The APK carries none, so a fresh install
+  fetches only what the chosen pipeline runs: 101 MB for AnimeText YOLO12L, 42 MB
+  for CharSpot small, 9 MB for Hayai Inpaint Nano, and 55 MB more if the comic
+  text mask draws the hole. `assets/models_remote.json` is the index - name,
+  label, size, SHA-256, stages, and where it comes from - and `ModelLibrary`
+  downloads the missing files the first time a run needs them. Files are named by
+  content (`animetext_yolo12l-a5bf5754.onnx`), so a newer model is a different
+  name and nothing silently overwrites. **A file counts as present only when its
+  length matches the index**: a transfer cut off mid-way used to be accepted by
+  name and failed inside the model. The upstream OCR repo replaced its files once
+  (the old catalog listed 137,923,271 bytes for a prefill the CDN served at
+  112,231,104), which made every download fail its size check - regenerate the
+  catalog with `tools/build_model_manifest.mjs` when a repo moves.
   **Every model stage but translation is selectable.** `ai/StageModels.kt`
   is the one list of choices: each names its id (stored in preferences),
   stage, display name, the manifest files it needs, what it is good at and its
@@ -308,13 +298,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
     picker's note says; 1.59 made it `isDefault` anyway, because a chapter of
     ordinary balloons does not care and the wait is the thing people notice.
     The input packing is
-    one branch in `runTile`; MI-GAN's branch is still there and unused. **MI-GAN was offered in
-    1.42 and withdrawn:** it is a Places2 *photo* inpainter, so on 18.jpg's tall
-    narration box it filled blank paper with a saturated yellow object
-    (#EBE136) — correct behaviour for a photograph, wrong for manga. Its
-    `ModelKind.MIGAN` branch is still in `InpaintEngine` (`runTileMigan`: two
-    uint8 tensors, mask 255 = keep, uint8 result) and unused; the measurement is
-    in *Known debts* so it is not re-added without one. AOT-GAN was tried and is
+    one branch in `runTile`. **MI-GAN was offered in 1.42 and withdrawn:** it is a
+    Places2 *photo* inpainter, so on 18.jpg's tall narration box it filled blank
+    paper with a saturated yellow object (#EBE136) — correct behaviour for a
+    photograph, wrong for manga. Its branch was removed in 1.60; the measurement
+    is in *Known debts* so it is not re-added without one. AOT-GAN was tried and is
     not offered: Qualcomm ships it as a zip holding a 0.6 MB graph plus a 58 MB
     external weight file, the checkpoint is CelebAHQ, and it produced
     colour-fringed smears on the same page.
@@ -346,9 +334,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   (the layout graph can finish while the OCR graph fails). `ModelLibrary`
   keeps the `.part` when a transfer fails or is cancelled and the next attempt
   asks only for the missing bytes with `Range`; a *short read* is another
-  attempt too, because the CDN ends the prefill graph cleanly at its real
-  112,231,104 bytes and the old code called that success, failed the size check
-  and deleted the part. `downloadRunning` (not `downloadJob.isActive`) gates a
+  attempt too, because a CDN can end a transfer cleanly at a lower length than
+  the index states; the old code called that success, failed the size check and
+  deleted the part. `downloadRunning` (not `downloadJob.isActive`) gates a
   second start: `cancel()` makes the Job inactive while the IO thread is still
   writing, and two writers interleaved a 112 MB part that then failed
   verification.
@@ -413,19 +401,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   chosen there fits to the screen (that is the one page change that does not
   keep the zoom).
 - **Threading.** `ai/Threading.kt` maps High/Medium/Low/Off to a core count
-  (capped at six); `ModelLoader` passes it to the TFLite interpreter and
-  `OcrEngine` to the two ONNX sessions, and the pipeline reopens its engines
-  when the setting changes, at the start of a run. Hayai runs all of a page's
-  crops as one batch when their patch grids are alike (`recognizePage`; up to
-  eight crops padded to the longest patch grid), and one crop at a time when
-  one long strip would pad the rest. The ONNX Hayai path reads a text box in
-  about one second at INT4 + INT8 on the emulator; the token decode is serial,
-  so do not promise linear speedups for it. The prefill's logits are the first
-  text token and the first decode step returns the second, so both paths keep
-  the prefill token and put it at the head of the line; appending only the decode
-  output silently dropped one or two characters from the head of every line. That
-  rule lives in `ai/OcrText.kt` (`ids`/`pieces`) with a JVM test, so both the
-  per-crop and the batch path share it and a regression fails without a device.
+  (capped at six); the LiteRT interpreter and the ONNX sessions take it, and
+  the pipeline reopens its engines when the setting changes, at the start of a
+  run. CharSpot is one ONNX call per crop; the decode inside the graph is
+  serial, so the thread count buys less there than on detection.
   Detection is the
   exception: on a High setting with six or more cores its runner pool opens four
   models and may use eight threads briefly, because pass-level parallelism
@@ -614,11 +593,22 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   **The scope rule lives in one place.** `domain/RunScope` answers what a scope
   covers and which stages apply; the corner Run, the sheet and `runWith` all use
   it, so a text box scope with nothing selected dims both buttons.
-  **A page is written on its own.** `onPageUpdated` calls
-  `ProjectRepository.savePage`, which reads the scene from disk and replaces
-  only that page. `Pipeline.run` no longer saves its whole copy, because that
-  overwrote anything typed in another page while the run worked; an import is
-  refused while a run, page job or export is active for the same reason.
+  **A page is written on its own, and a stage writes only its own fields.**
+  `onPageUpdated(page, stage, previous)` hands `ProjectRepository.savePage` the
+  page the stage produced and the page the run saw before it. The repository
+  merges into the page as it is on disk: detection replaces the page's analysis,
+  OCR owns `source` and a translation it blanked, translation owns `translation`,
+  inpainting owns the overlay. A field the user changed in the meantime is kept
+  (`domain/StageMerge.kt`, JVM-tested), so a translation typed while the provider
+  was thinking survives the answer. The page counts finished for that stage only
+  when it was actually written; a failed save is logged and the page is retried on
+  resume. An import is refused while a run, page job or export is active.
+  **Resume is per stage.** `RunSession.finished` holds `project/page/STAGE`,
+  so a run killed after detection lists the project as Paused and redoes OCR,
+  translation and inpainting; the old one-key-per-page log marked a page done
+  after its first stage and dropped the rest. A log written before 1.60 has
+  one-slash keys and is read as "all stages of that run done", which is what
+  the old build believed.
   **State from the pipeline is atomic.** Progress callbacks run off the main
   thread, so activity updates go through `_state.update` (a CAS), never a
   read-copy-write that could drop a page edit made at the same moment.
@@ -637,9 +627,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   it reaches the view model. `Pipeline.detect` maps `LOADING` onto the first
   tenth of the stage and the passes onto the rest, so the bar never resets and
   never sits still while a model opens.
-  `OcrEngine.recognizePage` reports the share of crops done, and inside a batch
-  reports `0.2 + 0.8 * step / MAX_TOKENS` of that chunk (the encoder is the
-  first fifth). `Pipeline.inpaintPage` gets the engine's own fractions: 5 % for
+  `CharSpotOcr.recognizePage` reports the share of crops done, so the bar keeps
+  moving on a page of many boxes. `Pipeline.inpaintPage` gets the engine's own
+  fractions: 5 % for
   the mask, then one equal share per tile. `Pipeline.run` weights the selected
   stages inside each page equally and
   keeps the last 12 % of the bar for the batched translation request, so
@@ -1343,6 +1333,36 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   counts as current. It sends no version, identifier or usage ping. A redirect
   that is neither `/releases` nor `/releases/tag/…` (a login wall, a 404) is a
   failure, not "up to date".
+- **The run log is written by one writer.** `persistRuns` hands a snapshot to a
+  conflated channel; one coroutine writes them in order, so an older checkpoint
+  can never land after a newer one, and `RunLog.write` writes a temp file and
+  renames it (a kill mid-write cannot truncate `runs.json`). `shutdown` writes the
+  pause record synchronously, because the writer dies with the scope.
+- **A model file counts only at its exact size.** `ModelLibrary.fileFor` checks
+  the length against the index, so a transfer cut off by a reboot is fetched
+  again instead of failing inside the interpreter. `sweep()` deletes only folders
+  named after a model (a folder somebody else put under `Models/` is left alone),
+  and `migrateFrom` replaces a wrong-sized public copy with the private one
+  instead of deleting the good source.
+- **Settings mirror.** A pending change is flushed in `close()`, the write is
+  atomic, and `opencode_session` is excluded with the credentials: a per-install
+  identifier has no business surviving an uninstall.
+- **A font file is only deleted inside a font folder.** `fonts.txt` lives on
+  shared storage, so its entries are bare names (`SceneFiles.isSafe`) and
+  `removeLocalFont` canonicalises the path and refuses anything outside
+  `Lemon MTL/Fonts` or the private font folder.
+- **Translators.** Gemini returns exactly what the model sent (no substituting
+  the source for a missing line, which made a short answer look correct), DeepL
+  refuses a target language it has no code for instead of guessing two letters
+  (`Bengali` used to go out as `BE`, Belarusian), and the chat client disconnects
+  its connection, treats `openai/o3-mini` as a reasoning model, and logs a model
+  list it could not read instead of showing an empty one.
+- **Imports are bounded.** A project archive's scene is clamped like a stored one
+  (a page claiming 60,000 px would allocate gigabytes on open); every decoded
+  image is sampled down to the page's own edge (`SceneFiles.sampleSize`), so a
+  hostile JPEG cannot allocate more than the page; the page cache key includes
+  the file's size and mtime; and a `.khr` tile layer reads each blob hash once
+  and stops after 96 MB of unique bytes.
 - **Toolchain pins.** Compose BOM 2025.09.01, activity 1.11.0, lifecycle
   2.9.4, documentfile 1.1.0, coroutines 1.10.2, serialization 1.9.0, LiteRT
   1.4.2 and ONNX Runtime 1.32.0. Do not bump Compose/activity/lifecycle on
@@ -1469,7 +1489,7 @@ and its mask on the device and run the instrumented test, which prints what each
 model produced:
 
 ```powershell
-.\tools\inpaint_lab.ps1 -Page 18.jpg -Mask mask.png -Model migan.onnx
+.\tools\inpaint_lab.ps1 -Page 18.jpg -Mask mask.png -Model lama_512_int8.onnx
 adb shell am instrument -w -e class lemon.mtl.ai.InpaintModelsTest `
     lemon.mtl.test/androidx.test.runner.AndroidJUnitRunner
 adb pull /sdcard/Android/data/lemon.mtl/files/lab .\build-shots\lab
@@ -1488,10 +1508,7 @@ composited over it, so two runs are a diff.
 
 ## Do not edit
 
-- `app/src/main/assets/models/lama_512_int8.onnx`,
-  `assets/models/hayai_tokenizer.json` and `assets/models/pos_embedding.npy` -
-  binary/tokenizer assets; `OcrEngine` falls back to them when the downloaded
-  file is absent.
+- `app/src/main/assets/models/` - empty on purpose; every weight is a download.
 - `app/src/main/assets/models_remote.json` - the model index; validate it with
   `tools/build_model_manifest.mjs`, do not hand-trim it without updating the
   matching `ModelLibrary`/engine name.
@@ -1550,14 +1567,10 @@ composited over it, so two runs are a diff.
 - MI-GAN invents content on a large hole: on 18.jpg's tall narration box it
   painted a saturated yellow object in the middle of the paper. That is what a
   Places2 GAN does, not a bug in the tensors — the same run kept the inset
-  label's frame and tone correctly, so the plumbing is right. A size guard (hand
-  only small components to MI-GAN, the rest to LaMa) would make it safe at the
-  cost of opening both models; not done.
-- **Two engines are compiled but unreachable.** `OcrEngine` (Hayai) and
-  `InpaintEngine`'s `ModelKind.MIGAN` branch have no `ModelChoice` that builds
-  them, because the product settled on CharSpot and LaMa. The hayai tokenizer
-  and position-table assets stay with them; delete both when the OCR engine
-  goes.
+  label's frame and tone correctly, so the plumbing was right. **The branch was
+  removed in 1.60** together with the unreachable Hayai OCR engine (and its two
+  assets), so `ModelKind` no longer has MIGAN or HAYAI; re-adding MI-GAN means
+  writing the branch again, and it is only worth it behind a size guard.
 - **Segmentation is what the mask is worth.** The RF-DETR choice
   (`rfdetr-528`, `layout.tflite`) was hard-wired until 1.40, selectable in
   1.41–1.43 and deleted in 1.44, which left AnimeText as the only detector and
@@ -1633,8 +1646,4 @@ composited over it, so two runs are a diff.
   need all nine passes. The model is float32, so a quantized 528 export is the
   next large lever; a 1152 single pass is a GPU-class shape, not a CPU win.
 - Vertical CJK is a simple column layout, not full HarfBuzz shaping.
-- The Hayai ONNX repo's `tokenizer.json` answers `EntryNotFound` even with
-  `?download=true`, so the tokenizer and position table are bundled and only
-  the two ONNX graphs download. If the repo is fixed, they can move back into
-  `models_remote.json` and the assets can go; `OcrEngine` already prefers a
-  downloaded file over the bundled one.
+- The Hayai OCR engine was removed in 1.60 with its tokenizer and position

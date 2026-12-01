@@ -203,12 +203,13 @@ class ExportManager(
             val document = folder.createFile(imageFormat.mime, name)
                 ?: throw IllegalStateException("Could not create $name.")
             context.contentResolver.openOutputStream(document.uri)?.use {
-                bitmap.compress(compress, quality, it)
+                check(bitmap.compress(compress, quality, it)) { "Could not encode $name." }
             } ?: throw IllegalStateException("Could not write $name.")
             return
         }
         File(imageFolder(format, projectName), name).outputStream().use {
-            bitmap.compress(compress, quality, it)
+            // A false here used to leave a 0-byte file and report success.
+            check(bitmap.compress(compress, quality, it)) { "Could not encode $name." }
         }
     }
 

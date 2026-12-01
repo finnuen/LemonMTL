@@ -54,10 +54,17 @@ class SettingsMirror(private val context: Context, private val prefs: SharedPref
         writeTask.run()
     }
 
-    /** Stops the debounce and the writer; called when the view model goes. */
+    /**
+     * Flushes a pending change, then stops the writer.
+     *
+     * Without the flush a setting changed in the last debounce window (the
+     * theme, a language, a provider) was never written, which on a reinstall
+     * is the one moment the file exists for.
+     */
     fun close() {
         handler.removeCallbacks(writeTask)
         prefs.unregisterOnSharedPreferenceChangeListener(changeListener)
+        mirrorNow()
         worker.shutdown()
     }
 
@@ -99,7 +106,12 @@ class SettingsMirror(private val context: Context, private val prefs: SharedPref
         if (file.isFile && runCatching { file.readText() }.getOrNull() == text) return
         runCatching {
             file.parentFile?.mkdirs()
-            file.writeText(text)
+            val temp = File(file.parentFile, "${file.name}.tmp")
+            temp.writeText(text)
+            if (!temp.renameTo(file)) {
+                file.writeText(text)
+                temp.delete()
+            }
         }.onSuccess {
             if (!logged) {
                 logged = true
@@ -153,7 +165,10 @@ class SettingsMirror(private val context: Context, private val prefs: SharedPref
     }
 
     private fun isSecret(key: String): Boolean =
-        key == "gemini_key" || key.startsWith("key_") || key.endsWith("_key")
+        key == "gemini_key" || key.startsWith("key_") || key.endsWith("_key") ||
+            // A per-install identifier has no business surviving an uninstall:
+            // restoring it would carry the same session id to a new install.
+            key == "opencode_session"
 
     /**
      * A Custom base URL may carry `user:password@`; that is a credential and

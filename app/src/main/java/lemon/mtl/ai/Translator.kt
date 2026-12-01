@@ -122,9 +122,10 @@ class GeminiTranslator(
         val cleaned = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val array = json.parseToJsonElement(cleaned) as? JsonArray
             ?: throw IllegalStateException("Gemini did not return a JSON array.")
-        texts.mapIndexed { index, source ->
-            (array.getOrNull(index) as? JsonPrimitive)?.content?.trim()?.takeIf { it.isNotEmpty() } ?: source
-        }
+        // Return exactly what the model said. Substituting the source for a
+        // missing line made a short or blank answer look like a translation
+        // and bypassed the run's count check; the caller decides.
+        array.map { (it as? JsonPrimitive)?.content?.trim().orEmpty() }
     }
 
     override suspend fun test(): String = withContext(Dispatchers.IO) {

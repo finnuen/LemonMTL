@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import lemon.mtl.model.Align
 import lemon.mtl.model.Box
 import lemon.mtl.model.KoharuFonts
+import lemon.mtl.ai.PipelineLog
 import lemon.mtl.model.Languages
 import lemon.mtl.model.Page
 import lemon.mtl.model.PageStatus
@@ -597,13 +598,31 @@ class KoharuImport(
 
     private fun readTiles(db: SQLiteDatabase, layer: String): List<Tile> {
         val tiles = ArrayList<Tile>()
+        // One read per hash: a hostile database can point thousands of tile
+        // rows at one blob, and reading it per row multiplied a 64 MB blob into
+        // hundreds of gigabytes of heap. Repeats share the array, and the
+        // unique bytes of a layer are capped as well.
+        val byHash = HashMap<String, ByteArray?>()
+        var unique = 0L
         db.rawQuery(
             "SELECT x, y, hash FROM tiles WHERE layer = ? LIMIT $MAX_TILES_PER_LAYER",
             arrayOf(layer),
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val hash = cursor.getString(2) ?: continue
-                val bytes = blob(db, hash) ?: continue
+                val cached = byHash.containsKey(hash)
+                val bytes = if (cached) {
+                    byHash[hash]
+                } else {
+                    blob(db, hash).also { byHash[hash] = it }
+                } ?: continue
+                if (!cached) {
+                    unique += bytes.size
+                    if (unique > MAX_LAYER_BYTES) {
+                        PipelineLog.line("koharu: layer $layer over its byte budget, rest skipped")
+                        break
+                    }
+                }
                 tiles += Tile(cursor.getInt(0), cursor.getInt(1), bytes)
             }
         }
@@ -703,5 +722,7 @@ class KoharuImport(
         const val MAX_BLOB_BYTES = 64L * 1024 * 1024
         const val MAX_TILE_RAW_BYTES = 1024 * 1024
         const val MAX_TILES_PER_LAYER = 4096
+        /** Unique blob bytes one tile layer may pull in. */
+        const val MAX_LAYER_BYTES = 96L * 1024 * 1024
     }
 }

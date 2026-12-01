@@ -249,20 +249,6 @@ class InpaintEngine(
         top: Int,
         side: Int,
     ): IntArray {
-        if (model.kind == ModelKind.MIGAN) {
-            return runTileMigan(
-                engine,
-                sourcePixels,
-                maskBits,
-                labels,
-                tileLabels,
-                width,
-                height,
-                left,
-                top,
-                side,
-            )
-        }
         val plane = tileSize * tileSize
         val rgb = FloatArray(3 * plane)
         val hole = FloatArray(plane)
@@ -340,85 +326,6 @@ class InpaintEngine(
             ).use { tensor ->
                 engine.run(mapOf(inputName to tensor)).use { output ->
                     decode(output)
-                }
-            }
-        }
-        return result
-    }
-
-    /**
-     * MI-GAN's tile: the crop and its keep-mask as two uint8 tensors, the way
-     * the export asks for them — `image` [1,3,H,W] and `mask` [1,1,H,W] with
-     * 255 = keep and 0 = fill, and a uint8 `result` that already carries the
-     * unmasked pixels through. The output is pasted back only where the caller
-     * owns the pixels, so a model that composites makes no difference.
-     *
-     * The branch has no [ModelChoice] that builds it any more; it is kept
-     * because the plumbing is right and the measurement is recorded in
-     * AGENTS.md — MI-GAN invents an object on a large hole, which is what a
-     * Places2 GAN does on manga paper. Re-add it only with a size guard.
-     */
-    private fun runTileMigan(
-        engine: OrtSession,
-        sourcePixels: IntArray,
-        maskBits: BooleanArray,
-        labels: IntArray,
-        tileLabels: BooleanArray,
-        width: Int,
-        height: Int,
-        left: Int,
-        top: Int,
-        side: Int,
-    ): IntArray {
-        val plane = tileSize * tileSize
-        val image = ByteArray(3 * plane)
-        val keep = ByteArray(plane)
-        for (ty in 0 until tileSize) {
-            val sy = (top + ty.toFloat() * side / tileSize).toInt().coerceIn(0, height - 1)
-            for (tx in 0 until tileSize) {
-                val sx = (left + tx.toFloat() * side / tileSize).toInt().coerceIn(0, width - 1)
-                val index = ty * tileSize + tx
-                val sourceIndex = sy * width + sx
-                val label = labels[sourceIndex]
-                val masked = maskBits[sourceIndex] &&
-                    label in 1..tileLabels.size - 1 && tileLabels[label]
-                val color = sourcePixels[sourceIndex]
-                image[index] = (Color.red(color) and 0xFF).toByte()
-                image[plane + index] = (Color.green(color) and 0xFF).toByte()
-                image[2 * plane + index] = (Color.blue(color) and 0xFF).toByte()
-                keep[index] = if (masked) 0 else 0xFF.toByte()
-            }
-        }
-
-        val env = environment ?: OrtEnvironment.getEnvironment()
-        val shapeImage = longArrayOf(1, 3, tileSize.toLong(), tileSize.toLong())
-        val shapeMask = longArrayOf(1, 1, tileSize.toLong(), tileSize.toLong())
-        val result = IntArray(plane)
-        val names = engine.inputNames.toList()
-        OnnxTensor.createTensor(
-            env,
-            ByteBuffer.wrap(image),
-            shapeImage,
-            OnnxJavaType.UINT8,
-        ).use { imageTensor ->
-            OnnxTensor.createTensor(
-                env,
-                ByteBuffer.wrap(keep),
-                shapeMask,
-                OnnxJavaType.UINT8,
-            ).use { maskTensor ->
-                val inputs = HashMap<String, OnnxTensor>()
-                inputs[names.firstOrNull { it.contains("image", true) } ?: names[0]] = imageTensor
-                inputs[names.firstOrNull { it.contains("mask", true) } ?: names.getOrElse(1) { names[0] }] =
-                    maskTensor
-                engine.run(inputs).use { output ->
-                    val bytes = (output[0] as OnnxTensor).byteBuffer
-                    for (index in 0 until plane) {
-                        val r = bytes.get(index).toInt() and 0xFF
-                        val g = bytes.get(plane + index).toInt() and 0xFF
-                        val b = bytes.get(2 * plane + index).toInt() and 0xFF
-                        result[index] = Color.rgb(r, g, b)
-                    }
                 }
             }
         }

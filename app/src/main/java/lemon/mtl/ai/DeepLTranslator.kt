@@ -72,11 +72,15 @@ class DeepLTranslator(private val apiKey: String, baseUrl: String = "") : Transl
         connection.connectTimeout = 20_000
         connection.readTimeout = 20_000
         connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-        val code = connection.responseCode
-        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-        val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-        if (code !in 200..299) error("$code ${text.take(300)}")
-        return text
+        return try {
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) error("$code ${text.take(300)}")
+            text
+        } finally {
+            connection.disconnect()
+        }
     }
 
     private companion object {
@@ -121,8 +125,18 @@ class DeepLTranslator(private val apiKey: String, baseUrl: String = "") : Transl
             "Norwegian" to "NB",
         )
 
-        fun targetCode(language: String): String =
-            TARGETS[language] ?: language.take(2).uppercase()
+        /**
+         * DeepL's code, or a refusal.
+         *
+         * The old fallback took the first two letters of the name, so "Bengali"
+         * was sent as BE (Belarusian) and "Filipino" as FI (Finnish): a chapter
+         * came back in the wrong language. A provider that cannot do it should
+         * say so.
+         */
+        fun targetCode(language: String): String = TARGETS[language]
+            ?: throw IllegalStateException(
+                "DeepL does not translate into $language. Pick another provider for it.",
+            )
 
         fun sourceCode(language: String): String? =
             when (language) {

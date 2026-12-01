@@ -119,6 +119,15 @@ class ImportRepository(
         val scene = parsed.copy(
             id = lemon.mtl.model.newId("p"),
             name = if (dir.name != parsed.name) dir.name else parsed.name,
+            // A scene claims its page size and the canvas allocates that much:
+            // a hand-made archive asking for 60,000 px would take gigabytes on
+            // open. Read() clamps the same way; an import must not skip it.
+            pages = parsed.pages.map { page ->
+                val width = SceneFiles.clampEdge(page.width)
+                val height = SceneFiles.clampEdge(page.height)
+                if (width == page.width && height == page.height) page
+                else page.copy(width = width, height = height)
+            },
         )
         projects.register(scene, dir)
 
@@ -296,7 +305,9 @@ class ImportRepository(
 
         // Oversized source: downsample once so a phone can hold the page and
         // its cleanup overlay in memory together.
-        val sample = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, MAX_EDGE) }
+        val sample = BitmapFactory.Options().apply {
+            inSampleSize = SceneFiles.sampleSize(bounds.outWidth, bounds.outHeight, MAX_EDGE)
+        }
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, sample) ?: return null
         val scaled = if (maxOf(bitmap.width, bitmap.height) > MAX_EDGE) {
             val scale = MAX_EDGE.toFloat() / maxOf(bitmap.width, bitmap.height)
@@ -347,15 +358,6 @@ class ImportRepository(
         }
     }
 
-    private fun sampleSize(width: Int, height: Int, target: Int): Int {
-        var sample = 1
-        var longest = maxOf(width, height)
-        while (longest / 2 >= target) {
-            longest /= 2
-            sample *= 2
-        }
-        return sample
-    }
 
     private fun readLimited(input: InputStream, limit: Int): ByteArray? {
         val out = ByteArrayOutputStream()

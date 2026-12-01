@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,6 +42,7 @@ import lemon.mtl.data.UpdateState
 import lemon.mtl.domain.History
 import lemon.mtl.domain.LayerEdits
 import lemon.mtl.domain.RunScope
+import lemon.mtl.domain.Untitled
 import lemon.mtl.domain.pluralize
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportScope
@@ -91,38 +93,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** A project edit plus the text selection that was in force at the time. */
     private data class EditSnapshot(val project: Project, val selected: Set<String>)
 
-    /** One project's share of a run. */
-    private class RunPlan(
-        val projectId: String,
-        val projectName: String,
-        val pageIds: List<String>,
-        val textIds: Set<String>? = null,
-    )
-
-    /**
-     * A run and everything needed to pause it or pick it up after Android killed
-     * the process. One session may run; others stay paused. The page in flight
-     * when a pause is requested finishes — the native engines are never held
-     * across a pause point.
-     */
-    private class RunSession(
-        val id: String,
-        val plans: List<RunPlan>,
-        val stages: Set<Stage>,
-        @Volatile var paused: Boolean = false,
-        @Volatile var stopped: Boolean = false,
-        @Volatile var atGate: Boolean = false,
-        /** Paused only because another run took the pipeline; resumes after it. */
-        @Volatile var autoPaused: Boolean = false,
-        var job: Job? = null,
-        val finished: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
-    ) {
-        val total: Int get() = plans.sumOf { it.pageIds.size }
-        /** A textbox run is short and not worth a log entry to resume. */
-        val loggable: Boolean get() = plans.all { it.textIds == null }
-        fun key(projectId: String, pageId: String): String = "$projectId/$pageId"
-    }
-
     private val history = History<EditSnapshot>(limit = 100)
 
     private val _state = MutableStateFlow(UiState())
@@ -136,6 +106,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private var saveJob: Job? = null
     private val sessions = mutableListOf<RunSession>()
+    /**
+     * The latest run-log snapshot waiting for disk. Conflated on purpose: a run
+     * checkpoints after every page, and only the newest state matters.
+     */
+    private val runLogWrites = Channel<List<SavedRun>>(Channel.CONFLATED)
     @Volatile
     private var activeSessionId: String? = null
     /** Serialises starting and resuming, so two runs cannot begin together. */
@@ -165,6 +140,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // The log file exists for the run nobody watched: 'logs/run-...log' under
         // the app's own tree, the ten newest kept.
         PipelineLog.attach(File(projects.storageRoot(), "logs"))
+        // One writer for the run log; the conflated channel keeps only the
+        // newest snapshot, so checkpoints cannot land out of order.
+        viewModelScope.launch(Dispatchers.IO) {
+            for (runs in runLogWrites) RunLog.write(projects.storageRoot(), runs)
+        }
         refreshModelState()
         ColorHistory.attach(settings)
         // Keep Lemon MTL/settings.json current from the first frame, and create
@@ -310,17 +290,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * opens as before; a batch imports everything and stays on the list, which
      * is what makes “import ch1, ch2, ch3, then select them” work.
      */
-    /** The highest `untitled N` already on disk, so a reset counter cannot clash. */
-    private fun highestUntitled(projects: List<Project>): Int = projects
-        .mapNotNull { project ->
-            Regex("^untitled (\\d+)$", RegexOption.IGNORE_CASE)
-                .find(project.name.trim())
-                ?.groupValues
-                ?.get(1)
-                ?.toIntOrNull()
-        }
-        .maxOrNull() ?: 0
-
     fun importProject(uris: List<Uri>) {
         if (uris.isEmpty()) return
         // A run saves a whole project after each page; importing into one while
@@ -383,7 +352,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     // name. The counter only moves forward, so a rename or a
                     // delete never reuses a number.
                     if (images.isNotEmpty()) {
-                        val label = "untitled ${settings.nextUntitled(highestUntitled(known))}"
+                        val label = "untitled ${settings.nextUntitled(Untitled.highest(known.map { it.name }))}"
                         val project = projects.create(label)
                         val pageResult = imports.import(project, images)
                         if (pageResult.added == 0) {
@@ -522,6 +491,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 if (project != null) runCatching { projects.save(project) }
                 writeInstructionsNow()
+                // The writer coroutine dies with the scope: write the pause
+                // record here, so the next launch resumes from the last page
+                // that really finished.
+                RunLog.write(projects.storageRoot(), runsSnapshot())
             }
             onDone()
         }
@@ -1134,8 +1107,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val stored = java.io.File(font.file)
-                val file = if (stored.isAbsolute) stored else java.io.File(getApplication<Application>().filesDir, "fonts/${font.file}")
-                file.delete()
+                val file = if (stored.isAbsolute) stored
+                else java.io.File(getApplication<Application>().filesDir, "fonts/${font.file}")
+                // The path can come from `Fonts/fonts.txt`, which lives on
+                // shared storage, so only a file inside a font folder is ours
+                // to delete.
+                val roots = listOf(
+                    projects.fontsDir().canonicalFile,
+                    java.io.File(getApplication<Application>().filesDir, "fonts").canonicalFile,
+                )
+                val candidate = file.canonicalFile
+                if (roots.any { candidate.path.startsWith(it.path + java.io.File.separator) }) {
+                    candidate.delete()
+                } else {
+                    PipelineLog.line("fonts: refusing to delete ${candidate.path} outside the font folder")
+                }
             }
         }
     }
@@ -1982,15 +1968,33 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val total = session.total.coerceAtLeast(1)
         // Everything finished but translation left over: resume only that.
+        // A page is finished when every selected stage has finished on it.
         val remainingPages = session.plans.sumOf { plan ->
-            plan.pageIds.count { session.key(plan.projectId, it) !in session.finished }
+            plan.pageIds.count { id ->
+                session.stages.any { session.key(plan.projectId, id, it) !in session.finished }
+            }
         }
-        val translationOnly = remainingPages == 0 && session.finished.isNotEmpty() &&
+        // Everything read but translation left over: resume only that.
+        val readingDone = session.plans.all { plan ->
+            plan.pageIds.all { id ->
+                (session.stages - Stage.TRANSLATION).all {
+                    session.key(plan.projectId, id, it) in session.finished
+                }
+            }
+        }
+        val translationLeft = session.plans.any { plan ->
+            plan.pageIds.any { id ->
+                session.key(plan.projectId, id, Stage.TRANSLATION) !in session.finished
+            }
+        }
+        val translationOnly = remainingPages > 0 && readingDone && translationLeft &&
             Stage.TRANSLATION in session.stages
         // Count only pages this run planned: a run over the current page must not
         // be credited with the rest of the project's pages.
         var done = if (translationOnly) 0 else session.plans.sumOf { plan ->
-            plan.pageIds.count { session.key(plan.projectId, it) in session.finished }
+            plan.pageIds.count { id ->
+                session.stages.all { session.key(plan.projectId, id, it) in session.finished }
+            }
         }
         for (plan in session.plans) {
             if (session.stopped) return
@@ -2000,10 +2004,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // pages were filtered by "not finished" only, so the bar hit
             // 100 % on the first page and stayed there while pages outside
             // the plan were worked on.
-            val remaining = project.pages.filter {
-                it.id in plan.pageIds && session.key(plan.projectId, it.id) !in session.finished
-            }
             val stages = if (translationOnly) setOf(Stage.TRANSLATION) else session.stages
+            val remaining = project.pages.filter { page ->
+                page.id in plan.pageIds &&
+                    stages.any { session.key(plan.projectId, page.id, it) !in session.finished }
+            }
             val pages = if (translationOnly) project.pages.filter { it.id in plan.pageIds } else remaining
             if (pages.isEmpty()) continue
             pipeline.run(
@@ -2035,15 +2040,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 },
                 isCancelled = { session.stopped },
-                onPageUpdated = { page ->
-                    // Write this page over the stored scene, then mark it
-                    // finished: a run must not save its whole (possibly stale)
-                    // copy over an edit made in another page meanwhile.
-                    projects.savePage(plan.projectId, page)
-                    session.finished += session.key(plan.projectId, page.id)
+                onPageUpdated = { page, stage, previous ->
+                    // Only what this stage changed is merged into the page as
+                    // it is on disk, so an edit typed here while the stage ran
+                    // survives. The page counts finished for this stage only
+                    // once it is actually written.
+                    val merged = projects.savePage(plan.projectId, page, stage, previous)
+                    if (merged == null) {
+                        PipelineLog.line("run: ${page.label} ${stage.label} was not saved")
+                    } else {
+                        session.finished += session.key(plan.projectId, page.id, stage)
+                    }
                     persistRuns()
                     val open = _state.value.project
-                    if (open != null && open.id == plan.projectId) {
+                    if (merged != null && open != null && open.id == plan.projectId) {
                         _state.update { state ->
                             val current = state.project
                             if (current == null || current.id != plan.projectId) {
@@ -2051,7 +2061,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             } else {
                                 state.copy(
                                     project = current.copy(
-                                        pages = current.pages.map { if (it.id == page.id) page else it },
+                                        pages = current.pages.map { if (it.id == merged.id) merged else it },
                                     ),
                                 )
                             }
@@ -2270,23 +2280,30 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    /** Writes the resumable runs to `Lemon MTL/runs.json`. */
-    private fun persistRuns() {
-        val root = projects.storageRoot()
-        val snapshot = synchronized(sessions) {
-            sessions.filter { it.loggable }.map { session ->
-                SavedRun(
-                    id = session.id,
-                    plans = session.plans.map { plan ->
-                        SavedPlan(plan.projectId, plan.projectName, plan.pageIds, plan.textIds?.toList())
-                    },
-                    stages = session.stages.map { it.name },
-                    finished = synchronized(session.finished) { session.finished.toList() },
-                    updatedAt = System.currentTimeMillis(),
-                )
-            }
+    /** The runs as the log stores them, newest state first. */
+    private fun runsSnapshot(): List<SavedRun> = synchronized(sessions) {
+        sessions.filter { it.loggable }.map { session ->
+            SavedRun(
+                id = session.id,
+                plans = session.plans.map { plan ->
+                    SavedPlan(plan.projectId, plan.projectName, plan.pageIds, plan.textIds?.toList())
+                },
+                stages = session.stages.map { it.name },
+                finished = synchronized(session.finished) { session.finished.toList() },
+                updatedAt = System.currentTimeMillis(),
+            )
         }
-        viewModelScope.launch(Dispatchers.IO) { RunLog.write(root, snapshot) }
+    }
+
+    /**
+     * Queues the resumable runs for `Lemon MTL/runs.json`.
+     *
+     * One writer drains a conflated channel, so an older snapshot can never
+     * land after a newer one; the previous code launched a write per page and
+     * let the IO threads race.
+     */
+    private fun persistRuns() {
+        runLogWrites.trySend(runsSnapshot())
     }
 
     /**
@@ -2310,13 +2327,29 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     .map { RunPlan(it.projectId, it.projectName, it.pages, it.textIds?.toSet()) }
                 if (plans.isEmpty()) continue
                 val session = RunSession(run.id, plans, stages, paused = true)
-                session.finished += run.finished
-                val remaining = plans.sumOf { plan ->
-                    plan.pageIds.count { session.key(plan.projectId, it) !in session.finished }
+                for (entry in run.finished) {
+                    val slashes = entry.count { it == '/' }
+                    if (slashes >= 2) {
+                        session.finished += entry
+                    } else if (slashes == 1) {
+                        // A log from before 1.60 marked the whole page after its
+                        // first stage; treat it as every stage of that run done,
+                        // which is exactly what the old build believed.
+                        val projectId = entry.substringBefore('/')
+                        val pageId = entry.substringAfter('/')
+                        for (stage in stages) {
+                            session.finished += session.key(projectId, pageId, stage)
+                        }
+                    }
                 }
-                // A run that finished every page and had no translation left has
-                // nothing to resume.
-                if (remaining == 0 && Stage.TRANSLATION !in stages) continue
+                val remaining = plans.sumOf { plan ->
+                    plan.pageIds.count { id ->
+                        stages.any { session.key(plan.projectId, id, it) !in session.finished }
+                    }
+                }
+                // Every selected stage of every planned page is in the log:
+                // there is nothing to resume.
+                if (remaining == 0) continue
                 sessions += session
                 // The strip shows what the log remembered: Resume picks it up.
                 addActivity(

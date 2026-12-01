@@ -17,6 +17,11 @@ __pycache__/
 *.pyc
 /build-shots/
 /keys.properties
+# Signing keys live outside the repository; catch a copy that slips in.
+*.jks
+*.keystore
+*.p12
+*.pepk
 # Models the app downloads at runtime: too big for the APK and past GitHub's
 # per-file limit. tools/build_model_manifest.mjs writes their hashes.
 /app/src/main/assets/models/layout.tflite

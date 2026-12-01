@@ -10,7 +10,10 @@ import android.util.LruCache
 import kotlinx.serialization.json.Json
 import lemon.mtl.model.Page
 import lemon.mtl.ai.PipelineLog
+import lemon.mtl.domain.StageMerge
 import lemon.mtl.model.Project
+import lemon.mtl.model.Stage
+import lemon.mtl.model.TextLayer
 import lemon.mtl.model.newId
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -354,11 +357,55 @@ class ProjectRepository(private val context: Context) {
      * after every page would overwrite anything the user typed in another page
      * while the run was going. Only the page the stage produced is written.
      */
-    fun savePage(projectId: String, page: Page) {
-        val stored = read(projectId) ?: return
-        if (stored.pages.none { it.id == page.id }) return
-        save(stored.copy(pages = stored.pages.map { if (it.id == page.id) page else it }))
+    /**
+     * Writes what one stage changed into the page as it stands on disk.
+     *
+     * Returns the page that was written, or null when the project or the page
+     * could not be read, so a caller marking the page finished can tell the
+     * difference between saved and lost.
+     *
+     * [previous] is the page as the run saw it before the stage. A field the
+     * user changed in the meantime is kept: the run must not overwrite an edit
+     * typed while the stage was working, which is why a translation typed
+     * during the provider call survives the answer.
+     */
+    fun savePage(projectId: String, incoming: Page, stage: Stage, previous: Page?): Page? {
+        val stored = read(projectId)
+        val current = stored?.pages?.firstOrNull { it.id == incoming.id }
+        if (stored == null || current == null) {
+            PipelineLog.line("savePage: ${incoming.label} not saved, the project could not be read")
+            return null
+        }
+        val merged = mergeStage(current, incoming, previous, stage)
+        save(stored.copy(pages = stored.pages.map { if (it.id == incoming.id) merged else it }))
+        return merged
     }
+
+    /** What [stage] is allowed to change; everything else stays as the user left it. */
+    private fun mergeStage(current: Page, incoming: Page, previous: Page?, stage: Stage): Page =
+        when (stage) {
+            // Detection rebuilds the page's analysis, so its page is the page.
+            Stage.DETECTION -> incoming
+
+            // OCR owns source and translation; the user's box, typography and
+            // a translation typed while it ran stay.
+            Stage.OCR -> current.copy(
+                text = StageMerge.text(current.text, incoming.text, previous?.text, source = true),
+                status = incoming.status,
+            )
+
+            // Translation owns the words only.
+            Stage.TRANSLATION -> current.copy(
+                text = StageMerge.text(current.text, incoming.text, previous?.text, source = false),
+                status = incoming.status,
+            )
+
+            // Inpainting owns the overlay.
+            Stage.INPAINTING -> current.copy(
+                cleanupFile = incoming.cleanupFile,
+                status = incoming.status,
+            )
+        }
 
     fun create(name: String): Project {
         // The folder name is the project's name, so a clash gets " (2)" in both
@@ -460,6 +507,10 @@ class ProjectRepository(private val context: Context) {
             file.readLines().mapNotNull { line ->
                 val parts = line.split('|')
                 if (parts.size < 3) return@mapNotNull null
+                // A bare name only: the manifest sits on shared storage, and
+                // "../../DCIM/x" would register a file the app may later
+                // delete when the font is removed.
+                if (!SceneFiles.isSafe(parts[2])) return@mapNotNull null
                 val font = File(fontsDir(), parts[2])
                 if (!font.isFile) return@mapNotNull null
                 lemon.mtl.model.LocalFont(parts[0], parts[1], font.absolutePath)
@@ -521,13 +572,30 @@ class ProjectRepository(private val context: Context) {
     }
 
     fun pageBitmap(projectId: String, page: Page): Bitmap? {
-        val key = "page:${projectId}:${page.id}:${page.imageFile}"
-        imageCache.get(key)?.let { return it }
         val file = pageFile(projectId, page)
         if (!file.isFile) return null
-        val bitmap = decode(file) ?: return null
+        // The file's stamp belongs in the key: a restore or an outside tool can
+        // replace a page image under the same name, and the cache would serve
+        // the old one for the rest of the process.
+        val key = "page:${projectId}:${page.id}:${page.imageFile}:" +
+            "${file.length()}:${file.lastModified()}"
+        imageCache.get(key)?.let { return it }
+        val bitmap = decode(file, maxOf(page.width, page.height)) ?: return null
         imageCache.put(key, bitmap)
         return bitmap
+    }
+
+    /**
+     * The detection mask, decoded at no more than the page's own size.
+     *
+     * It is written at half scale by the app, so the bound only matters when a
+     * file was replaced outside it; it keeps a hostile mask from allocating
+     * more than the page itself would.
+     */
+    fun maskBitmap(projectId: String, page: Page): Bitmap? {
+        val file = maskFile(projectId, page) ?: return null
+        if (!file.isFile) return null
+        return decode(file, maxOf(page.width, page.height))
     }
 
     fun cleanupBitmap(projectId: String, page: Page): Bitmap? {
@@ -537,7 +605,7 @@ class ProjectRepository(private val context: Context) {
         // count would otherwise be served from the cache forever.
         val key = "cleanup:${projectId}:${page.id}:${file.length()}:${file.lastModified()}"
         imageCache.get(key)?.let { return it }
-        val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+        val bitmap = decode(file, maxOf(page.width, page.height)) ?: return null
         imageCache.put(key, bitmap)
         return bitmap
     }
@@ -550,11 +618,39 @@ class ProjectRepository(private val context: Context) {
 
     fun clearCache() = imageCache.evictAll()
 
-    private fun decode(file: File): Bitmap? = runCatching {
-        BitmapFactory.decodeFile(file.absolutePath)?.let {
-            if (it.config == Bitmap.Config.ARGB_8888) it
-            else it.copy(Bitmap.Config.ARGB_8888, false)
+    /**
+     * Reads a bitmap without trusting the file's declared size.
+     *
+     * A JPEG can claim 20,000 px in a few hundred kilobytes, and decoding it
+     * at native size allocates gigabytes before anything is drawn. The decode
+     * is sampled down to [maxEdge] (never past the page a scene allows) and
+     * scaled the rest of the way, so a broken or hostile file costs one page's
+     * memory at worst.
+     */
+    private fun decode(file: File, maxEdge: Int = SceneFiles.MAX_PAGE_EDGE): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+        val target = maxEdge.coerceIn(1, SceneFiles.MAX_PAGE_EDGE)
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = SceneFiles.sampleSize(bounds.outWidth, bounds.outHeight, target)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
         }
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, options)
+            ?: return@runCatching null
+        val scaled = if (maxOf(decoded.width, decoded.height) > target) {
+            val scale = target.toFloat() / maxOf(decoded.width, decoded.height)
+            Bitmap.createScaledBitmap(
+                decoded,
+                (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1),
+                true,
+            ).also { if (it !== decoded) decoded.recycle() }
+        } else {
+            decoded
+        }
+        if (scaled.config == Bitmap.Config.ARGB_8888) scaled
+        else scaled.copy(Bitmap.Config.ARGB_8888, false).also { scaled.recycle() }
     }.getOrNull()
 
     private fun safeName(name: String): String {

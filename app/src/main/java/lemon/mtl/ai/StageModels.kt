@@ -52,7 +52,7 @@ data class ModelChoice(
 )
 
 /** Which engine runs a [ModelChoice]. */
-enum class ModelKind { LAYOUT, ANIMETEXT, HAYAI, CHARSPOT, LAMA, MIGAN, HAYAI_INPAINT, TEXT_MASK, NONE }
+enum class ModelKind { LAYOUT, ANIMETEXT, CHARSPOT, LAMA, HAYAI_INPAINT, TEXT_MASK, NONE }
 
 object StageModels {
 

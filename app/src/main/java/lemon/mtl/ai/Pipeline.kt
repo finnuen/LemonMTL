@@ -240,7 +240,7 @@ class Pipeline(
                 threads = engineThreads,
             )
 
-            else -> OcrEngine(context, engineThreads)
+            else -> error("No reader is built for ${choice.kind}")
         }
         PipelineLog.line("ocr: ${choice.name}")
         ocr = created
@@ -276,7 +276,12 @@ class Pipeline(
         textIds: Set<String>? = null,
         onProgress: (Progress) -> Unit = {},
         isCancelled: () -> Boolean = { false },
-        onPageUpdated: (Page) -> Unit = {},
+        /**
+         * A stage's page, ready to commit. [previous] is the page as the run
+         * saw it before that stage, so a caller can tell an edit made while
+         * the stage ran from the stage's own change.
+         */
+        onPageUpdated: (page: Page, stage: Stage, previous: Page?) -> Unit = { _, _, _ -> },
         /**
          * Called where the run may stop safely — before each page and before the
          * batched translation. Suspends while the run is paused; the native
@@ -354,11 +359,12 @@ class Pipeline(
                 // Detect first, then commit. The previous boxes, cleanup and
                 // mask stay until the new analysis exists, so a failed
                 // detection cannot leave the page empty on disk.
+                val before = working
                 working = detect(project.id, working, isCancelled) { fraction, message ->
                     report(index, Stage.DETECTION, message, fraction)
                 }
                 current = replace(current, working)
-                onPageUpdated(working)
+                onPageUpdated(working, Stage.DETECTION, before)
             }
 
             if (Stage.OCR in stages && !isCancelled()) {
@@ -368,18 +374,20 @@ class Pipeline(
                     // box's old translation only when it has the new source,
                     // so a failed read leaves the previous text in place
                     // instead of erasing it on disk.
+                    val before = working
                     working = recognize(project.id, working, textIds) { fraction, message ->
                         report(index, Stage.OCR, message, fraction)
                     }
                     current = replace(current, working)
-                    onPageUpdated(working)
+                    onPageUpdated(working, Stage.OCR, before)
                 }
             }
 
             if (Stage.INPAINTING in stages && !isCancelled() && !inpaintLast) {
+                val before = working
                 working = inpaintOne(index, working)
                 current = replace(current, working)
-                onPageUpdated(working)
+                onPageUpdated(working, Stage.INPAINTING, before)
             }
         }
 
@@ -400,11 +408,17 @@ class Pipeline(
                     "Translating ${targets.size} pages"
                 }
                 report(0, Stage.TRANSLATION, label, 0f)
+                // The pages as they were before the answer arrived, per page: a
+                // translation typed while the request was in flight is the
+                // user's, and the commit must leave it alone.
+                val beforeTranslation = current.pages.associateBy { it.id }
                 current = translatePages(project.id, current, targets, textIds) { message, fraction ->
                     report(0, Stage.TRANSLATION, message, fraction)
                 }
                 for (page in targets) {
-                    current.pages.firstOrNull { it.id == page.id }?.let(onPageUpdated)
+                    current.pages.firstOrNull { it.id == page.id }?.let {
+                        onPageUpdated(it, Stage.TRANSLATION, beforeTranslation[it.id])
+                    }
                 }
             }
         }
@@ -418,7 +432,7 @@ class Pipeline(
                 val working = current.pages.firstOrNull { it.id == page.id } ?: continue
                 val filled = inpaintOne(index, working)
                 current = replace(current, filled)
-                onPageUpdated(filled)
+                onPageUpdated(filled, Stage.INPAINTING, working)
             }
         }
         current
@@ -785,12 +799,32 @@ class Pipeline(
     ): Page {
         applyThreading()
         val source = projects.pageBitmap(projectId, page) ?: return page
-        val mask = projects.maskFile(projectId, page)?.takeIf { it.isFile }
-            ?.let { BitmapFactory.decodeFile(it.absolutePath) }
+        val stored = projects.maskBitmap(projectId, page)
+        // No stored mask: a page imported without one (a .khr project, an
+        // archive whose masks were dropped) used to reach the engine with
+        // every box as a hole, which paints each rectangle over the artwork.
+        // Rebuild the lettering from the boxes instead, and leave the page
+        // alone when they hold no ink at all.
+        val mask = stored ?: TextMask.build(
+            page.width,
+            page.height,
+            planes = emptyList(),
+            source = source,
+            inkBoxes = page.text.map { it.box to it.angle },
+        )?.also {
+            PipelineLog.line(
+                "inpaint: no stored mask for ${page.label}, rebuilt the ink mask",
+            )
+        }
         PipelineLog.line(
             "inpaint: mask " + (mask?.let { "${it.width}x${it.height}" } ?: "missing") +
                 " for ${page.label}, ${page.text.size} box(es)",
         )
+        if (mask == null) {
+            // Nothing to erase: do not write an empty overlay over a page.
+            PipelineLog.line("inpaint: nothing masked on ${page.label}, page left alone")
+            return page
+        }
         val bubbles = page.regions.filter { it.kind == RegionKind.BUBBLE }.map { it.polygon }
         val panels = page.regions.filter { it.kind == RegionKind.PANEL }.map { it.box }
         val boxes = page.text.map { it.box }
@@ -836,8 +870,14 @@ class Pipeline(
         // that vanishes turns "undo the fill" into "undo every fill". Orphans
         // are swept when the project is next opened.
         val file = projects.newCleanupFile(projectId, page.id)
-        file.outputStream().use { overlay.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val written = runCatching {
+            file.outputStream().use { overlay.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }.getOrDefault(false)
         overlay.recycle()
+        if (!written) {
+            file.delete()
+            error("The filled page could not be written to ${file.name}.")
+        }
         projects.invalidate(page)
         return page.copy(cleanupFile = file.name, status = PageStatus.CLEANED)
     }
@@ -849,8 +889,14 @@ class Pipeline(
         canvas.drawBitmap(overlay, 0f, 0f, Paint())
         overlay.recycle()
         val file = projects.newCleanupFile(projectId, page.id)
-        file.outputStream().use { existing.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val written = runCatching {
+            file.outputStream().use { existing.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }.getOrDefault(false)
         existing.recycle()
+        if (!written) {
+            file.delete()
+            error("The filled page could not be written to ${file.name}.")
+        }
         projects.invalidate(page)
         // A fresh name makes the canvas reload the overlay immediately. The
         // overlay it replaced stays on disk because undo points at it; the

@@ -3,6 +3,7 @@ package lemon.mtl.data
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import lemon.mtl.ai.PipelineLog
 import java.io.File
 
 /**
@@ -48,9 +49,23 @@ object RunLog {
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Writes the log atomically: a process killed mid-write must not leave a
+     * truncated `runs.json`, which would read as "no runs" and lose every
+     * resumable one.
+     */
     fun write(root: File, runs: List<SavedRun>) = synchronized(lock) {
         runCatching {
-            file(root).writeText(json.encodeToString(runs))
+            val target = file(root)
+            target.parentFile?.mkdirs()
+            val temp = File(target.parentFile, "${target.name}.tmp")
+            temp.writeText(json.encodeToString(runs))
+            if (!temp.renameTo(target)) {
+                target.writeText(temp.readText())
+                temp.delete()
+            }
+        }.onFailure {
+            PipelineLog.line("runs.json could not be written: ${it.message}")
         }
     }
 }
