@@ -142,6 +142,28 @@ object ModelLibrary {
     fun missing(names: Collection<String>): List<Entry> =
         entriesNamed(names).filter { fileFor(it.file) == null }
 
+    /**
+     * Removes the files [names] refer to, and any half-finished download of
+     * them. Returns the bytes freed, 0 when nothing was there.
+     *
+     * The models are re-downloadable from Settings, so this is a cache clear
+     * rather than a loss — which is why it does not try to be recoverable.
+     */
+    fun deleteFiles(names: Collection<String>): Long {
+        val folder = dir ?: return 0
+        var freed = 0L
+        for (entry in entriesNamed(names)) {
+            val target = File(folder, contentName(entry))
+            if (target.isFile) {
+                freed += target.length()
+                target.delete()
+            }
+            File(folder, contentName(entry) + ".part").delete()
+        }
+        if (freed > 0) _revision.update { it + 1 }
+        return freed
+    }
+
     fun missingBytes(names: Collection<String>): Long = missing(names).sumOf { it.bytes }
 
     /** The downloaded file for [file], or null when it has not arrived. */

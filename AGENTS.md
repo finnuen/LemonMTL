@@ -185,11 +185,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   "these are missing" banner opens Settings → Pipeline (which is the tab
   Settings opens on) and its button reads *Choose models*; the Pipeline tab has
   the *Download* button with the selected files' size and the progress, and a
-  run still fetches what it needs on its own. Every dropdown entry carries its
-  size (`Name · 101 MB`) and a line under it saying *Downloaded* or *Not
-  downloaded*, read from the catalogue through `ModelLibrary.entriesNamed` and
-  kept live by `ModelLibrary.revision` — not from the banner's state, which only
-  knows the selection.
+  run still fetches what it needs on its own.
+  **A stage's model is picked in a window, not a menu** (`StageModelPicker`,
+  the font picker's pattern): a menu item has room for one line, and each entry
+  needs a name, its size and whether it is on the phone. The list shows all of
+  that, ticks the selected one, and gives every **downloaded** entry a delete
+  button — 226 MB on a phone is worth being able to reclaim. Deleting is refused
+  while a run is active (`pipelineBusy`), because the next session open would
+  fail on a missing file, and `ModelLibrary.deleteFiles` also removes a `.part`
+  of the same model, so a cancelled download does not survive as litter.
   - **AnimeText YOLO12X / L / M / S / N** (`AnimeTextDetector`,
     `deepghs/AnimeText_yolo`) are the five sizes of one model, listed largest
     first. All are text-block only: no bubbles, panels, sound effects or
@@ -1295,6 +1299,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 **A new setting** — `SettingsState` field (`vm/EditorState.kt`), getter/setter
 in `data/SettingsRepository.kt`, copy it in `LemonViewModel.readSettings()` and
 `updateSettings`, then a control in `ui/settings/SettingsScreen.kt`.
+
+**A setting that applies to a whole project** — three parts: the field, a
+button in `ApplyDefaultFontCard` (`ui/settings/FontsTab.kt`), and a
+`LemonViewModel.applyDefault…ToProject` that goes through
+`applyDefaultToProject(what) { typography -> … }` so every such action is one
+`mutateProject` and therefore one undo step. The confirmation dialog is shared
+and its sentence comes from `describe()`, which must name the value being
+written — a dialog that says "apply to all text" without the size is the thing
+the user cannot check before pressing it.
 
 **A new canvas tool** — add to `enum class Tool` (`vm/EditorState.kt`), an icon
 in `ui/editor/ToolRail.kt`, and a branch in `canvasGestures`' `when (host.tool)`

@@ -8,6 +8,20 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.46 — a model is picked in a window, and the style applies one field at a time
+
+- **The stage's model is a window now**, like the font picker. Every entry shows
+  its name, its size and whether it is downloaded, the selected one is ticked,
+  and a downloaded one gets a **delete** button that frees the space and says
+  how much it freed.
+- **`Apply font`, `Apply font size` and `Apply border width`** replace the single
+  apply-to-all action, on one row, each with its own confirmation that names
+  exactly what changes. A project whose faces are right no longer has them
+  rewritten to fix a size.
+- **`Settings → Fonts` gained a font size field** (0 = Auto) for
+  *Apply font size* to write: a number fixes every box at that size, Auto puts
+  them all back on auto-fit.
+
 ## 1.45 — every model says whether it is downloaded, and how big
 
 - The Models list carries each entry's size in its dropdown (`AnimeText YOLO12L

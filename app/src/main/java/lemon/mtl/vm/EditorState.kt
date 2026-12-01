@@ -118,6 +118,11 @@ data class SettingsState(
     val defaultTextColor: Long = 0xFF000000,
     val defaultBorderColor: Long = 0xFFFFFFFF,
     val defaultBorderWidth: Float = 4f,
+    /**
+     * The size new text starts at, and what "Apply font size" writes. 0 means
+     * Auto, which leaves the auto-fit engine to choose per box.
+     */
+    val defaultFontSize: Float = 0f,
     /** Readability floor for auto-fit; 0 keeps the built-in 9 px floor. */
     val minFontSize: Float = 0f,
     /** Draw an outline around every textbox, not only the selected one. */

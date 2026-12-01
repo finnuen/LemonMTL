@@ -1,5 +1,10 @@
 package lemon.mtl.ui.settings
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.FontCatalog
 import lemon.mtl.ui.components.GhostIconButton
@@ -115,9 +122,10 @@ fun FontsTab(
 }
 
 /**
- * Applying one face to a whole project rewrites every textbox, so it asks first
- * and describes what will change. It sits below the default-style card, after
- * the face it applies has been chosen.
+ * Applies one part of the default style to every text box in the open project,
+ * in one undo step. Three buttons rather than one: a project whose faces are
+ * right but whose sizes are wrong should not have its faces rewritten to fix a
+ * size. Each asks first, because it rewrites every box in the project.
  */
 @Composable
 fun ApplyDefaultFontCard(
@@ -125,55 +133,113 @@ fun ApplyDefaultFontCard(
     projectName: String?,
     textCount: Int,
     onApplyDefaultFont: () -> Unit,
+    onApplyDefaultSize: () -> Unit,
+    onApplyDefaultBorder: () -> Unit,
 ) {
     val colors = LocalLemon.current
-    var confirmingApply by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf<ApplyField?>(null) }
+    val enabled = projectName != null && textCount > 0
 
     Card {
-        Text("Apply the default font to all text", style = LemonType.label, color = colors.foreground)
+        Text("Apply one part of the default style", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
             if (projectName == null) {
-                "Open a project to switch all of its text boxes to the default face."
+                "Open a project to apply part of the default style to all of its text."
             } else {
-                "Every text box in “$projectName” moves to ${FontCatalog.label(settings.defaultFont)}. " +
-                    "One undo brings the old faces back."
+                "Every text box in “$projectName” — one undo brings the old value back."
             },
             style = LemonType.small,
             color = colors.mutedForeground,
         )
         Spacer(Modifier.height(8.dp))
-        OutlineButton(
-            text = "Apply to all text",
-            enabled = projectName != null && textCount > 0,
-            onClick = { confirmingApply = true },
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ApplyFieldButton("Apply font", enabled, Modifier.weight(1f)) {
+                confirming = ApplyField.FONT
+            }
+            ApplyFieldButton("Apply font size", enabled, Modifier.weight(1f)) {
+                confirming = ApplyField.SIZE
+            }
+            ApplyFieldButton("Apply border width", enabled, Modifier.weight(1f)) {
+                confirming = ApplyField.BORDER
+            }
+        }
     }
 
-    if (confirmingApply) {
-        AlertDialog(
-            onDismissRequest = { confirmingApply = false },
-            title = { Text("Apply to all text?", style = LemonType.heading) },
-            text = {
-                Text(
-                    "All ${pluralize(textCount, "text box", "text boxes")} in “${projectName ?: "the open project"}” will use " +
-                        "${FontCatalog.label(settings.defaultFont)}. Pages keep their size, colour " +
-                        "and position. Undo restores the faces.",
-                    style = LemonType.body,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmingApply = false
-                        onApplyDefaultFont()
-                    },
-                ) { Text("Apply", color = colors.primary) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmingApply = false }) { Text("Cancel") }
-            },
-            containerColor = colors.popover,
+    val field = confirming ?: return
+    AlertDialog(
+        onDismissRequest = { confirming = null },
+        title = { Text("Apply to all text?", style = LemonType.heading) },
+        text = {
+            Text(
+                "All ${pluralize(textCount, "text box", "text boxes")} in " +
+                    "“${projectName ?: "the open project"}” ${describe(field, settings)} " +
+                    "Colours, positions and everything else stay as they are.",
+                style = LemonType.body,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    confirming = null
+                    when (field) {
+                        ApplyField.FONT -> onApplyDefaultFont()
+                        ApplyField.SIZE -> onApplyDefaultSize()
+                        ApplyField.BORDER -> onApplyDefaultBorder()
+                    }
+                },
+            ) { Text("Apply", color = colors.primary) }
+        },
+        dismissButton = {
+            TextButton(onClick = { confirming = null }) { Text("Cancel") }
+        },
+        containerColor = colors.popover,
+    )
+}
+
+private enum class ApplyField { FONT, SIZE, BORDER }
+
+/** What the confirm dialog promises, in the words of the value being applied. */
+private fun describe(field: ApplyField, settings: SettingsState): String = when (field) {
+    ApplyField.FONT -> "will use ${FontCatalog.label(settings.defaultFont)}."
+    ApplyField.SIZE -> if (settings.defaultFontSize <= 0f) {
+        "will go back to auto-fit, so the size is chosen per box again."
+    } else {
+        "will be set to ${settings.defaultFontSize.toInt()} px."
+    }
+
+    ApplyField.BORDER -> "will use a ${settings.defaultBorderWidth} px outline."
+}
+
+/**
+ * One of the three apply buttons. The labels have to share a single row, and
+ * "Apply border width" does not fit on one line at the button's usual size, so
+ * this wraps to two lines in a slightly taller box instead of shortening the
+ * words.
+ */
+@Composable
+private fun ApplyFieldButton(
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    Box(
+        modifier = modifier
+            .height(52.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = LemonType.tiny,
+            color = if (enabled) colors.foreground else colors.mutedForeground,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
         )
     }
 }

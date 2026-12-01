@@ -72,6 +72,7 @@ import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.ModelPicker
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.OutlineButton
+import lemon.mtl.ui.components.StageModelPicker
 import lemon.mtl.ui.components.ToggleRow
 import lemon.mtl.ui.theme.LemonThemes
 import lemon.mtl.ui.theme.LemonType
@@ -192,6 +193,7 @@ fun SettingsScreen(
                     modelDownloadLabel = modelDownloadLabel,
                     onDownloadModels = onDownloadModels,
                     onCancelModelDownload = onCancelModelDownload,
+                    onDeleteModel = vm::deleteModel,
                 )
 
                 SettingsTab.PROVIDERS -> {
@@ -461,6 +463,29 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                            Spacer(Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                FieldLabel("Font size")
+                                Spacer(Modifier.weight(1f))
+                                Box(Modifier.width(72.dp)) {
+                                    NumberField(
+                                        value = settings.defaultFontSize,
+                                        min = 0f,
+                                        max = 300f,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onCommit = { size ->
+                                            vm.updateSettings { it.copy(defaultFontSize = size) }
+                                        },
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "0 means Auto: the size is fitted per box. A number fixes it, and " +
+                                    "Apply font size writes it to every text box.",
+                                style = LemonType.small,
+                                color = colors.mutedForeground,
+                            )
                         }
                         Spacer(Modifier.height(12.dp))
                         Divider()
@@ -501,6 +526,8 @@ fun SettingsScreen(
                         projectName = projectName,
                         textCount = textCount,
                         onApplyDefaultFont = vm::applyDefaultFontToProject,
+                        onApplyDefaultSize = vm::applyDefaultSizeToProject,
+                        onApplyDefaultBorder = vm::applyDefaultBorderToProject,
                     )
                     Spacer(Modifier.height(12.dp))
                     // Custom fonts are managed at the bottom; the Hugging Face
@@ -905,6 +932,7 @@ private fun PipelineSection(
     modelDownloadLabel: String,
     onDownloadModels: () -> Unit,
     onCancelModelDownload: () -> Unit,
+    onDeleteModel: (ModelChoice) -> Unit,
 ) {
     val colors = LocalLemon.current
     Card {
@@ -981,41 +1009,41 @@ private fun PipelineSection(
         Text("Detection", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
         val detector = StageModels.detector(settings.detectorModel)
-        DropdownField(
-            value = detector.name + sizeOf(detector),
-            options = StageModels.DETECTORS.map { it.id to it.name + sizeOf(it) },
+        StageModelPicker(
+            choice = detector,
+            choices = StageModels.DETECTORS,
             modifier = Modifier.fillMaxWidth(),
-            onSelect = { id -> update { it.copy(detectorModel = id) } },
+            onSelect = { picked -> update { it.copy(detectorModel = picked.id) } },
+            onDelete = onDeleteModel,
         )
         Spacer(Modifier.height(4.dp))
         ModelNote(detector)
-        ModelStatus(detector)
         Spacer(Modifier.height(10.dp))
         Text("OCR", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
         val reader = StageModels.ocr(settings.ocrModel)
-        DropdownField(
-            value = reader.name + sizeOf(reader),
-            options = StageModels.OCRS.map { it.id to it.name + sizeOf(it) },
+        StageModelPicker(
+            choice = reader,
+            choices = StageModels.OCRS,
             modifier = Modifier.fillMaxWidth(),
-            onSelect = { id -> update { it.copy(ocrModel = id) } },
+            onSelect = { picked -> update { it.copy(ocrModel = picked.id) } },
+            onDelete = onDeleteModel,
         )
         Spacer(Modifier.height(4.dp))
         ModelNote(reader)
-        ModelStatus(reader)
         Spacer(Modifier.height(10.dp))
         Text("Inpainting", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
         val inpainter = StageModels.inpaint(settings.inpaintModel)
-        DropdownField(
-            value = inpainter.name + sizeOf(inpainter),
-            options = StageModels.INPAINTERS.map { it.id to it.name + sizeOf(it) },
+        StageModelPicker(
+            choice = inpainter,
+            choices = StageModels.INPAINTERS,
             modifier = Modifier.fillMaxWidth(),
-            onSelect = { id -> update { it.copy(inpaintModel = id) } },
+            onSelect = { picked -> update { it.copy(inpaintModel = picked.id) } },
+            onDelete = onDeleteModel,
         )
         Spacer(Modifier.height(4.dp))
         ModelNote(inpainter)
-        ModelStatus(inpainter)
         Spacer(Modifier.height(12.dp))
         Divider()
         Spacer(Modifier.height(10.dp))
@@ -1083,42 +1111,6 @@ private fun ModelNote(choice: ModelChoice) {
             color = colors.mutedForeground,
         )
     }
-}
-
-/** The size of a choice's files, as a suffix for its name; empty when it has none. */
-private fun sizeOf(choice: ModelChoice): String {
-    val bytes = ModelLibrary.entriesNamed(choice.files).sumOf { it.bytes }
-    return if (bytes <= 0) "" else " · " + ModelLibrary.sizeLabel(bytes)
-}
-
-/**
- * Whether this model is on the phone, and how big it is.
- *
- * It reads the catalogue rather than the state the banner uses, so it is right
- * for every entry in the list and not only the selected one, and it watches
- * `ModelLibrary.revision` so a download turns it into "Downloaded" without a
- * trip through Settings.
- */
-@Composable
-private fun ModelStatus(choice: ModelChoice) {
-    val colors = LocalLemon.current
-    val revision by ModelLibrary.revision.collectAsState()
-    val installed = remember(revision, choice) {
-        choice.files.isNotEmpty() && choice.files.all { ModelLibrary.fileFor(it) != null }
-    }
-    val bytes = remember(revision, choice) {
-        ModelLibrary.entriesNamed(choice.files).sumOf { it.bytes }
-    }
-    val label = when {
-        choice.files.isEmpty() -> "In the app · nothing to download"
-        installed -> "Downloaded · " + ModelLibrary.sizeLabel(bytes)
-        else -> "Not downloaded · " + ModelLibrary.sizeLabel(bytes)
-    }
-    Text(
-        label,
-        style = LemonType.tiny,
-        color = if (installed) colors.primary else colors.mutedForeground,
-    )
 }
 
 @Composable

@@ -254,6 +254,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             defaultTextColor = settings.defaultTextColor,
             defaultBorderColor = settings.defaultBorderColor,
             defaultBorderWidth = settings.defaultBorderWidth,
+            defaultFontSize = settings.defaultFontSize,
             minFontSize = settings.minFontSize,
             showTextBorders = settings.showTextBorders,
         cleanupOpacity = settings.cleanupOpacity,
@@ -1374,13 +1375,29 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Switches every textbox in the open project to the default face, in one
-     * undo step. Sizes, colours and positions are untouched; the settings card
-     * asks for confirmation first.
+     * Applies one part of the default text style to every text box in the open
+     * project, in one undo step. The card asks which of the three first, and
+     * each button touches only its own field — a project whose faces are right
+     * but whose sizes are wrong should not have its faces rewritten to fix a
+     * size.
      */
-    fun applyDefaultFontToProject() {
+    fun applyDefaultFontToProject() = applyDefaultToProject("face") { it.copy(font = settings.defaultFont) }
+        .also { ensureFont(settings.defaultFont) }
+
+    fun applyDefaultSizeToProject() = applyDefaultToProject("size") { typography ->
+        val size = settings.defaultFontSize
+        // Auto means "let auto-fit choose again", which is a real thing to
+        // apply: a page of fixed sizes going back to fitting is the undo of
+        // applying a size.
+        if (size <= 0f) typography.copy(autoFit = true)
+        else typography.copy(size = size, autoFit = false)
+    }
+
+    fun applyDefaultBorderToProject() =
+        applyDefaultToProject("border width") { it.copy(strokeWidth = settings.defaultBorderWidth) }
+
+    private fun applyDefaultToProject(what: String, transform: (Typography) -> Typography) {
         val project = _state.value.project ?: return
-        val font = settings.defaultFont
         val count = project.pages.sumOf { it.text.size }
         if (count == 0) {
             _state.value = _state.value.copy(message = "This project has no text boxes yet.")
@@ -1389,17 +1406,33 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         mutateProject { current ->
             current.copy(
                 pages = current.pages.map { page ->
-                    page.copy(
-                        text = page.text.map { layer ->
-                            layer.copy(typography = layer.typography.copy(font = font))
-                        },
-                    )
+                    page.copy(text = page.text.map { layer -> layer.copy(typography = transform(layer.typography)) })
                 },
             )
         }
-        ensureFont(font)
         _state.value = _state.value.copy(
-            message = "Applied ${FontCatalog.label(font)} to ${pluralize(count, "text box", "text boxes")}",
+            message = "Applied the default $what to ${pluralize(count, "text box", "text boxes")}",
+        )
+    }
+
+    /** Every file of [choice] that this install has, removed from the phone. */
+    fun deleteModel(choice: lemon.mtl.ai.ModelChoice) {
+        if (choice.files.isEmpty()) return
+        if (pipelineBusy()) {
+            // A session holds the graph open; deleting the file under it is
+            // safe on Linux but the next open would fail, and a run failing on
+            // a missing model is not a good way to find out.
+            _state.value = _state.value.copy(message = "Stop the run before deleting a model.")
+            return
+        }
+        val freed = ModelLibrary.deleteFiles(choice.files)
+        refreshModelState()
+        _state.value = _state.value.copy(
+            message = if (freed <= 0L) {
+                "${choice.name} was not downloaded."
+            } else {
+                "Deleted ${choice.name} · ${ModelLibrary.sizeLabel(freed)} freed"
+            },
         )
     }
 
@@ -2568,6 +2601,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.defaultBorderWidth != previous.defaultBorderWidth) {
             settings.defaultBorderWidth = next.defaultBorderWidth
+        }
+        if (next.defaultFontSize != previous.defaultFontSize) {
+            settings.defaultFontSize = next.defaultFontSize
         }
         if (next.minFontSize != previous.minFontSize) settings.minFontSize = next.minFontSize
         if (next.showTextBorders != previous.showTextBorders) {
