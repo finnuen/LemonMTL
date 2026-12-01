@@ -216,9 +216,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
     MI-GAN**, and on the dense inset label MI-GAN kept the frame line and the
     screentone around it where LaMa flattened both. On the tall narration box it
     **invented a saturated yellow object** (#EBE136) in the middle of the paper,
-    which LaMa filled with paper. So it is offered, it is not the default, and
-    its note says it can invent content on a large hole. Its weights are MIT; the
-    training data (Places2) is non-commercial research.
+    which LaMa filled with paper. That is what a **photo** inpainter does: MI-GAN
+    is trained on Places2, where a masked patch plausibly holds an object, so
+    filling a hole with "a thing" is the right answer there and the wrong one on
+    blank manga paper. It follows that it is safe where the hole is small enough
+    that only paper and texture are visible, and unsafe on a big one. So it is
+    offered, it is not the default, and its note says it can invent content. Its
+    weights are MIT; the training data (Places2) is non-commercial research.
   - **AOT-GAN is not offered, and the measurement is why.** Qualcomm publishes
     it only as `aotgan-onnx-float.zip` on S3 — a 0.6 MB graph plus a 58 MB
     external `aotgan.data` that has to sit beside it under its own name — and
@@ -1014,11 +1018,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `assets/models/lama_512_int8.onnx` (the fixed-512 export of the desktop
   weights), copies it once into `filesDir` because ORT takes a path, and feeds
   one `[1,4,512,512]` tensor: masked RGB in channels 0-2 (masked pixels zeroed)
-  and the mask in channel 3. The old `lama.tflite` was locked at 128x128 and
-  `resizeInput` was refused, which is why non-flat fills came out as a white
-  smear. Do not reintroduce a smaller tile: 512 is the resolution that makes
-  screentone continue instead of turning white. Region crops are square,
-  `max(512, region)`, pasted back only where the mask is set.
+  and the mask in channel 3. **The asset is INT8 weight-only, not fp16 and not
+  fp32:** 49.4 M of its 51.7 M parameters are stored uint8 and dequantised
+  through 222 `DequantizeLinear` nodes, the other 2.3 M stay float32, and the
+  tensor I/O is float32 — so the compute is float, the memory is a quarter of
+  fp32 (59 MiB). MI-GAN, by contrast, is fp32 weights with uint8 I/O. The old
+  `lama.tflite` was locked at 128x128 and `resizeInput` was refused, which is why
+  non-flat fills came out as a white smear. Do not reintroduce a smaller tile:
+  512 is the resolution that makes screentone continue instead of turning white.
+  Region crops are square, `max(512, region)`, pasted back only where the mask is
+  set.
 - **A text box without an instance mask uses ink.** `TextMask.ink` (and
   `stampBoxInk` for balloon text inside `build`) picks the strokes inside a box:
   the local background is the box border, or for a detected box the ring just

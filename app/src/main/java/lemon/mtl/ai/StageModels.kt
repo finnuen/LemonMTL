@@ -129,8 +129,9 @@ object StageModels {
             name = "MI-GAN 512",
             note = "Trained on Places2 for phones, and about five times faster than LaMa on a " +
                 "page. It keeps a dense box's frame line and the tone around it where LaMa " +
-                "flattens both, but on a large hole it invents content — a coloured object in " +
-                "paper, once measured. Try it on a chapter; it is not the safe default.",
+                "flattens both, but it is a photo inpainter: on a large hole it fills the " +
+                "paper with an object instead of leaving it blank. Try it on a chapter; it is " +
+                "not the safe default.",
             files = listOf("migan.onnx"),
             licence = "Picsart AI Research, MIT (weights); Places2 for training",
         ),
