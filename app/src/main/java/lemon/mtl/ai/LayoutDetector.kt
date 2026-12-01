@@ -1396,14 +1396,17 @@ object TextMask {
             val size = members.size
             val span = maxOf(maxX - minX + 1, maxY - minY + 1)
             if (size < MIN_STROKE_CELLS || span < MIN_STROKE_SPAN) continue
-            // A long, thin component is a drawn line — an arrow shaft, a panel
-            // rule — not lettering. Masking it filled the graphic white, which
-            // is the "smart fill on a non-text area" report. The ratio is 2.5:
-            // 18.jpg's 踏む arrow measures 81x28 cells (2.9) while the glyphs
-            // beside it are 46x24 (1.9), and the old 3.5 test kept the arrow —
-            // every inpaint erased it.
-            val shorter = minOf(maxX - minX + 1, maxY - minY + 1)
-            if (span >= 40 && span * 2 >= shorter * 5) continue
+            // **A long component is not a line.** This used to drop any
+            // component whose span was 2.5 times its short side and at least 40
+            // cells, on the theory that only an arrow shaft or a panel rule is
+            // that shape. A column of vertical lettering is exactly that shape
+            // once the 3×3 average merges its glyphs: on 11.jpg it dropped two
+            // whole columns of a balloon (13x51 and 14x64 cells) and a run of
+            // hand lettering (85x13), so that page came out half erased no
+            // matter which inpainter ran. Drawn lines are already kept out at
+            // page resolution by `withoutThinLines`, which is the filter that
+            // knows what a line looks like (long along one axis, 3-4 px
+            // across). What this one did was throw away text.
             for (index in members) keep[index] = true
         }
 

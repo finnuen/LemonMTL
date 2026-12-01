@@ -1091,14 +1091,21 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the local background is the box border, or for a detected box the ring just
   outside it (a detected box hugs its lettering, so its own border is ink and
   would invert the test); cells whose 3x3 luma differs by more than 32 are ink;
-  components under 10 cells / span 3 are screentone dots and are dropped; a long
-  component whose span is at least 2.5× its short side (and at least 40 px) is a
-  drawn line — an arrow shaft, a rule — and is dropped too, or masking it filled
-  the graphic white. The 2.5 ratio is measured: 18.jpg's 踏む arrow is 81x28
-  cells (2.9) beside a glyph at 46x24 (1.9), and the earlier 3.5 test kept the
-  arrow, so every inpaint erased it; 3.5 → 2.5 dropped the arrow and left the
-  glyphs. A box whose ink fills more than `INK_MAX_FRACTION` (70 %) of itself is
-  a blank patch of tone and falls back to the instance block; the limit was 50 %
+  components under 10 cells / span 3 are screentone dots and are dropped.
+  **No "long thin = a drawn line" test.** Until 1.52 a component whose span was
+  2.5x its short side and at least 40 cells was dropped as an arrow shaft or a
+  panel rule. A column of vertical lettering is exactly that shape once the 3x3
+  average merges its glyphs, so the test threw text away: on 11.jpg's balloon it
+  dropped two whole columns (13x51 and 14x64 cells) and a run of hand lettering
+  (85x13), and the page came out half erased whichever inpainter ran. Drawn
+  lines are kept out by `withoutThinLines` at page resolution instead, which
+  measures what a line is: dark, 64 px long along an axis and at most 4 px
+  across. The trade is recorded: a diagonal arrow inside a box now reaches the
+  model (and the paper fill, when the smart fill is on) instead of being kept.
+  Both pages were measured before and after, and every area that changed is
+  lettering that now comes out.
+  A box whose ink fills more than `INK_MAX_FRACTION` (70 %) of itself is a
+  blank patch of tone and falls back to the instance block; the limit was 50 %
   and 踏む's two dense elements (glyphs plus arrow) tripped it, which painted a
   white rectangle over the dotted tone. What remains is dilated by two half-scale
   pixels. `ink` takes one angle per box and

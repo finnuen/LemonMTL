@@ -8,6 +8,21 @@ below record what changed after it.
 The version number lives in `app/build.gradle.kts` (`appVersion`); `versionCode`
 is derived from it.
 
+## 1.52 - the mask keeps the lettering whole
+
+- **A column of text is no longer dropped as if it were a drawn line.** The mask
+  builder discarded any component that was long and thin (2.5x its short side,
+  40 cells or more) on the theory that only an arrow shaft or a panel rule is
+  that shape. A column of vertical lettering is exactly that shape once the
+  averaging merges its glyphs: on 11.jpg it dropped two entire columns of a
+  balloon and a run of hand lettering, so half of that page came out untouched
+  by any inpainter. Drawn lines are still kept out by the page-scale run filter
+  that measures what a line actually is.
+- Measured on 11.jpg (the balloon, both caption boxes, the tone labels) and on
+  18.jpg (a four-column caption, a dense label over tone, the SFX over leaves):
+  every area that changed is lettering that now comes out, and the line work,
+  frames and tone stay.
+- Detection writes the mask, so re-run **Detection** on a page to pick this up.
 ## 1.51 - the delete button you already have deletes what is ticked
 
 - **No new button.** The delete control in each place has two jobs: nothing
