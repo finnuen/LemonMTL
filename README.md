@@ -2,7 +2,7 @@ Direct download latest
 
 Android        :  https://github.com/finnuen/LemonMTL/releases/latest/download/LemonMTL.apk
 
-What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+What changed since 1.0: [CHANGELOG.md](CHANGELOG.md).
 
 # Lemon MTL for Android
 
