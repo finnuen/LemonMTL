@@ -1,0 +1,93 @@
+package lemon.mtl.ui.settings
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import lemon.mtl.ui.components.LemonTextField
+import lemon.mtl.ui.components.OutlineButton
+
+/**
+ * The translation guidance: the profile button, then the field. No Save.
+ *
+ * The text saves itself: a second after typing stops, so a sentence lands as one
+ * write rather than one per keystroke, and immediately when the editor leaves the
+ * screen - a tab switch, the sheet closing, Back. The profile button flushes
+ * first, because the window behind it switches the file this field is editing.
+ *
+ * One component for both places it appears - Settings → Translation and the run
+ * sheet. Two copies had already drifted: the sheet's was a single-line field.
+ */
+@Composable
+internal fun InstructionsEditor(
+    profile: String,
+    instructions: String,
+    onSave: (String) -> Unit,
+    onOpenProfiles: () -> Unit,
+    modifier: Modifier = Modifier,
+    minHeight: Int = 70,
+) {
+    // Keyed on the profile: switching one replaces the whole editor's state.
+    var draft by remember(profile) { mutableStateOf(instructions) }
+    var saved by remember(profile) { mutableStateOf(instructions) }
+    // The save coming back is not an outside change; a profile switch or an
+    // imported .csv is, and has to replace what is on screen.
+    LaunchedEffect(instructions) {
+        if (instructions != saved) {
+            draft = instructions
+            saved = instructions
+        }
+    }
+    LaunchedEffect(draft) {
+        if (draft == saved) return@LaunchedEffect
+        delay(1_000)
+        if (draft != saved) {
+            saved = draft
+            onSave(draft)
+        }
+    }
+    // Leaving with a pending edit writes it now; the view model drops a write
+    // that changes nothing.
+    val latestDraft = rememberUpdatedState(draft)
+    val latestSave = rememberUpdatedState(onSave)
+    DisposableEffect(Unit) {
+        onDispose { latestSave.value(latestDraft.value) }
+    }
+
+    Column(modifier) {
+        OutlineButton(
+            text = "Instructions profile: $profile",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                // Flush first: the window switches the file under this field.
+                if (draft != saved) {
+                    saved = draft
+                    onSave(draft)
+                }
+                onOpenProfiles()
+            },
+        )
+        Spacer(Modifier.height(6.dp))
+        LemonTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            // Multi-line: the guidance is a few sentences, and a single-line
+            // field hid everything past the first.
+            singleLine = false,
+            minHeight = minHeight,
+            placeholder = "Optional guidance for tone, names, and formatting.",
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}

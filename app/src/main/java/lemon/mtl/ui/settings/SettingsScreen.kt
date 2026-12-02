@@ -118,13 +118,11 @@ fun SettingsScreen(
     var keyDraft by remember(settings.provider, settings.geminiKey) {
         mutableStateOf(settings.geminiKey)
     }
-    var instructionsDraft by remember(settings.instructions) {
-        mutableStateOf(settings.instructions)
-    }
+
     var showUnsaved by remember { mutableStateOf(false) }
     val unsavedKey = keyDraft.cleanCredential() != settings.geminiKey
-    val unsavedInstructions = instructionsDraft != settings.instructions
-    val unsaved = unsavedKey || unsavedInstructions
+    // The instructions save themselves, so only the key can be unsaved.
+    val unsaved = unsavedKey
     fun leave() {
         if (unsaved) showUnsaved = true else onBack()
     }
@@ -435,40 +433,19 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         FieldLabel("Instructions")
                         Spacer(Modifier.height(5.dp))
-                        val instructions = instructionsDraft
-                        // The profiles button names the active one and sits with
-                        // the Save/New pair, above the field, so nothing needs
-                        // scrolling to reach.
-                        OutlineButton(
-                            text = "Instructions profiles: ${settings.instructionProfile}",
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
+                        // One editor for both places: the profile button, then a
+                        // field that saves itself a second after typing stops and
+                        // immediately on the way out.
+                        InstructionsEditor(
+                            profile = settings.instructionProfile,
+                            instructions = settings.instructions,
+                            onSave = { text -> vm.updateSettings { it.copy(instructions = text) } },
+                            onOpenProfiles = {
                                 // A cold start may not have read the folder yet:
                                 // an empty list is not an empty folder.
                                 vm.refreshInstructionProfiles()
                                 showInstructionProfiles = true
                             },
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlineButton("Save instructions", Modifier.weight(1f)) {
-                                vm.updateSettings { it.copy(instructions = instructions) }
-                            }
-                            // Saves what is typed first, so switching to the
-                            // blank profile cannot lose the text on screen.
-                            OutlineButton("New profile", Modifier.weight(1f)) {
-                                vm.updateSettings { it.copy(instructions = instructions) }
-                                vm.newInstructionProfile()
-                            }
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        LemonTextField(
-                            value = instructions,
-                            onValueChange = { instructionsDraft = it },
-                            singleLine = false,
-                            minHeight = 70,
-                            placeholder = "Optional guidance for tone, names, and formatting.",
-                            modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -774,16 +751,10 @@ fun SettingsScreen(
         InstructionProfilesDialog(
             profiles = settings.instructionProfiles,
             active = settings.instructionProfile,
-            onSelect = { name ->
-                // The field is a draft; switching profiles writes it into the
-                // active one first, or it is gone when the new profile is loaded.
-                if (instructionsDraft != settings.instructions) {
-                    vm.updateSettings { it.copy(instructions = instructionsDraft) }
-                }
-                vm.selectInstructionProfile(name)
-            },
+            onSelect = vm::selectInstructionProfile,
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfile,
+            onNew = vm::newInstructionProfile,
             onDismiss = { showInstructionProfiles = false },
         )
     }
@@ -797,9 +768,7 @@ fun SettingsScreen(
                     if (unsavedKey) {
                         Text("· the API key you typed", style = LemonType.small, color = colors.mutedForeground)
                     }
-                    if (unsavedInstructions) {
-                        Text("· the instructions you typed", style = LemonType.small, color = colors.mutedForeground)
-                    }
+
                 }
             },
             confirmButton = {

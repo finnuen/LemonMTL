@@ -72,9 +72,13 @@ and later removed is simply not here. The commit history has the detail.
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
-- **Instructions in the run sheet** - the same four controls as Settings
-  (profiles, Save, New profile, the field), so the guidance can be switched and
-  edited where a run is set up; the profile window is one shared component.
+- **Instructions in the run sheet** - the same editor as Settings (the profile
+  button and the field), so the guidance can be switched and edited where a run
+  is set up; both places share one component, and the sheet's field is finally
+  multi-line like the other.
+- **The instructions save themselves** - no Save button: the text lands a
+  second after typing stops and immediately when you leave the screen, and
+  *+ New profile* moved into the profile window where it belongs.
 - **The profile list is read when the window opens** - a cold start could show
   it empty until a profile was created; the window now re-reads the folder and
   says *Reading profiles…* while it does.

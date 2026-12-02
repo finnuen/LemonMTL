@@ -383,15 +383,18 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Instructions are files, one per profile.** The translation guidance lives in
   `Lemon MTL/Instructions/<profile>.txt` beside the project folders (the private
   copy until file access is granted). `SettingsState.instructionProfile` names
-  the active one and `instructionProfiles` lists the folder; the Save/New
-  buttons sit above the field, the `[Instructions profiles]` button opens the
-  list (switch, rename, delete; the last profile cannot be deleted).
-  "New profile" saves the field first, then starts a blank `Profile N`.
-  **The same editor is in two places** (1.77): Settings → Translation and the
-  run sheet's Output section share `ui/settings/InstructionProfilesDialog.kt`
-  and the same four controls, so a profile made in one appears in the other.
-  The sheet's field is a draft with an explicit Save, and every way out -
-  scrim, Back, either Run - writes it first.
+  the active one and `instructionProfiles` lists the folder. **There is one
+  control above the field - the profile button - and no Save** (1.79):
+  `ui/settings/InstructionsEditor.kt` keeps a draft, saves it a second after
+  typing stops and immediately when it leaves the screen, and flushes it the
+  moment the profile button is pressed, because the window behind it switches
+  the file underneath. **The window holds `[+ New profile]`** (switch, rename,
+  delete; the last profile cannot be deleted), and creating one saves the
+  field into the old profile first.
+  **The same editor is in two places**: Settings → Translation and the run
+  sheet's Output section share `ui/settings/InstructionsEditor.kt` and
+  `InstructionProfilesDialog.kt`, so the two cannot drift - the sheet's copy
+  had been a single-line field, which hid everything past the first line.
   **The list is read when the window opens** (1.78): the names load with the
   instructions at startup, so a dialog opened in the first moments of a cold
   start could show nothing until a profile was created, which refreshed it.

@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
+import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
@@ -49,6 +50,8 @@ internal fun InstructionProfilesDialog(
     onSelect: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
+    /** Starts a blank profile; the editor saves its text into the old one first. */
+    onNew: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -65,6 +68,11 @@ internal fun InstructionProfilesDialog(
                     .heightIn(max = 360.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
+                OutlineButton("+ New profile", Modifier.fillMaxWidth()) {
+                    onNew()
+                    onDismiss()
+                }
+                Spacer(Modifier.height(10.dp))
                 Text(
                     "The active profile is the guidance sent with a translation. Each one is a " +
                         "file in Lemon MTL/Instructions/.",

@@ -42,17 +42,17 @@ import lemon.mtl.domain.RunScope
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
 import lemon.mtl.ui.components.NoOverscroll
+import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.DropdownField
 import lemon.mtl.ui.components.FieldLabel
-import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.ModelPicker
-import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RadioRow
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.settings.InstructionProfilesDialog
+import lemon.mtl.ui.settings.InstructionsEditor
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
@@ -100,27 +100,12 @@ fun InferenceSheet(
     val detectionAllowed = forProjects || state.scope != Scope.SELECTED_TEXT
     val runnableStages = if (forProjects) state.stages else RunScope.stages(state.scope, state.stages)
     val runActive = state.runStatus == RunStatus.RUNNING || state.runStatus == RunStatus.QUEUED
-    // The guidance is a draft with an explicit Save, as in Settings: the
-    // profile buttons act on what is on screen, and every way out of the
-    // sheet writes it first so a dismissal cannot lose it.
-    var instructionsDraft by remember(settings.instructions) {
-        mutableStateOf(settings.instructions)
-    }
     var showInstructionProfiles by remember { mutableStateOf(false) }
-    fun saveInstructions() {
-        if (instructionsDraft != settings.instructions) {
-            vm.updateSettings { it.copy(instructions = instructionsDraft) }
-        }
-    }
-    fun close() {
-        saveInstructions()
-        onDismiss()
-    }
     val canRun = (forProjects || state.runStatus == RunStatus.IDLE) &&
         pagesForScope > 0 && runnableStages.isNotEmpty()
 
     ModalBottomSheet(
-        onDismissRequest = { close() },
+        onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = colors.popover,
     ) {
@@ -206,9 +191,7 @@ fun InferenceSheet(
                     enabled = canRun,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        // The run reads the saved guidance, so a draft typed a
-                        // moment ago has to land before the stages start.
-                        close()
+                        onDismiss()
                         if (forProjects) onRun?.invoke() else vm.run()
                     },
                 )
@@ -297,37 +280,18 @@ fun InferenceSheet(
                 Spacer(Modifier.height(10.dp))
                 FieldLabel("Instructions")
                 Spacer(Modifier.height(5.dp))
-                // The profiles button names the active one and sits with the
-                // Save/New pair, above the field, exactly as in Settings →
-                // Translation - one editor, two places to reach it.
-                OutlineButton(
-                    text = "Instructions profiles: ${settings.instructionProfile}",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
+                // The same editor as Settings → Translation: profile button,
+                // then a field that saves itself a second after typing stops.
+                InstructionsEditor(
+                    profile = settings.instructionProfile,
+                    instructions = settings.instructions,
+                    onSave = { text -> vm.updateSettings { it.copy(instructions = text) } },
+                    onOpenProfiles = {
                         // An empty list means the folder has not been read yet,
                         // not that there are no profiles.
                         vm.refreshInstructionProfiles()
                         showInstructionProfiles = true
                     },
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlineButton("Save instructions", Modifier.weight(1f)) {
-                        saveInstructions()
-                    }
-                    // Saves what is typed first, so switching to the blank
-                    // profile cannot lose the text on screen.
-                    OutlineButton("New profile", Modifier.weight(1f)) {
-                        saveInstructions()
-                        vm.newInstructionProfile()
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                LemonTextField(
-                    value = instructionsDraft,
-                    onValueChange = { instructionsDraft = it },
-                    placeholder = "Optional guidance for tone, names, and formatting.",
-                    modifier = Modifier.fillMaxWidth(),
                     minHeight = 64,
                 )
                 Spacer(Modifier.height(28.dp))
@@ -339,14 +303,10 @@ fun InferenceSheet(
         InstructionProfilesDialog(
             profiles = settings.instructionProfiles,
             active = settings.instructionProfile,
-            onSelect = { name ->
-                // The draft belongs to the profile it was typed in; write it
-                // there before the new one loads.
-                saveInstructions()
-                vm.selectInstructionProfile(name)
-            },
+            onSelect = vm::selectInstructionProfile,
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfile,
+            onNew = vm::newInstructionProfile,
             onDismiss = { showInstructionProfiles = false },
         )
     }
