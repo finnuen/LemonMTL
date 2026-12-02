@@ -32,9 +32,9 @@ For each page, in koharu's stage order:
    is the default); Japanese only.
 3. **Translation** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI,
    Together, OpenCode Go, DeepL or any OpenAI-compatible endpoint translates
-   every selected
-   page in **one request**, in reading order - a ten-page chapter costs one
-   call, not ten.
+   **one page per request**, in reading order, so a slow answer or a dropped
+   connection costs that page and no more. A whole project in one go goes out
+   as a `.csv` and comes back the same way (OCR texts, then import).
 4. **Inpainting** — smart fill clears ordinary balloons and text on a plain or
    smoothly shaded background with no model at all — one colour, a flat paper,
    or a fitted plane that Telea rebuilds — then LaMa Manga redraws only the tone

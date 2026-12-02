@@ -293,7 +293,7 @@ class Pipeline(
         onPageUpdated: (page: Page, stage: Stage, previous: Page?) -> Unit = { _, _, _ -> },
         /**
          * Called where the run may stop safely — before each page and before the
-         * batched translation. Suspends while the run is paused; the native
+         * translation pass. Suspends while the run is paused; the native
          * engines are never held across it.
          */
         onPausePoint: suspend () -> Unit = {},
@@ -302,9 +302,9 @@ class Pipeline(
         var current = project
         val ordered = pages.sortedBy { page -> project.pages.indexOfFirst { it.id == page.id } }
         // A page is one unit of the strip; each selected stage gets an equal
-        // share of it, and the batched translation request keeps the tail so
-        // the bar does not climb to 100 % at the end of detection and drop to 0
-        // for OCR. A translation-only run owns the whole bar.
+        // share of it, and the translation pass keeps the tail so the bar does
+        // not climb to 100 % at the end of detection and drop to 0 for OCR. A
+        // translation-only run owns the whole bar.
         val pageStages = Stage.values().filter { it in stages && it != Stage.TRANSLATION }
         val translating = Stage.TRANSLATION in stages
         val tail = when {
@@ -400,10 +400,10 @@ class Pipeline(
             }
         }
 
-        // Translation waits until every page has its OCR text, then goes out as
-        // one request for the whole batch. A provider counts requests, not
-        // segments, so a free tier with a few requests a minute should not
-        // spend one per page on a chapter.
+        // Translation waits until every page has its OCR text, then goes out one
+        // page per request: a provider counts requests, so a chapter costs one
+        // per page now - the price of an answer that fits the read timeout and
+        // an output ceiling, and of a failure that costs one page.
         if (Stage.TRANSLATION in stages && !isCancelled()) {
             onPausePoint()
             val targets = ordered.mapNotNull { page -> current.pages.firstOrNull { it.id == page.id } }
@@ -646,22 +646,24 @@ class Pipeline(
     }
 
     /**
-     * Translates every targeted segment in [pages] in chunks of
-     * [TRANSLATE_CHUNK] and writes the answers back in the same order.
+     * Translates every targeted segment in [pages], **one page per request**,
+     * and writes the answers back in the same order.
      *
      * The queue is built page by page in project order and consumed the same
      * way, so a provider that returns a reordered or short array cannot move a
-     * translation onto another box. The page image is only attached for a
-     * one-page batch: the translator takes a single image, and the prompt only
-     * promises one when it is passed.
+     * translation onto another box. A page is the largest unit a request may
+     * carry: a chapter batched into one request was measured never to come back
+     * inside the read timeout, and a single answer for a whole project also
+     * risks the provider's output ceiling. Handing a whole project to a chatbot
+     * in one go is the .csv export's job, not this client's.
      */
     /**
      * What a translation batch produced, and what stopped it.
      *
-     * [translated] is the pages whose answer really arrived; a chunk that died
-     * leaves its pages out, so the caller can save the rest and let a resume
-     * pick the others up. [failure] is what the run has to report, or null when
-     * every chunk landed.
+     * [translated] is the pages whose answer really arrived; a request that died
+     * leaves its page out, so the caller can save the rest and let a resume pick
+     * the others up. [failure] is what the run has to report, or null when every
+     * page landed.
      */
     private data class TranslationResult(
         val project: Project,
@@ -688,50 +690,41 @@ class Pipeline(
         val ordered = pages.sortedBy { candidate ->
             project.pages.indexOfFirst { page -> page.id == candidate.id }
         }
-        val targets = ArrayList<Triple<String, String, String>>()
+
+        // One request per page, in project order: its boxes are read and
+        // written together, so the answer's order is the page's own.
+        val batches = ArrayList<Pair<Page, List<Triple<String, String, String>>>>()
         for (page in ordered) {
-            for (layer in page.text) {
-                if (layer.source.isNotBlank() && (ids == null || layer.id in ids)) {
-                    targets += Triple(page.id, layer.id, layer.source)
-                }
-            }
+            val segments = page.text
+                .filter { it.source.isNotBlank() && (ids == null || it.id in ids) }
+                .map { Triple(page.id, it.id, it.source) }
+            if (segments.isNotEmpty()) batches += page to segments
         }
-        if (targets.isEmpty()) return TranslationResult(project)
-        // One request for a whole chapter exceeded the 90 s read timeout on aoi
-        // 3: the provider answered 11 segments in 6 s and 25 in 33 s, so 179
-        // segments (one request) never came back. Chunks keep every call inside
-        // the timeout, and a chunk that fails names its size instead of losing
-        // the whole chapter.
-        val chunks = targets.chunked(TRANSLATE_CHUNK)
+        if (batches.isEmpty()) return TranslationResult(project)
+        val targets = batches.sumOf { it.second.size }
         PipelineLog.line(
-            "translate: ${targets.size} segment(s) from ${ordered.size} page(s) " +
-                "in ${chunks.size} request(s)",
+            "translate: $targets segment(s) from ${batches.size} page(s) " +
+                "in ${batches.size} request(s), one page each",
         )
 
-        // Only the Gemini client takes an image. Decoding a whole page for a
-        // chat provider was wasted memory: ChatTranslator ignores the argument.
-        val pageImage = if (Providers.kindOf(provider) == Provider.Kind.GEMINI &&
-            settings.sendPageImage && ordered.size == 1
-        ) {
-            projects.pageBitmap(projectId, ordered.first())
-        } else {
-            null
-        }
-        // The strip names what is happening in each chunk: the call goes out,
-        // the provider works, the answers are written back.
-        val pagesLabel = if (ordered.size == 1) ordered.first().label else "${ordered.size} pages"
+        // Only the Gemini client takes an image, and every request is one page
+        // now, so each page carries its own instead of one standing in for a
+        // batch.
+        val withImage = Providers.kindOf(provider) == Provider.Kind.GEMINI &&
+            settings.sendPageImage
         var updated = project
         var applied = 0
         val translated = HashSet<String>()
         var failure: String? = null
-        for ((index, chunk) in chunks.withIndex()) {
-            val share = 0.05f + 0.75f * index / chunks.size
-            onProgress("Sending to $providerName (${index + 1}/${chunks.size})", share)
-            onProgress("Translating $pagesLabel (${index + 1}/${chunks.size})", share + 0.01f)
-            // A chapter is a dozen requests over ten minutes on a phone, and one
-            // of them dying to a dropped connection must cost that chunk, not the
+        for ((index, batch) in batches.withIndex()) {
+            val (page, chunk) = batch
+            val share = 0.05f + 0.75f * index / batches.size
+            onProgress("Sending to $providerName (${index + 1}/${batches.size})", share)
+            onProgress("Translating ${page.label} (${index + 1}/${batches.size})", share + 0.01f)
+            val pageImage = if (withImage) projects.pageBitmap(projectId, page) else null
+            // A page dying to a dropped connection must cost that page, not the
             // chapter: the 1.72 log ends with 'Software caused connection abort'
-            // seven minutes in, with ten chunks already paid for.
+            // seven minutes in, with ten requests already paid for.
             var attempt = 0
             var answer: List<String>? = null
             var lastError: Throwable? = null
@@ -752,11 +745,11 @@ class Pipeline(
                     lastError = error
                     if (!isTransientTranslationFailure(error) || attempt >= TRANSLATE_ATTEMPTS) break
                     PipelineLog.line(
-                        "translate: request ${index + 1}/${chunks.size} failed " +
+                        "translate: ${page.label} failed " +
                             "(${error.message?.take(160)}); retrying",
                     )
                     onProgress(
-                        "Retrying $providerName (${index + 1}/${chunks.size})",
+                        "Retrying $providerName (${index + 1}/${batches.size})",
                         share,
                     )
                     delay(TRANSLATE_RETRY_MS * attempt)
@@ -765,10 +758,10 @@ class Pipeline(
             val translations = answer
             if (translations == null) {
                 val reason = lastError?.message?.take(200) ?: "no answer"
-                failure = "Translation stopped at request ${index + 1} of ${chunks.size} " +
-                    "($reason). The ${translated.size} page(s) translated so far are saved; " +
-                    "run again to finish the rest."
-                PipelineLog.line("translate: request ${index + 1}/${chunks.size} gave up: $reason")
+                failure = "Translation stopped at ${page.label} ($reason). The " +
+                    "${translated.size} page(s) translated so far are saved; run again " +
+                    "to finish the rest."
+                PipelineLog.line("translate: ${page.label} gave up: $reason")
                 break
             }
             // One answer per segment, or nothing: a short array used to put the
@@ -776,9 +769,9 @@ class Pipeline(
             // not; an extra one would shift every following line.
             if (translations.size != chunk.size) {
                 failure = "The translator returned ${translations.size} segment(s) for " +
-                    "${chunk.size} in request ${index + 1} of ${chunks.size}; that request " +
-                    "was not applied, and the ${translated.size} page(s) before it are saved."
-                PipelineLog.line("translate: request ${index + 1} answered ${translations.size}/${chunk.size}")
+                    "${chunk.size} on ${page.label}; that page was not applied, and " +
+                    "the ${translated.size} page(s) before it are saved."
+                PipelineLog.line("translate: ${page.label} answered ${translations.size}/${chunk.size}")
                 break
             }
             for ((slot, target) in chunk.withIndex()) {
@@ -788,24 +781,23 @@ class Pipeline(
                 applied++
             }
             onProgress(
-                "Applied $applied/${targets.size}",
-                0.05f + 0.75f * (index + 1) / chunks.size,
+                "Applied $applied/$targets",
+                0.05f + 0.75f * (index + 1) / batches.size,
             )
         }
-        // Mark every page that received a translation, and only those: a page in
-        // a failed chunk stays unfinished so the resume picks it up.
+        // Mark every page that received a translation, and only those: a page
+        // whose request failed stays unfinished so the resume picks it up.
         updated = updated.copy(
             pages = updated.pages.map { page ->
                 if (page.id in translated) page.copy(status = PageStatus.TRANSLATED) else page
             },
         )
         onProgress(
-            if (failure == null) "Applied to $pagesLabel" else "Applied $applied of ${targets.size}",
+            if (failure == null) "Applied to ${batches.size} page(s)" else "Applied $applied of $targets",
             1f,
         )
         return TranslationResult(updated, translated, failure)
     }
-
 
 
     /** One layer's translation, over the project as it stands now. */
@@ -1001,8 +993,7 @@ class Pipeline(
          * 90 s read timeout, so the batch is split and each call stays well
          * inside it.
          */
-        private const val TRANSLATE_CHUNK = 30
-
+        
 /**
  * A chunk that fails on the network gets two more tries before the batch
  * stops: three attempts, two seconds then four.

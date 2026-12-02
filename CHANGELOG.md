@@ -45,9 +45,10 @@ and later removed is simply not here. The commit history has the detail.
 - **Eleven translation providers** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq,
   Mistral, xAI, Together, OpenCode Go and DeepL, each with its own key, model
   and favourites.
-- **Translation is batched per project** - thirty segments a request, so a
-  chapter costs a few calls instead of one per page, and an answer with the
-  wrong number of lines fails by name instead of filling in the source.
+- **Translation is one page per request** - each page's segments go out
+  together and its answer is written back before the next page starts, so a
+  slow or dropped call costs that page and no more; the .csv export is the
+  way to hand a whole project over in one go.
 - **Inpainting is the model's job** - every masked pixel goes to LaMa Manga or
   Hayai Inpaint Nano; nothing in between touches the page.
 - **Stages run alone or together** - a run with both translation and inpainting
@@ -72,9 +73,9 @@ and later removed is simply not here. The commit history has the detail.
   over the bottom of the canvas, showing the same 80 % the brush strip edits and
   previewing it on the page without moving it; a tap closes the row, and with
   it closed a tap still hides and shows the page.
-- **A translation that dies no longer costs the chapter** - a chunk that fails
-  on the network is retried twice, and the chunks that landed are saved; a
-  batch that still fails says which request stopped it and how many pages are
+- **A translation that dies no longer costs the chapter** - a page whose
+  request fails on the network is retried twice, and the pages that landed are
+  saved; a run that still fails says which page stopped it and how many are
   done, so Resume finishes the rest instead of redoing all of it.
 - **Tapping another box while editing moves the editor to it** - the tap is
   judged where the finger lifts, so a near-miss on the neighbouring box no

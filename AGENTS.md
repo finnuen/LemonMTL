@@ -691,20 +691,20 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   still drives the notification, and a stage change snaps the strip down. Do not
   move the smoothing into the view model or the run will report fake progress to
   everything else.
-- **Translation is batched, in chunks.** `Pipeline.run` finishes detection, OCR
-  and inpainting for every page, then calls `translatePages` with the whole
-  target, split back by page and layer in the order the sources were queued.
-  The queue is sent in chunks of 30 segments (`TRANSLATE_CHUNK`), not as one
-  request: a 33-page chapter is 196 segments, and one request for all of them
-  ran past the provider's 90 s read timeout without an answer. Measured on
-  OpenCode Go: 11 segments in 6 s, 25 in 33 s, 30 with the app's prompt in 62 s
-  — so a chunk stays well inside the 180 s read timeout (`ChatTranslator`) and
-  a failure names its chunk instead of losing the chapter. The page image is
-  attached only for a one-page batch (the translator takes one image). Keep the
-  stage out of the per-page loop, or a chapter costs one request per page and a
-  free tier runs dry. A single page is one request. Each chunk reports
-  **Sending to <provider> (i/n)**, **Translating N pages (i/n)** and
-  **Applied x/y**, so the strip moves while the provider works.
+- **Translation is one page per request.** `Pipeline.run` finishes detection,
+  OCR and inpainting for every page, then calls `translatePages`, which sends
+  each page's segments as its own request, in project order, and writes the
+  answers back by page and layer. Nothing larger is allowed: a whole project
+  in one request (342 segments from 38 pages, measured) ran past the read
+  timeout without an answer, and a single completion that long also risks the
+  provider's output ceiling - two full-project runs failed that way. A page's
+  own segments were measured at 11 in 6 s and 25 in 33 s on OpenCode Go, 30 in
+  62 s with the app's prompt, so each request sits inside the 180 s read
+  timeout (`ChatTranslator`). **Handing a whole project over in one go is the
+  .csv export's job** (`export/TranslationCsv`), not the pipeline's; do not
+  reintroduce a cross-page batch here. Each request reports **Sending to
+  <provider> (i/n)**, **Translating <page> (i/n)** and **Applied x/y**, so the
+  strip moves while the provider works.
   **Translation runs before inpainting when both are selected.** Inpainting is
   the long stage, so the chapter's words are saved first and a run stopped in the
   middle keeps them: detect and read every page, translate the batch, then fill
@@ -712,20 +712,20 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   phases onto fixed shares of the bar (0-25 % detect, 25-40 % read, 40-55 %
   translate, 55-100 % fill) so it never goes backwards. A run with one of the two
   keeps the old per-page order.
-  **A chunk that dies costs that chunk, not the chapter.** A failed request is
+  **A page that dies costs that page, not the chapter.** A failed request is
   retried twice (2 s then 4 s) when it looks like the network - an I/O failure
   such as `Software caused connection abort`, a 408, a 429 or a 5xx; a 400 or a
-  401 goes straight to the report (`ai/TransientFailures.kt`). The answer to
-  each chunk is applied as it arrives, and the caller commits **only the pages
+  401 goes straight to the report (`ai/TransientFailures.kt`). Each page's
+  answer is applied as it arrives, and the caller commits **only the pages
   whose translation really arrived** (`TranslationResult.translated`), so a
-  batch that stops at request 7 of 12 leaves the first six chunks on disk and
-  the run fails with *"stopped at request 7 of 12 (…), the N pages translated
-  so far are saved"*; the rest stay unfinished for Resume. Before 1.73 the
-  whole batch was returned in one piece, so one dropped connection threw away
-  ten minutes of paid requests (the 1.72 log: 38 pages, 12 requests, seven
-  minutes in, `Software caused connection abort`).
+  batch that stops at page 7 of 12 leaves the first six on disk and the run
+  fails with *"Translation stopped at <page> (…). The N page(s) translated so
+  far are saved; run again to finish the rest."*; the rest stay unfinished for
+  Resume. Before 1.73 the whole batch was returned in one piece, so one
+  dropped connection threw away ten minutes of paid requests (the 1.72 log:
+  38 pages, 12 requests, seven minutes in, `Software caused connection abort`).
   **A short answer is an error.** When the provider returns a number of strings
-  different from the segments sent, that chunk fails with both counts; it used
+  different from the segments sent, that page fails with both counts; it used
   to put the source text into the translation, which looked translated and was
   not. A failed run logs `run failed: …` through `PipelineLog` before the
   banner, so the reason survives in logcat after the banner fades.

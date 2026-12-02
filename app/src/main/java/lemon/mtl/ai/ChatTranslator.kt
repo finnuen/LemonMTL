@@ -170,8 +170,8 @@ class ChatTranslator(
          * of a minute thinking before it writes the array — measured 26 s for
          * eleven lines on Hy4 flash Free, and 62 s for thirty lines on
          * deepseek-v4.1-flash. The old 20 s read cut that answer off mid-flight,
-         * and 90 s failed a slower chunk of a chapter; the read waits three
-         * minutes, which a 30-segment chunk should never need.
+         * and 90 s failed a slower page; the read waits three minutes, which
+         * one page's segments should never need.
          */
         const val READ_TIMEOUT_MS = 180_000
         val USER_AGENT = "LemonMTL/${lemon.mtl.BuildConfig.VERSION_NAME}"
