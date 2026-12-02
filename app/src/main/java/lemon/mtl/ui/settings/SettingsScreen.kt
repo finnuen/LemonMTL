@@ -112,9 +112,6 @@ fun SettingsScreen(
     ) { uris -> if (uris.isNotEmpty()) vm.importLocalFonts(uris) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var showInstructionProfiles by remember { mutableStateOf(false) }
-    var pendingProfileRename by remember { mutableStateOf<String?>(null) }
-    var pendingProfileDelete by remember { mutableStateOf<String?>(null) }
-    var profileNameDraft by remember { mutableStateOf("") }
     // The API key and the instructions are drafts until their Save button is
     // pressed. They live here, not inside a tab, so switching tabs does not
     // drop them; leaving Settings asks before discarding them.
@@ -769,125 +766,22 @@ fun SettingsScreen(
     }
 
     if (showInstructionProfiles) {
-        AlertDialog(
-            onDismissRequest = { showInstructionProfiles = false },
-            title = { Text("Instructions profiles", style = LemonType.heading) },
-            text = {
-                Column(
-                    Modifier
-                        .heightIn(max = 360.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    Text(
-                        "The active profile is the guidance sent with a translation. Each one is a " +
-                            "file in Lemon MTL/Instructions/.",
-                        style = LemonType.small,
-                        color = colors.mutedForeground,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    settings.instructionProfiles.forEach { name ->
-                        val active = name == settings.instructionProfile
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (active) colors.accent.copy(alpha = 0.18f)
-                                    else androidx.compose.ui.graphics.Color.Transparent,
-                                )
-                                .clickable {
-                                    // The field is a draft; switching profiles
-                                    // writes it into the active one first, or it is
-                                    // gone when the new profile is loaded.
-                                    if (instructionsDraft != settings.instructions) {
-                                        vm.updateSettings { it.copy(instructions = instructionsDraft) }
-                                    }
-                                    vm.selectInstructionProfile(name)
-                                    showInstructionProfiles = false
-                                }
-                                .padding(start = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                name,
-                                style = LemonType.body,
-                                color = if (active) colors.primary else colors.foreground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            GhostIconButton(Icons.Filled.Edit, "Rename profile", size = 32) {
-                                profileNameDraft = name
-                                pendingProfileRename = name
-                            }
-                            GhostIconButton(
-                                Icons.Filled.Delete,
-                                "Delete profile",
-                                size = 32,
-                                enabled = settings.instructionProfiles.size > 1,
-                            ) { pendingProfileDelete = name }
-                        }
-                    }
+        InstructionProfilesDialog(
+            profiles = settings.instructionProfiles,
+            active = settings.instructionProfile,
+            onSelect = { name ->
+                // The field is a draft; switching profiles writes it into the
+                // active one first, or it is gone when the new profile is loaded.
+                if (instructionsDraft != settings.instructions) {
+                    vm.updateSettings { it.copy(instructions = instructionsDraft) }
                 }
+                vm.selectInstructionProfile(name)
             },
-            confirmButton = {
-                TextButton(onClick = { showInstructionProfiles = false }) { Text("Close") }
-            },
-            containerColor = colors.popover,
+            onRename = vm::renameInstructionProfile,
+            onDelete = vm::deleteInstructionProfile,
+            onDismiss = { showInstructionProfiles = false },
         )
     }
-
-    pendingProfileRename?.let { from ->
-        AlertDialog(
-            onDismissRequest = { pendingProfileRename = null },
-            title = { Text("Rename profile", style = LemonType.heading) },
-            text = {
-                LemonTextField(
-                    value = profileNameDraft,
-                    onValueChange = { profileNameDraft = it },
-                    placeholder = "Profile name",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = profileNameDraft.isNotBlank() && profileNameDraft.trim() != from,
-                    onClick = {
-                        vm.renameInstructionProfile(from, profileNameDraft)
-                        pendingProfileRename = null
-                    },
-                ) { Text("Rename", color = colors.primary) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingProfileRename = null }) { Text("Cancel") }
-            },
-            containerColor = colors.popover,
-        )
-    }
-
-    pendingProfileDelete?.let { name ->
-        AlertDialog(
-            onDismissRequest = { pendingProfileDelete = null },
-            title = { Text("Delete profile?", style = LemonType.heading) },
-            text = {
-                Text(
-                    "“$name” and its guidance file will be removed. This cannot be undone.",
-                    style = LemonType.body,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.deleteInstructionProfile(name)
-                    pendingProfileDelete = null
-                }) { Text("Delete profile", color = colors.destructive) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingProfileDelete = null }) { Text("Cancel") }
-            },
-            containerColor = colors.popover,
-        )
-    }
-
     if (showUnsaved) {
         AlertDialog(
             onDismissRequest = { showUnsaved = false },
