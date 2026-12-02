@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.Languages
+import lemon.mtl.ai.Providers
 import lemon.mtl.domain.RunScope
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
@@ -224,6 +225,33 @@ fun InferenceSheet(
                 )
 
                 Spacer(Modifier.height(10.dp))
+                // Only a service with a key is offered: a provider listed here
+                // is one the run can actually reach.
+                FieldLabel("Translator")
+                Spacer(Modifier.height(5.dp))
+                val translators = vm.providersWithKey()
+                if (translators.isEmpty()) {
+                    Text(
+                        "No API key yet. Add one in Settings → Provider.",
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                    )
+                } else {
+                    DropdownField(
+                        value = Providers.labelOf(settings.provider, settings.customEndpoints),
+                        options = translators.map {
+                            it to Providers.labelOf(it, settings.customEndpoints)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        onSelect = { id ->
+                            // One provider setting, shared with Settings: switching
+                            // here reloads that service's model, list and key.
+                            if (id != settings.provider) vm.setProvider(id)
+                        },
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
                 FieldLabel("Translator model")
                 Spacer(Modifier.height(5.dp))
                 ModelPicker(
@@ -236,7 +264,7 @@ fun InferenceSheet(
                     onRefresh = { vm.listModels { _, _ -> } },
                 )
                 Text(
-                    "The list comes from the provider in Settings → Provider.",
+                    "The list comes from the translator chosen above.",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(top = 6.dp),

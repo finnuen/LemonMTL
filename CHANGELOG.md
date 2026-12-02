@@ -37,6 +37,9 @@ and later removed is simply not here. The commit history has the detail.
   Japanese only), or PaddleOCR PP-OCRv6 finds and reads lines in two sizes,
   small and medium: Chinese, Japanese, English and 46 Latin-script languages.
   Its 6 MB tier is not offered: it has no kana at all.
+- **The run sheet picks the translator** - a provider dropdown between the
+  target language and the model, listing only services that have a key (a
+  custom endpoint with a base URL counts), so what it offers is what can run.
 - **Any number of custom endpoints** - created from the provider window's
   *+ Custom endpoint*, each with its own base URL, key, model and favourites,
   and each renameable and deletable; the list is favourites first, then the

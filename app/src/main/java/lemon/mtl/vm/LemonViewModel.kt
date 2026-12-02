@@ -931,6 +931,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The base URL stored for any provider id; the picker shows each one. */
     fun providerBaseUrl(id: String): String = settings.base(id)
 
+    /**
+     * The provider ids that can translate right now: the shipped services that
+     * have a key, and custom endpoints with a key *or* a base URL (a local
+     * server needs none). The run sheet lists only these, so it cannot offer a
+     * service whose key is empty and then fail on the first page.
+     */
+    fun providersWithKey(): List<String> {
+        val custom = _settings.value.customEndpoints
+        val presets = Provider.entries
+            .filter { it != Provider.CUSTOM }
+            .map { it.id }
+            .filter { settings.key(it).isNotBlank() }
+        val endpoints = custom
+            .map { it.id }
+            .filter { settings.key(it).isNotBlank() || settings.base(it).isNotBlank() }
+        return presets + endpoints
+    }
+
     /** The name the UI and the run messages use for a provider id. */
     private fun providerLabel(id: String): String =
         Providers.labelOf(id, _settings.value.customEndpoints)

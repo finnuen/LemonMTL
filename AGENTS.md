@@ -1368,6 +1368,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   **A model can be typed** in the model window (`Use "<what you typed>"`),
   which is the only way to name a model on an endpoint whose `/models` is
   empty or unreachable.
+  **The run sheet picks the translator too** (1.76): between the target
+  language and the model row, listing only providers that can actually
+  translate - a shipped service with a key, or a custom endpoint with a key *or*
+  a base URL (`vm.providersWithKey`). A service with an empty key is not a
+  choice there, so the sheet cannot offer one that would fail on the first
+  page. Choosing one switches the shared provider setting, which reloads that
+  service's model, list and key.
   Every client implements `Translator` (`translate`/`listModels`/`test`).
   Keys, models, base URL and favourites are stored **per provider id**
   (`key_<id>`, `model_<id>`, `models_<id>`, `base_<id>`, `fav_models_<id>`;
