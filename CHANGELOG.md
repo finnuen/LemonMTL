@@ -68,13 +68,14 @@ and later removed is simply not here. The commit history has the detail.
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
-- **A trash beside Run deletes the selected box** - tap it and undo brings it
-  back; it is dimmed with nothing selected, and the eraser's double tap stays
-  as the shortcut.
+- **A trash beside Run deletes the selected box** - the Run button's shorter red
+  neighbour, dimmed with nothing selected; tap it and undo brings the box back,
+  and the eraser's double tap stays as the shortcut.
 - **The eraser deletes a text box** - double tap it with the eraser in hand,
   which is quicker than holding for the menu.
 - **A white brush leaves a visible trail** - the live stroke gets a hairline
-  dark edge, so covering lettering on white paper shows where the brush is.
+  dark edge, so covering lettering on white paper shows where the brush is, and
+  the brush loupe draws the stroke as it is made instead of the page as it was.
 - **A page moves by number** - the row menu's *Move…* takes a destination
   position, so an imported page at the end of a chapter no longer has to be
   walked into place one Move up at a time.

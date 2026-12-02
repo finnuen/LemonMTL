@@ -13,7 +13,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlin.math.min
+import lemon.mtl.model.Box
 import lemon.mtl.ui.theme.LemonColors
+import lemon.mtl.vm.Tool
 
 /** How much the loupe magnifies what is on screen. */
 private const val LOUPE_ZOOM = 3f
@@ -25,6 +27,23 @@ private const val BRUSH_LOUPE_ZOOM = 2.5f
 
 /** Clear space between the brush's edge and the loupe's, in canvas pixels. */
 private const val BRUSH_LOUPE_GAP = 48f
+
+/**
+ * The stroke being made, for the loupe to draw over its sample.
+ *
+ * The loupe magnifies the composite, and the composite is repainted on
+ * release - so without this a line being erased still shows in the glass
+ * while the canvas below already has it gone.
+ */
+data class LiveStroke(
+    val boxes: List<Pair<Box, Float>>,
+    val tool: Tool,
+    val brushColor: Long,
+    /** The remove brush's highlighter, matching the canvas preview. */
+    val highlight: Color,
+    /** The page without its cleanup overlay, for the eraser's reveal. */
+    val artwork: ImageBitmap?,
+)
 
 /**
  * The brush-side loupe, built like the eyedropper's: a magnified disc **above**
@@ -46,6 +65,7 @@ fun DrawScope.drawBrushLoupe(
     pageScale: Float,
     brushRadius: Float,
     colors: LemonColors,
+    live: LiveStroke? = null,
 ) {
     if (pageScale <= 0f) return
     val maxRadius = min(size.width, size.height) * 0.45f
@@ -65,19 +85,64 @@ fun DrawScope.drawBrushLoupe(
     }
     val half = (outer / (BRUSH_LOUPE_ZOOM * pageScale)).coerceAtLeast(1f)
     val span = (half * 2f).toInt().coerceAtLeast(1)
+    val dstOffset = IntOffset((center.x - outer).toInt(), (center.y - outer).toInt())
+    val dstSize = IntSize((outer * 2f).toInt(), (outer * 2f).toInt())
+    var sx = 0
+    var sy = 0
+    if (image != null) {
+        sx = (pagePoint.x - half).toInt().coerceIn(0, (image.width - span).coerceAtLeast(0))
+        sy = (pagePoint.y - half).toInt().coerceIn(0, (image.height - span).coerceAtLeast(0))
+    }
+    // Screen pixels per page pixel inside the disc, for the live stroke.
+    val perPage = (outer * 2f) / span.coerceAtLeast(1)
     clipPath(disc) {
         drawCircle(colors.canvas, outer, center)
         if (image != null) {
-            val sx = (pagePoint.x - half).toInt().coerceIn(0, (image.width - span).coerceAtLeast(0))
-            val sy = (pagePoint.y - half).toInt().coerceIn(0, (image.height - span).coerceAtLeast(0))
             drawImage(
                 image = image,
                 srcOffset = IntOffset(sx, sy),
                 srcSize = IntSize(span, span),
-                dstOffset = IntOffset((center.x - outer).toInt(), (center.y - outer).toInt()),
-                dstSize = IntSize((outer * 2f).toInt(), (outer * 2f).toInt()),
+                dstOffset = dstOffset,
+                dstSize = dstSize,
                 filterQuality = FilterQuality.None,
             )
+            // The stroke so far, in the same magnified space: erased lettering
+            // disappears from the glass as it disappears from the page.
+            val stroke = live
+            if (stroke != null && stroke.boxes.isNotEmpty()) {
+                val path = Path()
+                for ((box, _) in stroke.boxes) {
+                    path.addOval(
+                        Rect(
+                            dstOffset.x + (box.left - sx) * perPage,
+                            dstOffset.y + (box.top - sy) * perPage,
+                            dstOffset.x + (box.right - sx) * perPage,
+                            dstOffset.y + (box.bottom - sy) * perPage,
+                        ),
+                    )
+                }
+                when (stroke.tool) {
+                    Tool.ERASER -> stroke.artwork?.let { art ->
+                        clipPath(path) {
+                            drawImage(
+                                image = art,
+                                srcOffset = IntOffset(sx, sy),
+                                srcSize = IntSize(span, span),
+                                dstOffset = dstOffset,
+                                dstSize = dstSize,
+                                filterQuality = FilterQuality.None,
+                            )
+                        }
+                    }
+
+                    Tool.REMOVE -> {
+                        drawPath(path, stroke.highlight.copy(alpha = 0.35f))
+                        drawPath(path, stroke.highlight.copy(alpha = 0.9f), style = Stroke(1.5f))
+                    }
+
+                    else -> drawPath(path, Color(stroke.brushColor))
+                }
+            }
         }
     }
     // The loupe itself: a dark under-stroke and a white over-stroke, so the

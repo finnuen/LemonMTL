@@ -626,14 +626,13 @@ private fun RunBar(
         Spacer(Modifier.weight(1f))
         // Deleting a box is a button, not a gesture: tap, double tap and
         // long press already mean select, edit and menu, and a hidden delete
-        // in that set is a trap. Dimmed with nothing selected.
-        GhostIconButton(
-            icon = Icons.Filled.Delete,
-            contentDescription = "Delete the selected text boxes",
+        // in that set is a trap. Styled as the Run button's shorter neighbour,
+        // in the destructive colour, and dimmed with nothing selected.
+        TrashControl(
             enabled = selectedTexts.isNotEmpty(),
             onClick = onDeleteSelected,
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(6.dp))
         RunControl(
             status = runStatus,
             enabled = canRun,
@@ -641,6 +640,33 @@ private fun RunBar(
             onPause = onPause,
             onResume = onResume,
             onStop = onStop,
+        )
+    }
+}
+
+/**
+ * The delete button beside Run: the same shape, height and fill weight, in
+ * the destructive colour and wide enough for the icon alone. A bare icon
+ * between two filled buttons read as an accident.
+ */
+@Composable
+private fun TrashControl(enabled: Boolean, onClick: () -> Unit) {
+    val colors = LocalLemon.current
+    Row(
+        Modifier
+            .width(44.dp)
+            .height(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (enabled) colors.destructive.copy(alpha = 0.85f) else colors.muted)
+            .then(if (enabled) Modifier.clickable { onClick() } else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            Icons.Filled.Delete,
+            contentDescription = "Delete the selected text boxes",
+            tint = if (enabled) Color.White else colors.mutedForeground,
+            modifier = Modifier.size(15.dp),
         )
     }
 }

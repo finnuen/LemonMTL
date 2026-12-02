@@ -49,6 +49,7 @@ import lemon.mtl.ui.editor.canvas.canvasGestures
 import lemon.mtl.ui.editor.canvas.drawBrushCursor
 import lemon.mtl.ui.editor.canvas.drawDashedRect
 import lemon.mtl.ui.editor.canvas.drawDraft
+import lemon.mtl.ui.editor.canvas.LiveStroke
 import lemon.mtl.ui.editor.canvas.drawBrushLoupe
 import lemon.mtl.ui.editor.canvas.drawLoupe
 import lemon.mtl.ui.editor.canvas.LayerMenuOverlay
@@ -446,6 +447,9 @@ fun EditorCanvas(
                     pageScale = viewport.scale,
                     brushRadius = brushSize * scale / 2f,
                     colors = colors,
+                    live = interaction.strokeBoxes.takeIf { it.isNotEmpty() }?.let { boxes ->
+                        LiveStroke(boxes, state.tool, brushColor, HIGHLIGHT_RED, sourceImage)
+                    },
                 )
             }
 

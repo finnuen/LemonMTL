@@ -1412,6 +1412,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   white over-stroke, because a white-only ring vanished on paper and a
   colour-only one on black tone. The `+` at the end of the compact row opens the
   full colour box.
+  **The glass shows the stroke being made.** The disc samples `composite.image`,
+  and the composite is repainted on release, so a line the eraser had already
+  removed still showed in the loupe. `drawBrushLoupe` takes a `LiveStroke` (the
+  pending boxes, the tool, the brush colour, the highlighter red, the artwork)
+  and draws it inside the clip at the disc's own pixels-per-page ratio: brush
+  fills, remove paints the red highlighter, eraser draws the artwork back - the
+  same three cases as the canvas preview, so the two cannot disagree.
 - **Settings are mirrored to phone storage.** `data/SettingsMirror.kt` snapshots
   the whole preference map to `Lemon MTL/settings.json` — debounced after a change
   and once at startup — so an uninstall does not take the theme, favourites,
