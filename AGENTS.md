@@ -908,9 +908,20 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   visible text box; the selected layer keeps the solid chrome and grips. It used
   to be a fixed red, which looked like the rose theme in every palette; do not
   hardcode it again. It is a view setting, persisted like the other preferences.
+- **The page bar's eye opens the cleanup opacity on a hold.** A tap is the
+  old gesture - hide every layer, tap again to show - but while the opacity
+  row is open a tap closes it instead, and a hold toggles the row itself
+  (`combinedClickable`; the long press suppresses its own click, so one press
+  never does both). The row is `CleanupOpacityBar` above the page bar, not a
+  sheet: the number is judged against the page, so the control must not cover
+  it. It is the same `cleanupOpacity` the brush strip edits, in the same
+  slider style (primary thumb and track, muted remainder, 28 dp), and while
+  it is open the canvas draws the cleanup at that alpha for *every* tool - a
+  number that changes nothing on screen is a slider that looks broken.
 - **Cleanup opacity.** `settings.cleanupOpacity` (default 0.8) is how strongly
   the cleanup overlay is drawn over the artwork, **while the eraser or the
-  remove brush is in hand only** — every other tool draws the overlay at full
+  remove brush is in hand, or the eye's opacity row is open** — every other
+  tool draws the overlay at full
   strength, the way an export does, because a half-transparent cleanup under the
   text tool looked like a rendering fault. `BrushBar` shows a divider after the
   size, then a **Cleanup** slider that takes the rest of the row (weight 1) with

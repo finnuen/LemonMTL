@@ -108,6 +108,8 @@ fun EditorCanvas(
     showBorders: Boolean,
     /** Opacity of the cleanup overlay on the canvas (a view setting). */
     cleanupOpacity: Float = 1f,
+    /** The opacity row is open, so show the cleanup at it whatever the tool. */
+    cleanupPreview: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
@@ -121,7 +123,9 @@ fun EditorCanvas(
     // tools that edits it is in hand. Otherwise it is the page as it exports:
     // a half-transparent overlay under the brush or the text tool looked like a
     // rendering fault.
-    val cleanupAlpha = if (state.tool == Tool.ERASER || state.tool == Tool.REMOVE) {
+    val cleanupAlpha = if (
+        cleanupPreview || state.tool == Tool.ERASER || state.tool == Tool.REMOVE
+    ) {
         cleanupOpacity
     } else {
         1f

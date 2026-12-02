@@ -68,6 +68,10 @@ and later removed is simply not here. The commit history has the detail.
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
+- **Cleanup opacity from the eye** - hold the page bar's eye and a slider opens
+  above it, showing the same 80 % the brush strip edits and previewing it on
+  the page; a tap closes the row, and with it closed a tap still hides and
+  shows the page.
 - **A trash beside Run deletes the selected box** - the Run button's shorter red
   neighbour, dimmed with nothing selected; tap it and undo brings the box back,
   and the eraser's double tap stays as the shortcut.

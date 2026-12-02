@@ -2,7 +2,9 @@ package lemon.mtl.ui.editor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +67,7 @@ import lemon.mtl.ui.theme.LocalLemon
  * thumb aiming for "next" cannot land on "last". The counter opens "Go to page".
  * The bar is the toolbar's height so the two read as one control area.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun PageNavBar(
     index: Int,
@@ -73,6 +76,9 @@ fun PageNavBar(
     modifier: Modifier = Modifier,
     hidden: Boolean = false,
     onToggleHidden: () -> Unit = {},
+    /** The cleanup opacity row is open under the eye: a tap closes it. */
+    opacityOpen: Boolean = false,
+    onToggleOpacity: () -> Unit = {},
     bordersShown: Boolean = false,
     onToggleBorders: () -> Unit = {},
     /** A page chosen in the Go-to dialog fits the page to the screen. */
@@ -94,17 +100,28 @@ fun PageNavBar(
             .height(52.dp)
             .background(colors.toolbar),
     ) {
-        // Peek at the artwork: hides every textbox and the cleanup overlay.
-        GhostIconButton(
-            icon = if (hidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-            contentDescription = if (hidden) "Show all layers" else "Hide all layers",
-            size = 32,
-            tint = if (hidden) colors.primary else colors.mutedForeground,
+        // Peek at the artwork: a tap hides every textbox and the cleanup
+        // overlay; a hold opens the cleanup opacity row instead, and while it
+        // is open a tap closes it rather than hiding the page.
+        Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 6.dp),
-            onClick = onToggleHidden,
-        )
+                .padding(start = 6.dp)
+                .size(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .combinedClickable(
+                    onClick = { if (opacityOpen) onToggleOpacity() else onToggleHidden() },
+                    onLongClick = onToggleOpacity,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (hidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                contentDescription = if (hidden) "Show all layers" else "Hide all layers",
+                tint = if (hidden || opacityOpen) colors.primary else colors.mutedForeground,
+                modifier = Modifier.size(15.dp),
+            )
+        }
         Row(
             Modifier
                 .fillMaxWidth()

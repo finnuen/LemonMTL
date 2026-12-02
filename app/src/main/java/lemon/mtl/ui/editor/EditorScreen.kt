@@ -97,6 +97,8 @@ fun EditorScreen(
     var showProperties by remember { mutableStateOf(false) }
     var showProcessing by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
+    // Held-open cleanup opacity, from the page bar's eye.
+    var showCleanupOpacity by remember { mutableStateOf(false) }
 
     val page = state.page
     // One viewport per project, not per page: turning the page must keep the
@@ -308,7 +310,8 @@ fun EditorScreen(
                         textDefaults = textDefaults,
                         viewport = viewport,
                         editingId = editingId,
-    cleanupOpacity = settings.cleanupOpacity,
+                        cleanupOpacity = settings.cleanupOpacity,
+                        cleanupPreview = showCleanupOpacity,
                         onSelect = { id, additive -> vm.selectText(id, additive) },
                         onStartEdit = { id ->
                             val current = state.page
@@ -413,6 +416,14 @@ fun EditorScreen(
                 val pages = state.project?.pages.orEmpty()
                 if (pages.isNotEmpty()) {
                     val pageIndex = pages.indexOfFirst { it.id == state.activePageId }.coerceAtLeast(0)
+                    if (showCleanupOpacity) {
+                        CleanupOpacityBar(
+                            opacity = settings.cleanupOpacity,
+                            onOpacityChange = { value ->
+                                vm.updateSettings { it.copy(cleanupOpacity = value) }
+                            },
+                        )
+                    }
                     PageNavBar(
                         index = pageIndex,
                         count = pages.size,
@@ -434,6 +445,8 @@ fun EditorScreen(
                         },
                         hidden = state.hideAllLayers,
                         onToggleHidden = vm::toggleHideAllLayers,
+                        opacityOpen = showCleanupOpacity,
+                        onToggleOpacity = { showCleanupOpacity = !showCleanupOpacity },
                         bordersShown = settings.showTextBorders,
                         onToggleBorders = {
                             vm.updateSettings { it.copy(showTextBorders = !it.showTextBorders) }
