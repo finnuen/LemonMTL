@@ -44,6 +44,8 @@ import lemon.mtl.ui.theme.LocalLemon
  */
 @Composable
 fun InlineTextEditor(
+    /** The box being edited: a switch to another box re-focuses the field. */
+    boxId: String,
     value: String,
     source: String,
     onValueChange: (String) -> Unit,
@@ -57,8 +59,10 @@ fun InlineTextEditor(
 
     // The card is laid out in the same frame it appears, and a focus request
     // made before the field is attached is dropped. Retry briefly instead of
-    // opening onto a field the user has to tap a second time.
-    LaunchedEffect(Unit) {
+    // opening onto a field the user has to tap a second time. Keyed on the box:
+    // handing the editor to another box replaces the card's text, and the
+    // keyboard must not fold away with it.
+    LaunchedEffect(boxId) {
         repeat(3) {
             delay(100)
             if (focused) return@LaunchedEffect

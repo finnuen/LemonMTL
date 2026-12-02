@@ -78,7 +78,8 @@ and later removed is simply not here. The commit history has the detail.
   done, so Resume finishes the rest instead of redoing all of it.
 - **Tapping another box while editing moves the editor to it** - the tap is
   judged where the finger lifts, so a near-miss on the neighbouring box no
-  longer closes the editor and zooms out.
+  longer closes the editor and zooms out, and the keyboard stays up across
+  the switch.
 - **A trash beside Run deletes the selected box** - the Run button's shorter red
   neighbour, dimmed with nothing selected; tap it and undo brings the box back,
   and the eraser's double tap stays as the shortcut.

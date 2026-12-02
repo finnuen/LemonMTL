@@ -2,7 +2,7 @@ package lemon.mtl.model
 
 /** The four stages, in the order koharu runs them. */
 enum class Stage(val label: String, val description: String) {
-    DETECTION("Detection", "Locate text on the page."),
+    DETECTION("Detection", "Locate text on the page and apply masking for the inpainter."),
     OCR("OCR", "Read the text inside each region."),
     INPAINTING("Inpainting", "Rebuild the artwork behind removed text."),
     TRANSLATION("Translation", "Convert source text to the target language."),

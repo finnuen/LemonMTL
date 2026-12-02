@@ -161,7 +161,8 @@ fun EditorScreen(
         commitDraft()
         editingId = null
         editingPageId = null
-        keyboard?.hide()
+        // The keyboard stays up: the next box's editor opens in the same
+        // frame, and hiding it here folded it away on every switch.
     }
 
     BackHandler(enabled = editingId != null) { finishEdit() }
@@ -399,6 +400,7 @@ fun EditorScreen(
             val editingLayer = state.page?.text?.firstOrNull { it.id == editingId }
             if (editingId != null && editingLayer != null) {
                 InlineTextEditor(
+                    boxId = editingId ?: "",
                     value = editingDraft,
                     source = editingLayer.source,
                     onValueChange = { editingDraft = it },
