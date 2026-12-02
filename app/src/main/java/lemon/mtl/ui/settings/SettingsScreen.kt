@@ -1,5 +1,6 @@
 package lemon.mtl.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -113,6 +114,23 @@ fun SettingsScreen(
     var pendingProfileRename by remember { mutableStateOf<String?>(null) }
     var pendingProfileDelete by remember { mutableStateOf<String?>(null) }
     var profileNameDraft by remember { mutableStateOf("") }
+    // The API key and the instructions are drafts until their Save button is
+    // pressed. They live here, not inside a tab, so switching tabs does not
+    // drop them; leaving Settings asks before discarding them.
+    var keyDraft by remember(settings.provider, settings.geminiKey) {
+        mutableStateOf(settings.geminiKey)
+    }
+    var instructionsDraft by remember(settings.instructions) {
+        mutableStateOf(settings.instructions)
+    }
+    var showUnsaved by remember { mutableStateOf(false) }
+    val unsavedKey = keyDraft.cleanCredential() != settings.geminiKey
+    val unsavedInstructions = instructionsDraft != settings.instructions
+    val unsaved = unsavedKey || unsavedInstructions
+    fun leave() {
+        if (unsaved) showUnsaved = true else onBack()
+    }
+    BackHandler { leave() }
     val models = settings.geminiModels
 
     fun refreshModels() {
@@ -140,7 +158,7 @@ fun SettingsScreen(
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GhostIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack)
+            GhostIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = { leave() })
             Text("Settings", style = LemonType.heading, color = colors.foreground)
             Spacer(Modifier.weight(1f))
             Text("Lemon MTL $version", style = LemonType.tiny, color = colors.mutedForeground)
@@ -215,17 +233,27 @@ fun SettingsScreen(
                             value = provider.label,
                             options = Provider.entries.map { it.id to it.label },
                             modifier = Modifier.fillMaxWidth(),
-                            onSelect = { id -> vm.setProvider(id) },
+                            onSelect = { id ->
+                                // A key typed but not saved belongs to the provider
+                                // it was typed for. Switching keeps it, the way a
+                                // profile switch keeps the instructions draft, so a
+                                // mistyped dropdown choice is not the end of it.
+                                val typed = keyDraft.cleanCredential()
+                                if (typed != settings.geminiKey) {
+                                    vm.updateSettings { it.copy(geminiKey = typed) }
+                                }
+                                vm.setProvider(id)
+                            },
                         )
                         Spacer(Modifier.height(10.dp))
                         FieldLabel("API key")
                         Spacer(Modifier.height(5.dp))
-                        var key by remember(settings.provider, settings.geminiKey) { mutableStateOf(settings.geminiKey) }
+                        val key = keyDraft
                         var reveal by remember { mutableStateOf(false) }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             LemonTextField(
                                 value = key,
-                                onValueChange = { key = it },
+                                onValueChange = { keyDraft = it },
                                 placeholder = provider.keyHint.ifBlank { "API key" },
                                 modifier = Modifier.weight(1f),
                                 visualTransformation = if (reveal) {
@@ -365,7 +393,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         FieldLabel("Instructions")
                         Spacer(Modifier.height(5.dp))
-                        var instructions by remember(settings.instructions) { mutableStateOf(settings.instructions) }
+                        val instructions = instructionsDraft
                         // The profiles button names the active one and sits with
                         // the Save/New pair, above the field, so nothing needs
                         // scrolling to reach.
@@ -389,7 +417,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(6.dp))
                         LemonTextField(
                             value = instructions,
-                            onValueChange = { instructions = it },
+                            onValueChange = { instructionsDraft = it },
                             singleLine = false,
                             minHeight = 70,
                             placeholder = "Optional guidance for tone, names, and formatting.",
@@ -694,6 +722,12 @@ fun SettingsScreen(
                                     else androidx.compose.ui.graphics.Color.Transparent,
                                 )
                                 .clickable {
+                                    // The field is a draft; switching profiles
+                                    // writes it into the active one first, or it is
+                                    // gone when the new profile is loaded.
+                                    if (instructionsDraft != settings.instructions) {
+                                        vm.updateSettings { it.copy(instructions = instructionsDraft) }
+                                    }
                                     vm.selectInstructionProfile(name)
                                     showInstructionProfiles = false
                                 }
@@ -775,6 +809,34 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { pendingProfileDelete = null }) { Text("Cancel") }
+            },
+            containerColor = colors.popover,
+        )
+    }
+
+    if (showUnsaved) {
+        AlertDialog(
+            onDismissRequest = { showUnsaved = false },
+            title = { Text("Unsaved changes", style = LemonType.heading) },
+            text = {
+                Column {
+                    Text("Leaving Settings discards:", style = LemonType.small, color = colors.foreground)
+                    if (unsavedKey) {
+                        Text("· the API key you typed", style = LemonType.small, color = colors.mutedForeground)
+                    }
+                    if (unsavedInstructions) {
+                        Text("· the instructions you typed", style = LemonType.small, color = colors.mutedForeground)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showUnsaved = false
+                    onBack()
+                }) { Text("Discard", color = colors.destructive) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showUnsaved = false }) { Text("Keep editing") }
             },
             containerColor = colors.popover,
         )

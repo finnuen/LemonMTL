@@ -243,7 +243,14 @@ fun EditorScreen(
                         }
                     },
                     onClose = { coroutineScope.launch { drawerState.close() } },
-                    onRequestCloseProject = onRequestCloseProject,
+                    // Closing the project with the inline editor open commits
+                    // the draft first: once the project is closed the view model
+                    // no longer holds the page, so a commit after it saves
+                    // nothing.
+                    onRequestCloseProject = {
+                        finishEdit()
+                        onRequestCloseProject()
+                    },
                     onSettings = {
                         coroutineScope.launch { drawerState.close() }
                         onOpenSettings()

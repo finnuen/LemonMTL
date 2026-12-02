@@ -59,6 +59,11 @@ and later removed is simply not here. The commit history has the detail.
 - **A page moves by number** - the row menu's *Move…* takes a destination
   position, so an imported page at the end of a chapter no longer has to be
   walked into place one Move up at a time.
+- **An unsaved draft asks first** - an API key or an instructions change typed
+  but not saved prompts when you leave Settings, and switching tabs, providers
+  or instructions profiles no longer drops it. A half-typed translation is
+  written before the project closes, so closing from the drawer keeps the last
+  line.
 - **Ticks everywhere** - pages, projects and text boxes are ticked, *Select…*
   takes all, none or a range, and the delete button deletes what is ticked after
   asking.

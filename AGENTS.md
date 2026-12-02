@@ -818,6 +818,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `finishEdit` restores the snapshot. A touch on the canvas closes the editor
   and ends the gesture there: the tap was aimed at the zoomed-in view, so it
   must not select something else after the view snaps back.
+  **Closing the project commits the draft first** (`EditorScreen` wraps
+  `onRequestCloseProject` in `finishEdit`), because the editor's dispose effect
+  runs after the project is gone and the view model then has no page to write
+  to. The drawer is outside the canvas, so opening it does not close the editor
+  and the last keystrokes would otherwise be lost.
 - **Resize and move.** Gestures live only in `canvas/CanvasGestures.kt`. A grip
   hit on the single selected layer starts `Mode.RESIZE`; only the four
   **corner** grips exist (`gripPoints`, `BoxMath.handleAt`) - the edge
@@ -1349,6 +1354,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   flushes it in `shutdown`/`onCleared`), and a settings change never pushes an
   undo snapshot: typing in the instructions field would otherwise fill the undo
   stack with the project.
+- **A draft asks before it is thrown away.** The provider's API key and the
+  instructions are drafts until their Save button is pressed, so they live at
+  the `SettingsScreen` level rather than inside a tab: switching tabs keeps
+  them, and leaving Settings (the back arrow or system Back) shows *Unsaved
+  changes* naming what would be lost, with Discard and Keep editing. The
+  screen owns Back while it is open (`LemonApp` disables its own handler), and
+  a switch keeps what is on screen: another instructions profile writes the
+  draft into the active profile first, and another provider writes the key
+  draft into the provider it was typed for. Everything else in Settings is
+  written as it changes and does not ask.
 - **Settings draws over the screen, it does not replace it.** `LemonApp` keeps
   the editor (or the project list) composed and draws `SettingsScreen` on top
   with `fillMaxSize`, so an open inline editor, its draft, the canvas zoom and

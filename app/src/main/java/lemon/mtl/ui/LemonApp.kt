@@ -105,13 +105,12 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
 
     LemonTheme(settings.theme, settings.palette) {
         val colors = LocalLemon.current
-        androidx.activity.compose.BackHandler(enabled = settingsOpen || state.project != null) {
-            when {
-                // Back closes Settings; leaving a project needs no warning now
-                // that the run keeps going and only an explicit Stop ends it.
-                settingsOpen -> settingsOpen = false
-                state.project != null -> vm.closeProject()
-            }
+        // Settings draws over the screen and owns Back while it is open: its
+        // own handler asks before discarding an unsaved key or instructions.
+        androidx.activity.compose.BackHandler(enabled = !settingsOpen && state.project != null) {
+            // Leaving a project needs no warning now that the run keeps going
+            // and only an explicit Stop ends it.
+            vm.closeProject()
         }
         Surface(color = colors.background, modifier = Modifier.fillMaxSize()) {
             Box(
