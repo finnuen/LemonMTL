@@ -42,4 +42,15 @@ class ProvidersTest {
         // An id that is no longer listed still answers with something.
         assertEquals("Google Gemini", Providers.labelOf("gone", custom))
     }
+
+    @Test
+    fun `the id counter cannot hand out one a restored list already holds`() {
+        assertEquals(
+            7,
+            Providers.highestCustomIndex(
+                listOf("custom-1", "custom-7", "gemini", "custom-3", "custom", "custom-x"),
+            ),
+        )
+        assertEquals(0, Providers.highestCustomIndex(emptyList()))
+    }
 }

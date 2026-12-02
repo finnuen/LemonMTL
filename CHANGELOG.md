@@ -1,6 +1,6 @@
 # Changes
 
-The end result as of 1.61, not the road that got there: anything that was added
+The end result, not the road that got there: anything that was added
 and later removed is simply not here. The commit history has the detail.
 
 ## Highlights
@@ -110,12 +110,12 @@ and later removed is simply not here. The commit history has the detail.
   folder and reads them back when you reopen it, keeping the cleanup
   overlays those steps need instead of sweeping them. Off by default, since
   it is the project's disk; *Lemon MTL project* exports can carry the same
-  history (*Include undo history*), so an imported zip comes with its arrows.
-- **An unsaved draft asks first** - an API key or an instructions change typed
-  but not saved prompts when you leave Settings, and switching tabs, providers
-  or instructions profiles no longer drops it. A half-typed translation is
-  written before the project closes, so closing from the drawer keeps the last
-  line.
+  history (*Include undo history*), so an imported zip comes with its arrows,
+  and a page-scope zip carries only those pages' steps.
+- **An unsaved key asks first** - the API key is the one draft that prompts
+  when you leave Settings, and switching tabs or providers keeps it. The
+  instructions save themselves, and a half-typed translation is written before
+  the project closes, so closing from the drawer keeps the last line.
 - **Ticks everywhere** - pages, projects and text boxes are ticked, *Select…*
   takes all, none or a range, and the delete button deletes what is ticked after
   asking.
@@ -145,6 +145,12 @@ and later removed is simply not here. The commit history has the detail.
 - **Closing the app pauses** - only Stop ends a run, and Stop asks first.
 - **A killed run resumes per stage** - the log remembers which stage finished on
   which page.
+- **A failed run resumes where it stopped** - a translation that dies partway
+  leaves the run paused instead of throwing it away, and Resume sends only the
+  pages whose translation is still missing, not the ones already saved.
+- **Run saves the instructions first** - a guidance draft typed in the run sheet
+  is written before the first request, so the page cannot go out with the
+  previous text.
 - **A stage writes only what it owns** - an edit typed while a run works
   survives.
 - **Background processing and a log** - a foreground service and a wake lock

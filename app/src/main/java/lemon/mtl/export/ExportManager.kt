@@ -102,7 +102,14 @@ class ExportManager(
             ExportFormat.ZIP -> {
                 val name = "${safeName(project.name)}.zip"
                 writeStream(format, name, ZIP_MIME) { output ->
-                    writeProjectArchive(project, pages, output, history)
+                    // Only the pages this archive carries: a snapshot of a page
+                    // left out would import with no artwork under it.
+                    writeProjectArchive(
+                        project,
+                        pages,
+                        output,
+                        history.within(pages.mapTo(HashSet()) { it.id }),
+                    )
                 }
                 written += name
             }

@@ -37,6 +37,12 @@ internal fun InstructionsEditor(
     onOpenProfiles: () -> Unit,
     modifier: Modifier = Modifier,
     minHeight: Int = 70,
+    /**
+     * Reports the draft as it stands, so a host with a Run button can write it
+     * before the work starts. The editor saves itself, but a run pressed in the
+     * same second would otherwise read the previous text.
+     */
+    onDraftChange: (String) -> Unit = {},
 ) {
     // Keyed on the profile: switching one replaces the whole editor's state.
     var draft by remember(profile) { mutableStateOf(instructions) }
@@ -47,6 +53,7 @@ internal fun InstructionsEditor(
         if (instructions != saved) {
             draft = instructions
             saved = instructions
+            onDraftChange(instructions)
         }
     }
     LaunchedEffect(draft) {
@@ -81,7 +88,10 @@ internal fun InstructionsEditor(
         Spacer(Modifier.height(6.dp))
         LemonTextField(
             value = draft,
-            onValueChange = { draft = it },
+            onValueChange = {
+                draft = it
+                onDraftChange(it)
+            },
             // Multi-line: the guidance is a few sentences, and a single-line
             // field hid everything past the first.
             singleLine = false,

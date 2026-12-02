@@ -12,7 +12,6 @@ import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.TextDefaults
 
-/** The stable OpenCode Go session id, generated once per install. */
 /** The JSON list of user-made endpoints, and the counter behind their ids. */
 private const val CUSTOM_ENDPOINTS = "custom_endpoints"
 private const val CUSTOM_COUNTER = "custom_endpoint_counter"
@@ -154,7 +153,10 @@ class SettingsRepository(context: Context) {
      * counter moves forward and the list is never asked for a free number.
      */
     fun newCustomEndpointId(): String {
-        val next = prefs.getInt(CUSTOM_COUNTER, 0) + 1
+        // A list restored without its counter (or edited by hand) may already
+        // hold the number the counter would hand out next.
+        val known = Providers.highestCustomIndex(customEndpoints().map { it.id })
+        val next = maxOf(prefs.getInt(CUSTOM_COUNTER, 0), known) + 1
         prefs.edit().putInt(CUSTOM_COUNTER, next).apply()
         return Providers.CUSTOM_PREFIX + next
     }

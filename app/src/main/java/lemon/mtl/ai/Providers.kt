@@ -48,6 +48,17 @@ object Providers {
     /** A user-made endpoint: `custom-<n>`, never one of the shipped ids. */
     fun isCustom(id: String): Boolean = id.startsWith(CUSTOM_PREFIX)
 
+    /**
+     * The highest `custom-<n>` in [ids], or 0.
+     *
+     * The stored counter is what normally moves the sequence forward, but a
+     * settings file restored without it (or edited by hand) must not hand out
+     * an id that is already in the list.
+     */
+    fun highestCustomIndex(ids: Collection<String>): Int = ids.maxOfOrNull { id ->
+        if (!isCustom(id)) 0 else id.removePrefix(CUSTOM_PREFIX).toIntOrNull() ?: 0
+    } ?: 0
+
     /** The wire format an id speaks. A custom endpoint is OpenAI-compatible. */
     fun kindOf(id: String): Provider.Kind =
         if (isCustom(id)) Provider.Kind.OPENAI else Provider.from(id).kind

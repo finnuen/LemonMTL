@@ -759,8 +759,8 @@ class Pipeline(
             if (translations == null) {
                 val reason = lastError?.message?.take(200) ?: "no answer"
                 failure = "Translation stopped at ${page.label} ($reason). The " +
-                    "${translated.size} page(s) translated so far are saved; run again " +
-                    "to finish the rest."
+                    "${translated.size} page(s) translated so far are saved; resume " +
+                    "from the run bar to finish the rest."
                 PipelineLog.line("translate: ${page.label} gave up: $reason")
                 break
             }

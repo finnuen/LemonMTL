@@ -388,9 +388,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `ui/settings/InstructionsEditor.kt` keeps a draft, saves it a second after
   typing stops and immediately when it leaves the screen, and flushes it the
   moment the profile button is pressed, because the window behind it switches
-  the file underneath. **The window holds `[+ New profile]`** (switch, rename,
-  delete; the last profile cannot be deleted), and creating one saves the
-  field into the old profile first.
+  the file underneath. **Every Run in the sheet flushes first** (1.80): the
+  pipeline reads `settings.instructions` when it sends a page, so a draft typed
+  in the same second must be written before the first request, not a frame
+  later by the sheet's dispose. **The window holds `[+ New profile]`** (switch,
+  rename, delete; the last profile cannot be deleted), and creating one saves
+  the field into the old profile first.
   **The same editor is in two places**: Settings → Translation and the run
   sheet's Output section share `ui/settings/InstructionsEditor.kt` and
   `InstructionProfilesDialog.kt`, so the two cannot drift - the sheet's copy
@@ -594,13 +597,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   strip never went away. `done` counts finished pages of the plan for the same
   reason.
 - **Run log and indicators.** `data/RunLog.kt` writes `Lemon MTL/runs.json`
-  (plans, stages, the `project/page` keys already finished) on start and after
-  every page, so a process killed mid-run leaves a record. `restoreRuns()` at
-  launch turns it into a paused session: the project row reads Paused and
+  (plans, stages, the `project/page/STAGE` keys already finished) on start and
+  after every page, so a process killed mid-run leaves a record. `restoreRuns()`
+  at launch turns it into a paused session: the project row reads Paused and
   Resume replays the unfinished pages (the in-flight page is redone); when only
-  translation is left, it reruns that stage over the plan's pages. The log is
-  removed only when a run finishes or its Stop is pressed; *Close Lemon MTL*,
-  a swipe from Recents and an OS kill all leave it in place. A restored run gets
+  translation is left, it replays only the pages whose translation is still
+  missing, because one answer belongs to one page. The log is removed when a
+  run finishes, when its Stop is pressed, or when a failed run is stopped; a
+  failure otherwise stays as a paused session so its saved pages do not cost a
+  second round. *Close Lemon MTL*, a swipe from Recents and an OS kill all
+  leave it in place. A restored run gets
   a Paused row in the strip too, and `resumeRun` reuses that row instead of
   adding a second one. `UiState.runIndicators`
   feeds the row suffix and `runStatus` the
@@ -734,8 +740,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   whose translation really arrived** (`TranslationResult.translated`), so a
   batch that stops at page 7 of 12 leaves the first six on disk and the run
   fails with *"Translation stopped at <page> (…). The N page(s) translated so
-  far are saved; run again to finish the rest."*; the rest stay unfinished for
-  Resume. Before 1.73 the whole batch was returned in one piece, so one
+  far are saved; resume from the run bar to finish the rest."*; the run waits
+  as a paused session, and Resume sends only the pages whose translation is
+  still missing. Before 1.73 the whole batch was returned in one piece, so one
   dropped connection threw away ten minutes of paid requests (the 1.72 log:
   38 pages, 12 requests, seven minutes in, `Software caused connection abort`).
   **A short answer is an error.** When the provider returns a number of strings
@@ -1158,9 +1165,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   **An archive can carry it.** *Include undo history* in either export sheet
   (`export_history`, remembered like the format) writes `history/` into the
   *Lemon MTL project* zip - the editor passes the live stacks, the project
-  list reads each closed project's folder - together with every page image,
-  overlay and mask those snapshots name, which are not the current scene's
-  files. On import, `adoptHistory` decodes each entry, re-encodes it under
+  list reads each closed project's folder - together with the overlay and mask
+  files those snapshots name, which are not the current scene's files. A
+  page-scope export trims the stacks to the pages it carries (`within`), so a
+  snapshot never points at artwork the zip left out. On import, `adoptHistory`
+  decodes each entry, re-encodes it under
   the new project id (a stored id belongs to the source project), drops the
   whole history if one entry is missing or unreadable, and the import prunes
   the artwork, overlays and masks nothing refers to. A zip without history

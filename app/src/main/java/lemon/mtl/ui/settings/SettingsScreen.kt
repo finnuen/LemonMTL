@@ -14,17 +14,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -33,7 +29,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -112,9 +107,10 @@ fun SettingsScreen(
     ) { uris -> if (uris.isNotEmpty()) vm.importLocalFonts(uris) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var showInstructionProfiles by remember { mutableStateOf(false) }
-    // The API key and the instructions are drafts until their Save button is
-    // pressed. They live here, not inside a tab, so switching tabs does not
-    // drop them; leaving Settings asks before discarding them.
+    // The API key and the instructions used to be drafts until their Save
+    // button was pressed. The instructions save themselves now (1.79), so only
+    // the key is a draft; it lives here, not inside a tab, so switching tabs
+    // does not drop it, and leaving Settings asks before discarding it.
     var keyDraft by remember(settings.provider, settings.geminiKey) {
         mutableStateOf(settings.geminiKey)
     }

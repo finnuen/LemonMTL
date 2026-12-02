@@ -2,7 +2,6 @@ package lemon.mtl.ui.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -32,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
@@ -46,7 +43,6 @@ import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.DropdownField
 import lemon.mtl.ui.components.FieldLabel
-import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.ModelPicker
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RadioRow
@@ -101,11 +97,25 @@ fun InferenceSheet(
     val runnableStages = if (forProjects) state.stages else RunScope.stages(state.scope, state.stages)
     val runActive = state.runStatus == RunStatus.RUNNING || state.runStatus == RunStatus.QUEUED
     var showInstructionProfiles by remember { mutableStateOf(false) }
+    // The editor keeps its own draft; this mirror exists only so a Run can save
+    // it first. It is read in the click handlers, never during composition, so a
+    // keystroke does not recompose the sheet.
+    val instructionsDraft = remember(settings.instructionProfile) {
+        mutableStateOf(settings.instructions)
+    }
+    fun flushInstructions() {
+        if (instructionsDraft.value != settings.instructions) {
+            vm.updateSettings { it.copy(instructions = instructionsDraft.value) }
+        }
+    }
     val canRun = (forProjects || state.runStatus == RunStatus.IDLE) &&
         pagesForScope > 0 && runnableStages.isNotEmpty()
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            flushInstructions()
+            onDismiss()
+        },
         sheetState = sheetState,
         containerColor = colors.popover,
     ) {
@@ -175,7 +185,16 @@ fun InferenceSheet(
                         runEnabled = (forProjects || !state.running) &&
                             pagesForScope > 0 && (detectionAllowed || stage != Stage.DETECTION),
                         onClick = { vm.toggleStage(stage) },
-                        onRun = if (forProjects) null else ({ onRunStage(stage) }),
+                        onRun = if (forProjects) {
+                            null
+                        } else {
+                            ({
+                                // The run reads `settings.instructions`; a draft
+                                // typed a moment ago must land before it does.
+                                flushInstructions()
+                                onRunStage(stage)
+                            })
+                        },
                     )
                 }
 
@@ -191,6 +210,9 @@ fun InferenceSheet(
                     enabled = canRun,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
+                        // The translation request reads `settings.instructions`;
+                        // save what is on screen before the first page goes out.
+                        flushInstructions()
                         onDismiss()
                         if (forProjects) onRun?.invoke() else vm.run()
                     },
@@ -293,6 +315,7 @@ fun InferenceSheet(
                         showInstructionProfiles = true
                     },
                     minHeight = 64,
+                    onDraftChange = { instructionsDraft.value = it },
                 )
                 Spacer(Modifier.height(28.dp))
             }

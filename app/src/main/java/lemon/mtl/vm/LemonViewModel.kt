@@ -20,7 +20,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import lemon.mtl.BuildConfig
-import lemon.mtl.ai.GeminiTranslator
 import lemon.mtl.ai.Pipeline
 import lemon.mtl.ai.Provider
 import lemon.mtl.ai.Providers
@@ -895,10 +894,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * Switches profiles, saving the field into the profile it came from first,
-     * so text typed before switching is never lost.
-     */
     /**
      * A new custom endpoint, named after its number and selected at once so its
      * base URL is the next thing on screen.
@@ -2190,8 +2185,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val translationOnly = remainingPages > 0 && readingDone && translationLeft &&
             Stage.TRANSLATION in session.stages
         // Count only pages this run planned: a run over the current page must not
-        // be credited with the rest of the project's pages.
-        var done = if (translationOnly) 0 else session.plans.sumOf { plan ->
+        // be credited with the rest of the project's pages. A translation-only
+        // resume counts the pages whose translation already landed, so the bar
+        // ends where the run does instead of restarting at zero.
+        var done = session.plans.sumOf { plan ->
             plan.pageIds.count { id ->
                 session.stages.all { session.key(plan.projectId, id, it) in session.finished }
             }
@@ -2209,13 +2206,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 page.id in plan.pageIds &&
                     stages.any { session.key(plan.projectId, page.id, it) !in session.finished }
             }
-            val pages = if (translationOnly) project.pages.filter { it.id in plan.pageIds } else remaining
+            // A translation-only resume replays the pages whose translation is
+            // still missing, not the whole plan: since 1.75 an answer belongs to
+            // one page, so the finished pages have nothing left to send.
+            val pages = remaining
             if (pages.isEmpty()) continue
             pipeline.run(
                 project = project,
                 pages = pages,
                 stages = stages,
-                textIds = if (translationOnly) null else plan.textIds,
+                // The box scope survives a resume; it was dropped for a
+                // translation-only session, which then translated the page.
+                textIds = plan.textIds,
                 onProgress = { progress ->
                     // A stopped run reports nothing: the strip is settled and the
                     // notification is gone, and a late callback must not bring
@@ -2283,10 +2285,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // The app is going away: leave the run in the log so the next launch
         // offers to resume it, instead of recording it as stopped.
         if (closing) return
-        val removed = synchronized(sessions) { sessions.remove(session) }
-        if (!removed) return
+        // A failed run keeps the pages that landed and the ones that did not:
+        // removing it here made the failure message ("the saved pages stay")
+        // true on disk but left no Resume, so a new run re-sent every page. It
+        // waits as a paused session instead; Stop still throws it away.
+        val resumable = state == ActivityState.FAILED && !session.stopped
+        if (!resumable) {
+            val removed = synchronized(sessions) { sessions.remove(session) }
+            if (!removed) return
+        }
         if (activeSessionId == session.id) activeSessionId = null
         session.job = null
+        if (resumable) session.paused = true
         persistRuns()
         when (state) {
             ActivityState.DONE -> {
