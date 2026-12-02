@@ -128,7 +128,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `ui/editor/ExportSheet.kt` | pages, format, save location, export |
 | `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export |
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
-| `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models, masking; the detection thresholds are hidden behind `SHOW_DETECTION_THRESHOLDS`), provider, translation (profiles), fonts, about |
+| `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about |
 | `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
 

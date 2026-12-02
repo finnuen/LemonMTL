@@ -55,6 +55,7 @@ import lemon.mtl.model.FontCatalog
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.Provider
 import lemon.mtl.ai.ModelChoice
+import lemon.mtl.ai.ModelKind
 import lemon.mtl.ai.Reasoning
 import lemon.mtl.ai.StageModels
 import lemon.mtl.ai.Threading
@@ -792,15 +793,6 @@ private enum class SettingsTab(val label: String) {
 /** Readable floors offered for auto-fit, in page pixels. */
 private val MIN_FONT_PRESETS = listOf(10f, 12f, 14f, 16f, 18f, 20f, 24f, 28f, 32f)
 
-/**
- * The three detection-threshold sliders, hidden but not removed.
- *
- * They only reach `LayoutDetector`: AnimeText carries its own per-size score in
- * `StageModels`, so under the default detector a slider changes nothing but
- * throws the detector away and reopens it. Set this to true to bring them back
- * for the layout model without touching anything else.
- */
-private const val SHOW_DETECTION_THRESHOLDS = false
 
 @Composable
 internal fun Card(content: @Composable () -> Unit) {
@@ -936,32 +928,6 @@ private fun PipelineSection(
 ) {
     val colors = LocalLemon.current
     Card {
-        if (SHOW_DETECTION_THRESHOLDS) {
-            Text("Detection thresholds", style = LemonType.label, color = colors.foreground)
-            Spacer(Modifier.height(2.dp))
-            Text(
-                "Lower values find more regions; higher values are stricter.",
-                style = LemonType.small,
-                color = colors.mutedForeground,
-            )
-            Spacer(Modifier.height(10.dp))
-            ThresholdRow("Text", settings.textThreshold) { update { s -> s.copy(textThreshold = it) } }
-            ThresholdRow("Bubble", settings.bubbleThreshold) { update { s -> s.copy(bubbleThreshold = it) } }
-            ThresholdRow("Panel", settings.panelThreshold) { update { s -> s.copy(panelThreshold = it) } }
-            Spacer(Modifier.height(8.dp))
-            OutlineButton("Reset to default") {
-                update {
-                    it.copy(
-                        textThreshold = 0.25f,
-                        bubbleThreshold = 0.5f,
-                        panelThreshold = 0.4f,
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Divider()
-            Spacer(Modifier.height(10.dp))
-        }
         Text("Threading", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
@@ -1008,6 +974,45 @@ private fun PipelineSection(
         )
         Spacer(Modifier.height(4.dp))
         ModelNote(detector)
+        Spacer(Modifier.height(10.dp))
+        // The layout model's thresholds. AnimeText carries its own inside each
+        // model size, so the sliders stay in place but dim and ignore touches.
+        val tuned = detector.kind == ModelKind.LAYOUT
+        Text(
+            "Detection thresholds",
+            style = LemonType.small,
+            color = if (tuned) colors.foreground else colors.mutedForeground,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            if (tuned) {
+                "Lower values find more regions; higher values are stricter."
+            } else {
+                "Only the layout model uses these. AnimeText carries its own threshold, set by the size you pick."
+            },
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(4.dp))
+        ThresholdRow("Text", settings.textThreshold, enabled = tuned) {
+            update { s -> s.copy(textThreshold = it) }
+        }
+        ThresholdRow("Bubble", settings.bubbleThreshold, enabled = tuned) {
+            update { s -> s.copy(bubbleThreshold = it) }
+        }
+        ThresholdRow("Panel", settings.panelThreshold, enabled = tuned) {
+            update { s -> s.copy(panelThreshold = it) }
+        }
+        Spacer(Modifier.height(6.dp))
+        OutlineButton("Reset to default", enabled = tuned) {
+            update {
+                it.copy(
+                    textThreshold = 0.25f,
+                    bubbleThreshold = 0.5f,
+                    panelThreshold = 0.4f,
+                )
+            }
+        }
         Spacer(Modifier.height(10.dp))
         Text("Masking", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
@@ -1129,18 +1134,31 @@ private fun ModelNote(choice: ModelChoice) {
 }
 
 @Composable
-private fun ThresholdRow(label: String, value: Float, onChange: (Float) -> Unit) {
+private fun ThresholdRow(
+    label: String,
+    value: Float,
+    enabled: Boolean = true,
+    onChange: (Float) -> Unit,
+) {
     val colors = LocalLemon.current
     // The thumb follows the finger, but the setting is written when it lifts:
     // a touch that slides off the slider leaves the threshold alone.
     var draft by remember(value) { mutableFloatStateOf(value) }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = LemonType.small, color = colors.foreground, modifier = Modifier.width(64.dp))
+        // Dimmed, not hidden: a hidden knob reads as a removed feature, and
+        // the detector can be switched back in two taps.
+        Text(
+            label,
+            style = LemonType.small,
+            color = if (enabled) colors.foreground else colors.mutedForeground,
+            modifier = Modifier.width(64.dp),
+        )
         androidx.compose.material3.Slider(
             value = draft,
             onValueChange = { draft = it },
             onValueChangeFinished = { onChange(draft) },
             valueRange = 0.05f..0.95f,
+            enabled = enabled,
             modifier = Modifier.weight(1f),
         )
         Text(
