@@ -3,6 +3,16 @@
 The end result as of 1.61, not the road that got there: anything that was added
 and later removed is simply not here. The commit history has the detail.
 
+## Highlights
+
+- **About 5-10 seconds a page** - the default four stages (AnimeText YOLO12, the
+  detector's own mask, CharSpot, Hayai Inpaint Nano) finish a page in five to ten
+  seconds on a phone, where the earlier pipeline could spend two minutes on one
+  page and leave you watching it.
+- **A dozen chapters in one run** - tick any number of projects and run the same
+  stages on all of them, in order and in the background: start it, lock the
+  phone, go to sleep.
+
 ## Pipeline
 
 - **Detection is a choice** - AnimeText YOLO12 in five sizes, L by default, or
