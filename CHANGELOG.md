@@ -72,6 +72,13 @@ and later removed is simply not here. The commit history has the detail.
   over the bottom of the canvas, showing the same 80 % the brush strip edits and
   previewing it on the page without moving it; a tap closes the row, and with
   it closed a tap still hides and shows the page.
+- **A translation that dies no longer costs the chapter** - a chunk that fails
+  on the network is retried twice, and the chunks that landed are saved; a
+  batch that still fails says which request stopped it and how many pages are
+  done, so Resume finishes the rest instead of redoing all of it.
+- **Tapping another box while editing moves the editor to it** - the tap is
+  judged where the finger lifts, so a near-miss on the neighbouring box no
+  longer closes the editor and zooms out.
 - **A trash beside Run deletes the selected box** - the Run button's shorter red
   neighbour, dimmed with nothing selected; tap it and undo brings the box back,
   and the eraser's double tap stays as the shortcut.

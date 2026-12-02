@@ -254,19 +254,15 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             // the zoomed-in view, and the viewport snaps back on the way out.
             val editedId = host.editingId
             val onEditedBox = editedId != null && layerId == editedId
-            var switchingEdit = false
-            if (editedId != null && !onEditedBox) {
-                if (mode == Mode.DRAG && layerId != null) {
-                    // Commit the draft but keep the zoom: the release opens the
-                    // tapped box's editor in the same view.
-                    host.onHandOffEdit()
-                    switchingEdit = true
-                } else {
-                    host.editingId = null
-                    host.onExitEdit()
-                    mode = Mode.NONE
-                    interaction.reset()
-                }
+            // With the editor open, a press away from the edited box is decided on
+            // *release*: landing on another box hands the editor over, landing on
+            // the artwork or a drag closes it. Deciding on the press meant a tap
+            // that missed the neighbouring box by a few pixels closed the editor
+            // (and put the view back) instead of moving to that box.
+            var leavingEdit = editedId != null && !onEditedBox
+            if (leavingEdit) {
+                mode = Mode.NONE
+                interaction.reset()
             }
 
             // A press that rests on a box opens its menu. The job is a child of
@@ -499,46 +495,64 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     // not a tap, and was handled above.
                     host.lastEmptyTapAt = 0L
                     val now = SystemClock.uptimeMillis()
-                    if (switchingEdit) {
-                        // Editing box A and tapping box B moves the editor to B
-                        // in one tap: commit A, select B, open B.
-                        host.onSelect(tappedLayer, false)
+                    val paired = host.lastTapLayer == tappedLayer &&
+                        now - host.lastTapAt in 1..DOUBLE_TAP_MS
+                    if (paired) {
                         host.lastTapAt = 0L
                         host.lastTapLayer = null
-                        host.onEditText(tappedLayer)
-                    } else {
-                        val paired = host.lastTapLayer == tappedLayer &&
-                            now - host.lastTapAt in 1..DOUBLE_TAP_MS
-                        if (paired) {
-                            host.lastTapAt = 0L
-                            host.lastTapLayer = null
-                            // Editing needs a box that was already selected when
-                            // the first tap landed. A double tap on an unselected
-                            // box is a zoom, like a map: the first tap selected
-                            // it on release, so the zoom puts that selection back.
-                            if (host.lastTapWasSelected) {
-                                // A tap or drag on the edited box keeps its
-                                // editor open, so a second tap must neither
-                                // restart it nor take a new viewport snapshot.
-                                if (host.editingId != tappedLayer) host.onEditText(tappedLayer)
-                            } else {
-                                host.onSelectMany(host.lastTapBeforeSelection)
-                                host.onZoomAt(down.position)
-                            }
+                        // Editing needs a box that was already selected when
+                        // the first tap landed. A double tap on an unselected
+                        // box is a zoom, like a map: the first tap selected
+                        // it on release, so the zoom puts that selection back.
+                        if (host.lastTapWasSelected) {
+                            // A tap or drag on the edited box keeps its
+                            // editor open, so a second tap must neither
+                            // restart it nor take a new viewport snapshot.
+                            if (host.editingId != tappedLayer) host.onEditText(tappedLayer)
                         } else {
-                            // Select on release: a tap that pairs into a zoom
-                            // must not leave the box selected.
-                            host.onSelect(tappedLayer, false)
-                            host.lastTapAt = now
-                            host.lastTapLayer = tappedLayer
-                            host.lastTapWasSelected = hitWasSelected
-                            host.lastTapBeforeSelection = selectionAtDown
+                            host.onSelectMany(host.lastTapBeforeSelection)
+                            host.onZoomAt(down.position)
                         }
+                    } else {
+                        // Select on release: a tap that pairs into a zoom
+                        // must not leave the box selected.
+                        host.onSelect(tappedLayer, false)
+                        host.lastTapAt = now
+                        host.lastTapLayer = tappedLayer
+                        host.lastTapWasSelected = hitWasSelected
+                        host.lastTapBeforeSelection = selectionAtDown
                     }
                 } else if (tappedLayer == null) {
                     // A tap on empty space must not pair with an earlier tap.
                     host.lastTapAt = 0L
                     host.lastTapLayer = null
+                }
+            }
+
+            if (leavingEdit) {
+                val id = host.editingId
+                if (id != null) {
+                    // The finger may have landed beside the box it aimed at; the
+                    // release point is what decides, with the same slops a tap
+                    // uses.
+                    val releasePage = viewport.toPage(last)
+                    val slop = HIT_SLOP_DP.dp.toPx() / viewport.scale
+                    val target = if (moved < TAP_SLOP_DP.dp.toPx()) {
+                        host.textAt(releasePage.x, releasePage.y, slop)
+                            ?: Selection.hitTest(host.page, releasePage.x, releasePage.y, slop)?.id
+                    } else {
+                        null
+                    }
+                    if (target != null && target != id) {
+                        // Commit the draft but keep the zoom: the next box's
+                        // editor opens in the same view.
+                        host.onHandOffEdit()
+                        host.onSelect(target, false)
+                        host.onEditText(target)
+                    } else {
+                        host.editingId = null
+                        host.onExitEdit()
+                    }
                 }
             }
 

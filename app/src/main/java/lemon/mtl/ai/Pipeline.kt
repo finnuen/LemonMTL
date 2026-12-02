@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.data.SettingsRepository
@@ -420,14 +421,21 @@ class Pipeline(
                 // translation typed while the request was in flight is the
                 // user's, and the commit must leave it alone.
                 val beforeTranslation = current.pages.associateBy { it.id }
-                current = translatePages(project.id, current, targets, textIds) { message, fraction ->
+                val batch = translatePages(project.id, current, targets, textIds) { message, fraction ->
                     report(0, Stage.TRANSLATION, message, fraction)
                 }
+                current = batch.project
                 for (page in targets) {
+                    // Only a page whose translation really arrived is committed
+                    // for the stage; the rest stay unfinished for a resume.
+                    if (page.id !in batch.translated) continue
                     current.pages.firstOrNull { it.id == page.id }?.let {
                         onPageUpdated(it, Stage.TRANSLATION, beforeTranslation[it.id])
                     }
                 }
+                // The finished pages are already on disk: failing here keeps the
+                // work and names the request that stopped the batch.
+                batch.failure?.let { throw IllegalStateException(it) }
             }
         }
 
@@ -647,13 +655,27 @@ class Pipeline(
      * one-page batch: the translator takes a single image, and the prompt only
      * promises one when it is passed.
      */
+    /**
+     * What a translation batch produced, and what stopped it.
+     *
+     * [translated] is the pages whose answer really arrived; a chunk that died
+     * leaves its pages out, so the caller can save the rest and let a resume
+     * pick the others up. [failure] is what the run has to report, or null when
+     * every chunk landed.
+     */
+    private data class TranslationResult(
+        val project: Project,
+        val translated: Set<String> = emptySet(),
+        val failure: String? = null,
+    )
+
     private suspend fun translatePages(
         projectId: String,
         project: Project,
         pages: List<Page>,
         ids: Set<String>? = null,
         onProgress: (String, Float) -> Unit = { _, _ -> },
-    ): Project {
+    ): TranslationResult {
         val provider = settings.providerId
         val providerName = Providers.labelOf(provider, settings.customEndpoints())
         val translator = Translation.create(
@@ -674,7 +696,7 @@ class Pipeline(
                 }
             }
         }
-        if (targets.isEmpty()) return project
+        if (targets.isEmpty()) return TranslationResult(project)
         // One request for a whole chapter exceeded the 90 s read timeout on aoi
         // 3: the provider answered 11 segments in 6 s and 25 in 33 s, so 179
         // segments (one request) never came back. Chunks keep every call inside
@@ -700,30 +722,69 @@ class Pipeline(
         val pagesLabel = if (ordered.size == 1) ordered.first().label else "${ordered.size} pages"
         var updated = project
         var applied = 0
+        val translated = HashSet<String>()
+        var failure: String? = null
         for ((index, chunk) in chunks.withIndex()) {
             val share = 0.05f + 0.75f * index / chunks.size
             onProgress("Sending to $providerName (${index + 1}/${chunks.size})", share)
             onProgress("Translating $pagesLabel (${index + 1}/${chunks.size})", share + 0.01f)
-            val translations = translator.translate(
-                texts = chunk.map { it.third },
-                sourceLanguage = settings.sourceLanguage,
-                targetLanguage = settings.targetLanguage,
-                instructions = settings.instructions,
-                page = pageImage,
-                reasoning = settings.reasoning(provider),
-            )
+            // A chapter is a dozen requests over ten minutes on a phone, and one
+            // of them dying to a dropped connection must cost that chunk, not the
+            // chapter: the 1.72 log ends with 'Software caused connection abort'
+            // seven minutes in, with ten chunks already paid for.
+            var attempt = 0
+            var answer: List<String>? = null
+            var lastError: Throwable? = null
+            while (answer == null) {
+                attempt++
+                try {
+                    answer = translator.translate(
+                        texts = chunk.map { it.third },
+                        sourceLanguage = settings.sourceLanguage,
+                        targetLanguage = settings.targetLanguage,
+                        instructions = settings.instructions,
+                        page = pageImage,
+                        reasoning = settings.reasoning(provider),
+                    )
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    lastError = error
+                    if (!isTransientTranslationFailure(error) || attempt >= TRANSLATE_ATTEMPTS) break
+                    PipelineLog.line(
+                        "translate: request ${index + 1}/${chunks.size} failed " +
+                            "(${error.message?.take(160)}); retrying",
+                    )
+                    onProgress(
+                        "Retrying $providerName (${index + 1}/${chunks.size})",
+                        share,
+                    )
+                    delay(TRANSLATE_RETRY_MS * attempt)
+                }
+            }
+            val translations = answer
+            if (translations == null) {
+                val reason = lastError?.message?.take(200) ?: "no answer"
+                failure = "Translation stopped at request ${index + 1} of ${chunks.size} " +
+                    "($reason). The ${translated.size} page(s) translated so far are saved; " +
+                    "run again to finish the rest."
+                PipelineLog.line("translate: request ${index + 1}/${chunks.size} gave up: $reason")
+                break
+            }
             // One answer per segment, or nothing: a short array used to put the
             // source text into the translation, which looked translated but was
             // not; an extra one would shift every following line.
             if (translations.size != chunk.size) {
-                error(
-                    "The translator returned ${translations.size} segment(s) " +
-                        "for ${chunk.size}; nothing was applied.",
-                )
+                failure = "The translator returned ${translations.size} segment(s) for " +
+                    "${chunk.size} in request ${index + 1} of ${chunks.size}; that request " +
+                    "was not applied, and the ${translated.size} page(s) before it are saved."
+                PipelineLog.line("translate: request ${index + 1} answered ${translations.size}/${chunk.size}")
+                break
             }
             for ((slot, target) in chunk.withIndex()) {
                 val (pageId, layerId, _) = target
                 updated = applyTranslation(updated, pageId, layerId, translations[slot])
+                translated += pageId
                 applied++
             }
             onProgress(
@@ -731,16 +792,21 @@ class Pipeline(
                 0.05f + 0.75f * (index + 1) / chunks.size,
             )
         }
-        // Mark every page that received a translation.
-        val touched = chunks.flatten().map { it.first }.toSet()
+        // Mark every page that received a translation, and only those: a page in
+        // a failed chunk stays unfinished so the resume picks it up.
         updated = updated.copy(
             pages = updated.pages.map { page ->
-                if (page.id in touched) page.copy(status = PageStatus.TRANSLATED) else page
+                if (page.id in translated) page.copy(status = PageStatus.TRANSLATED) else page
             },
         )
-        onProgress("Applied to $pagesLabel", 1f)
-        return updated
+        onProgress(
+            if (failure == null) "Applied to $pagesLabel" else "Applied $applied of ${targets.size}",
+            1f,
+        )
+        return TranslationResult(updated, translated, failure)
     }
+
+
 
     /** One layer's translation, over the project as it stands now. */
     private fun applyTranslation(project: Project, pageId: String, layerId: String, text: String): Project =
@@ -936,6 +1002,13 @@ class Pipeline(
          * inside it.
          */
         private const val TRANSLATE_CHUNK = 30
+
+/**
+ * A chunk that fails on the network gets two more tries before the batch
+ * stops: three attempts, two seconds then four.
+ */
+private const val TRANSLATE_ATTEMPTS = 3
+private const val TRANSLATE_RETRY_MS = 2_000L
 
         fun maskFromStrokes(width: Int, height: Int, strokes: List<Pair<Box, Float>>): Bitmap {
             val scale = TextMask.SCALE

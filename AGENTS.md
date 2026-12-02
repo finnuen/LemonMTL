@@ -712,6 +712,18 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   phases onto fixed shares of the bar (0-25 % detect, 25-40 % read, 40-55 %
   translate, 55-100 % fill) so it never goes backwards. A run with one of the two
   keeps the old per-page order.
+  **A chunk that dies costs that chunk, not the chapter.** A failed request is
+  retried twice (2 s then 4 s) when it looks like the network - an I/O failure
+  such as `Software caused connection abort`, a 408, a 429 or a 5xx; a 400 or a
+  401 goes straight to the report (`ai/TransientFailures.kt`). The answer to
+  each chunk is applied as it arrives, and the caller commits **only the pages
+  whose translation really arrived** (`TranslationResult.translated`), so a
+  batch that stops at request 7 of 12 leaves the first six chunks on disk and
+  the run fails with *"stopped at request 7 of 12 (…), the N pages translated
+  so far are saved"*; the rest stay unfinished for Resume. Before 1.73 the
+  whole batch was returned in one piece, so one dropped connection threw away
+  ten minutes of paid requests (the 1.72 log: 38 pages, 12 requests, seven
+  minutes in, `Software caused connection abort`).
   **A short answer is an error.** When the provider returns a number of strings
   different from the segments sent, that chunk fails with both counts; it used
   to put the source text into the translation, which looked translated and was
@@ -833,6 +845,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `finishEdit` restores the snapshot. A touch on the canvas closes the editor
   and ends the gesture there: the tap was aimed at the zoomed-in view, so it
   must not select something else after the view snaps back.
+  **Tapping another box moves the editor to it.** With the card open, a press
+  away from the edited box is decided on *release*: a tap that lands on another
+  box commits the draft, selects that box and opens its editor in the same
+  zoom; a tap on the artwork - or a drag - closes the editor and puts the view
+  back. It was decided on the press until 1.73, and a tap that missed the
+  neighbouring box by a few pixels closed the editor instead of moving to it.
   **Closing the project commits the draft first** (`EditorScreen` wraps
   `onRequestCloseProject` in `finishEdit`), because the editor's dispose effect
   runs after the project is gone and the view model then has no page to write
