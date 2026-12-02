@@ -122,11 +122,15 @@ class StageModelsTest {
         )
     }
 
-    /** The PaddleOCR tiers: three readers over the same two-graph pipeline. */
+    /**
+     * The PaddleOCR tiers: two readers over the same two-graph pipeline. The
+     * 6 MB tiny one was offered in 1.63 and removed in 1.67 - its 6,904-character
+     * dictionary holds no kana, so it cannot read Japanese at all.
+     */
     @Test
-    fun `paddle reads lines and offers three tiers`() {
+    fun `paddle reads lines and offers two tiers`() {
         val paddle = StageModels.OCRS.filter { it.kind == ModelKind.PADDLE }
-        assertEquals(listOf("paddle-small", "paddle-medium", "paddle-tiny"), paddle.map { it.id })
+        assertEquals(listOf("paddle-small", "paddle-medium"), paddle.map { it.id })
         assertTrue(paddle.all { it.stage == Stage.OCR })
         assertTrue(paddle.all { it.files.size == 3 })
         assertTrue(paddle.all { choice -> choice.files.any { it.endsWith("_det.onnx") } })

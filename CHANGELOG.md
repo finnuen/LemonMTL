@@ -34,10 +34,9 @@ and later removed is simply not here. The commit history has the detail.
   privacy, and the logs last.
 - **OCR is a choice** - Manga OCR CharSpot spots characters with a learned
   reading order (42 MB, or 7 MB for the nano that a fresh install runs;
-  Japanese only), or PaddleOCR
-  PP-OCRv6 finds and reads lines in tiny, small and medium: Chinese, Japanese,
-  English and 46 Latin-script languages, with the tiny tier leaving Japanese
-  out on purpose.
+  Japanese only), or PaddleOCR PP-OCRv6 finds and reads lines in two sizes,
+  small and medium: Chinese, Japanese, English and 46 Latin-script languages.
+  Its 6 MB tier is not offered: it has no kana at all.
 - **Eleven translation providers** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq,
   Mistral, xAI, Together, OpenCode Go, DeepL or a custom endpoint, each with its
   own key, model and favourites.

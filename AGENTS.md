@@ -295,10 +295,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
     that fall inside one of the app's blocks are joined in reading order by
     `domain/OcrLines`: columns right to left, rows top to bottom. A block the
     line detector missed is read whole, so nothing is left blank.
-    Three tiers, each a detection + recognition pair plus one dictionary: small
-    (30 MB, 18,708 characters: kana, kanji, Latin, 50 languages), medium
-    (133 MB, the most accurate) and tiny (6 MB — **no kana at all**, so it
-    cannot read Japanese; Chinese and Latin scripts only).
+    Two tiers, each a detection + recognition pair plus one dictionary: small
+    (30 MB, 18,708 characters: kana, kanji, Latin, 50 languages) and medium
+    (133 MB, the most accurate). **The 6 MB tiny tier was removed in 1.67**:
+    its 6,904-character dictionary holds no kana, so it cannot read Japanese at
+    all and was never usable on manga. The files stay in the models repository
+    as a record; the app's index no longer names them.
     **Measured on 11.jpg**, a vertical Japanese page: the balloons read
     recognisably (`はああ…`, `火って`, `暖かいんだなあ`, `松の実を`, `焼くだけ`),
     the two-line captions partially, and `110キ` as digits and one stray

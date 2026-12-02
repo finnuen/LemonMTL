@@ -163,7 +163,7 @@ object StageModels {
             note = "Finds the lines itself and reads them one at a time, in Chinese, Japanese, " +
                 "English and 46 Latin-script languages. A block of Japanese set in columns " +
                 "comes out rougher than CharSpot reads it; horizontal pages are where it wins. " +
-                "The middle tier, 30 MB.",
+                "The smaller of the two tiers, 30 MB.",
             files = listOf(
                 "paddle_v6_small_det.onnx",
                 "paddle_v6_small_rec.onnx",
@@ -176,7 +176,7 @@ object StageModels {
             kind = ModelKind.PADDLE,
             stage = Stage.OCR,
             name = "PaddleOCR medium (PP-OCRv6)",
-            note = "The same languages and the most accurate of the three, at 133 MB: worth it " +
+            note = "The same languages and the most accurate of the two, at 133 MB: worth it " +
                 "for a dense or hard-to-read page, slow to download.",
             files = listOf(
                 "paddle_v6_medium_det.onnx",
@@ -185,20 +185,7 @@ object StageModels {
             ),
             licence = "PaddlePaddle/PP-OCRv6 · Apache-2.0",
         ),
-        ModelChoice(
-            id = "paddle-tiny",
-            kind = ModelKind.PADDLE,
-            stage = Stage.OCR,
-            name = "PaddleOCR tiny (PP-OCRv6)",
-            note = "6 MB and the quickest, but it has no Japanese — its dictionary holds no " +
-                "kana. Chinese and Latin-script pages only.",
-            files = listOf(
-                "paddle_v6_tiny_det.onnx",
-                "paddle_v6_tiny_rec.onnx",
-                "paddle_v6_dict_6904.json",
-            ),
-            licence = "PaddlePaddle/PP-OCRv6 · Apache-2.0",
-        ),
+
     )
 
     /**
