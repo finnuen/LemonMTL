@@ -1,5 +1,6 @@
 package lemon.mtl.vm
 
+import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.GeminiTranslator
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.model.ActivityEntry
@@ -93,6 +94,10 @@ data class SettingsState(
     val reasoning: String = "off",
     /** The selected AI service; the three fields above belong to it. */
     val provider: String = "gemini",
+    /** Endpoints the user made, in creation order: each is a full provider. */
+    val customEndpoints: List<CustomEndpoint> = emptyList(),
+    /** Starred provider ids, custom ones included; the picker lists them first. */
+    val favoriteProviders: Set<String> = emptySet(),
     /** Base URL used by the Custom provider. */
     val providerBaseUrl: String = "",
     val favoriteModels: Set<String> = emptySet(),

@@ -1,12 +1,22 @@
 package lemon.mtl.data
 
 import android.content.Context
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import lemon.mtl.BuildConfig
+import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.Provider
+import lemon.mtl.ai.Providers
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.TextDefaults
+
+/** The stable OpenCode Go session id, generated once per install. */
+/** The JSON list of user-made endpoints, and the counter behind their ids. */
+private const val CUSTOM_ENDPOINTS = "custom_endpoints"
+private const val CUSTOM_COUNTER = "custom_endpoint_counter"
+private val endpointJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 /** The stable OpenCode Go session id, generated once per install. */
 private const val OPENCODE_SESSION = "opencode_session"
@@ -25,6 +35,10 @@ class SettingsRepository(context: Context) {
 
     private val prefs = context.getSharedPreferences("lemon_settings", Context.MODE_PRIVATE)
     private val mirror = SettingsMirror(context.applicationContext, prefs)
+
+    init {
+        migrateCustomEndpoint()
+    }
 
     /** Fills in settings a previous install left in phone storage. */
     fun restoreFromPhoneStorage() = mirror.restoreMissing()
@@ -69,7 +83,13 @@ class SettingsRepository(context: Context) {
     }
 
     fun model(provider: String): String {
-        val fallback = if (provider == "gemini") BuildConfig.GEMINI_MODEL else Provider.from(provider).defaultModel
+        val fallback = when {
+            provider == "gemini" -> BuildConfig.GEMINI_MODEL
+            // A custom endpoint has no default model: an empty box asks the
+            // user for one rather than sending Gemini's.
+            Providers.isCustom(provider) -> ""
+            else -> Provider.from(provider).defaultModel
+        }
         return prefs.getString(modelName(provider), fallback) ?: fallback
     }
 
@@ -113,6 +133,76 @@ class SettingsRepository(context: Context) {
     }
 
     fun reasoning(provider: String): String = prefs.getString("reasoning_$provider", "off") ?: "off"
+
+    /** The user's custom endpoints, in creation order. */
+    fun customEndpoints(): List<CustomEndpoint> {
+        val raw = prefs.getString(CUSTOM_ENDPOINTS, null) ?: return emptyList()
+        return runCatching {
+            endpointJson.decodeFromString(ListSerializer(CustomEndpoint.serializer()), raw)
+        }.getOrDefault(emptyList())
+    }
+
+    fun setCustomEndpoints(list: List<CustomEndpoint>) {
+        prefs.edit()
+            .putString(CUSTOM_ENDPOINTS, endpointJson.encodeToString(ListSerializer(CustomEndpoint.serializer()), list))
+            .apply()
+    }
+
+    /**
+     * The next custom endpoint id, never reused: `custom-1`, `custom-2`, ...
+     * Deleting the second must not name the next one "2" as well, so a stored
+     * counter moves forward and the list is never asked for a free number.
+     */
+    fun newCustomEndpointId(): String {
+        val next = prefs.getInt(CUSTOM_COUNTER, 0) + 1
+        prefs.edit().putInt(CUSTOM_COUNTER, next).apply()
+        return Providers.CUSTOM_PREFIX + next
+    }
+
+    /** Everything stored under a provider id, dropped with a deleted endpoint. */
+    fun forgetProvider(id: String) {
+        prefs.edit()
+            .remove(keyName(id))
+            .remove(modelName(id))
+            .remove(modelsName(id))
+            .remove(baseName(id))
+            .remove(favoritesName(id))
+            .remove("reasoning_$id")
+            .apply()
+    }
+
+    /** Starred providers, custom ones included; the picker lists them first. */
+    var favoriteProviders: String
+        get() = prefs.getString("fav_providers", "") ?: ""
+        set(value) = prefs.edit().putString("fav_providers", value).apply()
+
+    /**
+     * 1.68 replaced the single "Custom endpoint" with a list of them. An
+     * install that had one keeps it: its base URL, key, model, list, favourites
+     * and reasoning move to `custom-1`, and the selection follows. The old
+     * `custom` fields stay where they are - the preset id still resolves, so a
+     * build that has not migrated yet cannot lose the setup.
+     */
+    private fun migrateCustomEndpoint() {
+        if (prefs.contains(CUSTOM_ENDPOINTS)) return
+        val legacy = prefs.contains("base_custom") || prefs.contains("key_custom") ||
+            prefs.contains("model_custom")
+        if (!legacy) {
+            prefs.edit().putString(CUSTOM_ENDPOINTS, "[]").apply()
+            return
+        }
+        val id = newCustomEndpointId()
+        setBase(id, base("custom"))
+        setKey(id, key("custom"))
+        setModel(id, model("custom"))
+        setModels(id, models("custom"))
+        setFavoriteModels(id, favoriteModels("custom"))
+        setReasoning(id, reasoning("custom"))
+        setCustomEndpoints(
+            listOf(CustomEndpoint(id, "Custom endpoint ${id.substringAfterLast('-')}")),
+        )
+        if (providerId == "custom") providerId = id
+    }
 
     fun setReasoning(provider: String, value: String) {
         prefs.edit().putString("reasoning_$provider", value).apply()

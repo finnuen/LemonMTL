@@ -23,6 +23,8 @@ import lemon.mtl.BuildConfig
 import lemon.mtl.ai.GeminiTranslator
 import lemon.mtl.ai.Pipeline
 import lemon.mtl.ai.Provider
+import lemon.mtl.ai.Providers
+import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.StageModels
 import lemon.mtl.ai.Translation
 import lemon.mtl.ai.Translator
@@ -222,6 +224,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             geminiModels = settings.models(provider),
             reasoning = settings.reasoning(provider),
             provider = provider,
+            customEndpoints = settings.customEndpoints(),
+            favoriteProviders = settings.favoriteProviders
+                .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
             providerBaseUrl = settings.base(provider),
             favoriteModels = settings.favoriteModels(provider),
             notificationSound = settings.notificationSound,
@@ -872,6 +877,64 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * Switches profiles, saving the field into the profile it came from first,
      * so text typed before switching is never lost.
      */
+    /**
+     * A new custom endpoint, named after its number and selected at once so its
+     * base URL is the next thing on screen.
+     */
+    fun createCustomEndpoint() {
+        val id = settings.newCustomEndpointId()
+        val endpoint = CustomEndpoint(id, "Custom endpoint ${id.substringAfterLast('-')}")
+        updateSettings { state -> state.copy(customEndpoints = state.customEndpoints + endpoint) }
+        setProvider(id)
+    }
+
+    fun renameCustomEndpoint(id: String, name: String) {
+        val clean = name.trim().ifBlank { "Custom endpoint" }
+        updateSettings { state ->
+            state.copy(
+                customEndpoints = state.customEndpoints.map {
+                    if (it.id == id) it.copy(name = clean) else it
+                },
+            )
+        }
+    }
+
+    /** Deletes an endpoint and everything stored under it, key included. */
+    fun deleteCustomEndpoint(id: String) {
+        val state = _settings.value
+        val endpoint = state.customEndpoints.firstOrNull { it.id == id } ?: return
+        // Leave the selection before the id disappears under it.
+        if (state.provider == id) {
+            val fallback = state.customEndpoints.firstOrNull { it.id != id }?.id ?: Provider.GEMINI.id
+            setProvider(fallback)
+        }
+        updateSettings { current ->
+            current.copy(
+                customEndpoints = current.customEndpoints.filterNot { it.id == id },
+                favoriteProviders = current.favoriteProviders - id,
+            )
+        }
+        settings.forgetProvider(endpoint.id)
+    }
+
+    fun toggleFavoriteProvider(id: String) {
+        updateSettings { state ->
+            val next = if (id in state.favoriteProviders) {
+                state.favoriteProviders - id
+            } else {
+                state.favoriteProviders + id
+            }
+            state.copy(favoriteProviders = next)
+        }
+    }
+
+    /** The base URL stored for any provider id; the picker shows each one. */
+    fun providerBaseUrl(id: String): String = settings.base(id)
+
+    /** The name the UI and the run messages use for a provider id. */
+    private fun providerLabel(id: String): String =
+        Providers.labelOf(id, _settings.value.customEndpoints)
+
     fun selectInstructionProfile(name: String) {
         val current = _settings.value
         if (name == current.instructionProfile) return
@@ -1874,16 +1937,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A missing key is not a reason to refuse the run: do everything else
         // and say what was skipped.
         var note: String? = null
-        val provider = Provider.from(_settings.value.provider)
+        val provider = _settings.value.provider
         // A custom OpenAI-compatible server (Ollama, LM Studio) usually needs
         // no key at all, so only the hosted services are refused.
-        if (Stage.TRANSLATION in stages && provider != Provider.CUSTOM && _settings.value.geminiKey.isBlank()) {
+        if (Stage.TRANSLATION in stages && !Providers.isCustom(provider) && _settings.value.geminiKey.isBlank()) {
             stages = stages - Stage.TRANSLATION
-            note = "No usable ${provider.label} API key; translation is skipped."
+            note = "No usable ${providerLabel(provider)} API key; translation is skipped."
         }
         if (stages.isEmpty()) {
             _state.value = _state.value.copy(
-                error = "No usable ${provider.label} API key, so there is nothing to run. Add one in Settings → Provider.",
+                error = "No usable ${providerLabel(provider)} API key, so there is nothing to run. Add one in Settings → Provider.",
             )
             return
         }
@@ -1936,18 +1999,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "Select at least one stage first.")
             return null
         }
-        val provider = Provider.from(_settings.value.provider)
+        val provider = _settings.value.provider
         var stages = requested
-        if (Stage.TRANSLATION in stages && provider != Provider.CUSTOM && _settings.value.geminiKey.isBlank()) {
+        if (Stage.TRANSLATION in stages && !Providers.isCustom(provider) && _settings.value.geminiKey.isBlank()) {
             stages = stages - Stage.TRANSLATION
             if (stages.isEmpty()) {
                 _state.value = _state.value.copy(
-                    error = "No usable ${provider.label} API key, so there is nothing to run. Add one in Settings → Provider.",
+                    error = "No usable ${providerLabel(provider)} API key, so there is nothing to run. Add one in Settings → Provider.",
                 )
                 return null
             }
             _state.value = _state.value.copy(
-                message = "No usable ${provider.label} API key; translation is skipped.",
+                message = "No usable ${providerLabel(provider)} API key; translation is skipped.",
             )
         }
         return stages
@@ -2838,6 +2901,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             settings.instructionProfile = next.instructionProfile
         }
         if (next.provider != previous.provider) settings.providerId = next.provider
+        if (next.customEndpoints != previous.customEndpoints) {
+            settings.setCustomEndpoints(next.customEndpoints)
+        }
+        if (next.favoriteProviders != previous.favoriteProviders) {
+            settings.favoriteProviders = next.favoriteProviders.joinToString(",")
+        }
         if (next.geminiKey != previous.geminiKey) settings.setKey(next.provider, next.geminiKey)
         if (next.geminiModel != previous.geminiModel) settings.setModel(next.provider, next.geminiModel)
         if (next.geminiModels != previous.geminiModels) settings.setModels(next.provider, next.geminiModels)
@@ -2978,7 +3047,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun translator(): Translator {
-        val provider = Provider.from(_settings.value.provider)
+        val provider = _settings.value.provider
         return Translation.create(
             provider,
             _settings.value.geminiKey.cleanCredential(),

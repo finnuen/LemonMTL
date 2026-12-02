@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -175,6 +176,7 @@ fun EditorCanvas(
         host.onSelect = onSelect
         host.onSelectMany = onSelectMany
         host.onEditText = onStartEdit
+        host.onDeleteLayer = onDeleteLayer
         host.onHandOffEdit = onHandOffEdit
         host.onExitEdit = onExitEdit
         host.onLongPress = { id, at, before ->
@@ -314,7 +316,18 @@ fun EditorCanvas(
                         drawPath(strokePath, HIGHLIGHT_RED.copy(alpha = 0.9f), style = Stroke(1.5f))
                     }
 
-                    else -> drawPath(strokePath, Color(brushColor))
+                    else -> {
+                        val ink = Color(brushColor)
+                        // A white brush on white paper draws a trail nothing can
+                        // see. A dark under-stroke a little wider than the fill
+                        // leaves a hairline edge once the fill covers its inside -
+                        // stroking each oval on top would show the beads of the
+                        // overlapping round rects instead.
+                        if (ink.luminance() > 0.8f) {
+                            drawPath(strokePath, Color.Black.copy(alpha = 0.35f), style = Stroke(3f))
+                        }
+                        drawPath(strokePath, ink)
+                    }
                 }
             }
 

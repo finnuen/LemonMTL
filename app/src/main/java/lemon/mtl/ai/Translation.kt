@@ -29,13 +29,25 @@ interface Translator {
 object Translation {
 
     fun create(
-        provider: Provider,
+        providerId: String,
         key: String,
         model: String,
         baseUrl: String,
         session: String = "",
-    ): Translator =
-        when (provider.kind) {
+    ): Translator {
+        // A custom endpoint has no enum entry, so nothing may fall back to
+        // `Provider.from(id)`: it would answer Gemini, with Gemini's URL and
+        // default model. Its base URL and model are the user's, full stop.
+        if (Providers.isCustom(providerId)) {
+            return ChatTranslator(
+                baseUrl = baseUrl,
+                apiKey = key,
+                model = model,
+                session = session,
+            )
+        }
+        val provider = Provider.from(providerId)
+        return when (provider.kind) {
             Provider.Kind.GEMINI ->
                 GeminiTranslator(key, model.ifBlank { provider.defaultModel })
 
@@ -49,6 +61,7 @@ object Translation {
 
             Provider.Kind.DEEPL -> DeepLTranslator(key, baseUrl)
         }
+    }
 }
 
 /**

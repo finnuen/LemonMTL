@@ -37,9 +37,14 @@ and later removed is simply not here. The commit history has the detail.
   Japanese only), or PaddleOCR PP-OCRv6 finds and reads lines in two sizes,
   small and medium: Chinese, Japanese, English and 46 Latin-script languages.
   Its 6 MB tier is not offered: it has no kana at all.
+- **Any number of custom endpoints** - created from the provider window's
+  *+ Custom endpoint*, each with its own base URL, key, model and favourites,
+  and each renameable and deletable; the list is favourites first, then the
+  services, then yours. A model can be typed in the model window when the
+  endpoint does not list one.
 - **Eleven translation providers** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq,
-  Mistral, xAI, Together, OpenCode Go, DeepL or a custom endpoint, each with its
-  own key, model and favourites.
+  Mistral, xAI, Together, OpenCode Go and DeepL, each with its own key, model
+  and favourites.
 - **Translation is batched per project** - thirty segments a request, so a
   chapter costs a few calls instead of one per page, and an answer with the
   wrong number of lines fails by name instead of filling in the source.
@@ -63,6 +68,13 @@ and later removed is simply not here. The commit history has the detail.
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
+- **A trash beside Run deletes the selected box** - tap it and undo brings it
+  back; it is dimmed with nothing selected, and the eraser's double tap stays
+  as the shortcut.
+- **The eraser deletes a text box** - double tap it with the eraser in hand,
+  which is quicker than holding for the menu.
+- **A white brush leaves a visible trail** - the live stroke gets a hairline
+  dark edge, so covering lettering on white paper shows where the brush is.
 - **A page moves by number** - the row menu's *Move…* takes a destination
   position, so an imported page at the end of a chapter no longer has to be
   walked into place one Move up at a time.

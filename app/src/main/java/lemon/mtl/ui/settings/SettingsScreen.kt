@@ -55,6 +55,7 @@ import lemon.mtl.model.Fonts
 import lemon.mtl.model.FontCatalog
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.Provider
+import lemon.mtl.ai.Providers
 import lemon.mtl.ai.ModelChoice
 import lemon.mtl.ai.ModelKind
 import lemon.mtl.ai.Reasoning
@@ -217,6 +218,17 @@ fun SettingsScreen(
 
                 SettingsTab.PROVIDERS -> {
                     val provider = Provider.from(settings.provider)
+                    val providerName = Providers.labelOf(settings.provider, settings.customEndpoints)
+                    var showProviders by remember { mutableStateOf(false) }
+                    // A key typed but not saved belongs to the provider it was
+                    // typed for: every switch keeps it, the way a profile
+                    // switch keeps the instructions draft.
+                    fun keepKeyDraft() {
+                        val typed = keyDraft.cleanCredential()
+                        if (typed != settings.geminiKey) {
+                            vm.updateSettings { it.copy(geminiKey = typed) }
+                        }
+                    }
                     Card {
                         Text("AI service", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(2.dp))
@@ -229,22 +241,30 @@ fun SettingsScreen(
                         Spacer(Modifier.height(10.dp))
                         FieldLabel("Provider")
                         Spacer(Modifier.height(5.dp))
-                        DropdownField(
-                            value = provider.label,
-                            options = Provider.entries.map { it.id to it.label },
-                            modifier = Modifier.fillMaxWidth(),
-                            onSelect = { id ->
-                                // A key typed but not saved belongs to the provider
-                                // it was typed for. Switching keeps it, the way a
-                                // profile switch keeps the instructions draft, so a
-                                // mistyped dropdown choice is not the end of it.
-                                val typed = keyDraft.cleanCredential()
-                                if (typed != settings.geminiKey) {
-                                    vm.updateSettings { it.copy(geminiKey = typed) }
-                                }
-                                vm.setProvider(id)
-                            },
-                        )
+                        // A field that opens the picker, the way a model or a
+                        // font does: the list needs a star per row, and the
+                        // custom endpoints need rename and delete.
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.background)
+                                .border(1.dp, colors.input, RoundedCornerShape(8.dp))
+                                .clickable { showProviders = true }
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                providerName,
+                                style = LemonType.body,
+                                color = colors.foreground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text("▾", style = LemonType.small, color = colors.mutedForeground)
+                        }
                         Spacer(Modifier.height(10.dp))
                         FieldLabel("API key")
                         Spacer(Modifier.height(5.dp))
@@ -254,7 +274,11 @@ fun SettingsScreen(
                             LemonTextField(
                                 value = key,
                                 onValueChange = { keyDraft = it },
-                                placeholder = provider.keyHint.ifBlank { "API key" },
+                                placeholder = if (Providers.isCustom(settings.provider)) {
+                                    "API key"
+                                } else {
+                                    provider.keyHint.ifBlank { "API key" }
+                                },
                                 modifier = Modifier.weight(1f),
                                 visualTransformation = if (reveal) {
                                     VisualTransformation.None
@@ -269,7 +293,7 @@ fun SettingsScreen(
                                 onClick = { reveal = !reveal },
                             )
                         }
-                        if (provider.needsBaseUrl) {
+                        if (Providers.needsBaseUrl(settings.provider)) {
                             Spacer(Modifier.height(8.dp))
                             FieldLabel("Base URL")
                             Spacer(Modifier.height(5.dp))
@@ -327,12 +351,33 @@ fun SettingsScreen(
                             if (settings.geminiModels.isEmpty()) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "Refresh to fetch this provider's model list.",
+                                    "Refresh to fetch this provider's model list, or type one in the model window.",
                                     style = LemonType.tiny,
                                     color = colors.mutedForeground,
                                 )
                             }
                         }
+                    }
+
+                    if (showProviders) {
+                        ProviderPickerDialog(
+                            providerId = settings.provider,
+                            customEndpoints = settings.customEndpoints,
+                            favoriteProviders = settings.favoriteProviders,
+                            baseUrlOf = vm::providerBaseUrl,
+                            onSelect = { id ->
+                                keepKeyDraft()
+                                vm.setProvider(id)
+                            },
+                            onCreate = {
+                                keepKeyDraft()
+                                vm.createCustomEndpoint()
+                            },
+                            onRename = vm::renameCustomEndpoint,
+                            onDelete = vm::deleteCustomEndpoint,
+                            onToggleFavorite = vm::toggleFavoriteProvider,
+                            onDismiss = { showProviders = false },
+                        )
                     }
                 }
 

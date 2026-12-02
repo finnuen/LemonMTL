@@ -654,12 +654,13 @@ class Pipeline(
         ids: Set<String>? = null,
         onProgress: (String, Float) -> Unit = { _, _ -> },
     ): Project {
-        val provider = Provider.from(settings.providerId)
+        val provider = settings.providerId
+        val providerName = Providers.labelOf(provider, settings.customEndpoints())
         val translator = Translation.create(
             provider,
-            settings.key(provider.id),
-            settings.model(provider.id),
-            settings.base(provider.id),
+            settings.key(provider),
+            settings.model(provider),
+            settings.base(provider),
             session = settings.opencodeSession(),
         )
         val ordered = pages.sortedBy { candidate ->
@@ -687,7 +688,7 @@ class Pipeline(
 
         // Only the Gemini client takes an image. Decoding a whole page for a
         // chat provider was wasted memory: ChatTranslator ignores the argument.
-        val pageImage = if (provider.kind == Provider.Kind.GEMINI &&
+        val pageImage = if (Providers.kindOf(provider) == Provider.Kind.GEMINI &&
             settings.sendPageImage && ordered.size == 1
         ) {
             projects.pageBitmap(projectId, ordered.first())
@@ -701,7 +702,7 @@ class Pipeline(
         var applied = 0
         for ((index, chunk) in chunks.withIndex()) {
             val share = 0.05f + 0.75f * index / chunks.size
-            onProgress("Sending to ${provider.label} (${index + 1}/${chunks.size})", share)
+            onProgress("Sending to $providerName (${index + 1}/${chunks.size})", share)
             onProgress("Translating $pagesLabel (${index + 1}/${chunks.size})", share + 0.01f)
             val translations = translator.translate(
                 texts = chunk.map { it.third },
@@ -709,7 +710,7 @@ class Pipeline(
                 targetLanguage = settings.targetLanguage,
                 instructions = settings.instructions,
                 page = pageImage,
-                reasoning = settings.reasoning(provider.id),
+                reasoning = settings.reasoning(provider),
             )
             // One answer per segment, or nothing: a short array used to put the
             // source text into the translation, which looked translated but was

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Redo
 import androidx.compose.material.icons.filled.Stop
@@ -284,6 +285,8 @@ fun EditorScreen(
                 stages = state.stages,
                 canRun = canRun,
                 runStatus = state.runStatus,
+                selectedTexts = state.selectedTexts,
+                onDeleteSelected = { vm.deleteLayers(state.selectedTexts) },
                 onOpenProcessing = { showProcessing = true },
                 onRun = vm::run,
                 onPause = vm::pauseOpenRun,
@@ -564,6 +567,8 @@ private fun RunBar(
     stages: Set<Stage>,
     canRun: Boolean,
     runStatus: RunStatus,
+    selectedTexts: Set<String>,
+    onDeleteSelected: () -> Unit,
     onOpenProcessing: () -> Unit,
     onRun: () -> Unit,
     onPause: () -> Unit,
@@ -619,6 +624,16 @@ private fun RunBar(
             }
         }
         Spacer(Modifier.weight(1f))
+        // Deleting a box is a button, not a gesture: tap, double tap and
+        // long press already mean select, edit and menu, and a hidden delete
+        // in that set is a trap. Dimmed with nothing selected.
+        GhostIconButton(
+            icon = Icons.Filled.Delete,
+            contentDescription = "Delete the selected text boxes",
+            enabled = selectedTexts.isNotEmpty(),
+            onClick = onDeleteSelected,
+        )
+        Spacer(Modifier.width(4.dp))
         RunControl(
             status = runStatus,
             enabled = canRun,

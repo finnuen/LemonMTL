@@ -730,6 +730,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the area about to be inpainted is visible. Only the release writes the overlay
   (`StrokePainter`) or starts the inpaint, so an in-progress stroke costs no IO.
   Keep the preview shapes identical to `StrokePainter`'s round rects.
+  A light brush gets a hairline dark edge while the finger is down
+  (`ink.luminance() > 0.8`): a white brush on white paper otherwise draws a
+  trail nothing can see, and the fill only shows up on release.
 - **Viewport rule.** `CanvasViewport.constrain()` centres the page when it is
   smaller than the view; when it is larger, the page may be dragged until an
   edge reaches the middle of the view (offset range `[half - size, half]`), not
@@ -885,6 +888,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   Back, though the app cannot ask for a full-height exclusion. After a pinch,
   the remaining finger must be ignored (`else if (!transformed)`) or the view
   jumps when the first finger lifts.
+  **The eraser deletes on a double tap.** With the eraser in hand, two taps
+  on the same box within 320 ms remove it (`onDeleteLayer`, the long-press
+  menu's Delete): reaching for a 500 ms hold for every stray box was slow.
+  The box is read where the press landed; a dab of eraser from the first tap
+  is left under it and goes with the box. The RunBar's trash is the
+  discoverable route (below); this is the shortcut.
 - **Rotation.** `TextLayer.angle` is free, with `domain/Rotation` snapping to
   within 6 degrees of 0/90/180/270. The box stays axis-aligned; `PageRenderer`
   turns the text around the frame centre, and the chrome, the rotate grip and
@@ -1198,7 +1207,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
     session before removing its folder (a page in flight would recreate it) and
     reports how many failed; a project is gone for good, so the note says so.
     Do not add a "Delete selected" row under Export/Run: one was tried in 1.50
-    and it was not what the delete button was supposed to mean.
+    and it was not what the delete button was supposed to mean. The one
+    exception is the trash the RunBar carries beside Run (1.68): it acts on the
+    canvas *selection*, not on the layer ticks, so it is not a second batch
+    control where the 1.50 row was - it is the only way to delete a selected box
+    without a gesture, and it is dimmed with nothing selected.
   - pages - *Delete page* in a page row's menu, which becomes *Delete N selected
     pages* while ticks exist. `deletePages` is one `mutateProject`, so Undo
     brings the pages and their text back.
@@ -1289,11 +1302,31 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   where *new* text is made (`Pipeline.detect`, `vm.addTextLayer`), never to an
   existing layer. `minFontSize` is an auto-fit floor that applies even when
   colours are not forced (0 = the engine's 9 px). Fixed sizes are never raised.
-- **Translation providers.** `ai/Provider.kt` lists the services;
-  `Translation.create` builds `GeminiTranslator` (native API),
-  `ChatTranslator` (every OpenAI-compatible endpoint: OpenAI, DeepSeek,
-  OpenRouter, Groq, Mistral, xAI, Together, OpenCode Go, Custom) or
-  `DeepLTranslator`.
+- **Translation providers.** `ai/Provider.kt` lists the shipped services and
+  `ai/Providers.kt` the ids beyond them; `Translation.create` builds
+  `GeminiTranslator` (native API), `ChatTranslator` (every OpenAI-compatible
+  endpoint: OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI, Together,
+  OpenCode Go, and every custom one) or `DeepLTranslator`.
+  **Custom endpoints are a list, not a constant** (1.68). Each is
+  `custom-<n>` from a counter that never goes back (deleting #2 must not name
+  the next one #2), with a name in the `custom_endpoints` JSON pref; its key,
+  model, list, base URL, favourites and reasoning live under that id like any
+  other provider's, so nothing else in the app had to change. `Provider.from`
+  answers Gemini for an id it does not know, so anything that needs the wire
+  format asks `Providers.kindOf` / `Providers.isCustom` instead - and
+  `Translation.create` takes the *id*, not the enum.
+  **The picker is a window** (`ui/settings/ProviderPicker.kt`), the font
+  picker's pattern: `[+ Custom endpoint]` where a search field would be,
+  then *Favourites* (either kind), *Presets*, *Custom endpoints*. Custom rows
+  carry rename and delete, presets only the star; `fav_providers` holds the
+  ids, custom ones included. Deleting drops the id's key, model, list, base,
+  favourites and reasoning (`SettingsRepository.forgetProvider`) and moves
+  the selection to the first remaining custom endpoint or Gemini. The old
+  single `custom` id is migrated to `custom-1` on first launch and is still a
+  legal id, so a build that has not migrated cannot lose the setup.
+  **A model can be typed** in the model window (`Use "<what you typed>"`),
+  which is the only way to name a model on an endpoint whose `/models` is
+  empty or unreachable.
   Every client implements `Translator` (`translate`/`listModels`/`test`).
   Keys, models, base URL and favourites are stored **per provider id**
   (`key_<id>`, `model_<id>`, `models_<id>`, `base_<id>`, `fav_models_<id>`;

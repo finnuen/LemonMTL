@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -102,9 +103,42 @@ fun ModelPicker(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
+                // A custom endpoint may have no list to fetch, and a provider
+                // may serve a model its /models does not name: what is typed in
+                // the search field can be taken as the answer.
+                val typed = query.trim()
+                if (typed.isNotEmpty() && models.none { it.equals(typed, ignoreCase = true) }) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                open = false
+                                query = ""
+                                onSelect(typed)
+                            }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "Use \"$typed\"",
+                            style = LemonType.body,
+                            color = colors.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
                 if (models.isEmpty()) {
                     Text(
-                        "No models yet. Refresh to fetch the list.",
+                        "No models yet. Type one above, or Refresh to fetch the list.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
