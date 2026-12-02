@@ -587,6 +587,10 @@ private fun RunBar(
         Row(
             Modifier
                 .height(30.dp)
+                // It fills the bar rather than sitting in it: a spacer between
+                // the pill and the trash left a gap on one side and 8 dp on the
+                // other, which read as a control that had come loose.
+                .weight(1f)
                 .clip(RoundedCornerShape(8.dp))
                 .background(colors.foreground.copy(alpha = 0.06f))
                 .clickable { onOpenProcessing() }
@@ -623,7 +627,7 @@ private fun RunBar(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
         // Deleting a box is a button, not a gesture: tap, double tap and
         // long press already mean select, edit and menu, and a hidden delete
         // in that set is a trap. Styled as the Run button's shorter neighbour,
@@ -632,7 +636,7 @@ private fun RunBar(
             enabled = selectedTexts.isNotEmpty(),
             onClick = onDeleteSelected,
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(8.dp))
         RunControl(
             status = runStatus,
             enabled = canRun,
