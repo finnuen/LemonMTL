@@ -2,6 +2,8 @@ Direct download latest
 
 Android        :  https://github.com/finnuen/LemonMTL/releases/latest/download/LemonMTL.apk
 
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
 # Lemon MTL for Android
 
 Lemon MTL is a native Android fork of [Koharu](https://koharu.rs), the desktop
