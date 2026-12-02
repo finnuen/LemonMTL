@@ -72,6 +72,12 @@ and later removed is simply not here. The commit history has the detail.
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
+- **Instructions in the run sheet** - the same four controls as Settings
+  (profiles, Save, New profile, the field), so the guidance can be switched and
+  edited where a run is set up; the profile window is one shared component.
+- **The profile list is read when the window opens** - a cold start could show
+  it empty until a profile was created; the window now re-reads the folder and
+  says *Reading profiles…* while it does.
 - **Cleanup opacity from the eye** - hold the page bar's eye and a slider floats
   over the bottom of the canvas, showing the same 80 % the brush strip edits and
   previewing it on the page without moving it; a tap closes the row, and with

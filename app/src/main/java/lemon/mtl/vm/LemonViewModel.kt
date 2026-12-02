@@ -842,6 +842,28 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun storageDescription(): String = projects.storageDescription()
 
+    /**
+     * Re-reads the profile names, for a picker that is about to open.
+     *
+     * The names arrive with the instructions at startup and after every profile
+     * action, so a dialog opened in the first moments of a cold start could show
+     * an empty list - and only creating a profile refreshed it. Opening the
+     * picker reads the folder again; the text is left alone, so a draft on
+     * screen survives.
+     */
+    fun refreshInstructionProfiles() {
+        viewModelScope.launch {
+            val profiles = withContext(Dispatchers.IO) {
+                projects.migrateInstructions()
+                projects.instructionProfiles()
+            }
+            if (profiles.isEmpty()) return@launch
+            if (profiles != _settings.value.instructionProfiles) {
+                _settings.value = _settings.value.copy(instructionProfiles = profiles)
+            }
+        }
+    }
+
     /** Picks up an edit of the active profile made outside the app. */
     fun reloadInstructions() {
         viewModelScope.launch {

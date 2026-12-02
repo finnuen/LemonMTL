@@ -303,7 +303,12 @@ fun InferenceSheet(
                 OutlineButton(
                     text = "Instructions profiles: ${settings.instructionProfile}",
                     modifier = Modifier.fillMaxWidth(),
-                    onClick = { showInstructionProfiles = true },
+                    onClick = {
+                        // An empty list means the folder has not been read yet,
+                        // not that there are no profiles.
+                        vm.refreshInstructionProfiles()
+                        showInstructionProfiles = true
+                    },
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

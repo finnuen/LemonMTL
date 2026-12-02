@@ -384,9 +384,20 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `Lemon MTL/Instructions/<profile>.txt` beside the project folders (the private
   copy until file access is granted). `SettingsState.instructionProfile` names
   the active one and `instructionProfiles` lists the folder; the Save/New
-  buttons sit above the field, the `[Instructions profiles]` button under
-  Translation opens the list (switch, rename, delete; the last profile cannot be
-  deleted). "New profile" saves the field first, then starts a blank `Profile N`.
+  buttons sit above the field, the `[Instructions profiles]` button opens the
+  list (switch, rename, delete; the last profile cannot be deleted).
+  "New profile" saves the field first, then starts a blank `Profile N`.
+  **The same editor is in two places** (1.77): Settings → Translation and the
+  run sheet's Output section share `ui/settings/InstructionProfilesDialog.kt`
+  and the same four controls, so a profile made in one appears in the other.
+  The sheet's field is a draft with an explicit Save, and every way out -
+  scrim, Back, either Run - writes it first.
+  **The list is read when the window opens** (1.78): the names load with the
+  instructions at startup, so a dialog opened in the first moments of a cold
+  start could show nothing until a profile was created, which refreshed it.
+  `vm.refreshInstructionProfiles()` re-reads the folder on open (text left
+  alone, so a draft survives), and an empty list says *Reading profiles…*
+  rather than showing a blank window.
   `ProjectRepository.migrateInstructions` moves the old single
   `Instructions.txt` to `Instructions/Default.txt`, copies private profiles out
   after the grant, and is idempotent (it runs at launch and on resume). Do not

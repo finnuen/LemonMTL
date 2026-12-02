@@ -442,7 +442,12 @@ fun SettingsScreen(
                         OutlineButton(
                             text = "Instructions profiles: ${settings.instructionProfile}",
                             modifier = Modifier.fillMaxWidth(),
-                            onClick = { showInstructionProfiles = true },
+                            onClick = {
+                                // A cold start may not have read the folder yet:
+                                // an empty list is not an empty folder.
+                                vm.refreshInstructionProfiles()
+                                showInstructionProfiles = true
+                            },
                         )
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

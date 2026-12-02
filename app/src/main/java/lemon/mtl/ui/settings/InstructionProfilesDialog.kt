@@ -72,6 +72,13 @@ internal fun InstructionProfilesDialog(
                     color = colors.mutedForeground,
                 )
                 Spacer(Modifier.height(10.dp))
+                if (profiles.isEmpty()) {
+                    Text(
+                        "Reading profiles…",
+                        style = LemonType.body,
+                        color = colors.mutedForeground,
+                    )
+                }
                 profiles.forEach { name ->
                     val current = name == active
                     Row(
