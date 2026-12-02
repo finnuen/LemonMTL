@@ -558,7 +558,7 @@ fun SettingsScreen(
                             "Detection, OCR and inpainting run on this device. No model ships in the " +
                                 "APK: the ones the chosen pipeline needs download from Hugging Face " +
                                 "the first time a stage runs, and only those count as missing. The " +
-                                "defaults come to about 152 MB: 101 for detection, 42 for reading the " +
+                                "defaults come to about 25 MB: 10 for detection, 7 for reading the " +
                                 "text, 9 for inpainting. Translation uses the provider chosen under " +
                                 "Settings → Provider.",
                             style = LemonType.small,
@@ -577,18 +577,6 @@ fun SettingsScreen(
                                 "runtimes and fonts it uses keep their own licences, and the comic faces are " +
                                 "not redistributed here; see THIRD_PARTY_LICENSES.md in the source tree.",
                             style = LemonType.tiny,
-                            color = colors.mutedForeground,
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Card {
-                        Text("Logs", style = LemonType.label, color = colors.foreground)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Every run writes to Lemon MTL/logs, one file per launch and the ten " +
-                                "newest kept. A batch that stopped overnight says which stage failed " +
-                                "and why, even after the banner is gone.",
-                            style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                     }
@@ -614,28 +602,28 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {
-                        Text("Project storage", style = LemonType.label, color = colors.foreground)
+                        Text("Processing", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Each project is a folder in phone storage: Lemon MTL/Projects/<project name>, holding " +
-                                "project.json, pages, cleanup and masks. It is ordinary files you can copy or " +
-                                "back up, and uninstalling the app does not remove it.",
+                            "A fresh install starts on the smallest models and one core, which " +
+                                "is the quickest to set up and the least sure. A bigger model gets " +
+                                "more right and takes longer; Threading decides how much of the " +
+                                "CPU a run may use.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
-                        if (!vm.hasStorageAccess()) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "File access has not been granted yet, so projects are in the app's private " +
-                                    "storage for now. Grant it on the project list.",
-                                style = LemonType.small,
-                                color = colors.destructive,
-                            )
-                        }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "The translation instructions are the files in Lemon MTL/Instructions/ next to those " +
-                                "folders: edit any profile in a text editor and the app picks it up when you return.",
+                            "If results are not great, try a bigger detection, OCR or masking " +
+                                "model. If processing is slow, raise Threading. Both are under " +
+                                "Settings → Pipeline.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Try a page or two and see what works for your manga: no setting is " +
+                                "best for every chapter.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -675,15 +663,56 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {
+                        Text("Project storage", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Each project is a folder in phone storage: Lemon MTL/Projects/<project name>, holding " +
+                                "project.json, pages, cleanup and masks. It is ordinary files you can copy or " +
+                                "back up, and uninstalling the app does not remove it.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        if (!vm.hasStorageAccess()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "File access has not been granted yet, so projects are in the app's private " +
+                                    "storage for now. Grant it on the project list.",
+                                style = LemonType.small,
+                                color = colors.destructive,
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "The translation instructions are the files in Lemon MTL/Instructions/ next to those " +
+                                "folders: edit any profile in a text editor and the app picks it up when you return.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card {
                         Text("Privacy", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "Pages and projects never leave the device. Translation sends the extracted " +
                                 "text — and the page image, only if you turn that on — to the provider you " +
-                                "pick. Two things are fetched after install: the detection and OCR models " +
-                                "(about 708 MB) and font previews and faces, all from Hugging Face, plus " +
+                                "pick. Two things are fetched after install: the models the pipeline " +
+                                "needs (about 25 MB for the defaults) and font previews and faces, " +
+                                "all from Hugging Face, plus " +
                                 "the release check on GitHub. None of those requests carries an identifier. " +
                                 "Exports go to the folder chosen in the export sheet, or Lemon MTL/Exports.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card {
+                        Text("Logs", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Every run writes to Lemon MTL/logs, one file per launch and the ten " +
+                                "newest kept. A batch that stopped overnight says which stage failed " +
+                                "and why, even after the banner is gone.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )

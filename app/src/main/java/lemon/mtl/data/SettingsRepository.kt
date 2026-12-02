@@ -218,13 +218,17 @@ class SettingsRepository(context: Context) {
         get() = prefs.getFloat("threshold_panel", 0.4f)
         set(value) = prefs.edit().putFloat("threshold_panel", value).apply()
 
-    /** Stored by enum name; HIGH is the old fixed behaviour (up to 6 cores). */
+    /**
+     * Stored by enum name. The default is OFF - one core - so a fresh install is
+     * the coolest and quietest it can be; the About tab tells the user to raise
+     * it when a run takes too long.
+     */
     var threadModeName: String
-        get() = prefs.getString("thread_mode", ThreadMode.HIGH.name) ?: ThreadMode.HIGH.name
+        get() = prefs.getString("thread_mode", ThreadMode.OFF.name) ?: ThreadMode.OFF.name
         set(value) = prefs.edit().putString("thread_mode", value).apply()
 
     fun threadMode(): ThreadMode =
-        runCatching { ThreadMode.valueOf(threadModeName) }.getOrDefault(ThreadMode.HIGH)
+        runCatching { ThreadMode.valueOf(threadModeName) }.getOrDefault(ThreadMode.OFF)
 
     /**
      * Keep the undo stack in the project folder, so undo and redo survive

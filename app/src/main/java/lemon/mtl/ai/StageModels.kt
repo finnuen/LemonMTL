@@ -45,8 +45,10 @@ data class ModelChoice(
      */
     val scoreThreshold: Float = 0.40f,
     /**
-     * What an install runs when it has no preference. Without it the first entry
-     * would be the default, and the first entry is the largest model.
+     * What an install runs when it has no preference: the smallest of each
+     * family, so a fresh install fetches about 25 MB rather than the 237 MB the
+     * first (largest) entry would. Without this flag the first entry would be
+     * the default.
      */
     val isDefault: Boolean = false,
 )
@@ -90,7 +92,6 @@ object StageModels {
             files = listOf("animetext_yolo12l.onnx"),
             licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.426f,
-            isDefault = true,
         ),
         ModelChoice(
             id = "animetext-yolo12m",
@@ -119,11 +120,12 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12N",
-            note = "The smallest and quickest. Fine on a slow device, but it does miss small " +
-                "print.",
+            note = "The default, and the smallest and quickest. Fine on a slow device, but it " +
+                "does miss small print.",
             files = listOf("animetext_yolo12n.onnx"),
             licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.251f,
+            isDefault = true,
         ),
     )
 
@@ -139,19 +141,19 @@ object StageModels {
             licence = "muscgab/manga-ocr-charspot-small · CC BY-NC-SA 4.0",
             vocabPad = 6818,
             budgetCells = 256,
-            isDefault = true,
         ),
         ModelChoice(
             id = "charspot-nano",
             kind = ModelKind.CHARSPOT,
             stage = Stage.OCR,
             name = "Manga OCR CharSpot nano",
-            note = "A seventh of the size and quicker; a little less sure on long or handwritten " +
-                "lines. 7 MB.",
+            note = "The default: a seventh of the size and quicker, a little less sure on long " +
+                "or handwritten lines. 7 MB.",
             files = listOf("charspot_nano.onnx", "charspot_nano_vocab.json"),
             licence = "muscgab/manga-ocr-charspot-nano · CC BY-NC-SA 4.0",
             vocabPad = 6818,
             budgetCells = 196,
+            isDefault = true,
         ),
         ModelChoice(
             id = "paddle-small",

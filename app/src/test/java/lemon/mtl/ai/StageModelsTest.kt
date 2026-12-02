@@ -21,9 +21,9 @@ class StageModelsTest {
 
     @Test
     fun `each stage has one default and an unknown id lands on it`() {
-        // The list is ordered largest first, so "the first entry" is the wrong
-        // default: a fresh install would fetch 237 MB for the detector.
-        assertEquals("animetext-yolo12l", StageModels.detector("").id)
+        // The list is ordered largest first, so "the first entry" would be the
+        // wrong default: a fresh install would fetch 237 MB for the detector.
+        assertEquals("animetext-yolo12n", StageModels.detector("").id)
         assertTrue(StageModels.DETECTORS.all { it.stage == Stage.DETECTION })
         assertTrue(StageModels.DETECTORS.count { it.isDefault } <= 1)
         assertTrue(StageModels.OCRS.count { it.isDefault } <= 1)
@@ -133,14 +133,17 @@ class StageModelsTest {
         assertTrue(paddle.all { choice -> choice.files.any { it.endsWith("_rec.onnx") } })
         assertTrue(paddle.all { choice -> choice.files.any { it.endsWith(".json") } })
         // The default reader stays CharSpot; PaddleOCR is the multilingual option.
-        assertEquals("charspot-small", StageModels.ocr("").id)
+        assertEquals("charspot-nano", StageModels.ocr("").id)
     }
-    /** What a fresh install runs, which is a product decision worth pinning. */
+    /**
+     * What a fresh install runs, which is a product decision worth pinning: the
+     * smallest of each family, so the first run is a 25 MB download on one core.
+     */
     @Test
-    fun `the default pipeline is L, its own mask, CharSpot small and Hayai`() {
-        assertEquals("animetext-yolo12l", StageModels.detector("").id)
+    fun `the default pipeline is N, its own mask, CharSpot nano and Hayai`() {
+        assertEquals("animetext-yolo12n", StageModels.detector("").id)
         assertEquals("detector", StageModels.masker("").id)
-        assertEquals("charspot-small", StageModels.ocr("").id)
+        assertEquals("charspot-nano", StageModels.ocr("").id)
         assertEquals("hayai_inpaint", StageModels.inpaint("").id)
         // One default per stage, and only one.
         assertTrue(StageModels.DETECTORS.count { it.isDefault } == 1)

@@ -111,7 +111,7 @@ data class SettingsState(
     val inpaintModel: String = "",
     /** Empty means the detector draws its own mask. */
     val maskModel: String = "",
-    val threadMode: ThreadMode = ThreadMode.HIGH,
+    val threadMode: ThreadMode = ThreadMode.OFF,
     /**
      * Keep the undo stack in the project folder, so undo and redo survive
      * closing the app. Off by default: it is the project's disk that grows.

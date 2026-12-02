@@ -25,8 +25,16 @@ and later removed is simply not here. The commit history has the detail.
 - **The mask follows the lettering** - a caption's dotted frame, a drawn arrow
   and the paper inside a balloon stay, and a page without a mask is rebuilt from
   its boxes instead of painted over.
+- **A fresh install starts small and cool** - the defaults are AnimeText YOLO12N,
+  the detector's own mask, CharSpot nano and Threading at one core: a 25 MB
+  download and the quietest first run. The About tab's *Processing* card says
+  which way to turn each knob when a page comes out wrong or a run is slow.
+- **About reads in the order it is needed** - updates and the processing tips
+  first, then the translation service and the workflow, project storage,
+  privacy, and the logs last.
 - **OCR is a choice** - Manga OCR CharSpot spots characters with a learned
-  reading order (42 MB or 7 MB, Japanese only, and the default), or PaddleOCR
+  reading order (42 MB, or 7 MB for the nano that a fresh install runs;
+  Japanese only), or PaddleOCR
   PP-OCRv6 finds and reads lines in tiny, small and medium: Chinese, Japanese,
   English and 46 Latin-script languages, with the tiny tier leaving Japanese
   out on purpose.

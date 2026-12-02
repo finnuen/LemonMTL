@@ -14,7 +14,7 @@ your choice for translation.
 
 The APK carries no model. The editor, imports and every export work the moment
 you install it; the models download once, the first time a run needs them —
-101 MB for the defaults, and only what you pick if you choose another
+about 25 MB for the defaults, and only what you pick if you choose another
 (Settings → Pipeline). There is no companion server and no account: install
 the APK and open a page.
 
@@ -26,10 +26,10 @@ For each page, in koharu's stage order:
 
 1. **Detection** — **AnimeText YOLO12** in five sizes (X, L, M, S, N) finds the
    text blocks and writes the page text mask; each size carries the score
-   threshold its own model card recommends, and L is the default.
+   threshold its own model card recommends, and N is the default.
 2. **OCR** — **Manga OCR CharSpot** spots the characters one by one and sorts
-   them in reading order, in a 42 MB small or a 6.9 MB nano build; Japanese
-   only.
+   them in reading order, in a 42 MB small or a 6.9 MB nano build (the nano
+   is the default); Japanese only.
 3. **Translation** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI,
    Together, OpenCode Go, DeepL or any OpenAI-compatible endpoint translates
    every selected

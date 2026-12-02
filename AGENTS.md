@@ -2,9 +2,10 @@
 
 Lemon MTL for Android: an Android fork of the koharu manga-translation editor.
 The editor, the font stack and the renderer are in the APK; every model is a
-download, fetched the first time a stage needs it (about 101 MB for AnimeText
-YOLO12L, 42 MB for CharSpot small, 9 MB for Hayai Inpaint Nano, 55 MB more for
-the comic text mask). Translation goes through the provider chosen in Settings.
+download, fetched the first time a stage needs it (about 10 MB for AnimeText
+YOLO12N, 7 MB for CharSpot nano and 9 MB for Hayai Inpaint Nano - a bigger
+model of any stage is a bigger download, and the comic text mask adds 55 MB).
+Translation goes through the provider chosen in Settings.
 No desktop shell, no companion server.
 
 The app id is `lemon.mtl` and the version line restarted at 1.0 when the fork was
@@ -33,7 +34,7 @@ adb shell am start -n lemon.mtl/.MainActivity
 ```
 
 The APK is about 100 MB; the device adds whatever the chosen pipeline downloads
-(about 152 MB for the default set). An emulator with a 6 GB data partition can
+(about 25 MB for the default set). An emulator with a 6 GB data partition can
 still run out of space after a few reinstalls; `adb shell pm trim-caches 1G` is
 usually enough to get one more install.
 
@@ -153,9 +154,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   notification, which then stayed forever. Stopping also ignores a stopped
   session's progress in `execute`'s callback, so nothing is posted at all.
 - **Every weight is a download.** The APK carries none, so a fresh install
-  fetches only what the chosen pipeline runs: 101 MB for AnimeText YOLO12L, 42 MB
-  for CharSpot small, 9 MB for Hayai Inpaint Nano, and 55 MB more if the comic
-  text mask draws the hole. `assets/models_remote.json` is the index - name,
+  fetches only what the chosen pipeline runs: 10 MB for AnimeText YOLO12N, 7 MB
+  for CharSpot nano, 9 MB for Hayai Inpaint Nano, and 55 MB more if the comic
+  text mask draws the hole (a bigger model is a bigger download: YOLO12X is
+  226 MB, CharSpot small 42 MB). `assets/models_remote.json` is the index - name,
   label, size, SHA-256, stages, and where it comes from - and `ModelLibrary`
   downloads the missing files the first time a run needs them. Files are named by
   content (`animetext_yolo12l-a5bf5754.onnx`), so a newer model is a different
@@ -223,13 +225,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   stroke passes its own mask and a page with no boxes drops the mask entirely.
   **Nothing is bundled:** every weight, LaMa included, is a download, so the APK
   carries no model and a fresh install fetches only the stages it can run
-  (101 MB for the default pair instead of a 160 MB APK). That is why
+  (25 MB for the default set instead of a 160 MB APK). That is why
   `refreshModelState` counts only the **selected** models' files.
   **`isDefault` decides what an unset preference runs**, not "the first entry":
   the detection list is ordered largest first, so the first entry would fetch
-  236 MB on a fresh install. The defaults are AnimeText YOLO12L, the detector's
-  own mask, CharSpot small and Hayai Inpaint Nano (1.59); a stored choice always
-  wins, so an install that had picked LaMa keeps LaMa.
+  236 MB on a fresh install. The defaults are the smallest of each family -
+  AnimeText YOLO12N, the detector's own mask, CharSpot nano and Hayai Inpaint
+  Nano (1.66; 1.59-1.65 defaulted to YOLO12L and CharSpot small) - and
+  Threading starts at Off, one core. A stored choice always wins, so an install
+  that had picked LaMa keeps LaMa.
   **The download lives in Settings, not on the banner.** The project list's
   "these are missing" banner opens Settings → Pipeline (which is the tab
   Settings opens on) and its button reads *Choose models*; the Pipeline tab has
@@ -441,7 +445,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Threading.** `ai/Threading.kt` maps High/Medium/Low/Off to a core count
   (capped at six); the LiteRT interpreter and the ONNX sessions take it, and
   the pipeline reopens its engines when the setting changes, at the start of a
-  run. CharSpot is one ONNX call per crop; the decode inside the graph is
+  run. The default is Off - one core - since 1.66: the coolest first run, with
+  the About tab's *Processing* card telling the user to raise it when a run is
+  slow. Every other mode is an explicit choice, so an install that saved High
+  stays on High. CharSpot is one ONNX call per crop; the decode inside the graph is
   serial, so the thread count buys less there than on detection.
   Detection is the
   exception: on a High setting with six or more cores its runner pool opens four
