@@ -53,6 +53,9 @@ and later removed is simply not here. The commit history has the detail.
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
+- **A page moves by number** - the row menu's *Move…* takes a destination
+  position, so an imported page at the end of a chapter no longer has to be
+  walked into place one Move up at a time.
 - **Ticks everywhere** - pages, projects and text boxes are ticked, *Select…*
   takes all, none or a range, and the delete button deletes what is ticked after
   asking.
@@ -62,6 +65,11 @@ and later removed is simply not here. The commit history has the detail.
 - **Five exports** - images (PNG, JPEG or WebP with a quality), CBZ, koharu
   `.khr`, a project ZIP and a translation CSV, to the app's own tree or a folder
   you pick.
+- **An import reports in the strip** - the project list's Import shows its
+  progress there, like an import inside a project, instead of appearing to do
+  nothing on a batch.
+- **A truncated image is skipped** - an import checks the image's end marker, so
+  a stream that stopped early cannot become a half-black page.
 - **Projects are folders** - plain files in phone storage you can copy or back
   up, kept out of the gallery.
 - **A translation CSV round trip** - the export carries the instructions, and a

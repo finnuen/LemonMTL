@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
@@ -33,6 +35,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -49,6 +52,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +92,8 @@ fun PageRailContent(
     val project = state.project ?: return
     var renaming by remember { mutableStateOf<Page?>(null) }
     var renameValue by remember { mutableStateOf("") }
+    var moving by remember { mutableStateOf<Page?>(null) }
+    var moveValue by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<Page?>(null) }
     var confirmingDeletePages by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
@@ -249,6 +256,11 @@ fun PageRailContent(
                         vm.movePage(page.id, 1)
                         menuFor = null
                     }
+                    MenuRow("Move…", Icons.Filled.SwapVert) {
+                        moveValue = (project.pages.indexOfFirst { it.id == page.id } + 1).toString()
+                        moving = page
+                        menuFor = null
+                    }
                     Spacer(Modifier.height(6.dp))
                     Divider()
                     Spacer(Modifier.height(6.dp))
@@ -290,6 +302,43 @@ fun PageRailContent(
                 }) { Text("Rename") }
             },
             dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+            containerColor = colors.popover,
+        )
+    }
+
+    moving?.let { page ->
+        val last = project.pages.lastIndex.coerceAtLeast(0)
+        val apply: () -> Unit = {
+            moveValue.toIntOrNull()?.let { wanted ->
+                vm.movePageTo(page.id, (wanted - 1).coerceIn(0, last))
+            }
+            moving = null
+        }
+        AlertDialog(
+            onDismissRequest = { moving = null },
+            title = { Text("Move page", style = LemonType.heading) },
+            text = {
+                Column {
+                    Text(
+                        "${page.label} is at ${project.pages.indexOfFirst { it.id == page.id } + 1} of ${project.pages.size}.",
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    LemonTextField(
+                        value = moveValue,
+                        onValueChange = { raw -> moveValue = raw.filter { it.isDigit() }.take(4) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { apply() }),
+                    )
+                }
+            },
+            confirmButton = { TextButton(onClick = apply) { Text("Move") } },
+            dismissButton = { TextButton(onClick = { moving = null }) { Text("Cancel") } },
             containerColor = colors.popover,
         )
     }

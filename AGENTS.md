@@ -372,6 +372,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `createProject` does the same (`Created <name>` and back to the list), so a
   batch of new or imported projects is a list of rows, not a trip in and out
   of each one.
+  **An import shows in the strip.** `importProject` adds an `Importing…`
+  activity entry before it reads anything and settles it in six seconds, the
+  way an import inside a project already did: without it a 38-image batch read
+  as a button that did nothing.
+  **A truncated image is skipped, not imported.** `SceneFiles.isCompleteImage`
+  checks the end marker (JPEG FFD9, PNG IEND, GIF 3B, WebP's RIFF length) before
+  a page is written, and a project-archive entry that fails the same check stays
+  missing so the import fails by name. A stream that stops early still decodes
+  - the rows that arrived, black below - which is how one page arrived cropped.
   **Plain images in one batch become one project**, with the pages in the
   picker's order - a chapter picked as 38 files used to make 38 projects of one
   page each. Its name is `untitled N` from the counter `SettingsRepository`
@@ -388,6 +397,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   Create and Import, dims with nothing ticked, and opens
   `ui/start/ProjectExportSheet.kt`, which exports every ticked project in full
   with one activity (`vm.exportProjects`).
+- **A page moves by number.** The row's menu has Rename, Move up, Move down and
+  Delete, and `Move…` for any distance: a dialog takes the position (1-based,
+  clamped) and `vm.movePageTo` makes the move one undo step, a no-op when the
+  page is already there. It exists because an imported page lands last and
+  walking it into place with Move up on a 38-page chapter was the only way.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap

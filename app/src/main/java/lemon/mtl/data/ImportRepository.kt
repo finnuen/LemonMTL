@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import kotlinx.serialization.json.Json
+import lemon.mtl.ai.PipelineLog
 import lemon.mtl.export.TranslationCsv
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
@@ -154,7 +155,9 @@ class ImportRepository(
                                 val copied = target.outputStream().use { output ->
                                     copyLimited(zip, output, MAX_ARCHIVE_ENTRY_BYTES)
                                 }
-                                if (copied) {
+                                // A truncated entry is not the page it claims to be;
+                                // it stays "missing" and the import fails by name.
+                                if (copied && SceneFiles.isCompleteImage(target)) {
                                     wanted.remove(name)
                                 } else {
                                     target.delete()
@@ -282,6 +285,12 @@ class ImportRepository(
     }
 
     private fun createPage(projectId: String, name: String, bytes: ByteArray, index: Int): Page? {
+        // A stream that ended early still decodes, with the missing rows black.
+        // Skipping it is honest; a cropped page on the canvas is not.
+        if (!SceneFiles.isCompleteImage(bytes)) {
+            PipelineLog.line("import: $name is incomplete, skipped")
+            return null
+        }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null

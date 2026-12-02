@@ -298,6 +298,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
         }
+        // The list's import reads every file before anything shows, which read
+        // as a button that did nothing on a multi-image batch. The strip is the
+        // progress UI, exactly as it is for an import inside a project.
+        val entry = ActivityEntry(
+            newId("a"),
+            "Importing…",
+            state = ActivityState.RUNNING,
+            // Reading files has no handle to cancel from here.
+            stoppable = false,
+        )
+        addActivity(entry)
         viewModelScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
@@ -308,7 +319,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     val images = ArrayList<Uri>()
                     var skipped = 0
                     var guidance: String? = null
-                    for (uri in uris) {
+                    for ((index, uri) in uris.withIndex()) {
+                        updateActivity(entry.id) {
+                            it.copy(progress = index.toFloat() / uris.size.coerceAtLeast(1))
+                        }
                         if (imports.isCsv(uri)) {
                             val name = TranslationCsv.projectNameOf(imports.displayName(uri))
                             // The exported file name is the project name with
@@ -374,6 +388,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+            val failure = result.exceptionOrNull()?.message.orEmpty()
+            finishActivity(
+                entry.id,
+                if (result.isSuccess) ActivityState.DONE else ActivityState.FAILED,
+                failure,
+            )
             result.onSuccess { outcome ->
                 adoptCsvInstructions(outcome.guidance)
                 val parts = buildList {
@@ -945,6 +965,27 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (index < 0 || target !in pages.indices) return@mutateProject project
         pages.add(target, pages.removeAt(index))
         project.copy(pages = pages)
+    }
+
+    /**
+     * Moves a page to a 0-based position, clamped to the list.
+     *
+     * The rail's Move up/down is one step at a time, which is how an imported
+     * page at the end of a 38-page chapter had to be walked into place. This
+     * is the same move over any distance, as one undo step, and a no-op when
+     * the page is already there.
+     */
+    fun movePageTo(pageId: String, index: Int) {
+        val pages = _state.value.project?.pages ?: return
+        val from = pages.indexOfFirst { it.id == pageId }
+        if (from < 0) return
+        val to = index.coerceIn(0, pages.lastIndex)
+        if (to == from) return
+        mutateProject { project ->
+            val moved = project.pages.toMutableList()
+            moved.add(to, moved.removeAt(from))
+            project.copy(pages = moved)
+        }
     }
 
     // ---- selection and tools ----------------------------------------------
