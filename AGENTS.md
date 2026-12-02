@@ -912,9 +912,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   old gesture - hide every layer, tap again to show - but while the opacity
   row is open a tap closes it instead, and a hold toggles the row itself
   (`combinedClickable`; the long press suppresses its own click, so one press
-  never does both). The row is `CleanupOpacityBar` above the page bar, not a
-  sheet: the number is judged against the page, so the control must not cover
-  it. It is the same `cleanupOpacity` the brush strip edits, in the same
+  never does both). `CleanupOpacityBar` is a card floating over the bottom of
+  the canvas - the progress strip's arrangement, and for the same reason: a
+  row in the column takes 40 dp from the canvas, and the page shifts the
+  moment it opens. It is the same `cleanupOpacity` the brush strip edits, in
+  the same
   slider style (primary thumb and track, muted remainder, 28 dp), and while
   it is open the canvas draws the cleanup at that alpha for *every* tool - a
   number that changes nothing on screen is a slider that looks broken.

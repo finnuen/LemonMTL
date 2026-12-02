@@ -376,6 +376,22 @@ fun EditorScreen(
                         direction = -1,
                     ) { showProperties = true }
                 }
+
+                // Over the canvas, not a row in the column: opening the
+                // slider must not shorten the canvas and shift the page, the
+                // same reason the progress strip floats at the top.
+                if (showCleanupOpacity) {
+                    CleanupOpacityBar(
+                        opacity = settings.cleanupOpacity,
+                        onOpacityChange = { value ->
+                            vm.updateSettings { it.copy(cleanupOpacity = value) }
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
             }
 
             // Under the canvas, not over it: the keyboard shrinks the column
@@ -416,14 +432,6 @@ fun EditorScreen(
                 val pages = state.project?.pages.orEmpty()
                 if (pages.isNotEmpty()) {
                     val pageIndex = pages.indexOfFirst { it.id == state.activePageId }.coerceAtLeast(0)
-                    if (showCleanupOpacity) {
-                        CleanupOpacityBar(
-                            opacity = settings.cleanupOpacity,
-                            onOpacityChange = { value ->
-                                vm.updateSettings { it.copy(cleanupOpacity = value) }
-                            },
-                        )
-                    }
                     PageNavBar(
                         index = pageIndex,
                         count = pages.size,
