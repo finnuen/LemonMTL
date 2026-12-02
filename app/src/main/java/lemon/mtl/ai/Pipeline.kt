@@ -240,6 +240,14 @@ class Pipeline(
                 threads = engineThreads,
             )
 
+            ModelKind.PADDLE -> PaddleOcr(
+                detFile = choice.files.first { it.endsWith("_det.onnx") },
+                recFile = choice.files.first { it.endsWith("_rec.onnx") },
+                dictFile = choice.files.first { it.endsWith(".json") },
+                name = choice.name,
+                threads = engineThreads,
+            )
+
             else -> error("No reader is built for ${choice.kind}")
         }
         PipelineLog.line("ocr: ${choice.name}")

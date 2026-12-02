@@ -52,7 +52,7 @@ data class ModelChoice(
 )
 
 /** Which engine runs a [ModelChoice]. */
-enum class ModelKind { LAYOUT, ANIMETEXT, CHARSPOT, LAMA, HAYAI_INPAINT, TEXT_MASK, NONE }
+enum class ModelKind { LAYOUT, ANIMETEXT, CHARSPOT, PADDLE, LAMA, HAYAI_INPAINT, TEXT_MASK, NONE }
 
 object StageModels {
 
@@ -152,6 +152,50 @@ object StageModels {
             licence = "muscgab/manga-ocr-charspot-nano · CC BY-NC-SA 4.0",
             vocabPad = 6818,
             budgetCells = 196,
+        ),
+        ModelChoice(
+            id = "paddle-small",
+            kind = ModelKind.PADDLE,
+            stage = Stage.OCR,
+            name = "PaddleOCR small (PP-OCRv6)",
+            note = "Finds the lines itself and reads them one at a time, in Chinese, Japanese, " +
+                "English and 46 Latin-script languages. A block of Japanese set in columns " +
+                "comes out rougher than CharSpot reads it; horizontal pages are where it wins. " +
+                "The middle tier, 30 MB.",
+            files = listOf(
+                "paddle_v6_small_det.onnx",
+                "paddle_v6_small_rec.onnx",
+                "paddle_v6_dict_18708.json",
+            ),
+            licence = "PaddlePaddle/PP-OCRv6 · Apache-2.0",
+        ),
+        ModelChoice(
+            id = "paddle-medium",
+            kind = ModelKind.PADDLE,
+            stage = Stage.OCR,
+            name = "PaddleOCR medium (PP-OCRv6)",
+            note = "The same languages and the most accurate of the three, at 133 MB: worth it " +
+                "for a dense or hard-to-read page, slow to download.",
+            files = listOf(
+                "paddle_v6_medium_det.onnx",
+                "paddle_v6_medium_rec.onnx",
+                "paddle_v6_dict_18708.json",
+            ),
+            licence = "PaddlePaddle/PP-OCRv6 · Apache-2.0",
+        ),
+        ModelChoice(
+            id = "paddle-tiny",
+            kind = ModelKind.PADDLE,
+            stage = Stage.OCR,
+            name = "PaddleOCR tiny (PP-OCRv6)",
+            note = "6 MB and the quickest, but it has no Japanese — its dictionary holds no " +
+                "kana. Chinese and Latin-script pages only.",
+            files = listOf(
+                "paddle_v6_tiny_det.onnx",
+                "paddle_v6_tiny_rec.onnx",
+                "paddle_v6_dict_6904.json",
+            ),
+            licence = "PaddlePaddle/PP-OCRv6 · Apache-2.0",
         ),
     )
 

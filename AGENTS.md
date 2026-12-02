@@ -102,6 +102,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `ai/PageDetector.kt`, `ai/PageOcr.kt` | the two seams `Pipeline` builds against, and the result types they return |
 | `ai/AnimeTextDetector.kt` | YOLO12 text-block detection: letterbox, box decode, NMS |
 | `ai/CharSpotOcr.kt` | character-spotting OCR: grid preprocessing and the vocabulary read-back |
+| `ai/PaddleOcr.kt` | PP-OCRv6: the line detector once per page, CTC per line, lines mapped into the detector's blocks by `domain/OcrLines` |
 | `model/Scene.kt` | `Project`, `Page`, `Region`, `TextLayer`, `Typography`; `TextLayer.autoFrame` decides balloon-fitting |
 | `model/KoharuFonts.kt` | koharu family/weight/italic ↔ bundled face; CJK falls back to Adobe Heiti, unknown Latin to CC Wild Words |
 | `model/FontLibrary.kt` | the font library: the dataset index, search, on-demand download into `Lemon MTL/Fonts/`, preview cache, `revision` the canvas watches |
@@ -277,6 +278,26 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
     indices and only fires on a single child. Measured on 07.jpg: 15 boxes
     detected, 3 containers and 2 unions dropped, 10 kept — one box per square
     balloon.
+  - **PaddleOCR (PP-OCRv6) is the second reader, and the multilingual one.**
+    Unlike CharSpot it is *line* based: `PaddleOcr` runs the tier's detection
+    graph once over the page (960 px longest side, ImageNet normalisation)
+    and gets line boxes from the DB output (threshold 0.2, component score
+    ≥ 0.45, a 1.4 unclip approximated by a bounding box), then reads each line
+    with the recognition graph (48 px tall, width by aspect, `(x/255-0.5)/0.5`,
+    greedy CTC). A line taller than wide is turned upright first, and the lines
+    that fall inside one of the app's blocks are joined in reading order by
+    `domain/OcrLines`: columns right to left, rows top to bottom. A block the
+    line detector missed is read whole, so nothing is left blank.
+    Three tiers, each a detection + recognition pair plus one dictionary: small
+    (30 MB, 18,708 characters: kana, kanji, Latin, 50 languages), medium
+    (133 MB, the most accurate) and tiny (6 MB — **no kana at all**, so it
+    cannot read Japanese; Chinese and Latin scripts only).
+    **Measured on 11.jpg**, a vertical Japanese page: the balloons read
+    recognisably (`はああ…`, `火って`, `暖かいんだなあ`, `松の実を`, `焼くだけ`),
+    the two-line captions partially, and `110キ` as digits and one stray
+    kanji; a long column can be split into two lines by the detector. It is
+    a general-page reader, not a manga one: CharSpot stays the default and
+    reads Japanese manga better.
   - **Manga OCR CharSpot small and nano** (`CharSpotOcr`,
     `muscgab/manga-ocr-charspot-*`) spot characters and return a learned reading
     order, with no decoder: one crop is one session call. The ONNX holds the
@@ -1560,6 +1581,12 @@ composited over it, so two runs are a diff.
   (koharu 0.83.5 carries `speech_bubble_yolo11n` and
   `comic_text_bubble_detector`), which would also let a text box be classified
   as "in a bubble" instead of by how flat its background is.
+- **PaddleOCR is line-based, and a block is not a line.** A three-line caption
+  the detector's line pass merges is read as one line (the whole crop), and a
+  long vertical column can come back as two lines if the DB map has a gap. The
+  fix would be to feed the model's own detection into the layer boxes instead
+  of the block boxes, or split blocks by projection before reading; both were
+  tried on 11.jpg and were worse than the model's own lines.
 - The AnimeText weights are **GPL-3.0** and the CharSpot weights **CC BY-NC-SA
   4.0**, while this app is Apache-2.0. They are downloaded on request and never
   bundled, which is the only thing that keeps that combination defensible; do

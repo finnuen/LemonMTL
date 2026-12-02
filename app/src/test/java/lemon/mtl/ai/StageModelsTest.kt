@@ -122,6 +122,19 @@ class StageModelsTest {
         )
     }
 
+    /** The PaddleOCR tiers: three readers over the same two-graph pipeline. */
+    @Test
+    fun `paddle reads lines and offers three tiers`() {
+        val paddle = StageModels.OCRS.filter { it.kind == ModelKind.PADDLE }
+        assertEquals(listOf("paddle-small", "paddle-medium", "paddle-tiny"), paddle.map { it.id })
+        assertTrue(paddle.all { it.stage == Stage.OCR })
+        assertTrue(paddle.all { it.files.size == 3 })
+        assertTrue(paddle.all { choice -> choice.files.any { it.endsWith("_det.onnx") } })
+        assertTrue(paddle.all { choice -> choice.files.any { it.endsWith("_rec.onnx") } })
+        assertTrue(paddle.all { choice -> choice.files.any { it.endsWith(".json") } })
+        // The default reader stays CharSpot; PaddleOCR is the multilingual option.
+        assertEquals("charspot-small", StageModels.ocr("").id)
+    }
     /** What a fresh install runs, which is a product decision worth pinning. */
     @Test
     fun `the default pipeline is L, its own mask, CharSpot small and Hayai`() {

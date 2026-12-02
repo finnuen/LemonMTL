@@ -25,8 +25,11 @@ and later removed is simply not here. The commit history has the detail.
 - **The mask follows the lettering** - a caption's dotted frame, a drawn arrow
   and the paper inside a balloon stay, and a page without a mask is rebuilt from
   its boxes instead of painted over.
-- **OCR is Manga OCR CharSpot** - character spotting with a learned reading
-  order, in a 42 MB small or a 7 MB nano build; Japanese only.
+- **OCR is a choice** - Manga OCR CharSpot spots characters with a learned
+  reading order (42 MB or 7 MB, Japanese only, and the default), or PaddleOCR
+  PP-OCRv6 finds and reads lines in tiny, small and medium: Chinese, Japanese,
+  English and 46 Latin-script languages, with the tiny tier leaving Japanese
+  out on purpose.
 - **Eleven translation providers** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq,
   Mistral, xAI, Together, OpenCode Go, DeepL or a custom endpoint, each with its
   own key, model and favourites.
