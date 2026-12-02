@@ -490,9 +490,9 @@ fun EditorScreen(
             onDismiss = { showExport = false },
             onPickFolder = { folderPicker.launch(null) },
             onResetFolder = { vm.resetExportFolder() },
-            onExport = { format, exportScope, imageFormat, quality ->
+            onExport = { format, exportScope, imageFormat, quality, includeHistory ->
                 showExport = false
-                vm.export(format, exportScope, imageFormat, quality)
+                vm.export(format, exportScope, imageFormat, quality, includeHistory)
             },
         )
     }

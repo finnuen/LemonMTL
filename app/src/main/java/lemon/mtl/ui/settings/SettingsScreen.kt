@@ -990,6 +990,17 @@ private fun PipelineSection(
 ) {
     val colors = LocalLemon.current
     Card {
+        ToggleRow(
+            title = "Keep undo history",
+            description = "Undo and redo still work after you close Lemon MTL. Up to 20 " +
+                "steps per project, kept in its folder - it can make a project a few " +
+                "megabytes bigger.",
+            checked = settings.persistHistory,
+            onCheckedChange = { checked -> update { it.copy(persistHistory = checked) } },
+        )
+
+        Divider()
+        Spacer(Modifier.height(10.dp))
         Text("Threading", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(

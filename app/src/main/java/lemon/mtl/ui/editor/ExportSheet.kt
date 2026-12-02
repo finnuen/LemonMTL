@@ -47,6 +47,7 @@ import lemon.mtl.ui.components.NoOverscroll
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RadioRow
+import lemon.mtl.ui.components.ToggleRow
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.SettingsState
@@ -65,7 +66,7 @@ fun ExportSheet(
     onDismiss: () -> Unit,
     onPickFolder: () -> Unit,
     onResetFolder: () -> Unit,
-    onExport: (ExportFormat, ExportScope, ExportImageFormat, Int) -> Unit,
+    onExport: (ExportFormat, ExportScope, ExportImageFormat, Int, Boolean) -> Unit,
 ) {
     val colors = LocalLemon.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -75,6 +76,9 @@ fun ExportSheet(
     var format by remember { mutableStateOf(ExportFormat.of(settings.exportFormat)) }
     var imageFormat by remember { mutableStateOf(ExportImageFormat.of(settings.exportImageFormat)) }
     var quality by remember { mutableIntStateOf(settings.exportQuality.coerceIn(1, 100)) }
+    // Only the project archive can carry the undo stacks; the sheet reopens
+    // with the last answer, like the format and the quality.
+    var includeHistory by remember { mutableStateOf(settings.exportHistory) }
     var scope by remember {
         mutableStateOf(if (state.selectedPages.isEmpty()) ExportScope.ALL_PAGES else ExportScope.SELECTED_PAGES)
     }
@@ -218,11 +222,26 @@ fun ExportSheet(
                     }
                 }
 
+                // The slot the image format takes for the picture formats: a
+                // project archive has no pixels of its own, but it can carry
+                // the undo history.
+                if (format == ExportFormat.ZIP) {
+                    Spacer(Modifier.height(8.dp))
+                    ToggleRow(
+                        title = "Include undo history",
+                        description = "Undo and redo work after importing this zip. Up to " +
+                            "20 steps and the overlays they need, so the file can be " +
+                            "several megabytes larger.",
+                        checked = includeHistory,
+                        onCheckedChange = { includeHistory = it },
+                    )
+                }
+
                 Spacer(Modifier.height(14.dp))
                 PrimaryButton(
                     text = "Export",
                     enabled = ExportSelection.available(state.project, state.page, state.selectedPages, scope),
-                    onClick = { onExport(format, scope, imageFormat, quality) },
+                    onClick = { onExport(format, scope, imageFormat, quality, includeHistory) },
                 )
                 Spacer(Modifier.height(28.dp))
             }

@@ -81,7 +81,7 @@ fun StartScreen(
     onOpen: (Project) -> Unit,
     onCreate: (String) -> Unit,
     onImportProject: (List<Uri>) -> Unit,
-    onExportProjects: (Set<String>, ExportFormat, ExportImageFormat, Int) -> Unit,
+    onExportProjects: (Set<String>, ExportFormat, ExportImageFormat, Int, Boolean) -> Unit,
     onExportFolderChosen: (Uri) -> Unit,
     onResetExportFolder: () -> Unit,
     onDelete: (Project) -> Unit,
@@ -557,8 +557,8 @@ fun StartScreen(
             onDismiss = { showExport = false },
             onPickFolder = { folderPicker.launch(null) },
             onResetFolder = onResetExportFolder,
-            onExport = { format, imageFormat, quality ->
-                onExportProjects(selected, format, imageFormat, quality)
+            onExport = { format, imageFormat, quality, includeHistory ->
+                onExportProjects(selected, format, imageFormat, quality, includeHistory)
                 showExport = false
             },
         )

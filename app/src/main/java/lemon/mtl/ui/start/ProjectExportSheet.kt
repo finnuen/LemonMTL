@@ -44,6 +44,7 @@ import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RadioRow
+import lemon.mtl.ui.components.ToggleRow
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -63,7 +64,7 @@ fun ProjectExportSheet(
     onDismiss: () -> Unit,
     onPickFolder: () -> Unit,
     onResetFolder: () -> Unit,
-    onExport: (ExportFormat, ExportImageFormat, Int) -> Unit,
+    onExport: (ExportFormat, ExportImageFormat, Int, Boolean) -> Unit,
 ) {
     val colors = LocalLemon.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -73,6 +74,9 @@ fun ProjectExportSheet(
     var format by remember { mutableStateOf(ExportFormat.of(settings.exportFormat)) }
     var imageFormat by remember { mutableStateOf(ExportImageFormat.of(settings.exportImageFormat)) }
     var quality by remember { mutableIntStateOf(settings.exportQuality.coerceIn(1, 100)) }
+    // Only the project archive can carry the undo stacks; remembered like the
+    // format and the quality.
+    var includeHistory by remember { mutableStateOf(settings.exportHistory) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -178,11 +182,24 @@ fun ProjectExportSheet(
                 }
             }
 
+            // The slot the image format takes for the picture formats.
+            if (format == ExportFormat.ZIP) {
+                Spacer(Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Include undo history",
+                    description = "Undo and redo work after importing these zips. Up to " +
+                        "20 steps and the overlays they need, so each file can be " +
+                        "several megabytes larger.",
+                    checked = includeHistory,
+                    onCheckedChange = { includeHistory = it },
+                )
+            }
+
             Spacer(Modifier.height(14.dp))
             PrimaryButton(
                 text = "Export ${pluralize(projectCount, "project")}",
                 enabled = projectCount > 0 && pageCount > 0,
-                onClick = { onExport(format, imageFormat, quality) },
+                onClick = { onExport(format, imageFormat, quality, includeHistory) },
             )
             Spacer(Modifier.height(28.dp))
         }

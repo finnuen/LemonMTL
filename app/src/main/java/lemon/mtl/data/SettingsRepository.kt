@@ -226,6 +226,19 @@ class SettingsRepository(context: Context) {
     fun threadMode(): ThreadMode =
         runCatching { ThreadMode.valueOf(threadModeName) }.getOrDefault(ThreadMode.HIGH)
 
+    /**
+     * Keep the undo stack in the project folder, so undo and redo survive
+     * closing the app. Off by default: it is the project's disk that grows.
+     */
+    var persistHistory: Boolean
+        get() = prefs.getBoolean("persist_history", false)
+        set(value) = prefs.edit().putBoolean("persist_history", value).apply()
+
+    /** The project archive's "include undo history", so the sheet reopens as it was left. */
+    var exportHistory: Boolean
+        get() = prefs.getBoolean("export_history", false)
+        set(value) = prefs.edit().putBoolean("export_history", value).apply()
+
     var fontStack: String
         get() = prefs.getString("font_stack", Fonts.STACK.joinToString(",")) ?: Fonts.STACK.joinToString(",")
         set(value) = prefs.edit().putString("font_stack", value).apply()

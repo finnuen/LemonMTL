@@ -59,6 +59,12 @@ and later removed is simply not here. The commit history has the detail.
 - **A page moves by number** - the row menu's *Move…* takes a destination
   position, so an imported page at the end of a chapter no longer has to be
   walked into place one Move up at a time.
+- **Undo history can survive closing the app** - *Keep undo history* in
+  Settings → Pipeline writes up to 20 steps per project into the project
+  folder and reads them back when you reopen it, keeping the cleanup
+  overlays those steps need instead of sweeping them. Off by default, since
+  it is the project's disk; *Lemon MTL project* exports can carry the same
+  history (*Include undo history*), so an imported zip comes with its arrows.
 - **An unsaved draft asks first** - an API key or an instructions change typed
   but not saved prompts when you leave Settings, and switching tabs, providers
   or instructions profiles no longer drops it. A half-typed translation is

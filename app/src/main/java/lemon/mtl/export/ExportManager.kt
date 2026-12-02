@@ -8,7 +8,11 @@ import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import lemon.mtl.data.HistoryCodec
+import lemon.mtl.data.HistoryStore
 import lemon.mtl.data.ProjectRepository
+import lemon.mtl.domain.HistoryEntry
+import lemon.mtl.domain.HistorySnapshot
 import lemon.mtl.data.SettingsRepository
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
@@ -52,6 +56,7 @@ class ExportManager(
         format: ExportFormat,
         imageFormat: ExportImageFormat = ExportImageFormat.PNG,
         quality: Int = 90,
+        history: HistorySnapshot = HistorySnapshot(),
         onProgress: (Float) -> Unit = {},
     ): ExportSummary = withContext(Dispatchers.IO) {
         require(pages.isNotEmpty()) { "There is nothing to export." }
@@ -96,7 +101,9 @@ class ExportManager(
 
             ExportFormat.ZIP -> {
                 val name = "${safeName(project.name)}.zip"
-                writeStream(format, name, ZIP_MIME) { output -> writeProjectArchive(project, pages, output) }
+                writeStream(format, name, ZIP_MIME) { output ->
+                    writeProjectArchive(project, pages, output, history)
+                }
                 written += name
             }
         }
@@ -151,26 +158,94 @@ class ExportManager(
      * scene points at. Only the pages being exported are included, so the scope
      * in the sheet means the same thing for all three formats.
      */
-    private fun writeProjectArchive(project: Project, pages: List<Page>, output: OutputStream) {
+    /**
+     * The project as one file. [history] is written in when the sheets asked
+     * for it: the entry files a `history/` folder would hold, plus the cleanup
+     * overlays and masks those older snapshots point at - they are no longer
+     * any page's current state, and without them the first undo after an
+     * import would paint over a page with a missing file.
+     */
+    private fun writeProjectArchive(
+        project: Project,
+        pages: List<Page>,
+        output: OutputStream,
+        history: HistorySnapshot,
+    ) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         val archive = project.copy(pages = pages)
+        val written = HashSet<String>()
         ZipOutputStream(output.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry("project.json"))
             zip.write(json.encodeToString(Project.serializer(), archive).toByteArray())
             zip.closeEntry()
+            written += "project.json"
 
             for (page in pages) {
                 val source = projects.pageFile(project.id, page)
-                if (source.isFile) zipEntry(zip, "pages/${source.name}", source)
+                if (source.isFile) zipEntry(zip, "pages/${source.name}", source, written)
                 projects.cleanupFile(project.id, page)?.takeIf { it.isFile }
-                    ?.let { zipEntry(zip, "cleanup/${it.name}", it) }
+                    ?.let { zipEntry(zip, "cleanup/${it.name}", it, written) }
                 projects.maskFile(project.id, page)?.takeIf { it.isFile }
-                    ?.let { zipEntry(zip, "masks/${it.name}", it) }
+                    ?.let { zipEntry(zip, "masks/${it.name}", it, written) }
+            }
+
+            if (!history.isEmpty) writeHistory(zip, project, history, written)
+        }
+    }
+
+    private fun writeHistory(
+        zip: ZipOutputStream,
+        project: Project,
+        history: HistorySnapshot,
+        written: MutableSet<String>,
+    ) {
+        val undo = history.undo.map { putHistoryEntry(zip, it, written) }
+        val redo = history.redo.map { putHistoryEntry(zip, it, written) }
+        zip.putNextEntry(ZipEntry(historyIndexName()))
+        zip.write(HistoryCodec.encodeIndex(undo, redo))
+        zip.closeEntry()
+
+        val dir = projects.directory(project.id)
+        for (entry in history.undo + history.redo) {
+            for (page in entry.project.pages) {
+                page.cleanupFile?.let { name ->
+                    val file = File(dir, "cleanup/$name")
+                    if (file.isFile) zipEntry(zip, "cleanup/$name", file, written)
+                }
+                page.maskFile?.let { name ->
+                    val file = File(dir, "masks/$name")
+                    if (file.isFile) zipEntry(zip, "masks/$name", file, written)
+                }
             }
         }
     }
 
-    private fun zipEntry(zip: ZipOutputStream, name: String, file: File) {
+    /** The stack index inside the archive, in the shape an imported folder reads. */
+    private fun historyIndexName(): String = "$HISTORY_FOLDER/${HistoryCodec.INDEX}"
+
+    private fun putHistoryEntry(
+        zip: ZipOutputStream,
+        entry: HistoryEntry,
+        written: MutableSet<String>,
+    ): String {
+        val bytes = HistoryCodec.encode(entry)
+        val name = HistoryCodec.name(bytes)
+        val path = "$HISTORY_FOLDER/$name"
+        if (written.add(path)) {
+            zip.putNextEntry(ZipEntry(path))
+            zip.write(bytes)
+            zip.closeEntry()
+        }
+        return name
+    }
+
+    private fun zipEntry(
+        zip: ZipOutputStream,
+        name: String,
+        file: File,
+        written: MutableSet<String>,
+    ) {
+        if (!written.add(name)) return
         zip.putNextEntry(ZipEntry(name))
         file.inputStream().use { it.copyTo(zip) }
         zip.closeEntry()
@@ -281,6 +356,9 @@ class ExportManager(
 
     private companion object {
         const val EXPORTS = "Exports"
+
+        /** The folder a project folder keeps its undo history in. */
+        const val HISTORY_FOLDER = HistoryStore.FOLDER
         const val CBZ_MIME = "application/vnd.comicbook+zip"
         const val ZIP_MIME = "application/zip"
         const val KOHARU_MIME = "application/octet-stream"

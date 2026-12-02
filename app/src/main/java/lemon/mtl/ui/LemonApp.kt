@@ -136,8 +136,8 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         onOpen = { vm.openProject(it) },
                         onCreate = { vm.createProject(it) },
                         onImportProject = { uris -> vm.importProject(uris) },
-                        onExportProjects = { ids, format, imageFormat, quality ->
-                            vm.exportProjects(ids, format, imageFormat, quality)
+                        onExportProjects = { ids, format, imageFormat, quality, includeHistory ->
+                            vm.exportProjects(ids, format, imageFormat, quality, includeHistory)
                         },
                         onExportFolderChosen = { uri ->
                             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or

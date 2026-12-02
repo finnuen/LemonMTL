@@ -530,20 +530,29 @@ class ProjectRepository(private val context: Context) {
      * Replaced overlays stay on disk so undo can point back at them; once the
      * project is closed (history cleared) those files are only taking space.
      * Called when a project is opened, before any editing.
+     *
+     * [keepCleanup] and [keepMask] are the names a stored undo history still
+     * points at: with persistence on, those overlays are *not* orphans, and
+     * deleting one would make the first undo after reopening paint over the
+     * page with a missing file.
      */
-    fun sweep(project: Project) {
+    fun sweep(
+        project: Project,
+        keepCleanup: Set<String> = emptySet(),
+        keepMask: Set<String> = emptySet(),
+    ) {
         val dir = directory(project.id)
-        val keepCleanup = HashSet<String>()
-        val keepMask = HashSet<String>()
+        val cleanups = HashSet(keepCleanup)
+        val masks = HashSet(keepMask)
         for (page in project.pages) {
-            page.cleanupFile?.let { keepCleanup += it }
-            page.maskFile?.let { keepMask += it }
+            page.cleanupFile?.let { cleanups += it }
+            page.maskFile?.let { masks += it }
         }
         File(dir, "cleanup").listFiles()?.forEach { file ->
-            if (file.isFile && file.name !in keepCleanup) file.delete()
+            if (file.isFile && file.name !in cleanups) file.delete()
         }
         File(dir, "masks").listFiles()?.forEach { file ->
-            if (file.isFile && file.name !in keepMask) file.delete()
+            if (file.isFile && file.name !in masks) file.delete()
         }
     }
 

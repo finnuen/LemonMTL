@@ -112,6 +112,13 @@ data class SettingsState(
     /** Empty means the detector draws its own mask. */
     val maskModel: String = "",
     val threadMode: ThreadMode = ThreadMode.HIGH,
+    /**
+     * Keep the undo stack in the project folder, so undo and redo survive
+     * closing the app. Off by default: it is the project's disk that grows.
+     */
+    val persistHistory: Boolean = false,
+    /** The project archive's "include undo history"; the sheet reopens with it. */
+    val exportHistory: Boolean = false,
     val fontStack: List<String> = Fonts.STACK,
     val brushSize: Float = 48f,
     val brushColor: Long = 0xFFFFFFFF,

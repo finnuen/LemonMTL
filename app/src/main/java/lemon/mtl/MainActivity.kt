@@ -44,10 +44,13 @@ class MainActivity : ComponentActivity() {
     /**
      * Saving on stop, not on destroy: Android may kill a backgrounded process
      * without calling onDestroy, and the debounced save may still be pending.
+     * The undo history is written here for the same reason, so a kill after
+     * Home loses at most the last second of the stack.
      */
     override fun onStop() {
         AppVisibility.visible = false
         viewModel.saveNow()
+        viewModel.saveHistory()
         super.onStop()
     }
 

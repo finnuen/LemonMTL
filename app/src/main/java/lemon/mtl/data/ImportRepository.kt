@@ -139,31 +139,49 @@ class ImportRepository(
             page.maskFile?.let { wanted += "masks/$it" }
         }
         val requiredPages = scene.pages.map { "pages/${it.imageFile}" }.toSet()
+        val historyFiles = HashSet<String>()
+        var structureBytes = 0L
 
         val failed = runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 ZipInputStream(BufferedInputStream(input)).use { zip ->
                     var entry = zip.nextEntry
                     while (entry != null) {
-                        if (!entry.isDirectory && entry.name in wanted) {
-                            val name = entry.name
+                        val name = entry.name
+                        // History travels beside the scene, and the page images,
+                        // overlays and masks *its* snapshots point at are no page's
+                        // current state: those folders are taken whole and pruned
+                        // below, once the entries say what is really referenced.
+                        val history = name.startsWith("$HISTORY/")
+                        val take = !entry.isDirectory &&
+                            (name in wanted || history || isSceneFolder(name))
+                        if (take) {
+                            val limit = if (history) MAX_HISTORY_ENTRY_BYTES else MAX_ARCHIVE_ENTRY_BYTES
                             // Entries are untrusted: never write outside the
                             // project folder, and never unroll a giant entry.
-                            if (inside(dir, name) && entry.size <= MAX_ARCHIVE_ENTRY_BYTES) {
+                            if (inside(dir, name) && (entry.size < 0 || entry.size <= limit)) {
                                 val target = File(dir, name)
                                 target.parentFile?.mkdirs()
                                 val copied = target.outputStream().use { output ->
-                                    copyLimited(zip, output, MAX_ARCHIVE_ENTRY_BYTES)
+                                    copyLimited(zip, output, limit)
                                 }
-                                // A truncated entry is not the page it claims to be;
-                                // it stays "missing" and the import fails by name.
-                                if (copied && SceneFiles.isCompleteImage(target)) {
+                                structureBytes += if (copied) target.length() else 0L
+                                if (!copied) {
+                                    target.delete()
+                                } else if (history) {
+                                    historyFiles += name.removePrefix("$HISTORY/")
+                                    wanted.remove(name)
+                                } else if (SceneFiles.isCompleteImage(target)) {
+                                    // A truncated entry is not the page it claims
+                                    // to be; it stays "missing" and the import
+                                    // fails by name.
                                     wanted.remove(name)
                                 } else {
                                     target.delete()
                                 }
                             }
                         }
+                        if (structureBytes > MAX_STRUCTURE_BYTES) error("archive is too large")
                         zip.closeEntry()
                         entry = zip.nextEntry
                     }
@@ -177,9 +195,106 @@ class ImportRepository(
             return null
         }
 
+        val adopted = adoptHistory(dir, scene, historyFiles)
+        pruneArchive(dir, scene, adopted)
         projects.save(scene)
         return scene
     }
+
+    /**
+     * The files an imported undo history still points at. Everything else the
+     * archive carried for it is dropped.
+     */
+    private data class AdoptedHistory(
+        val cleanup: Set<String> = emptySet(),
+        val masks: Set<String> = emptySet(),
+        val pages: Set<String> = emptySet(),
+    )
+
+    /**
+     * Reads the undo history an archive carried, and rewrites it for this copy.
+     *
+     * A snapshot holds the *old* project id and name, and the id is internal:
+     * restored unchanged it would point the app at a project that does not
+     * exist. Each entry is decoded and re-encoded under the new id, which also
+     * checks it, and the files it references are reported so that the import
+     * keeps them.
+     *
+     * Anything unreadable drops the whole history - a stack with a hole undoes a
+     * state the user never had - and the import itself still succeeds.
+     */
+    private fun adoptHistory(dir: File, scene: Project, names: Set<String>): AdoptedHistory? {
+        val folder = File(dir, HISTORY)
+        val indexFile = File(folder, HistoryCodec.INDEX)
+        if (names.isEmpty() || !indexFile.isFile) {
+            folder.deleteRecursively()
+            return null
+        }
+        return runCatching {
+            val index = HistoryCodec.decodeIndex(indexFile.readBytes()) ?: error("unreadable index")
+
+            fun rewrite(stack: List<String>): List<String> = stack.take(MAX_HISTORY_ENTRIES).map { name ->
+                if (name !in names) error("$name is missing")
+                val entry = HistoryCodec.decode(File(folder, name).readBytes())
+                    ?: error("$name is unreadable")
+                val bytes = HistoryCodec.encode(
+                    entry.copy(project = entry.project.copy(id = scene.id, name = scene.name)),
+                )
+                val rewritten = HistoryCodec.name(bytes)
+                File(folder, rewritten).writeBytes(bytes)
+                rewritten
+            }
+
+            val undo = rewrite(index.undo)
+            val redo = rewrite(index.redo)
+            indexFile.writeBytes(HistoryCodec.encodeIndex(undo, redo))
+
+            val cleanup = HashSet<String>()
+            val masks = HashSet<String>()
+            val pages = HashSet<String>()
+            for (name in undo + redo) {
+                val entry = HistoryCodec.decode(File(folder, name).readBytes()) ?: continue
+                for (page in entry.project.pages) {
+                    pages += page.imageFile
+                    page.cleanupFile?.let { cleanup += it }
+                    page.maskFile?.let { masks += it }
+                }
+            }
+            // The files the rewrite replaced are not referenced any more.
+            folder.listFiles()?.forEach { file ->
+                if (file.isFile && file.name != HistoryCodec.INDEX &&
+                    file.name !in undo && file.name !in redo
+                ) {
+                    file.delete()
+                }
+            }
+            AdoptedHistory(cleanup, masks, pages)
+        }.getOrElse { error ->
+            PipelineLog.line("import: the undo history was dropped (${error.message})")
+            folder.deleteRecursively()
+            null
+        }
+    }
+
+    /** Drops the overlays, masks and page images nothing refers to any more. */
+    private fun pruneArchive(dir: File, scene: Project, history: AdoptedHistory?) {
+        val keepCleanup = HashSet(history?.cleanup.orEmpty())
+        val keepMask = HashSet(history?.masks.orEmpty())
+        val keepPages = HashSet(history?.pages.orEmpty())
+        scene.pages.forEach { page ->
+            keepPages += page.imageFile
+            page.cleanupFile?.let { keepCleanup += it }
+            page.maskFile?.let { keepMask += it }
+        }
+        File(dir, "cleanup").listFiles()?.forEach { if (it.isFile && it.name !in keepCleanup) it.delete() }
+        File(dir, "masks").listFiles()?.forEach { if (it.isFile && it.name !in keepMask) it.delete() }
+        File(dir, "pages").listFiles()?.forEach { if (it.isFile && it.name !in keepPages) it.delete() }
+    }
+
+    /** A folder an import may carry: artwork, overlays, masks and history. */
+    private fun isSceneFolder(name: String): Boolean =
+        name.startsWith("pages/") || name.startsWith("cleanup/") ||
+            name.startsWith("masks/") || name.startsWith("$HISTORY/")
 
     // ---- page images -------------------------------------------------------
 
@@ -402,6 +517,9 @@ class ImportRepository(
     }.getOrDefault(false)
 
     private companion object {
+        /** The history folder inside a project, and its entry prefix in an archive. */
+        const val HISTORY = HistoryStore.FOLDER
+
         /** Longest edge kept for a page; koharu has no cap, a phone needs one. */
         const val MAX_EDGE = 3000
 
@@ -415,5 +533,14 @@ class ImportRepository(
 
         /** Project-archive pages are streamed to disk, so this can be larger. */
         const val MAX_ARCHIVE_ENTRY_BYTES = 200L * 1024 * 1024
+
+        /** Everything an archive puts in pages/, cleanup/, masks/ and history/. */
+        const val MAX_STRUCTURE_BYTES = 512L * 1024 * 1024
+
+        /** One gzipped history entry; ours are a few hundred kilobytes at most. */
+        const val MAX_HISTORY_ENTRY_BYTES = 4L * 1024 * 1024
+
+        /** The most steps an imported archive may carry, whatever its index says. */
+        const val MAX_HISTORY_ENTRIES = 64
     }
 }

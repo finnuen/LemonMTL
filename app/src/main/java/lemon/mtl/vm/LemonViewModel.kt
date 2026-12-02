@@ -29,6 +29,7 @@ import lemon.mtl.ai.Translator
 import lemon.mtl.ai.PipelineLog
 import lemon.mtl.ai.cleanCredential
 import lemon.mtl.data.ColorHistory
+import lemon.mtl.data.HistoryStore
 import lemon.mtl.data.ImportRepository
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.data.RunLog
@@ -40,6 +41,8 @@ import lemon.mtl.data.UpdateChecker
 import lemon.mtl.data.UpdateResult
 import lemon.mtl.data.UpdateState
 import lemon.mtl.domain.History
+import lemon.mtl.domain.HistoryEntry
+import lemon.mtl.domain.HistorySnapshot
 import lemon.mtl.domain.LayerEdits
 import lemon.mtl.domain.RunScope
 import lemon.mtl.domain.Untitled
@@ -90,10 +93,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private val exports = ExportManager(application, projects, settings)
     private val pipeline = Pipeline(application, projects, settings)
 
-    /** A project edit plus the text selection that was in force at the time. */
-    private data class EditSnapshot(val project: Project, val selected: Set<String>)
+    private val history = History<HistoryEntry>(limit = 100)
 
-    private val history = History<EditSnapshot>(limit = 100)
+    /**
+     * The persisted copy of those stacks: `<project>/history/`, written when the
+     * project closes (and when the app is backgrounded), read back on open.
+     */
+    private val historyStore = HistoryStore(projects)
+
+    /** Something changed since the last write; a clean app close writes nothing. */
+    private var historyDirty = false
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -242,6 +251,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             showTextBorders = settings.showTextBorders,
             removeCombinedBoxes = settings.removeCombinedBoxes,
         cleanupOpacity = settings.cleanupOpacity,
+            persistHistory = settings.persistHistory,
+            exportHistory = settings.exportHistory,
             favoriteFonts = settings.favoriteFontList(),
             localFonts = settings.localFontList(),
         )
@@ -440,6 +451,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openProject(project: Project) {
         history.clear()
+        historyDirty = false
         _state.value = _state.value.copy(
             project = project,
             activePageId = project.pages.firstOrNull()?.id,
@@ -452,9 +464,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // not disturb anything.
         publishRuns()
         syncHistory()
-        // Overlays replaced during the last session are no longer reachable by
-        // undo (history is cleared above), so this is the moment to drop them.
-        viewModelScope.launch(Dispatchers.IO) { projects.sweep(project) }
+        // The stored history is read before the sweep, because it names the
+        // overlays that are no longer any page's current state and the sweep
+        // must not take them away. Reading is unconditional: a project that
+        // carries a history - imported, copied back by hand, or kept from when
+        // the setting was on - gets its arrows, and nothing is deleted on the
+        // way in. The setting decides whether the next close writes one.
+        viewModelScope.launch(Dispatchers.IO) {
+            val stored = historyStore.read(project)
+            projects.sweep(project, stored?.cleanup.orEmpty(), stored?.masks.orEmpty())
+            val snapshot = stored?.snapshot
+            if (snapshot != null && !snapshot.isEmpty) {
+                withContext(Dispatchers.Main) {
+                    // Only if nothing was edited while the folder was read.
+                    val stillOpen = _state.value.project?.id == project.id
+                    if (stillOpen && history.undoDepth == 0 && !historyDirty) {
+                        history.restore(snapshot.undo, snapshot.redo)
+                        syncHistory()
+                        PipelineLog.line(
+                            "history: ${project.name} restored " +
+                                "${snapshot.undo.size} undo and ${snapshot.redo.size} redo step(s)",
+                        )
+                    }
+                }
+            }
+        }
         // Faces the project uses but this install has not fetched yet.
         ensurePageFonts(project)
     }
@@ -475,6 +509,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         exportActivityId = null
         stopServiceIfIdle()
         saveNow()
+        // Before the stacks are cleared: the point of persisting them is that
+        // the next open has them back. With the setting off, what an earlier
+        // session kept goes here instead - that is what "off" reclaims.
+        if (_settings.value.persistHistory) {
+            saveHistory()
+        } else {
+            _state.value.project?.let { project ->
+                viewModelScope.launch(Dispatchers.IO) { historyStore.clear(project) }
+            }
+        }
         _state.value = _state.value.copy(project = null, activePageId = null, selectedPages = emptySet(), selectedTexts = emptySet())
         publishRuns()
         history.clear()
@@ -507,9 +551,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         ProcessingService.stop(getApplication())
         saveJob?.cancel()
         val project = _state.value.project
+        // The scope dies with the process, so the history is written here, in
+        // the same blocking block as the project and the pause record.
+        val pendingHistory = if (
+            project != null && _settings.value.persistHistory && historyDirty
+        ) {
+            historySnapshot()
+        } else {
+            null
+        }
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 if (project != null) runCatching { projects.save(project) }
+                if (project != null && pendingHistory != null) {
+                    runCatching { historyStore.write(project, pendingHistory) }
+                }
                 writeInstructionsNow()
                 // The writer coroutine dies with the scope: write the pause
                 // record here, so the next launch resumes from the last page
@@ -1416,7 +1472,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (selected == before) return
         // Selection is part of the undo timeline: a tap on the canvas that
         // deselects is easy to do by accident, and undo should bring it back.
-        _state.value.project?.let { history.record(EditSnapshot(it, before)) }
+        _state.value.project?.let { record(HistoryEntry(it, before.toList())) }
         _state.value = _state.value.copy(selectedTexts = selected)
         syncHistory()
     }
@@ -1425,7 +1481,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun selectTexts(ids: Set<String>) {
         val before = _state.value.selectedTexts
         if (ids == before) return
-        _state.value.project?.let { history.record(EditSnapshot(it, before)) }
+        _state.value.project?.let { record(HistoryEntry(it, before.toList())) }
         _state.value = _state.value.copy(selectedTexts = ids)
         syncHistory()
     }
@@ -1442,7 +1498,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val all = page.text.mapTo(HashSet()) { it.id }
         val next = if (before.containsAll(all)) emptySet<String>() else all
         if (next == before) return
-        _state.value.project?.let { history.record(EditSnapshot(it, before)) }
+        _state.value.project?.let { record(HistoryEntry(it, before.toList())) }
         _state.value = _state.value.copy(selectedTexts = next)
         syncHistory()
     }
@@ -2537,6 +2593,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         exportScope: ExportScope,
         imageFormat: lemon.mtl.export.ExportImageFormat = lemon.mtl.export.ExportImageFormat.PNG,
         quality: Int = 90,
+        includeHistory: Boolean = false,
     ) {
         val project = _state.value.project ?: return
         if (_state.value.running || exportJob?.isActive == true) {
@@ -2551,13 +2608,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // What was actually exported is what the sheet reopens with.
         if (_settings.value.exportFormat != format.name ||
             _settings.value.exportImageFormat != imageFormat.name ||
-            _settings.value.exportQuality != quality
+            _settings.value.exportQuality != quality ||
+            _settings.value.exportHistory != includeHistory
         ) {
             updateSettings {
                 it.copy(
                     exportFormat = format.name,
                     exportImageFormat = imageFormat.name,
                     exportQuality = quality,
+                    exportHistory = includeHistory,
                 )
             }
         }
@@ -2575,8 +2634,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         )
         exportJob = viewModelScope.launch {
             try {
+                // The folder's copy is written when the project closes, so an
+                // export taken mid-session carries the live stacks instead.
+                val archiveHistory = if (format == ExportFormat.ZIP && includeHistory) {
+                    historySnapshot()
+                } else {
+                    HistorySnapshot()
+                }
                 val result = runCatching {
-                    exports.export(project, pages, format, imageFormat, quality) { fraction ->
+                    exports.export(project, pages, format, imageFormat, quality, archiveHistory) { fraction ->
                         updateActivity(entry.id) { it.copy(progress = fraction) }
                         notifyProgress(
                             title = "Lemon MTL · Export",
@@ -2616,6 +2682,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         format: ExportFormat,
         imageFormat: lemon.mtl.export.ExportImageFormat = lemon.mtl.export.ExportImageFormat.PNG,
         quality: Int = 90,
+        includeHistory: Boolean = false,
     ) {
         if (projectIds.isEmpty()) return
         if (_state.value.running || exportJob?.isActive == true) {
@@ -2624,13 +2691,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (_settings.value.exportFormat != format.name ||
             _settings.value.exportImageFormat != imageFormat.name ||
-            _settings.value.exportQuality != quality
+            _settings.value.exportQuality != quality ||
+            _settings.value.exportHistory != includeHistory
         ) {
             updateSettings {
                 it.copy(
                     exportFormat = format.name,
                     exportImageFormat = imageFormat.name,
                     exportQuality = quality,
+                    exportHistory = includeHistory,
                 )
             }
         }
@@ -2649,7 +2718,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         exportJob = viewModelScope.launch {
             try {
                 val result = runCatching {
-                    exportProjectsNow(projectIds.toList(), format, imageFormat, quality) { fraction ->
+                    exportProjectsNow(projectIds.toList(), format, imageFormat, quality, includeHistory) { fraction ->
                         updateActivity(entry.id) { it.copy(progress = fraction) }
                         notifyProgress(
                             title = "Lemon MTL · Export",
@@ -2685,6 +2754,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         format: ExportFormat,
         imageFormat: lemon.mtl.export.ExportImageFormat,
         quality: Int,
+        includeHistory: Boolean,
         onProgress: (Float) -> Unit,
     ): ExportSummary = withContext(Dispatchers.IO) {
         val written = ArrayList<String>()
@@ -2694,7 +2764,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val project = projects.read(id) ?: continue
             if (project.pages.isEmpty()) continue
             val before = done
-            val summary = exports.export(project, project.pages, format, imageFormat, quality) { fraction ->
+            // These projects are closed, so the folder is the only copy.
+            val stored = if (format == ExportFormat.ZIP && includeHistory) {
+                historyStore.read(project)?.snapshot ?: HistorySnapshot()
+            } else {
+                HistorySnapshot()
+            }
+            val summary = exports.export(project, project.pages, format, imageFormat, quality, stored) { fraction ->
                 onProgress((before + fraction) / ids.size)
             }
             written += summary.files
@@ -2801,6 +2877,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshModelState()
         }
         if (next.threadMode != previous.threadMode) settings.threadModeName = next.threadMode.name
+        if (next.persistHistory != previous.persistHistory) {
+            settings.persistHistory = next.persistHistory
+            if (next.persistHistory) {
+                // Turning it on mid-project must still write what is already on
+                // the undo stack; a close with nothing recorded would otherwise
+                // save nothing and the arrows would come back empty.
+                if (history.undoDepth > 0) historyDirty = true
+            } else {
+                // Off means off, now rather than at the next close: the folder
+                // this project was keeping is removed at once.
+                historyDirty = false
+                _state.value.project?.let { project ->
+                    viewModelScope.launch(Dispatchers.IO) { historyStore.clear(project) }
+                }
+            }
+        }
+        if (next.exportHistory != previous.exportHistory) settings.exportHistory = next.exportHistory
         if (next.fontStack != previous.fontStack) {
             // The state holds the derived chain (favourites + tail + system);
             // only the tail is stored, or an unstarred favourite would stay in
@@ -2932,11 +3025,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun undo() {
         val project = _state.value.project ?: return
-        val current = EditSnapshot(project, _state.value.selectedTexts)
+        val current = HistoryEntry(project, _state.value.selectedTexts.toList())
         val previous = history.undo(current) ?: return
+        historyDirty = true
         _state.value = _state.value.copy(
             project = previous.project,
-            selectedTexts = previous.selected,
+            selectedTexts = previous.selected.toSet(),
         )
         syncHistory()
         saveNow()
@@ -2944,11 +3038,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun redo() {
         val project = _state.value.project ?: return
-        val current = EditSnapshot(project, _state.value.selectedTexts)
+        val current = HistoryEntry(project, _state.value.selectedTexts.toList())
         val next = history.redo(current) ?: return
+        historyDirty = true
         _state.value = _state.value.copy(
             project = next.project,
-            selectedTexts = next.selected,
+            selectedTexts = next.selected.toSet(),
         )
         syncHistory()
         saveNow()
@@ -2957,8 +3052,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     // ---- internals --------------------------------------------------------
 
     private fun recordUndo() {
-        _state.value.project?.let { history.record(EditSnapshot(it, _state.value.selectedTexts)) }
+        _state.value.project?.let { record(HistoryEntry(it, _state.value.selectedTexts.toList())) }
         syncHistory()
+    }
+
+    /** One edit on the undo stack, which now differs from what the folder holds. */
+    private fun record(entry: HistoryEntry) {
+        history.record(entry)
+        historyDirty = true
     }
 
     private fun syncHistory() {
@@ -2970,7 +3071,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun mutateProject(transform: (Project) -> Project): Project? {
         val project = _state.value.project ?: return null
-        history.record(EditSnapshot(project, _state.value.selectedTexts))
+        record(HistoryEntry(project, _state.value.selectedTexts.toList()))
         val updated = transform(project)
         _state.value = _state.value.copy(project = updated)
         syncHistory()
@@ -2988,7 +3089,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun mutateActivePage(live: Boolean = false, transform: (Page) -> Page) {
         val pageId = _state.value.activePageId ?: return
         val project = _state.value.project ?: return
-        if (!live) history.record(EditSnapshot(project, _state.value.selectedTexts))
+        if (!live) record(HistoryEntry(project, _state.value.selectedTexts.toList()))
         val updated = project.copy(pages = project.pages.map { if (it.id == pageId) transform(it) else it })
         _state.value = _state.value.copy(project = updated, undoDepth = history.undoDepth, redoDepth = history.redoDepth)
         scheduleSave(updated)
@@ -3120,6 +3221,33 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logs(): List<String> = PipelineLog.snapshot()
 
+    /**
+     * Writes the undo stack into the project folder, when persistence is on.
+     *
+     * Called when a project closes, when the app is backgrounded (so a kill
+     * while backgrounded loses at most the last second) and by the export
+     * sheet's "include undo history". A stack that did not change writes
+     * nothing, so passing through Settings and back costs no I/O.
+     */
+    fun saveHistory() {
+        val project = _state.value.project ?: return
+        if (!_settings.value.persistHistory) return
+        if (!historyDirty) return
+        historyDirty = false
+        val snapshot = historySnapshot()
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { historyStore.write(project, snapshot) }.onFailure { error ->
+                PipelineLog.line("history: could not write ${project.name}: ${error.message}")
+            }
+        }
+    }
+
+    /** The newest steps of both stacks: what a folder keeps. */
+    private fun historySnapshot(): HistorySnapshot = HistorySnapshot(
+        undo = history.undoEntries().takeLast(PERSISTED_STEPS),
+        redo = history.redoEntries().takeLast(PERSISTED_STEPS),
+    )
+
     override fun onCleared() {
         // The view-model scope is already cancelled here, so a launched save
         // would never run; write directly. Closing the TFLite interpreters
@@ -3140,3 +3268,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
     }
 }
+
+/** Steps kept in the project folder: 20 is about 300 KB gzipped for a 24-page chapter. */
+private const val PERSISTED_STEPS = 20

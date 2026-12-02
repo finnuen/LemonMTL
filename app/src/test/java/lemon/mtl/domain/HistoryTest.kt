@@ -44,6 +44,24 @@ class HistoryTest {
         repeat(10) { history.record(it) }
         assertEquals(3, history.undoDepth)
     }
+
+    @Test
+    fun `a restored stack can be undone and redone`() {
+        val history = History<Int>(limit = 5)
+        history.restore(listOf(1, 2), listOf(4))
+        assertEquals(listOf(1, 2), history.undoEntries())
+        assertEquals(listOf(4), history.redoEntries())
+        assertEquals(2, history.undo(3))
+        assertTrue(history.canRedo)
+    }
+
+    @Test
+    fun `a restored stack is capped like a recorded one`() {
+        val history = History<Int>(limit = 2)
+        history.restore(listOf(1, 2, 3), listOf(4, 5, 6))
+        assertEquals(listOf(2, 3), history.undoEntries())
+        assertEquals(listOf(5, 6), history.redoEntries())
+    }
 }
 
 class SelectionTest {

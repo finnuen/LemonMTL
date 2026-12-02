@@ -116,6 +116,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `ai/TextMaskModel.kt` | `comic-text-mask` on ONNX Runtime: one 384 px letterboxed crop per text box, thresholded into the page mask |
 | `ai/InpaintTiles.kt` | mask components and the 512-crop plan (per panel); pure functions, JVM-tested |
 | `data/` | `SettingsRepository` (all saved preferences), `SettingsMirror` (their phone-storage copy), `UpdateChecker` (GitHub releases), `ProjectRepository`, `ImportRepository`, `KoharuImport` (`.khr` reader), `StrokePainter` |
+| `data/HistoryStore.kt` | a project's undo history on disk: `history/index.json` and `s-<hash>.json.gz`, written on close and read on open |
+| `data/HistoryCodec.kt` | one entry as gzipped JSON, its content-addressed name, and the index that orders both stacks |
+| `domain/HistoryEntry.kt` | a snapshot: the whole scene plus the text boxes that were selected |
 | `export/` | `ExportManager`, `ExportTypes` (format/scope/image format), `ExportSelection`, `ExportLocation`, `KoharuProjectWriter` (`.khr` writer) |
 | `assets/koharu_meta.json` | koharu's `meta` block (per-kernel, per-script faces), copied from a real project and written verbatim into an export |
 | `tools/inpaint_lab.ps1` | pushes a page, a mask and a model into the app's private files for `InpaintModelsTest`; the way an inpainting model is judged |
@@ -1061,8 +1064,40 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   erase every fill at once. The name is part of the page state and of the bitmap
   cache key, so reusing it leaves the canvas on the old overlay until the page is
   reopened. `ProjectRepository.sweep(project)` runs when a project is opened
-  (history is cleared then) and deletes every cleanup and mask file no page
+  and deletes every cleanup and mask file no page
   refers to any more — that is what keeps the folder from growing.
+- **Undo history can outlive the project, on request.** Settings → Pipeline →
+  *Keep undo history* (`persist_history`, off by default: it is the
+  project's disk that grows). On, the stacks are written into
+  `<project>/history/` - `index.json` naming the steps in order, and
+  `s-<sha>.json.gz` holding one scene each - and read back by `openProject`
+  before the sweep. Written when the project closes, when the app is
+  backgrounded (`MainActivity.onStop`, so a kill after Home loses at most
+  the last second) and by Close Lemon MTL, at most 20 steps per stack; the
+  in-session stack stays at 100. A state that comes back costs no new file,
+  because the name *is* the hash of the bytes.
+  **The sweep keeps what history points at.** The snapshots reference
+  cleanup overlays and masks that are no page's current state; handing those
+  names to `sweep` is what stops the first undo after reopening from painting
+  with a file that is gone.
+  **Reading is unconditional; writing is the setting.** A project that carries
+  a history - imported, copied back by hand, or kept from when the setting was
+  on - gets its arrows even with it off, and nothing is deleted on the way in.
+  Off means nothing is kept: closing the project (or switching the setting off
+  while it is open) deletes the folder, and the next open sweeps the overlays
+  only that folder was keeping. That asymmetry is deliberate - a delete at
+  open time would quietly throw away an imported history.
+  **An archive can carry it.** *Include undo history* in either export sheet
+  (`export_history`, remembered like the format) writes `history/` into the
+  *Lemon MTL project* zip - the editor passes the live stacks, the project
+  list reads each closed project's folder - together with every page image,
+  overlay and mask those snapshots name, which are not the current scene's
+  files. On import, `adoptHistory` decodes each entry, re-encodes it under
+  the new project id (a stored id belongs to the source project), drops the
+  whole history if one entry is missing or unreadable, and the import prunes
+  the artwork, overlays and masks nothing refers to. A zip without history
+  imports as it always did, and a zip *with* history still imports into a
+  build that never heard of it.
 - **Storage migration.** When "All files access" is granted, `migrateLegacy`
   copies every private project into `/sdcard/Lemon MTL` (copy, never move). "Already
   migrated" must mean *the id resolves inside the public root*: a project created
