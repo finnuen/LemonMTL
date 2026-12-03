@@ -610,10 +610,9 @@ private fun RunBar(
         Row(
             Modifier
                 .height(30.dp)
-                // It fills the bar rather than sitting in it: a spacer between
-                // the pill and the trash left a gap on one side and 8 dp on the
-                // other, which read as a control that had come loose.
-                .weight(1f)
+                // Content width, not the bar's leftover: a stretched pill put
+                // all its spare room on the right, so the inset there was
+                // wider than the 8 dp on the left. The trash takes the rest.
                 .clip(RoundedCornerShape(8.dp))
                 .background(colors.foreground.copy(alpha = 0.06f))
                 .clickable { onOpenProcessing() }
@@ -656,6 +655,7 @@ private fun RunBar(
         // in the destructive colour, and dimmed with nothing selected.
         TrashControl(
             enabled = selectedTexts.isNotEmpty(),
+            modifier = Modifier.weight(1f),
             onClick = onDeleteSelected,
         )
         Spacer(Modifier.width(8.dp))
@@ -676,11 +676,14 @@ private fun RunBar(
  * between two filled buttons read as an accident.
  */
 @Composable
-private fun TrashControl(enabled: Boolean, onClick: () -> Unit) {
+private fun TrashControl(
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val colors = LocalLemon.current
     Row(
-        Modifier
-            .width(44.dp)
+        modifier
             .height(30.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(if (enabled) colors.destructive.copy(alpha = 0.85f) else colors.muted)

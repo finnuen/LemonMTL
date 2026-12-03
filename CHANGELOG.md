@@ -112,6 +112,9 @@ and later removed is simply not here. The commit history has the detail.
 - **A trash beside Run deletes the selected box** - the Run button's shorter red
   neighbour, dimmed with nothing selected; tap it and undo brings the box back,
   and the eraser's double tap stays as the shortcut.
+- **The scope pill fits its content** - its right inset now matches its left
+  instead of stretching to the bar and leaving a gap; the trash button takes
+  the freed room on its left, so the row stays even.
 - **The eraser deletes a text box** - double tap it with the eraser in hand,
   which is quicker than holding for the menu.
 - **A white brush leaves a visible trail** - the live stroke gets a hairline

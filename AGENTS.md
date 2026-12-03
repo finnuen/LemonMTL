@@ -1289,10 +1289,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
     control where the 1.50 row was - it is the only way to delete a selected box
     without a gesture, and it is dimmed with nothing selected. It is drawn as
     the Run button's shorter red neighbour (same 30 dp, 8 dp corners, 0.85
-    fill), and the stages pill *fills* the bar with `.weight(1f)` so the gap on
-    each side of it is the same 8 dp - a spacer between the pill and the
-    controls left one gap wide and the other narrow, and the trash read as a
-    control that had come loose.
+    fill) and takes `.weight(1f)`: the scope pill is content-width (1.85),
+    since a stretched pill put all its spare room on the right and its right
+    inset was wider than the 8 dp on the left. The trash grows left by the
+    freed room, so the bar keeps its 8 dp gaps and no hole appears.
   - pages - *Delete page* in a page row's menu, which becomes *Delete N selected
     pages* while ticks exist. `deletePages` is one `mutateProject`, so Undo
     brings the pages and their text back.
