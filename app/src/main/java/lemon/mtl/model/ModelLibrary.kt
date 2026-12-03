@@ -129,8 +129,10 @@ object ModelLibrary {
         } else if (baseOverride.isNotBlank() && base != baseOverride) {
             base = baseOverride
         }
-        sweep()
     }
+
+    /** Removes legacy model folders and files the index no longer names. */
+    fun sweepNow() = sweep()
 
     fun all(): List<Entry> = entries
 

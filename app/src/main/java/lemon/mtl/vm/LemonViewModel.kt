@@ -131,12 +131,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     val update: StateFlow<UpdateState> = _update.asStateFlow()
 
     private var saveJob: Job? = null
+    /** The newest history-folder write, so a background stop can wait for it. */
+    private var historyWriteJob: Job? = null
     private val sessions = mutableListOf<RunSession>()
     /**
      * The latest run-log snapshot waiting for disk. Conflated on purpose: a run
      * checkpoints after every page, and only the newest state matters.
      */
     private val runLogWrites = Channel<List<SavedRun>>(Channel.CONFLATED)
+    private var runLogWriter: Job? = null
     @Volatile
     private var activeSessionId: String? = null
     /** Serialises starting and resuming, so two runs cannot begin together. */
@@ -146,6 +149,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var exportJob: Job? = null
     private var exportActivityId: String? = null
     private var cancelled = false
+    /** An import is writing whole scenes; a run or page job must not start. */
+    private var importing = false
     /** The process is going away: leave runs paused in the log, never stopped. */
     private var closing = false
 
@@ -161,14 +166,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // fetched the first time a stage needs them.
         ModelLibrary.init(app, projects.modelsDir(), BuildConfig.MODEL_BASE_URL)
         // Models fetched before the storage grant sit in the private folder; move
-        // them out rather than ask for the same 708 MB again.
-        if (projects.hasPublicAccess()) ModelLibrary.migrateFrom(File(app.filesDir, "models"))
+        // them out rather than ask for the same 708 MB again, and sweep the old
+        // model folders, off the main thread: a copy of hundreds of megabytes
+        // here froze the first screen after the grant.
+        val migrateModels = projects.hasPublicAccess()
+        viewModelScope.launch(Dispatchers.IO) {
+            if (migrateModels) ModelLibrary.migrateFrom(File(app.filesDir, "models"))
+            ModelLibrary.sweepNow()
+            withContext(Dispatchers.Main) { refreshModelState() }
+        }
         // The log file exists for the run nobody watched: 'logs/run-...log' under
         // the app's own tree, the ten newest kept.
         PipelineLog.attach(File(projects.storageRoot(), "logs"))
         // One writer for the run log; the conflated channel keeps only the
         // newest snapshot, so checkpoints cannot land out of order.
-        viewModelScope.launch(Dispatchers.IO) {
+        runLogWriter = viewModelScope.launch(Dispatchers.IO) {
             for (runs in runLogWrites) RunLog.write(projects.storageRoot(), runs)
         }
         refreshModelState()
@@ -343,6 +355,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             stoppable = false,
         )
         addActivity(entry)
+        importing = true
         viewModelScope.launch {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
@@ -376,6 +389,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             } else {
                                 applied++
                                 translated += outcome.applied
+                                // The next sheet for this project must apply to
+                                // the rows this one just wrote, not to the
+                                // snapshot the batch started with.
+                                val at = known.indexOfFirst { it.id == target.id }
+                                if (at >= 0) known[at] = outcome.project
                                 // `outcome.skipped` counts rows left blank by the
                                 // chatbot, not files: they are not failures and
                                 // must not be reported as skipped files.
@@ -457,6 +475,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }.onFailure { error ->
                 _state.value = _state.value.copy(error = error.message ?: "Import failed")
             }
+            importing = false
         }
     }
 
@@ -482,6 +501,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         history.clear()
         historyDirty = false
+        // A run for this project may still be writing pages and overlays. The
+        // project object from the list is a snapshot from before those writes;
+        // do not sweep with it (that deleted the live run's new overlays).
+        val liveSession = synchronized(sessions) {
+            sessions.any { session ->
+                !session.stopped && session.plans.any { it.projectId == project.id }
+            }
+        }
         _state.value = _state.value.copy(
             project = project,
             activePageId = project.pages.firstOrNull()?.id,
@@ -505,8 +532,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             historyDirty = _settings.value.persistHistory
             syncHistory()
             val refs = historyStore.references(kept.snapshot)
-            viewModelScope.launch(Dispatchers.IO) {
-                projects.sweep(project, refs.cleanup, refs.masks)
+            if (!liveSession) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val current = projects.read(project.id) ?: project
+                    projects.sweep(current, refs.cleanup, refs.masks)
+                }
             }
             PipelineLog.line(
                 "history: ${project.name} restored ${kept.snapshot.undo.size} undo and " +
@@ -521,7 +551,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // way in.
             viewModelScope.launch(Dispatchers.IO) {
                 val stored = historyStore.read(project)
-                projects.sweep(project, stored?.cleanup.orEmpty(), stored?.masks.orEmpty())
+                if (!liveSession) {
+                    // Read the scene as it is on disk, not the stale list object:
+                    // a run may have saved pages since the list was built.
+                    val current = projects.read(project.id) ?: project
+                    projects.sweep(current, stored?.cleanup.orEmpty(), stored?.masks.orEmpty())
+                }
                 val snapshot = stored?.snapshot
                 if (snapshot != null && !snapshot.isEmpty) {
                     withContext(Dispatchers.Main) {
@@ -535,6 +570,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                     "${snapshot.undo.size} undo and ${snapshot.redo.size} redo step(s)",
                             )
                         }
+                    }
+                }
+            }
+        }
+        // A live run's pages are on disk while the list row is stale; show them
+        // once it settles, but only if the user has not edited the open scene in
+        // the meantime (the state still points at the object just opened).
+        if (liveSession) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val current = projects.read(project.id) ?: return@launch
+                withContext(Dispatchers.Main) {
+                    val state = _state.value
+                    if (state.project === project) {
+                        val active = state.activePageId
+                            ?.takeIf { id -> current.pages.any { it.id == id } }
+                            ?: current.pages.firstOrNull()?.id
+                        _state.value = state.copy(project = current, activePageId = active)
+                        ensurePageFonts(current)
                     }
                 }
             }
@@ -615,7 +668,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         pageActivityId = null
         exportActivityId = null
         ProcessingService.stop(getApplication())
-        saveJob?.cancel()
+        val pendingSave = saveJob
         val project = _state.value.project
         // The scope dies with the process, so the history is written here, in
         // the same blocking block as the project and the pause record.
@@ -645,9 +698,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         // The map is main-thread state; take the ids now so the IO block does
         // not race onCleared, which runs when the activity finishes.
+        val pendingHistoryJob = historyWriteJob
         sessionHistory.clear()
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                // A project closed a moment ago may still have its save job in
+                // flight; let it finish rather than cancel the only write.
+                pendingSave?.join()
+                // A write started before this close may still be in flight; let
+                // it finish first, or its older snapshot could land after ours.
+                pendingHistoryJob?.join()
                 if (project != null) runCatching { projects.save(project) }
                 if (project != null && pendingHistory != null) {
                     runCatching { historyStore.write(project, pendingHistory) }
@@ -664,7 +724,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 writeInstructionsNow()
                 // The writer coroutine dies with the scope: write the pause
                 // record here, so the next launch resumes from the last page
-                // that really finished.
+                // that really finished. Stop the channel writer first; a
+                // snapshot it had not written yet is older than this one.
+                runLogWriter?.cancel()
+                runLogWriter?.join()
                 RunLog.write(projects.storageRoot(), runsSnapshot())
             }
             onDone()
@@ -792,7 +855,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     val project = projects.read(projectId) ?: return@withContext null
                     val updated = project.copy(name = clean)
                     projects.save(updated)
-                    updated
+                    // A folder clash dedupes the name in save(); report what
+                    // was actually stored, not what was typed.
+                    projects.read(projectId) ?: updated
                 }
             }.getOrNull()
             if (renamed == null) {
@@ -830,6 +895,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 stoppable = false,
             )
             addActivity(entry)
+            importing = true
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     var current = project
@@ -903,10 +969,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 val imported = outcome.project
                 val stillOpen = _state.value.project?.id == imported.id
                 if (stillOpen) {
+                    // The editor stayed interactive while files were read, so
+                    // its scene is newer than the import's starting snapshot.
+                    // Keep the live pages and take only the sheet's answers on
+                    // boxes the user left blank, plus the new pages.
+                    val live = _state.value.project
+                    val merged = if (live != null && live.id == imported.id) {
+                        mergeImport(live, imported)
+                    } else {
+                        imported
+                    }
                     val active = _state.value.activePageId
-                        ?.takeIf { id -> imported.pages.any { it.id == id } }
-                        ?: imported.pages.firstOrNull()?.id
-                    _state.value = _state.value.copy(project = imported, activePageId = active)
+                        ?.takeIf { id -> merged.pages.any { it.id == id } }
+                        ?: merged.pages.firstOrNull()?.id
+                    _state.value = _state.value.copy(project = merged, activePageId = active)
                     saveNow()
                 } else {
                     // The repository already saved it on disk; the list needs
@@ -944,6 +1020,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 finishActivity(entry.id, ActivityState.FAILED, error.message ?: "Import failed")
                 _state.value = _state.value.copy(error = error.message ?: "Import failed")
             }
+            importing = false
         }
     }
 
@@ -956,6 +1033,39 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         /** Guidance a returned sheet carried; see [adoptCsvInstructions]. */
         val guidance: String? = null,
     )
+
+    /**
+     * Merges an import into the open scene without discarding edits made while
+     * it ran. Pages already on screen stay live; an imported translation fills
+     * only a box the user left blank; pages the import added are appended.
+     */
+    private fun mergeImport(live: Project, imported: Project): Project {
+        val importedPages = imported.pages.associateBy { it.id }
+        val liveIds = live.pages.mapTo(HashSet()) { it.id }
+        val existing = live.pages.map { page ->
+            val fresh = importedPages[page.id] ?: return@map page
+            val freshText = fresh.text.associateBy { it.id }
+            page.copy(
+                text = page.text.map { layer ->
+                    val incoming = freshText[layer.id]
+                    if (
+                        incoming != null &&
+                        layer.translation.isBlank() &&
+                        incoming.translation.isNotBlank()
+                    ) {
+                        layer.copy(translation = incoming.translation)
+                    } else {
+                        layer
+                    }
+                },
+            )
+        }
+        val added = imported.pages.filter { it.id !in liveIds }
+        return live.copy(
+            pages = existing + added,
+            instructions = imported.instructions.ifBlank { live.instructions },
+        )
+    }
 
     /**
      * A returned sheet carries the guidance it was translated under, so the
@@ -1703,10 +1813,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * own activity when they are missing. Asks first on a metered connection:
      * 708 MB is not something to spend silently.
      */
-    private suspend fun ensureModelsFor(stages: Set<Stage>, entry: ActivityEntry): Boolean {
+    private suspend fun ensureModelsFor(
+        stages: Set<Stage>,
+        entry: ActivityEntry,
+        isStopped: () -> Boolean = { false },
+    ): Boolean {
         // A banner download already fetching these files finishes first: two
         // transfers of one graph would fight over the same temporary file.
         downloadJob?.join()
+        if (isStopped()) return false
         val wanted = StageModels.filesFor(
             stages,
             _settings.value.detectorModel,
@@ -1716,6 +1831,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         )
         val needed = ModelLibrary.entriesNamed(wanted).filter { ModelLibrary.fileFor(it.file) == null }
         if (needed.isEmpty()) return true
+        if (isStopped()) return false
         if (metered() && !meteredApproved) {
             promptStartsDownload = false
             promptGate = CompletableDeferred()
@@ -1737,7 +1853,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(modelFetching = true) }
         val ok = try {
             withContext(Dispatchers.IO) {
-                ModelLibrary.ensureAll(app, needed, { cancelled }) { label, fraction ->
+                ModelLibrary.ensureAll(app, needed, { cancelled || isStopped() }) { label, fraction ->
                     updateActivity(entry.id) { it.copy(title = "Downloading $label model", progress = fraction) }
                     notifyProgress("Lemon MTL · $label", "${(fraction * 100).toInt()}%", (fraction * 100).toInt())
                 }
@@ -1779,6 +1895,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val before = _state.value.selectedTexts
         if (ids == before) return
         changeSelection(ids, before)
+    }
+
+    /**
+     * Puts a selection back without recording an undo step or cropping a box.
+     * A double tap on an unselected box zooms and restores the selection the
+     * first tap replaced; that gesture is not an edit.
+     */
+    fun restoreSelection(ids: Set<String>) {
+        if (_state.value.selectedTexts == ids) return
+        _state.value = _state.value.copy(selectedTexts = ids)
     }
 
     fun clearSelection() {
@@ -2396,6 +2522,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun runWith(requested: Set<Stage>) {
         val project = _state.value.project ?: return
         if (_state.value.running) return
+        if (importing) {
+            _state.value = _state.value.copy(error = "Wait for the import to finish.")
+            return
+        }
         if (exportJob?.isActive == true) {
             _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
             return
@@ -2467,6 +2597,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun runProjects(projectIds: Set<String>) {
         if (projectIds.isEmpty()) {
             _state.value = _state.value.copy(error = "Tick at least one project first.")
+            return
+        }
+        if (importing) {
+            _state.value = _state.value.copy(error = "Wait for the import to finish.")
             return
         }
         if (exportJob?.isActive == true) {
@@ -2618,36 +2752,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // first page: wait here, where the engines are untouched.
         if (session.paused) pausePoint(session)
         ProcessingService.start(app, "Lemon MTL · Processing", titleFor(session))
-        if (!ensureModelsFor(session.stages, entry)) {
+        if (!ensureModelsFor(session.stages, entry) { session.stopped }) {
+            if (session.stopped) return
             throw IllegalStateException("Run stopped: the models it needs are not downloaded yet.")
         }
         val total = session.total.coerceAtLeast(1)
-        // Everything finished but translation left over: resume only that.
-        // A page is finished when every selected stage has finished on it.
-        val remainingPages = session.plans.sumOf { plan ->
-            plan.pageIds.count { id ->
-                session.stages.any { session.key(plan.projectId, id, it) !in session.finished }
-            }
-        }
-        // Everything read but translation left over: resume only that.
-        val readingDone = session.plans.all { plan ->
-            plan.pageIds.all { id ->
-                (session.stages - Stage.TRANSLATION).all {
-                    session.key(plan.projectId, id, it) in session.finished
-                }
-            }
-        }
-        val translationLeft = session.plans.any { plan ->
-            plan.pageIds.any { id ->
-                session.key(plan.projectId, id, Stage.TRANSLATION) !in session.finished
-            }
-        }
-        val translationOnly = remainingPages > 0 && readingDone && translationLeft &&
-            Stage.TRANSLATION in session.stages
         // Count only pages this run planned: a run over the current page must not
-        // be credited with the rest of the project's pages. A translation-only
-        // resume counts the pages whose translation already landed, so the bar
-        // ends where the run does instead of restarting at zero.
+        // be credited with the rest of the project's pages.
         var done = session.plans.sumOf { plan ->
             plan.pageIds.count { id ->
                 session.stages.all { session.key(plan.projectId, id, it) in session.finished }
@@ -2661,20 +2772,26 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // pages were filtered by "not finished" only, so the bar hit
             // 100 % on the first page and stayed there while pages outside
             // the plan were worked on.
-            val stages = if (translationOnly) setOf(Stage.TRANSLATION) else session.stages
+            val stages = session.stages
             val remaining = project.pages.filter { page ->
                 page.id in plan.pageIds &&
                     stages.any { session.key(plan.projectId, page.id, it) !in session.finished }
             }
-            // A translation-only resume replays the pages whose translation is
-            // still missing, not the whole plan: since 1.75 an answer belongs to
-            // one page, so the finished pages have nothing left to send.
+            // A resumed page must not repeat a stage that already finished:
+            // detection would replace the saved boxes, and OCR would clear the
+            // translation it just read. Pass the remaining stages per page.
+            val stagesForPage: (Page) -> Set<Stage> = { page ->
+                stages.filterTo(HashSet()) {
+                    session.key(plan.projectId, page.id, it) !in session.finished
+                }
+            }
             val pages = remaining
             if (pages.isEmpty()) continue
             pipeline.run(
                 project = project,
                 pages = pages,
                 stages = stages,
+                stagesForPage = stagesForPage,
                 // The box scope survives a resume; it was dropped for a
                 // translation-only session, which then translated the page.
                 textIds = plan.textIds,
@@ -2773,7 +2890,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         publishRuns()
         // A run that was paused only because this one took the pipeline goes on.
-        val next = synchronized(sessions) { sessions.lastOrNull { it.autoPaused && !it.stopped } }
+        // Never pick this session: it is the one that just ended, and resuming it
+        // from its own completion would deadlock the next resume against a job
+        // that is already over.
+        val next = synchronized(sessions) {
+            sessions.lastOrNull { it.autoPaused && !it.stopped && it.id != session.id }
+        }
         if (next != null) {
             next.autoPaused = false
             resumeRun(next.id)
@@ -2793,6 +2915,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The strip's Pause button when it reads Paused, and the run bar's. */
     fun resumeRun(entryId: String) {
         val session = synchronized(sessions) { sessions.firstOrNull { it.id == entryId } } ?: return
+        // A run and a page job/export share the pipeline and the repository;
+        // resume must not slip past the gate runWith enforces.
+        if (pageJob?.isActive == true || exportJob?.isActive == true) {
+            _state.value = _state.value.copy(error = "Wait for the current work to finish.")
+            return
+        }
         if (session.job?.isActive == true) {
             // Paused at the gate, or merely marked paused while the page in
             // flight continues. Pause whoever runs now, then mark this running;
@@ -2921,7 +3049,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * runs.
      */
     private fun pipelineBusy(): Boolean =
-        activeSessionId != null || pageJob?.isActive == true || exportJob?.isActive == true
+        importing || activeSessionId != null || pageJob?.isActive == true || exportJob?.isActive == true
 
     private fun updateEntryState(entryId: String, state: ActivityState) {
         updateActivity(entryId) { it.copy(state = state) }
@@ -3169,7 +3297,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         includeHistory: Boolean = false,
     ) {
         val project = _state.value.project ?: return
-        if (_state.value.running || exportJob?.isActive == true) {
+        if (pipelineBusy()) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
         }
@@ -3258,7 +3386,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         includeHistory: Boolean = false,
     ) {
         if (projectIds.isEmpty()) return
-        if (_state.value.running || exportJob?.isActive == true) {
+        if (pipelineBusy()) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
         }
@@ -3865,15 +3993,54 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (!historyDirty) return
         historyDirty = false
         val snapshot = historySnapshot()
-        viewModelScope.launch(Dispatchers.IO) {
+        historyWriteJob = viewModelScope.launch(Dispatchers.IO) {
             runCatching { historyStore.write(project, snapshot) }.onFailure { error ->
-                // A failed write is not "saved": put the dirty flag back so the
-                // next close (or the next backgrounding) retries it. It was
-                // cleared before the write to let an edit made during the write
-                // mark itself, so this is only ever a retry.
                 historyDirty = true
                 PipelineLog.line("history: could not write ${project.name}: ${error.message}")
             }
+        }
+    }
+
+    /**
+     * Flushes the open project and the undo histories on the calling thread.
+     *
+     * `onStop` is the last callback before Android may kill a background
+     * process; the async writers above have no guarantee to finish. The project
+     * save and the history folders are small enough to write here. Any writer
+     * already in flight is waited for first, so an older snapshot cannot land
+     * after this one.
+     */
+    fun flushForBackground() {
+        val pendingSave = saveJob
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(2_000) { pendingSave?.join() }
+        }
+        val pendingHistory = historyWriteJob
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(2_000) { pendingHistory?.join() }
+        }
+        val project = _state.value.project
+        if (project != null) {
+            runCatching { projects.save(project) }.onFailure { error ->
+                PipelineLog.line("save ${project.name} failed on stop: ${error.message}")
+            }
+        }
+        if (!_settings.value.persistHistory) return
+        if (project != null && historyDirty) {
+            val snapshot = historySnapshot()
+            runCatching { historyStore.write(project, snapshot) }
+                .onSuccess { historyDirty = false }
+                .onFailure { error ->
+                    PipelineLog.line("history: could not write ${project.name} on stop: ${error.message}")
+                }
+        }
+        for (kept in sessionHistory.values) {
+            runCatching { historyStore.write(kept.project, kept.snapshot) }
+                .onFailure { error ->
+                    PipelineLog.line(
+                        "history: could not write ${kept.project.name} on stop: ${error.message}",
+                    )
+                }
         }
     }
 
@@ -3894,7 +4061,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (!_settings.value.persistHistory) return
         val kept = sessionHistory.values.toList()
         if (kept.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
+        historyWriteJob = viewModelScope.launch(Dispatchers.IO) {
             for (entry in kept) {
                 runCatching { historyStore.write(entry.project, entry.snapshot) }
                     .onFailure { error ->

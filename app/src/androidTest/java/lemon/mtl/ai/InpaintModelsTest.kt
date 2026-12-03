@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import lemon.mtl.model.ModelLibrary
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -63,8 +64,10 @@ class InpaintModelsTest {
                 ),
             )
             engine.close()
+            assertNotNull("${choice.name} returned no overlay", overlay)
             val filled = IntArray(page.width * page.height)
-            overlay.getPixels(filled, 0, page.width, 0, 0, page.width, page.height)
+            overlay!!.getPixels(filled, 0, page.width, 0, 0, page.width, page.height)
+            overlay.recycle()
             var painted = 0
             for (index in filled.indices) if (filled[index] ushr 24 != 0) painted++
             assertTrue("${choice.name} painted nothing", painted > 0)

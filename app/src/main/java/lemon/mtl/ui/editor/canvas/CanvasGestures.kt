@@ -62,6 +62,8 @@ class CanvasGestureHost(
     var onLongPress: (String, Offset, Set<String>) -> Unit = { _, _, _ -> }
     /** Select the union the menu's Select action asks for. */
     var onSelectMany: (Set<String>) -> Unit = {}
+    /** Put a selection back without recording an edit (double-tap zoom). */
+    var onRestoreSelection: (Set<String>) -> Unit = {}
     /** Remove a text box; the eraser's double tap, and the long-press menu. */
     var onDeleteLayer: (String) -> Unit = {}
     var lastEraseTapAt: Long = 0L
@@ -515,7 +517,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                             // restart it nor take a new viewport snapshot.
                             if (host.editingId != tappedLayer) host.onEditText(tappedLayer)
                         } else {
-                            host.onSelectMany(host.lastTapBeforeSelection)
+                            host.onRestoreSelection(host.lastTapBeforeSelection)
                             host.onZoomAt(down.position)
                         }
                     } else {

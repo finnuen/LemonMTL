@@ -15,7 +15,7 @@ val localKeys = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-val appVersion = "1.106"
+val appVersion = "1.107"
 
 // One number to edit: the version drives the code too, so a release cannot be
 // cut with a stale versionCode. 1.0 -> 10000, 1.2.3 -> 10203.
@@ -40,6 +40,16 @@ android {
     namespace = "lemon.mtl"
     compileSdk = 36
 
+    // A baked key is for a private build on a developer's machine. The release
+    // build never carries one, even if keys.properties has it; this is declared
+    // outside defaultConfig because buildTypes below uses it.
+    val bakedKey = if (project.hasProperty("noGeminiKey")) {
+        ""
+    } else {
+        localKeys.getProperty("gemini.api.key", "")
+    }.replace("\"", "\\\"")
+    val defaultGeminiModel = localKeys.getProperty("gemini.model", "gemini-3.5-flash-lite")
+
     defaultConfig {
         applicationId = "lemon.mtl"
         minSdk = 26
@@ -55,14 +65,7 @@ android {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
 
-        val bakedKey = if (project.hasProperty("noGeminiKey")) {
-            ""
-        } else {
-            localKeys.getProperty("gemini.api.key", "")
-        }.replace("\"", "\\\"")
-        val model = localKeys.getProperty("gemini.model", "gemini-3.5-flash-lite")
-        buildConfigField("String", "GEMINI_API_KEY", "\"$bakedKey\"")
-        buildConfigField("String", "GEMINI_MODEL", "\"$model\"")
+        buildConfigField("String", "GEMINI_MODEL", "\"$defaultGeminiModel\"")
         // Empty in a normal build: the model index carries the Hugging Face
         // address. A test build can point it elsewhere with -PmodelBaseUrl=...
         val modelBaseUrl = (project.findProperty("modelBaseUrl") as String?) ?: ""
@@ -81,7 +84,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            // A baked key is for a private build on a developer's machine. The
+            // release build never carries one, even if keys.properties has it:
+            // -PnoGeminiKey is still honoured for debug builds, but a forgotten
+            // flag cannot publish the credential.
+            buildConfigField("String", "GEMINI_API_KEY", "\"$bakedKey\"")
+        }
         release {
+            buildConfigField("String", "GEMINI_API_KEY", "\"\"")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Without this the APK is unsigned and no device installs it.

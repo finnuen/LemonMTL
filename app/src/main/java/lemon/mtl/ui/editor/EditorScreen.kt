@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.ui.text.style.TextOverflow
@@ -135,6 +136,7 @@ fun EditorScreen(
     var editingDraft by remember { mutableStateOf("") }
     var editSnapshot by remember { mutableStateOf<CanvasViewport.Snapshot?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
 
     fun commitDraft() {
         val id = editingId ?: return
@@ -338,8 +340,15 @@ fun EditorScreen(
                         editingId = editingId,
                         cleanupOpacity = settings.cleanupOpacity,
                         cleanupPreview = showCleanupOpacity,
-                        onSelect = { id, additive -> vm.selectText(id, additive) },
+                        onSelect = { id, additive ->
+                            // Commit a typed font size before the selection it
+                            // belongs to changes; otherwise the field is re-keyed
+                            // from the new box and the number is lost.
+                            focusManager.clearFocus()
+                            vm.selectText(id, additive)
+                        },
                         onStartEdit = { id ->
+                            focusManager.clearFocus()
                             val current = state.page
                             val layer = current?.text?.firstOrNull { it.id == id }
                             if (current != null && layer != null) {
@@ -356,7 +365,11 @@ fun EditorScreen(
                         },
                         onHandOffEdit = { handOffEdit() },
                         onExitEdit = { finishEdit() },
-                        onSelectMany = { ids -> vm.selectTexts(ids) },
+                        onSelectMany = { ids ->
+                            focusManager.clearFocus()
+                            vm.selectTexts(ids)
+                        },
+                        onRestoreSelection = vm::restoreSelection,
                         onToggleLayer = { id -> vm.toggleVisibility(id) },
                         onDeleteLayer = { id -> vm.deleteLayers(setOf(id)) },
                         onMoveLayer = { id, dx, dy -> vm.moveLayerBox(id, dx, dy) },

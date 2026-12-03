@@ -119,12 +119,23 @@ fun CommitTextField(
     minHeight: Int = 52,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    var local by remember(value) { mutableStateOf(value) }
+    var local by remember { mutableStateOf(value) }
     var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(local) {
-        if (local != value) {
+    // The last text this field sent. An outside value that differs is adopted
+    // only while the field is unfocused: while typing, a run answer or a merge
+    // must not replace the draft under the user's hands.
+    var lastCommitted by remember { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (!focused && value != local) {
+            local = value
+            lastCommitted = value
+        }
+    }
+    LaunchedEffect(local, value, lastCommitted) {
+        if (local != value && local != lastCommitted) {
             delay(400)
             onCommit(local)
+            lastCommitted = local
         }
     }
     LemonTextField(
@@ -140,7 +151,10 @@ fun CommitTextField(
                 focused = true
             } else if (focused) {
                 focused = false
-                if (local != value) onCommit(local)
+                if (local != value && local != lastCommitted) {
+                    onCommit(local)
+                    lastCommitted = local
+                }
             }
         },
     )

@@ -56,9 +56,7 @@ class MainActivity : ComponentActivity() {
      */
     override fun onStop() {
         AppVisibility.visible = false
-        viewModel.saveNow()
-        viewModel.saveHistory()
-        viewModel.saveSessionHistories()
+        viewModel.flushForBackground()
         super.onStop()
     }
 

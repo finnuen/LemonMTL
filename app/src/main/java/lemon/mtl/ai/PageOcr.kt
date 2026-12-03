@@ -3,8 +3,8 @@ package lemon.mtl.ai
 import android.graphics.Bitmap
 import lemon.mtl.model.Box
 
-/** One text box read: the line, and how long the read took. */
-data class OcrResult(val text: String, val millis: Long)
+/** One text box read: the line, how long the read took, and whether it failed. */
+data class OcrResult(val text: String, val millis: Long, val failed: Boolean = false)
 
 /**
  * One selectable OCR model.

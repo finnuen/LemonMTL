@@ -103,9 +103,13 @@ class CharSpotOcr(
             val started = System.currentTimeMillis()
             val text = runCatching { readOne(graph, vocab, source, box) }.getOrElse { error ->
                 PipelineLog.line("$name: box ${box.left.toInt()},${box.top.toInt()} failed (${error.message})")
-                ""
+                null
             }
-            results += OcrResult(text, System.currentTimeMillis() - started)
+            results += OcrResult(
+                text.orEmpty(),
+                System.currentTimeMillis() - started,
+                failed = text == null,
+            )
             onProgress((index + 1).toFloat() / boxes.size)
         }
         results

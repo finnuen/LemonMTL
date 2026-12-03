@@ -88,7 +88,13 @@ object StageMerge {
             val untouched = old == null ||
                 (layer.box == old.box &&
                     layer.typography == old.typography &&
-                    layer.autoFrame == old.autoFrame)
+                    layer.autoFrame == old.autoFrame &&
+                    // The crop was measured for the run's text. A translation
+                    // (or source) typed while the fill ran keeps its frame, or
+                    // the shorter run text would pin a box the longer words
+                    // cannot fit.
+                    layer.source == old.source &&
+                    layer.translation == old.translation)
             if (!untouched) {
                 layer
             } else {

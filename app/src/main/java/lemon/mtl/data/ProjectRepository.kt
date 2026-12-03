@@ -272,13 +272,38 @@ class ProjectRepository(private val context: Context) {
             // project again, under " (2)", " (3)", … with the same id.
             scanInto(target)
             val legacy = File(context.filesDir, "projects")
+            // A trash folder made before the storage grant lives in the private
+            // tree, where the public bin cannot see it. Move it across so a
+            // deleted project can still be restored.
+            val privateTrash = File(context.filesDir, TRASH)
+            if (privateTrash.isDirectory) {
+                privateTrash.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+                    val destination = File(trashRoot(), dir.name)
+                    if (destination.exists()) return@forEach
+                    val moved = runCatching { dir.renameTo(destination) }.getOrDefault(false) ||
+                        runCatching {
+                            dir.copyRecursively(destination, overwrite = false) &&
+                                dir.deleteRecursively()
+                        }.getOrDefault(false)
+                    if (moved) PipelineLog.line("storage: moved ${dir.name} into the recycle bin")
+                }
+            }
+            // A copied backup must not resurrect a project the user deleted
+            // after the grant: the public folder is gone, but the private copy
+            // would come back as a new row on every start.
+            val trashedIds = trashRoot().listFiles()
+                ?.filter { it.isDirectory }
+                ?.mapNotNull { dir ->
+                    File(dir, "project.json").takeIf { it.isFile }?.let { decodeScene(it)?.id }
+                }
+                ?.toHashSet()
+                ?: HashSet()
             val targetPath = target.absolutePath + File.separator
             if (legacy.isDirectory) {
                 legacy.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
                     val source = File(dir, "project.json").takeIf { it.isFile } ?: return@forEach
-                    val project = runCatching {
-                        json.decodeFromString(Project.serializer(), source.readText().removePrefix("\uFEFF"))
-                    }.getOrNull() ?: return@forEach
+                    val project = decodeScene(source) ?: return@forEach
+                    if (project.id in trashedIds) return@forEach
                     // "Already migrated" means the id resolves to a folder
                     // inside the public root. A project that was created or
                     // opened before the grant is still mapped to its private
@@ -325,10 +350,13 @@ class ProjectRepository(private val context: Context) {
         dir.listFiles()?.filter { it.isDirectory }?.forEach { folder ->
             val file = File(folder, "project.json")
             if (!file.isFile) return@forEach
-            val project = runCatching {
-                json.decodeFromString(Project.serializer(), file.readText().removePrefix("\uFEFF"))
-            }.getOrNull() ?: return@forEach
-            folders[project.id] = folder
+            val project = decodeScene(file) ?: return@forEach
+            // Two folders can share an id after a hand copy; keep the first
+            // live mapping, which is the row `list()` shows first, so a delete
+            // or save acts on the same folder the user sees. A mapping whose
+            // folder no longer exists is stale and must be replaced.
+            val existing = folders[project.id]
+            if (existing == null || !existing.isDirectory) folders[project.id] = folder
         }
     }
 
@@ -344,9 +372,7 @@ class ProjectRepository(private val context: Context) {
     fun read(dir: File): Project? {
         val file = File(dir, "project.json")
         if (!file.isFile) return null
-        val project = runCatching {
-            json.decodeFromString(Project.serializer(), file.readText().removePrefix("\uFEFF"))
-        }.getOrNull() ?: return null
+        val project = decodeScene(file) ?: return null
         val unsafe = project.pages.any { page ->
             !SceneFiles.isSafe(page.imageFile) ||
                 page.cleanupFile?.let { !SceneFiles.isSafe(it) } == true ||
@@ -390,17 +416,17 @@ class ProjectRepository(private val context: Context) {
      * typed while the stage was working, which is why a translation typed
      * during the provider call survives the answer.
      */
-    fun savePage(projectId: String, incoming: Page, stage: Stage, previous: Page?): Page? {
-        if (projectId in deleting) return null
+    fun savePage(projectId: String, incoming: Page, stage: Stage, previous: Page?): Page? = synchronized(this) {
+        if (projectId in deleting) return@synchronized null
         val stored = read(projectId)
         val current = stored?.pages?.firstOrNull { it.id == incoming.id }
         if (stored == null || current == null) {
             PipelineLog.line("savePage: ${incoming.label} not saved, the project could not be read")
-            return null
+            return@synchronized null
         }
         val merged = mergeStage(current, incoming, previous, stage)
         save(stored.copy(pages = stored.pages.map { if (it.id == incoming.id) merged else it }))
-        return merged
+        merged
     }
 
     /** What [stage] is allowed to change; everything else stays as the user left it. */
@@ -448,6 +474,16 @@ class ProjectRepository(private val context: Context) {
     /** An empty folder for a project imported from an archive. */
     fun newFolder(name: String): File = uniqueFolder(root(), safeName(name))
 
+    /**
+     * Removes a folder an import created and then could not fill. It never
+     * became a project, so it is deleted rather than moved to the recycle bin,
+     * where `trash()` (which needs a readable scene) could never show it.
+     */
+    fun discard(dir: File) {
+        folders.entries.removeIf { it.value.absolutePath == dir.absolutePath }
+        runCatching { dir.deleteRecursively() }
+    }
+
     fun register(project: Project, dir: File) {
         folders[project.id] = dir
     }
@@ -459,13 +495,11 @@ class ProjectRepository(private val context: Context) {
         synchronized(this) {
             if (project.id in deleting) return
             val dir = ensureFolderName(project)
+            // The folder is the project's name: a clash becomes " (2)" there,
+            // and the scene must say the same or exports and rows disagree.
+            val stored = if (project.name == dir.name) project else project.copy(name = dir.name)
             val file = File(dir, "project.json")
-            val temp = File(dir, "project.json.tmp")
-            temp.writeText(json.encodeToString(Project.serializer(), project))
-            if (!temp.renameTo(file)) {
-                file.writeText(temp.readText())
-                temp.delete()
-            }
+            replaceFile(file, json.encodeToString(Project.serializer(), stored).toByteArray())
         }
     }
 
@@ -539,18 +573,25 @@ class ProjectRepository(private val context: Context) {
         ?: emptyList()
 
     private fun deletedAtOf(dir: File): Long {
-        // The folder is named `<name> <yyMMdd-HHmmss>`; a rename keeps the
+        // The folder is named `<name> <yyMMdd-HHmmss>`, optionally followed by
+        // " (2)" for a duplicate name in the same second; a rename keeps the
         // old mtime, so the stamp in the name is the deletion time.
-        val stamp = dir.name.takeLast(13)
-        return runCatching {
-            SimpleDateFormat("yyMMdd-HHmmss", Locale.US).parse(stamp)?.time
-        }.getOrNull() ?: dir.lastModified()
+        val stamp = Regex("""(\d{6}-\d{6})(?: \(\d+\))?$""")
+            .find(dir.name)?.groupValues?.getOrNull(1)
+        if (stamp != null) {
+            return runCatching {
+                SimpleDateFormat("yyMMdd-HHmmss", Locale.US).parse(stamp)?.time
+            }.getOrNull() ?: dir.lastModified()
+        }
+        return dir.lastModified()
     }
 
     /** Puts a trashed folder back under Projects, unique-named like a create. */
     fun restore(trashed: Trashed): Boolean {
         if (!trashed.folder.isDirectory) return false
-        val restored = read(trashed.folder)
+        // A folder whose scene cannot be read is not a project to put back;
+        // moving it would leave an unsavable project and block its id.
+        val restored = read(trashed.folder) ?: return false
         val desired = safeName(trashed.name)
         var target = File(root(), desired)
         var index = 2
@@ -568,7 +609,7 @@ class ProjectRepository(private val context: Context) {
             trashed.folder.deleteRecursively()
         }
         imageCache.evictAll()
-        restored?.let { deleting.remove(it.id) }
+        deleting.remove(restored.id)
         return true
     }
 
@@ -677,8 +718,19 @@ class ProjectRepository(private val context: Context) {
         }
     }
 
+    /**
+     * The folder a page file is written into. A deleted project must not get a
+     * fresh folder here: [directory] deliberately returns a path without
+     * creating it for an id in Trash, and mkdirs() undid that, leaving an
+     * orphan folder beside the project list.
+     */
+    private fun writeDir(projectId: String, child: String): File {
+        check(projectId !in deleting) { "This project was deleted." }
+        return File(directory(projectId), child).apply { mkdirs() }
+    }
+
     fun newPageFile(projectId: String, pageId: String, extension: String): File {
-        val dir = File(directory(projectId), "pages").apply { mkdirs() }
+        val dir = writeDir(projectId, "pages")
         return File(dir, "$pageId.$extension")
     }
 
@@ -692,12 +744,12 @@ class ProjectRepository(private val context: Context) {
      * page refers to any more, when the project is opened.
      */
     fun newCleanupFile(projectId: String, pageId: String): File {
-        val dir = File(directory(projectId), "cleanup").apply { mkdirs() }
+        val dir = writeDir(projectId, "cleanup")
         return File(dir, "$pageId-${System.currentTimeMillis()}.png")
     }
 
     fun newMaskFile(projectId: String, pageId: String): File {
-        val dir = File(directory(projectId), "masks").apply { mkdirs() }
+        val dir = writeDir(projectId, "masks")
         return File(dir, "$pageId.png")
     }
 
@@ -792,6 +844,21 @@ class ProjectRepository(private val context: Context) {
         return cleaned.ifBlank { "Project" }.take(60)
     }
 
+    /**
+     * Reads one scene, with a byte cap: a corrupt or hand-edited
+     * `project.json` of gigabytes must not be read into the heap on startup.
+     * The page edges are clamped separately.
+     */
+    private fun decodeScene(file: File): Project? {
+        if (file.length() > MAX_SCENE_BYTES) {
+            PipelineLog.line("project ${file.parentFile?.name}: project.json is too large, skipped")
+            return null
+        }
+        return runCatching {
+            json.decodeFromString(Project.serializer(), file.readText().removePrefix("\uFEFF"))
+        }.getOrNull()
+    }
+
     private fun uniqueFolder(root: File, name: String, except: File? = null): File {
         var candidate = File(root, name)
         var index = 2
@@ -808,6 +875,9 @@ class ProjectRepository(private val context: Context) {
         private const val PROJECTS = "Projects"
         private const val TRASH = "Trash"
         private const val INSTRUCTIONS_DIR = "Instructions"
+
+        /** A scene bigger than this is corrupt or hostile; do not read it. */
+        private const val MAX_SCENE_BYTES = 32L * 1024 * 1024
 
         /** The profile a fresh install starts in, and the one the old file became. */
         const val DEFAULT_INSTRUCTION_PROFILE = "Default"

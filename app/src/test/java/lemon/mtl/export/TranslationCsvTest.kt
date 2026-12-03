@@ -195,4 +195,17 @@ class TranslationCsvTest {
         assertEquals("Chapter 1", TranslationCsv.projectNameOf("Chapter 1_translated.CSV"))
         assertEquals("translated", TranslationCsv.projectNameOf("translated.csv"))
     }
+
+    @Test
+    fun `an unquoted quote is text, not the start of a quoted field`() {
+        val csv =
+            "key,page,index,source,translation\r\n" +
+                "k,p,1,He said \"hi\",Hello\r\n" +
+                "k2,p,2,second line,Second\r\n"
+        val rows = TranslationCsv.parse(csv)
+        assertEquals(2, rows.size)
+        assertEquals("He said \"hi\"", rows[0].source)
+        assertEquals("Hello", rows[0].translation)
+        assertEquals("second line", rows[1].source)
+    }
 }

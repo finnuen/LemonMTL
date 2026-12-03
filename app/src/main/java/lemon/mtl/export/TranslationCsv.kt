@@ -250,7 +250,11 @@ object TranslationCsv {
                     char == '"' -> quoted = false
                     else -> field.append(char)
                 }
-                char == '"' -> quoted = true
+                // A quote opens a quoted field only at its start. A stray quote
+                // in unquoted text (a chatbot's own notes) is a literal, not
+                // the start of a field that swallows the rest of the file.
+                char == '"' && field.isEmpty() -> quoted = true
+                char == '"' -> field.append(char)
                 char == ',' -> endField()
                 char == '\n' -> endRecord()
                 char == '\r' -> Unit

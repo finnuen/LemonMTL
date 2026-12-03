@@ -191,7 +191,7 @@ class ImportRepository(
 
         // A page without its image is a broken import, not a blank page.
         if (failed || requiredPages.any { it in wanted }) {
-            projects.delete(scene)
+            projects.discard(dir)
             return null
         }
 
@@ -233,7 +233,7 @@ class ImportRepository(
         return runCatching {
             val index = HistoryCodec.decodeIndex(indexFile.readBytes()) ?: error("unreadable index")
 
-            fun rewrite(stack: List<String>): List<String> = stack.take(MAX_HISTORY_ENTRIES).map { name ->
+            fun rewrite(stack: List<String>): List<String> = stack.takeLast(MAX_HISTORY_ENTRIES).map { name ->
                 if (name !in names) error("$name is missing")
                 val entry = HistoryCodec.decode(File(folder, name).readBytes())
                     ?: error("$name is unreadable")

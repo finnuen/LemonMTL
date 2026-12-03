@@ -45,6 +45,13 @@ class RunLogTest {
     }
 
     @Test
+    fun `a huge run log is ignored instead of read into the heap`() {
+        val root = temp.root
+        RunLog.file(root).writeText("x".repeat(4 * 1024 * 1024 + 1))
+        assertEquals(emptyList<SavedRun>(), RunLog.read(root))
+    }
+
+    @Test
     fun `an older snapshot replaces a newer one only when it is written last`() {
         val root = temp.root
         RunLog.write(root, listOf(run("run-1", listOf("p-1/pg-1/DETECTION"))))

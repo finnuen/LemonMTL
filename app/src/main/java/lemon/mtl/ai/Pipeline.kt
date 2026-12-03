@@ -284,6 +284,12 @@ class Pipeline(
         project: Project,
         pages: List<Page>,
         stages: Set<Stage>,
+        /**
+         * What is still to run on one page. A resumed run has finished some
+         * stages on some pages; the plan must not repeat detection or OCR on a
+         * page whose boxes and text are already saved.
+         */
+        stagesForPage: (Page) -> Set<Stage> = { stages },
         textIds: Set<String>? = null,
         onProgress: (Progress) -> Unit = {},
         isCancelled: () -> Boolean = { false },
@@ -331,7 +337,13 @@ class Pipeline(
                         Stage.TRANSLATION -> 0.42f to 0.55f
                         else -> 0.55f to 1f
                     }
-                    from + (to - from) * ((index + clamped) / ordered.size.coerceAtLeast(1))
+                    from + (to - from) * if (stage == Stage.TRANSLATION) {
+                        // One batched request covers every page; the fraction is
+                        // already the pass's own share, not a page index.
+                        clamped
+                    } else {
+                        (index + clamped) / ordered.size.coerceAtLeast(1)
+                    }
                 }
 
                 stage == Stage.TRANSLATION -> (1f - tail) + tail * clamped
@@ -361,57 +373,90 @@ class Pipeline(
                 }
             }
 
-        for ((index, page) in ordered.withIndex()) {
-            if (isCancelled()) break
-            onPausePoint()
-            var working = current.pages.first { it.id == page.id }
-
-            if (Stage.DETECTION in stages) {
-                report(index, Stage.DETECTION, "Detecting ${working.label}", 0f)
-                // Detect first, then commit. The previous boxes, cleanup and
-                // mask stay until the new analysis exists, so a failed
-                // detection cannot leave the page empty on disk.
-                val before = working
-                working = detect(project.id, working, isCancelled) { fraction, message ->
-                    report(index, Stage.DETECTION, message, fraction)
-                }
-                current = replace(current, working)
-                onPageUpdated(working, Stage.DETECTION, before)
+        suspend fun detectOn(index: Int, page: Page) {
+            var working = current.pages.firstOrNull { it.id == page.id } ?: return
+            if (Stage.DETECTION !in stagesForPage(working) || isCancelled()) return
+            report(index, Stage.DETECTION, "Detecting ${working.label}", 0f)
+            // Detect first, then commit. The previous boxes, cleanup and
+            // mask stay until the new analysis exists, so a failed
+            // detection cannot leave the page empty on disk.
+            val before = working
+            working = detect(project.id, working, isCancelled) { fraction, message ->
+                report(index, Stage.DETECTION, message, fraction)
             }
+            if (isCancelled()) return
+            current = replace(current, working)
+            onPageUpdated(working, Stage.DETECTION, before)
+        }
 
-            if (Stage.MASKING in stages && !isCancelled()) {
-                report(index, Stage.MASKING, "Masking ${working.label}", 0f)
-                val before = working
-                working = mask(project.id, working, isCancelled) { fraction, message ->
-                    report(index, Stage.MASKING, message, fraction)
-                }
-                current = replace(current, working)
-                // A "From the detector" run keeps the mask detection wrote;
-                // committing it still marks the stage finished for a resume.
-                onPageUpdated(working, Stage.MASKING, before)
+        suspend fun maskOn(index: Int, page: Page) {
+            var working = current.pages.firstOrNull { it.id == page.id } ?: return
+            if (Stage.MASKING !in stagesForPage(working) || isCancelled()) return
+            report(index, Stage.MASKING, "Masking ${working.label}", 0f)
+            val before = working
+            working = mask(project.id, working, isCancelled) { fraction, message ->
+                report(index, Stage.MASKING, message, fraction)
             }
+            if (isCancelled()) return
+            current = replace(current, working)
+            // A "From the detector" run keeps the mask detection wrote;
+            // committing it still marks the stage finished for a resume.
+            onPageUpdated(working, Stage.MASKING, before)
+        }
 
-            if (Stage.OCR in stages && !isCancelled()) {
-                val targets = working.text.filter { it.visible && (textIds == null || it.id in textIds) }
-                if (targets.isNotEmpty()) {
-                    // Read, then commit. recognize() blanks each targeted
-                    // box's old translation only when it has the new source,
-                    // so a failed read leaves the previous text in place
-                    // instead of erasing it on disk.
-                    val before = working
-                    working = recognize(project.id, working, textIds) { fraction, message ->
-                        report(index, Stage.OCR, message, fraction)
+        suspend fun readOn(index: Int, page: Page) {
+            var working = current.pages.firstOrNull { it.id == page.id } ?: return
+            if (Stage.OCR !in stagesForPage(working) || isCancelled()) return
+            val targets = working.text.filter { it.visible && (textIds == null || it.id in textIds) }
+            if (targets.isEmpty()) return
+            // Read, then commit. recognize() blanks each targeted box's old
+            // translation only when it has the new source, so a failed read
+            // leaves the previous text in place instead of erasing it on disk.
+            val before = working
+            working = recognize(project.id, working, textIds) { fraction, message ->
+                report(index, Stage.OCR, message, fraction)
+            }
+            if (isCancelled()) return
+            current = replace(current, working)
+            onPageUpdated(working, Stage.OCR, before)
+        }
+
+        suspend fun fillOn(index: Int, page: Page) {
+            val working = current.pages.firstOrNull { it.id == page.id } ?: return
+            if (Stage.INPAINTING !in stagesForPage(working) || isCancelled()) return
+            val before = working
+            val filled = inpaintOne(index, working)
+            // The engine stops between tiles; a result that arrived after Stop
+            // must not be committed as finished.
+            if (isCancelled()) return
+            current = replace(current, filled)
+            onPageUpdated(filled, Stage.INPAINTING, before)
+        }
+
+        if (inpaintLast) {
+            // Phase order, matching the fixed shares below: every page's boxes,
+            // then every mask, then every read. A whole page at a time made
+            // detection of page 2 report inside 0-22 % after page 1's OCR had
+            // already reported 30-42 %, so the bar went backwards.
+            for (stage in listOf(Stage.DETECTION, Stage.MASKING, Stage.OCR)) {
+                for ((index, page) in ordered.withIndex()) {
+                    if (isCancelled()) break
+                    onPausePoint()
+                    when (stage) {
+                        Stage.DETECTION -> detectOn(index, page)
+                        Stage.MASKING -> maskOn(index, page)
+                        else -> readOn(index, page)
                     }
-                    current = replace(current, working)
-                    onPageUpdated(working, Stage.OCR, before)
                 }
             }
-
-            if (Stage.INPAINTING in stages && !isCancelled() && !inpaintLast) {
-                val before = working
-                working = inpaintOne(index, working)
-                current = replace(current, working)
-                onPageUpdated(working, Stage.INPAINTING, before)
+        } else {
+            for ((index, page) in ordered.withIndex()) {
+                if (isCancelled()) break
+                onPausePoint()
+                detectOn(index, page)
+                maskOn(index, page)
+                readOn(index, page)
+                fillOn(index, page)
             }
         }
 
@@ -424,7 +469,8 @@ class Pipeline(
             onPausePoint()
             val targets = ordered.mapNotNull { page -> current.pages.firstOrNull { it.id == page.id } }
                 .filter { page ->
-                    page.text.any { it.source.isNotBlank() && (textIds == null || it.id in textIds) }
+                    Stage.TRANSLATION in stagesForPage(page) &&
+                        page.text.any { it.source.isNotBlank() && (textIds == null || it.id in textIds) }
                 }
             if (targets.isNotEmpty()) {
                 val label = if (targets.size == 1) {
@@ -443,8 +489,9 @@ class Pipeline(
                     targets,
                     textIds,
                     // Inpainting reads the boxes for its mask, so a combined
-                    // run crops after the fill instead (below).
-                    tight = Stage.INPAINTING !in stages,
+                    // run crops after the fill instead (below). A page whose
+                    // fill is already done or not selected crops now.
+                    tight = { page -> Stage.INPAINTING !in stagesForPage(page) },
                 ) { message, fraction ->
                     report(0, Stage.TRANSLATION, message, fraction)
                 }
@@ -471,10 +518,15 @@ class Pipeline(
                 if (isCancelled()) break
                 onPausePoint()
                 val working = current.pages.firstOrNull { it.id == page.id } ?: continue
+                if (Stage.INPAINTING !in stagesForPage(working)) continue
                 val filled = inpaintOne(index, working)
                 // The fill needed the frame the translation was fitted into;
                 // now that it is done, a translated box can take its own size.
-                val settled = if (page.id in translatedPages) {
+                // A page translated in an earlier run is translated too, even
+                // though it is not in this run's translatedPages.
+                val settled = if (
+                    page.id in translatedPages || working.text.any { it.translation.isNotBlank() }
+                ) {
                     TextFit.tighten(
                         context,
                         filled,
@@ -589,6 +641,13 @@ class Pipeline(
                 inkBoxes = page.text.map { it.box to it.angle },
             )
         }
+        if (isCancelled()) {
+            // The model stops mid-page, so [mask] may hold only the boxes it
+            // reached. Saving that would mark masking finished with a partial
+            // page; throw instead, so a resume builds the whole mask.
+            mask?.recycle()
+            throw kotlinx.coroutines.CancellationException("Masking stopped")
+        }
         if (mask == null) {
             PipelineLog.line("mask: nothing to mask on ${page.label}")
             return page
@@ -626,7 +685,8 @@ class Pipeline(
                     report(fraction, straight.size)
                 }
                 for ((index, layer) in straight.withIndex()) {
-                    texts[layer.id] = read.getOrNull(index)?.text.orEmpty()
+                    val read = read.getOrNull(index)
+                    if (read != null && !read.failed) texts[layer.id] = read.text
                 }
                 base += straight.size
             }
@@ -643,7 +703,8 @@ class Pipeline(
                     rotated.recycle()
                 }
                 for ((index, layer) in group.withIndex()) {
-                    texts[layer.id] = read.getOrNull(index)?.text.orEmpty()
+                    val read = read.getOrNull(index)
+                    if (read != null && !read.failed) texts[layer.id] = read.text
                 }
                 base += group.size
             }
@@ -652,6 +713,13 @@ class Pipeline(
             // The caller commits only a page this returns, so letting the
             // failure through keeps the page's previous source text.
             throw error
+        }
+        if (texts.isEmpty() && targets.isNotEmpty()) {
+            // Every crop failed: committing would mark OCR finished with the
+            // page blank. Fail instead, so the resume reads it again.
+            throw IllegalStateException(
+                "OCR read nothing on ${page.label} (${targets.size} boxes failed).",
+            )
         }
         val updated = HashMap<String, TextLayer>(targets.size)
         for (layer in targets) {
@@ -763,7 +831,7 @@ class Pipeline(
         pages: List<Page>,
         ids: Set<String>? = null,
         /** Crop each translated box to its text; false while a fill still needs the roomy frame. */
-        tight: Boolean = true,
+        tight: (Page) -> Boolean = { true },
         onProgress: (String, Float) -> Unit = { _, _ -> },
     ): TranslationResult {
         val provider = settings.providerId
@@ -901,12 +969,14 @@ class Pipeline(
                         settings.minFontSize,
                         settings.fonts(),
                         settings.textDefaults(),
+                        ids,
                     )
                     val fitted = TextFit.ensureExactBoxes(
                         context,
                         withMinimum,
                         settings.fonts(),
                         settings.textDefaults(),
+                        ids,
                     )
                     // The translation is what the page will show, so the box now
                     // takes its size: a roomy detection frame or a balloon
@@ -915,7 +985,7 @@ class Pipeline(
                     // so the text does not move or re-wrap. A fill that follows
                     // still needs the original frame for its mask, so it is
                     // cropped after the fill instead.
-                    if (!tight) {
+                    if (!tight(page)) {
                         fitted.copy(status = PageStatus.TRANSLATED)
                     } else {
                         val cropped = TextFit.tighten(
@@ -996,6 +1066,11 @@ class Pipeline(
             ),
             onProgress = { fraction -> onProgress("Inpainting ${pluralize(targets.size, "text box", "text boxes")}", fraction) },
         )
+        ink.recycle()
+        if (overlay == null) {
+            onProgress("Nothing to remove in ${pluralize(targets.size, "text box", "text boxes")}", 1f)
+            return page
+        }
         return compositeOverlay(projectId, page, overlay)
     }
 
@@ -1048,6 +1123,13 @@ class Pipeline(
             onProgress,
         )
         mask?.recycle()
+        if (overlay == null) {
+            // Every mask cell was outside the boxes (or gone): leave the page
+            // as it is. Replacing a good overlay with a transparent one is not
+            // "untouched", it is losing the previous fill.
+            PipelineLog.line("inpaint: nothing left to fill on ${page.label}, page left alone")
+            return page
+        }
         // A page-level inpaint rebuilds the overlay from scratch; keeping the
         // old one would preserve whatever wrong fill we are re-running to fix.
         return replaceOverlay(projectId, page, overlay)
@@ -1069,6 +1151,7 @@ class Pipeline(
             ),
         )
         mask.recycle()
+        if (overlay == null) return page
         return compositeOverlay(projectId, page, overlay)
     }
 

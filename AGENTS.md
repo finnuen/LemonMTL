@@ -457,6 +457,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   activity entry before it reads anything and settles it in six seconds, the
   way an import inside a project already did: without it a 38-image batch read
   as a button that did nothing.
+  **An import into an open project does not overwrite edits made meanwhile.**
+  `importing` blocks a run, a page job and an export while whole scenes are
+  written, and the finishing `mergeImport` keeps the live pages, takes an
+  imported translation only on a box still blank, and appends the pages the
+  import added. The import's own saves start from its snapshot, so replacing
+  the open scene with it would drop a translation typed during a long batch.
   **A truncated image is skipped, not imported.** `SceneFiles.isCompleteImage`
   checks the end marker (JPEG FFD9, PNG IEND, GIF 3B, WebP's RIFF length) before
   a page is written, and a project-archive entry that fails the same check stays
@@ -602,10 +608,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   through MediaStore: `Lemon MTL/` is not a media directory, and its `.nomedia`
   hides the images from the gallery on purpose. `ExportLocation.label(uri,
   format)` builds the card's text and `describe()` the banner's, both pure and
-  unit-tested.
+  unit-tested. A single-file export is written to `<name>.part` and moved into
+  place with `AtomicFiles.moveIntoPlace`, so a failed archive leaves no
+  truncated file under the real name; a missing page fails the project archive
+  instead of being skipped and reporting success. The chosen SAF tree still
+  writes directly (a document provider has no rename guarantee).
 - **One operation at a time.** `runWith` refuses while the open project already
-  has a run or an export is active; `export` refuses while a run or page job is
-  active; `removeRegion`/`inpaintPage` refuse while either is. A run is a
+  has a run or an export is active, or an import is writing; `export` refuses
+  while a run, page job or import is active; `removeRegion`/`inpaintPage` refuse
+  while either is. A run is a
   *session* (`RunSession` in the view model), not a single `runJob`: one session
   runs and any number may stay paused. Starting or resuming takes `runGate` and
   pauses the session that is running, so only one calls into the shared
@@ -729,12 +740,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   stage stays theirs. The page counts finished for that stage only
   when it was actually written; a failed save is logged and the page is retried on
   resume. An import is refused while a run, page job or export is active.
-  **Resume is per stage.** `RunSession.finished` holds `project/page/STAGE`,
-  so a run killed after detection lists the project as Paused and redoes OCR,
-  translation and inpainting; the old one-key-per-page log marked a page done
-  after its first stage and dropped the rest. A log written before 1.60 has
-  one-slash keys and is read as "all stages of that run done", which is what
-  the old build believed.
+  **Resume is per stage, and per page.** `RunSession.finished` holds
+  `project/page/STAGE`, so a run killed after detection lists the project as
+  Paused and redoes OCR, translation and inpainting; the old one-key-per-page log
+  marked a page done after its first stage and dropped the rest. A log written
+  before 1.60 has one-slash keys and is read as "all stages of that run done",
+  which is what the old build believed. `Pipeline.run` takes
+  `stagesForPage: (Page) -> Set<Stage>`; `LemonViewModel.execute` builds it from
+  `session.finished`, so a resumed page runs only what is missing there. Do not
+  pass the session's whole stage set again: detection would replace the saved
+  boxes and OCR would clear the translations it just read.
   **State from the pipeline is atomic.** Progress callbacks run off the main
   thread, so activity updates go through `_state.update` (a CAS), never a
   read-copy-write that could drop a page edit made at the same moment.
@@ -874,7 +889,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   pairs into a double tap never leaves a box selected. A second tap on the same
   box within 320 ms edits **only if that box was already selected before the
   first tap** (`lastTapWasSelected`); otherwise it zooms around the finger, and
-  the first tap's selection is put back with `onSelectMany(lastTapBeforeSelection)`.
+  the first tap's selection is put back with `onRestoreSelection` (not
+  `onSelectMany`): a zoom is not an edit, so restoring the selection must not
+  record an undo step or crop the box the first tap selected.
   So the edit gesture is: tap to select, then double tap. The second tap often
   begins on a resize/rotate grip (a small box's centre is inside a handle's
   touch radius), so a release that travelled under `TAP_SLOP_DP` counts as a tap
@@ -1206,8 +1223,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   balloons cost one pass, not three, and a crop on one side of a gutter cannot
   bring the next panel's artwork in as context. `ai/InpaintTiles.kt` holds both;
   they are pure mask functions, so the grouping is JVM-testable. A brush
-  stroke's own mask goes through the same plan, and a page whose mask is empty
-  returns a transparent overlay without opening the model.
+  stroke's own mask goes through the same plan, and a page with no tiles (an
+  empty mask, or every cell outside the boxes a page-level fill keeps) leaves
+  the page untouched: `InpaintEngine.inpaint` returns `null` rather than a
+  transparent overlay, so a good previous fill is not replaced by nothing.
   **Only masked pixels are written back**, so a model that returns its whole
   crop cannot paint over artwork beside the hole.
 - **Three kinds of hiding.** `UiState.hideAllLayers` is the page-bar eye and a
@@ -1285,12 +1304,18 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   that list — a file's presence is what makes an `hf:` id usable. Removing an
   entry deletes the file; layers using it fall back to the default face.
 - **Typed numbers.** `NumberField` / `HexColorField` keep the text while
-  focused and apply valid values live; an outside change wins via `lastSent`.
-  Do not re-key the field from the model on every keystroke. `NumberField`
-  also takes a `displayValue` for a field whose shown number is derived (the
-  font size, where 0 means auto and the shown number is the fitted size): it is
-  used while unfocused, focusing shows the stored value, and leaving commits
-  that — so a readout can never become a setting by accident.
+  focused and apply valid values live; an outside change wins via `lastSent`,
+  but never over a draft the user has touched while the field is focused
+  (`dirty`). Do not re-key the field from the model on every keystroke.
+  `NumberField` also takes a `displayValue` for a field whose shown number is
+  derived (the font size, where 0 means auto and the shown number is the fitted
+  size): it is used while unfocused, focusing shows the stored value, and leaving
+  commits that — so a readout can never become a setting by accident. Leaving a
+  field unchanged is a **no-op**: `commit()` compares with the value it opened
+  with and calls neither callback, because `setFontSize(0)` on a fixed box turns
+  on auto-fit and marks `minApplied`. The editor clears focus on a canvas tap
+  before changing the selection, so a typed size commits to the box it was
+  typed for instead of being re-keyed from the next box.
 - **Overlays are kept for undo.** A cleanup overlay is written under a fresh
   name (`<pageId>-<millis>.png`) and the file it replaces is **not deleted**,
   because the undo stack points at it: with the file gone, one undo appears to
@@ -1345,6 +1370,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   a history - imported, copied back by hand, or kept from when the setting was
   on - gets its arrows even with it off, and nothing is deleted on the way in.
   A delete at open time would quietly throw away an imported history.
+  **A history entry is untrusted input.** `HistoryStore.read` accepts only
+  `s-<hash>.json.gz` inside the project's `history/`, caps the index at 1 MB and
+  an entry at 32 MB, and `sanitize` rejects an entry from another project id and
+  any page whose `imageFile`/`cleanupFile`/`maskFile` leaves the folder. Without
+  that, a crafted archive could make Undo adopt another project (and save into
+  its folder) or export an arbitrary readable file through the history's
+  cleanup names; page edges are clamped like a stored scene.
   **An archive can carry it.** *Include undo history* in either export sheet
   (`export_history`, remembered like the format) writes `history/` into the
   *Lemon MTL project* zip - the editor passes the live stacks, the project
@@ -1999,6 +2031,31 @@ composited over it, so two runs are a diff.
 
 ## Known debts
 
+- **`minSize` from 1.82-1.92 cannot be told apart from today's exact size.**
+  Both are saved under the same key, and no project carries a schema marker.
+  Clearing old values automatically would destroy a size the user chose after
+  1.93, and treating them as exact pins a box that was only ever a floor. The
+  migration needs a schema field shipped *before* the next semantic change;
+  until then, do not "fix" it on read.
+- **A crop can strand source ink for a later inpaint.** Translation-only (or a
+  deselect) cuts a box to its translated text; an inpaint-only run then trims
+  the stored mask with `MaskTrim.keepInside` against the cropped boxes, so
+  source glyphs outside them are dropped and can be left behind. The fix is a
+  stored source frame per layer (or rebuilding the mask from it), not a wider
+  pad, which would keep a deleted neighbour's letters.
+- **`.khr` cannot express "auto-fit box pinned by a crop".** The writer maps
+  any `sizeOverride` to `fit = none`, and the reader maps `none` back to a fixed
+  layer, so a crop round-trips as a fixed box and stops re-fitting. A user's
+  exact size and a crop's pinned size are the same two fields today.
+- **The project-wide minimum action runs on the main thread.** `TextFit`'s fit
+  search is about 216 layout passes per box, and `applyMinSizeToProject` and
+  the selection steps loop it synchronously; a chapter-sized project can block
+  the UI for seconds. Move the loop to a worker the next time that action is
+  touched, then post one `mutateProject`.
+- **Only page width/height are clamped in a hand-edited scene.** A box, angle
+  or font size of `NaN`/`Infinity` is not rejected, and reaches the renderer's
+  paint and hit geometry. The likely symptom is missing text rather than a
+  crash, but a finite check belongs in `read` when that area is next changed.
 - A translation longer than the lettering it replaces shrinks to fit its
   detected box, and a vertical box that hugged three Japanese glyphs can end up
   with 12 px English in four lines. The fit is correct (nothing overflows), but

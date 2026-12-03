@@ -133,4 +133,21 @@ class StageMergeTest {
         assertEquals(Box(2f, 2f, 12f, 12f), merged.single().box)
         assertEquals(0f, merged.single().typography.sizeOverride)
     }
+
+    @Test
+    fun `a translation typed while the fill ran keeps its frame`() {
+        // The run cropped the box for its shorter text; the longer words the
+        // user typed must not be pinned into that tight frame.
+        val before = listOf(layer("a", "あ", "A"))
+        val stored = listOf(layer("a", "あ", "A much longer line"))
+        val cropped = before.single().copy(
+            box = Box(0f, 0f, 8f, 8f),
+            autoFrame = false,
+            typography = before.single().typography.copy(autoFit = true, sizeOverride = 14f),
+        )
+        val merged = StageMerge.layout(stored, listOf(cropped), before)
+        assertEquals("A much longer line", merged.single().translation)
+        assertEquals(Box(0f, 0f, 10f, 10f), merged.single().box)
+        assertEquals(0f, merged.single().typography.sizeOverride)
+    }
 }

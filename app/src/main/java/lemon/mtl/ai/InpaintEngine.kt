@@ -92,7 +92,7 @@ class InpaintEngine(
         val keepInsideBoxes: Boolean = false,
     )
 
-    suspend fun inpaint(request: Request, onProgress: (Float) -> Unit = {}): Bitmap =
+    suspend fun inpaint(request: Request, onProgress: (Float) -> Unit = {}): Bitmap? =
         withContext(Dispatchers.Default) {
             val started = System.currentTimeMillis()
             val width = request.source.width
@@ -147,10 +147,12 @@ class InpaintEngine(
             PipelineLog.line("inpaint: ${tiles.size} tile(s) for ${model.name}")
             if (tiles.isEmpty()) {
                 // Nothing masked, or the boxes that were masked are gone: the
-                // overlay stays transparent and the page is untouched.
+                // page is untouched. null tells the caller not to replace a
+                // good overlay with a transparent one.
                 PipelineLog.line("inpaint: nothing masked")
+                overlay.recycle()
                 onProgress(1f)
-                return@withContext overlay
+                return@withContext null
             }
 
             val network = engine()

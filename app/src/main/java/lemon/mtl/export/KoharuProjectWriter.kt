@@ -278,7 +278,7 @@ object KoharuProjectWriter {
         )
         val style = textStyle(layer, fittedSize)
         val frame = frame(layer, page)
-        val transform = transform(layer)
+        val transform = transform(layer, page)
         val direction = if (layer.typography.writingMode == WritingMode.VERTICAL) {
             "vertical"
         } else {
@@ -426,14 +426,18 @@ object KoharuProjectWriter {
      * has no "rotate the box" value, and a free angle would shear the lettering
      * rather than spin it.
      */
-    private fun transform(layer: TextLayer): JsonArray {
+    private fun transform(layer: TextLayer, page: Page): JsonArray {
         val quarter = Math.round(layer.angle / 90f) * 90f
         val snapped = abs(layer.angle - quarter) < 0.5f
         val radians = if (snapped) quarter.toDouble() * PI / 180.0 else 0.0
         val cos = cos(radians)
         val sin = sin(radians)
-        val cx = layer.box.centerX.toDouble()
-        val cy = layer.box.centerY.toDouble()
+        // The renderer turns the text with the frame it was laid out in, which
+        // for a lone dialogue layer is the balloon frame, not the detected box.
+        // Pivoting on the box centre moved a rotated block in koharu.
+        val frame = PageRenderer.frameFor(layer, page)
+        val cx = frame.centerX.toDouble()
+        val cy = frame.centerY.toDouble()
         val c = if (snapped) cx - cx * cos + cy * sin else 0.0
         val f = if (snapped) cy - cx * sin - cy * cos else 0.0
         // Rounding leaves -0.0 and 1e-17; write plain zeros.

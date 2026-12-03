@@ -34,6 +34,7 @@ class HistoryStore(private val projects: ProjectRepository) {
      * no longer names. An empty snapshot deletes the folder: a project without
      * history should not keep an empty directory behind.
      */
+    @Synchronized
     fun write(project: Project, snapshot: HistorySnapshot) {
         // A project already in Trash must not get a new history folder in
         // Projects; restore() clears the deleting flag before this can run.
@@ -49,9 +50,12 @@ class HistoryStore(private val projects: ProjectRepository) {
             val bytes = HistoryCodec.encode(entry)
             val name = HistoryCodec.name(bytes)
             val file = File(dir, name)
-            // A content-addressed name means an existing file already holds
-            // exactly these bytes: an undo/redo cycle writes nothing new.
-            if (!file.isFile) file.writeBytes(bytes)
+            // The name is the hash of the bytes, so a same-named file should
+            // already hold them. A kill mid-write can leave the right name with
+            // a short body; it is rewritten rather than trusted for ever.
+            if (!file.isFile || file.length() != bytes.size.toLong()) {
+                writeAtomically(file, bytes)
+            }
             keep += name
             name
         }
@@ -69,10 +73,15 @@ class HistoryStore(private val projects: ProjectRepository) {
      * version discards the whole history rather than leaving a gap in the undo
      * timeline - a stack that skips a state undoes something the user never did.
      */
+    @Synchronized
     fun read(project: Project): Stored? {
         val dir = folder(project)
         val indexFile = File(dir, HistoryCodec.INDEX)
         if (!indexFile.isFile) return null
+        if (indexFile.length() > MAX_INDEX_BYTES) {
+            PipelineLog.line("history: ${project.name} index is too large; ignored")
+            return null
+        }
         val index = runCatching { HistoryCodec.decodeIndex(indexFile.readBytes()) }.getOrNull()
         if (index == null) {
             PipelineLog.line("history: ${project.name} has an unreadable index; ignored")
@@ -83,8 +92,10 @@ class HistoryStore(private val projects: ProjectRepository) {
 
         fun load(names: List<String>): List<HistoryEntry>? = names.map { name ->
             val file = File(dir, name)
-            val entry = if (isEntryName(name) && file.isFile) {
-                HistoryCodec.decode(file.readBytes())
+            val entry = if (
+                isEntryName(name) && file.isFile && file.length() <= MAX_ENTRY_BYTES
+            ) {
+                HistoryCodec.decode(file.readBytes())?.let { sanitize(it, project.id) }
             } else {
                 null
             }
@@ -127,6 +138,7 @@ class HistoryStore(private val projects: ProjectRepository) {
     fun clear(project: Project) = clear(project.id)
 
     /** The same, for a project that is no longer open (and has no object here). */
+    @Synchronized
     fun clear(projectId: String) {
         // The folder lives in Trash now; leave it (and the history it carries)
         // for a restore, and do not create an empty folder in Projects.
@@ -148,18 +160,42 @@ class HistoryStore(private val projects: ProjectRepository) {
     private fun isEntryName(name: String): Boolean =
         name.startsWith("s-") && name.endsWith(".json.gz") && '/' !in name && '\\' !in name
 
+    /**
+     * A history entry is a whole project snapshot and comes from a file on
+     * shared storage: it must name only files inside the project and must not
+     * carry a page size the canvas would allocate gigabytes for. An entry from
+     * another project id would make Undo adopt that project and save into its
+     * folder, so it is rejected too.
+     */
+    private fun sanitize(entry: HistoryEntry, projectId: String): HistoryEntry? {
+        val project = entry.project
+        if (project.id != projectId) return null
+        val unsafe = project.pages.any { page ->
+            !SceneFiles.isSafe(page.imageFile) ||
+                page.cleanupFile?.let { !SceneFiles.isSafe(it) } == true ||
+                page.maskFile?.let { !SceneFiles.isSafe(it) } == true
+        }
+        if (unsafe) return null
+        val pages = project.pages.map { page ->
+            page.copy(
+                width = SceneFiles.clampEdge(page.width),
+                height = SceneFiles.clampEdge(page.height),
+            )
+        }
+        return entry.copy(project = project.copy(pages = pages))
+    }
+
     /** A kill mid-write cannot leave a truncated index: it is renamed into place. */
     private fun writeAtomically(file: File, bytes: ByteArray) {
-        val temp = File(file.parentFile, "${file.name}.tmp")
-        temp.writeBytes(bytes)
-        if (!temp.renameTo(file)) {
-            file.writeBytes(bytes)
-            temp.delete()
-        }
+        replaceFile(file, bytes)
     }
 
     companion object {
         /** The folder inside a project, and the entry prefix inside an archive. */
         const val FOLDER = "history"
+
+        /** A hand-edited or corrupt history file bigger than this is not read. */
+        private const val MAX_INDEX_BYTES = 1L * 1024 * 1024
+        private const val MAX_ENTRY_BYTES = 32L * 1024 * 1024
     }
 }

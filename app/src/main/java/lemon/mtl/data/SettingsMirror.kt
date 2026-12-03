@@ -76,6 +76,10 @@ class SettingsMirror(private val context: Context, private val prefs: SharedPref
     fun restoreMissing() {
         val file = file() ?: return
         if (!file.isFile) return
+        if (file.length() > MAX_SETTINGS_BYTES) {
+            PipelineLog.line("settings: ${file.name} is too large; ignored")
+            return
+        }
         val values = runCatching {
             JSONObject(file.readText()).optJSONObject("values")
         }.getOrNull() ?: return
@@ -103,7 +107,12 @@ class SettingsMirror(private val context: Context, private val prefs: SharedPref
     private fun write() {
         val file = file() ?: return
         val text = snapshot()
-        if (file.isFile && runCatching { file.readText() }.getOrNull() == text) return
+        if (
+            file.isFile && file.length() <= MAX_SETTINGS_BYTES &&
+            runCatching { file.readText() }.getOrNull() == text
+        ) {
+            return
+        }
         runCatching {
             file.parentFile?.mkdirs()
             val temp = File(file.parentFile, "${file.name}.tmp")
@@ -181,5 +190,8 @@ class SettingsMirror(private val context: Context, private val prefs: SharedPref
         const val FILE_NAME = "settings.json"
         const val EXPORT_TREE = "export_tree_uri"
         const val DEBOUNCE_MS = 700L
+
+        /** A settings snapshot bigger than this is corrupt; do not read it. */
+        const val MAX_SETTINGS_BYTES = 4L * 1024 * 1024
     }
 }

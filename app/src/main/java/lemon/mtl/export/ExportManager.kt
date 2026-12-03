@@ -11,6 +11,7 @@ import kotlinx.serialization.json.Json
 import lemon.mtl.data.HistoryCodec
 import lemon.mtl.data.HistoryStore
 import lemon.mtl.data.ProjectRepository
+import lemon.mtl.data.moveIntoPlace
 import lemon.mtl.domain.HistoryEntry
 import lemon.mtl.domain.HistorySnapshot
 import lemon.mtl.data.SettingsRepository
@@ -189,7 +190,15 @@ class ExportManager(
 
             for (page in pages) {
                 val source = projects.pageFile(project.id, page)
-                if (source.isFile) zipEntry(zip, "pages/${source.name}", source, written)
+                // A project deleted or changed during a list export used to
+                // skip the page and still report success, leaving an archive
+                // that was quietly incomplete.
+                if (!source.isFile) {
+                    throw IllegalStateException(
+                        "Page “${page.label}” is missing; the project changed during the export.",
+                    )
+                }
+                zipEntry(zip, "pages/${source.name}", source, written)
                 projects.cleanupFile(project.id, page)?.takeIf { it.isFile }
                     ?.let { zipEntry(zip, "cleanup/${it.name}", it, written) }
                 projects.maskFile(project.id, page)?.takeIf { it.isFile }
@@ -289,9 +298,11 @@ class ExportManager(
             } ?: throw IllegalStateException("Could not write $name.")
             return
         }
-        File(imageFolder(format, projectName), name).outputStream().use {
-            // A false here used to leave a 0-byte file and report success.
-            check(bitmap.compress(compress, quality, it)) { "Could not encode $name." }
+        File(imageFolder(format, projectName), name).let { target ->
+            writeFileAtomically(target) { output ->
+                // A false here used to leave a 0-byte file and report success.
+                check(bitmap.compress(compress, quality, output)) { "Could not encode $name." }
+            }
         }
     }
 
@@ -310,7 +321,25 @@ class ExportManager(
                 ?: throw IllegalStateException("Could not write $name.")
             return
         }
-        File(formatFolder(format), name).outputStream().use(body)
+        File(formatFolder(format), name).let { target ->
+            writeFileAtomically(target, body)
+        }
+    }
+
+    /**
+     * Writes through a `.part` beside the destination and renames it when the
+     * body succeeds. A failure mid-archive then leaves no truncated file under
+     * the real name, which a user could mistake for a good export.
+     */
+    private fun writeFileAtomically(target: File, body: (OutputStream) -> Unit) {
+        val temp = File(target.parentFile, target.name + ".part")
+        try {
+            temp.outputStream().use(body)
+            moveIntoPlace(temp, target)
+        } catch (error: Throwable) {
+            temp.delete()
+            throw error
+        }
     }
 
     /** Walks (creating what is missing) from the chosen tree to `path`. */

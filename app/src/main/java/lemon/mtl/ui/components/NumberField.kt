@@ -50,13 +50,18 @@ fun NumberField(
     var focused by remember { mutableStateOf(false) }
     /** Last value this field sent, so an outside change can win without a fight. */
     var lastSent by remember { mutableFloatStateOf(value) }
+    /** The stored value when editing began: leaving without changing it is a no-op. */
+    var startValue by remember { mutableFloatStateOf(value) }
+    /** The user touched the text; an external value must not replace a draft. */
+    var dirty by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
     LaunchedEffect(value, displayValue, focused) {
         if (!focused) {
             text = formatNumber(displayValue, decimals)
             lastSent = value
-        } else if (value != lastSent) {
+            dirty = false
+        } else if (value != lastSent && !dirty) {
             text = formatNumber(value, decimals)
             lastSent = value
         }
@@ -68,19 +73,28 @@ fun NumberField(
         val next = parsed()
         if (next == null) {
             text = formatNumber(value, decimals)
+            lastSent = value
+            dirty = false
             return
         }
         val clamped = next.coerceIn(min, max)
+        val changed = clamped != startValue
         text = formatNumber(clamped, decimals)
         lastSent = clamped
-        onCommit(clamped)
-        onCommitFinished?.invoke(clamped)
+        dirty = false
+        // A visit that leaves the number as it was must not rewrite the layer:
+        // setFontSize(0) on a fixed box changes autoFit and marks minApplied.
+        if (changed) {
+            onCommit(clamped)
+            onCommitFinished?.invoke(clamped)
+        }
     }
 
     LemonTextField(
         value = text,
         onValueChange = { raw ->
             text = raw
+            dirty = true
             // Apply what is already valid without touching the text, so a
             // tap outside the field still keeps the value.
             raw.trim().replace(',', '.').toFloatOrNull()?.let { next ->
@@ -108,8 +122,10 @@ fun NumberField(
                 // Editing starts from the stored value, not the derived
                 // readout: 0 (auto) must be visible so that leaving the field
                 // does not turn the shown auto-fit size into a real floor.
+                startValue = value
                 text = formatNumber(value, decimals)
                 lastSent = value
+                dirty = false
             } else if (focused) {
                 focused = false
                 commit()
@@ -130,10 +146,16 @@ fun HexColorField(
     var text by remember { mutableStateOf(formatHex(value)) }
     var focused by remember { mutableStateOf(false) }
     var lastSent by remember { mutableLongStateOf(value) }
+    var startValue by remember { mutableLongStateOf(value) }
+    var dirty by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
     LaunchedEffect(value, focused) {
-        if (!focused || value != lastSent) {
+        if (!focused) {
+            text = formatHex(value)
+            lastSent = value
+            dirty = false
+        } else if (value != lastSent && !dirty) {
             text = formatHex(value)
             lastSent = value
         }
@@ -150,18 +172,25 @@ fun HexColorField(
         val parsed = parse()
         if (parsed == null) {
             text = formatHex(value)
+            lastSent = value
+            dirty = false
             return
         }
+        val changed = parsed != startValue
         text = formatHex(parsed)
         lastSent = parsed
-        onCommit(parsed)
-        onCommitFinished?.invoke(parsed)
+        dirty = false
+        if (changed) {
+            onCommit(parsed)
+            onCommitFinished?.invoke(parsed)
+        }
     }
 
     LemonTextField(
         value = text,
         onValueChange = { raw ->
             text = raw
+            dirty = true
             parse()?.let {
                 lastSent = it
                 onCommit(it)
@@ -179,6 +208,8 @@ fun HexColorField(
         onFocusChanged = { isFocused ->
             if (isFocused) {
                 focused = true
+                startValue = value
+                dirty = false
             } else if (focused) {
                 focused = false
                 commit()

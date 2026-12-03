@@ -40,12 +40,19 @@ object RunLog {
     private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
     private val lock = Any()
 
+    /** A run log bigger than this is corrupt; do not read it at startup. */
+    private const val MAX_LOG_BYTES = 4L * 1024 * 1024
+
     fun file(root: File): File = File(root, "runs.json")
 
     fun read(root: File): List<SavedRun> = synchronized(lock) {
         runCatching {
             val file = file(root)
-            if (!file.isFile) emptyList() else json.decodeFromString<List<SavedRun>>(file.readText())
+            if (!file.isFile || file.length() > MAX_LOG_BYTES) {
+                emptyList()
+            } else {
+                json.decodeFromString<List<SavedRun>>(file.readText())
+            }
         }.getOrDefault(emptyList())
     }
 

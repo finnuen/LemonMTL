@@ -69,7 +69,7 @@ class KoharuImport(
         val temp = File(context.cacheDir, "koharu-${newId("in")}.khr")
         sourceTags.clear()
         targetTags.clear()
-        var created: Project? = null
+        var createdDir: File? = null
         return try {
             if (!copyLimited(uri, temp)) return null
             val db = SQLiteDatabase.openDatabase(temp.path, null, SQLiteDatabase.OPEN_READONLY)
@@ -81,7 +81,7 @@ class KoharuImport(
                 val project = Project(id = newId("p"), name = name, createdAt = System.currentTimeMillis())
                 val dir = projects.newFolder(name)
                 projects.register(project, dir)
-                created = project
+                createdDir = dir
                 val pages = ArrayList<Page>()
                 val styleFamilies = parseStyles(meta)
                 for ((index, pageId) in pageIds.withIndex()) {
@@ -90,8 +90,8 @@ class KoharuImport(
                     if (page != null) pages += page
                 }
                 if (pages.isEmpty()) {
-                    projects.delete(project)
-                    created = null
+                    projects.discard(dir)
+                    createdDir = null
                     return null
                 }
                 val scene = project.copy(
@@ -101,13 +101,13 @@ class KoharuImport(
                     targetLanguage = pick(targetTags) ?: "English",
                 )
                 projects.save(scene)
-                created = null
+                createdDir = null
                 scene
             } finally {
                 db.close()
             }
         } catch (_: Throwable) {
-            created?.let { projects.delete(it) }
+            createdDir?.let { projects.discard(it) }
             null
         } finally {
             temp.delete()

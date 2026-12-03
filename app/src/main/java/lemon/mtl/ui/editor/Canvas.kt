@@ -98,6 +98,7 @@ fun EditorCanvas(
     onHandOffEdit: () -> Unit,
     onExitEdit: () -> Unit,
     onSelectMany: (Set<String>) -> Unit,
+    onRestoreSelection: (Set<String>) -> Unit,
     onToggleLayer: (String) -> Unit,
     onDeleteLayer: (String) -> Unit,
     onMoveLayer: (String, Float, Float) -> Unit,
@@ -193,6 +194,7 @@ fun EditorCanvas(
         host.brushSize = brushSize
         host.onSelect = onSelect
         host.onSelectMany = onSelectMany
+        host.onRestoreSelection = onRestoreSelection
         host.onEditText = onStartEdit
         host.onDeleteLayer = onDeleteLayer
         host.onHandOffEdit = onHandOffEdit
