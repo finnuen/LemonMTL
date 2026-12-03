@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -289,11 +290,21 @@ fun PageRailContent(
     }
 
     renaming?.let { page ->
+        val renameFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            // The dialog's window is not focus-ready in the first composition.
+            kotlinx.coroutines.delay(150)
+            renameFocus.requestFocus()
+        }
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("Rename page", style = LemonType.heading) },
             text = {
-                LemonTextField(value = renameValue, onValueChange = { renameValue = it })
+                LemonTextField(
+                    value = renameValue,
+                    onValueChange = { renameValue = it },
+                    focusRequester = renameFocus,
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -308,6 +319,12 @@ fun PageRailContent(
 
     moving?.let { page ->
         val last = project.pages.lastIndex.coerceAtLeast(0)
+        val moveFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            // The dialog's window is not focus-ready in the first composition.
+            kotlinx.coroutines.delay(150)
+            moveFocus.requestFocus()
+        }
         val apply: () -> Unit = {
             moveValue.toIntOrNull()?.let { wanted ->
                 vm.movePageTo(page.id, (wanted - 1).coerceIn(0, last))
@@ -334,6 +351,7 @@ fun PageRailContent(
                             imeAction = ImeAction.Done,
                         ),
                         keyboardActions = KeyboardActions(onDone = { apply() }),
+                        focusRequester = moveFocus,
                     )
                 }
             },

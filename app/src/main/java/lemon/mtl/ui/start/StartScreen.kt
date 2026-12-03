@@ -49,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -573,6 +574,13 @@ fun StartScreen(
     }
 
     pendingRename?.let { project ->
+        val renameFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            // The dialog's window is not focus-ready in the first composition;
+            // one frame's wait is what makes the field take the keyboard.
+            kotlinx.coroutines.delay(150)
+            renameFocus.requestFocus()
+        }
         AlertDialog(
             onDismissRequest = { pendingRename = null },
             title = { Text("Rename project", style = LemonType.heading) },
@@ -589,6 +597,7 @@ fun StartScreen(
                         onValueChange = { renameText = it },
                         placeholder = "Project name",
                         modifier = Modifier.fillMaxWidth(),
+                        focusRequester = renameFocus,
                     )
                 }
             },

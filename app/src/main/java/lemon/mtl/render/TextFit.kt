@@ -84,9 +84,14 @@ object TextFit {
      * Applies the global minimum once to the auto-fit boxes below it.
      *
      * Only a layer that has never had the minimum considered (`minApplied` is
-     * false) and is still on auto-fit is a candidate; a box carrying an exact
-     * size is left alone. If the text would fit at or above the minimum, the
-     * layer stays as it is. Otherwise the frame is grown - past the page if
+     * false) and is still on auto-fit is a candidate. An exact size the user
+     * chose also sets `minApplied`, so it is left alone. An exact size that the
+     * crop pinned (`TextFit.tighten` stores the drawn size without touching
+     * `minApplied`) is not a choice: if it is below the minimum it is treated
+     * like an auto-fit box and the frame is grown. This is what makes a
+     * translation-only run enforce the minimum on already-cropped boxes. If the
+     * text would fit at or above the minimum, the layer stays as it is.
+     * Otherwise the frame is grown - past the page if
      * needed - so auto-fit reaches the minimum. **No
      * exact size is stored**: the box still auto-fits, so the user can shrink it
      * again with the size control or a resize without visiting Settings. The
@@ -107,7 +112,7 @@ object TextFit {
         var changed = false
         val layers = page.text.map { layer ->
             if (layer.typography.minApplied) return@map layer
-            if (!layer.typography.autoFit || layer.typography.sizeOverride > 0f) return@map layer
+            if (!layer.typography.autoFit) return@map layer
             if (ids != null && layer.id !in ids) return@map layer
             if (layer.translation.ifBlank { layer.source }.isBlank()) return@map layer
             val frame = PageRenderer.frameFor(layer, page)
@@ -117,7 +122,14 @@ object TextFit {
                 typography = layer.typography.copy(autoFit = true, sizeOverride = 0f),
             )
             val natural = PageRenderer.fittedFontSize(context, page, probe, fontStack, defaults)
-            if (natural >= target - 0.05f) return@map layer
+            // A crop pins the size it drew; that pin is not a user choice, so
+            // a pin below the minimum is raised like an auto-fit box would be.
+            val current = if (layer.typography.sizeOverride > 0f) {
+                layer.typography.sizeOverride
+            } else {
+                natural
+            }
+            if (current >= target - 0.05f) return@map layer
             val box = boxForSize(
                 context,
                 page,

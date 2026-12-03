@@ -186,8 +186,10 @@ and later removed is simply not here. The commit history has the detail.
   rather than keep the text overflowing the box. No font size is pinned, so the
   box can be reduced afterwards. A size you choose or a box you resize is
   marked, and a later run leaves it alone; Settings → Fonts → *Apply minimum
-  font size* does the same for the whole project once. The setting is not a
-  permanent floor.
+  font size* does the same for the whole project once. A crop's pinned size is
+  not a choice: when it is below the minimum it is raised too, so running
+  Translation only enforces the minimum on boxes that were already cropped.
+  The setting is not a permanent floor.
 - **Outline width and font size from the canvas** - the bar shown with a
   text box selected carries both: outline steps a point a tap, font size four
   points a tap, and the Properties Border width field has the same `<` `>`
@@ -203,7 +205,8 @@ and later removed is simply not here. The commit history has the detail.
   a white block until the page was reopened.
 - **A page moves by number** - the row menu's *Move…* takes a destination
   position, so an imported page at the end of a chapter no longer has to be
-  walked into place one Move up at a time.
+  walked into place one Move up at a time. The Rename and Move dialogs focus
+  their field when they open, so the keyboard is ready without another tap.
 - **Undo history survives leaving a project** - going back to the project list
   and reopening a project keeps its undo and redo steps for the rest of the
   session. Only closing the app clears them, unless *Keep undo history* in

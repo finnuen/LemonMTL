@@ -481,7 +481,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **A page moves by number.** The row's menu has Rename, Move up, Move down and
   Delete, and `Move…` for any distance: a dialog takes the position (1-based,
   clamped) and `vm.movePageTo` makes the move one undo step, a no-op when the
-  page is already there. It exists because an imported page lands last and
+  page is already there. The Rename and Move dialogs focus their field on open.
+  It exists because an imported page lands last and
   walking it into place with Move up on a 38-page chapter was the only way.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
@@ -685,7 +686,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   keeps a matching bottom padding (168 dp) so its last row can still clear the
   footer.
 - **Renaming from the list renames the folder.** The pencil in a project row
-  opens a name dialog; `vm.renameProject(id, name)` reads the project by id,
+  opens a name dialog whose field is focused when the dialog appears (a
+  `FocusRequester`), so the keyboard is ready; `vm.renameProject(id, name)` reads
+  the project by id,
   saves the new name and lets `ProjectRepository.save()` move the folder (a
   project's folder *is* its name, deduped with " (2)" on a clash), then
   refreshes the list. It must not need the project open — the list is where a
@@ -1561,8 +1564,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   and stores no size, so the text still auto-fits and can be reduced afterwards.
   It skips a box with `minApplied`; the size control, a manual resize, and the
   project-wide *Apply minimum font size* set that flag, so a run never re-raises
-  a size the user chose. The Apply action itself grows frames and marks every
-  box it considered.
+  a size the user chose. A crop's `sizeOverride` is not such a choice: when it
+  is below the minimum and `minApplied` is false, `applyMinimumOnce` clears it
+  and grows the frame, which is what makes a **translation-only run** enforce the
+  minimum on boxes that were already cropped. The Apply action itself grows
+  frames and marks every box it considered.
   **No frame is clamped to the page.** `TextFit.boxForSize`, `ensureExactBoxes`,
   the size control and a grip resize all grow a box about its centre and leave
   it outside the page; `BoxMath.clamp` is gone, so touching a box the
