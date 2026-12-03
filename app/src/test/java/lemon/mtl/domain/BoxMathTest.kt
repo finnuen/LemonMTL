@@ -35,14 +35,6 @@ class BoxMathTest {
     }
 
     @Test
-    fun `clamp keeps the box on the page`() {
-        val clamped = BoxMath.clamp(Box(-50f, -20f, 90f, 60f), 500, 400)
-        assertEquals(0f, clamped.left, 0.01f)
-        assertEquals(0f, clamped.top, 0.01f)
-        assertEquals(140f, clamped.width, 0.01f)
-    }
-
-    @Test
     fun `handle hit test finds the corners but not the edge midpoints`() {
         assertNotNull(BoxMath.handleAt(box, 200f, 200f, 8f))
         assertEquals(ResizeHandle.BOTTOM_RIGHT, BoxMath.handleAt(box, 203f, 198f, 8f))

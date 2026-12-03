@@ -707,7 +707,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   page the stage produced and the page the run saw before it. The repository
   merges into the page as it is on disk: detection replaces the page's analysis,
   OCR owns `source` and a translation it blanked, translation owns `translation`,
-  inpainting owns the overlay. A field the user changed in the meantime is kept
+  inpainting owns the overlay and, when nothing in the layout changed underneath
+  it, the frame the translation cut after the fill. A field the user changed in
+  the meantime is kept
   (`domain/StageMerge.kt`, JVM-tested), so a translation typed while the provider
   was thinking survives the answer. **OCR and translation also save the run's
   layout when the user did not touch it:** if the current box, `autoFrame` and
@@ -932,21 +934,27 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   to. The drawer is outside the canvas, so opening it does not close the editor
   and the last keystrokes would otherwise be lost.
 - **A box left alone is cut to its text.** When a layer leaves the selection
-  (`changeSelection` in `LemonViewModel`), and when the inline editor closes
-  after a translation (`finishEdit`/`handOffEdit`/the page-change effect), the
-  frame is trimmed to the lines or columns the renderer drew
-  (`PageRenderer.tightFrame`, applied by `TextFit.tighten`). It is a crop only:
-  the alignment edge and the block centre (the top for columns) stay put, so no
-  glyph moves or re-wraps. The box carries the size it was drawn at
-  (`sizeOverride`), because auto-fit in a frame this tight would land a hair
-  below it; a manual resize still clears that and resizes the font, as always.
-  Trimming is refused for a blank box, a legacy fixed size, a turned layer,
-  Latin set vertically (its transposed frame is positioned from the box's own
-  axes), a box the text already overflows, and a crop that would flip AUTO
-  between horizontal and vertical. Selection and crop are one undo step; a
-  second crop of an already tight box changes nothing. The crop is a saved
-  edit, not a drawing rule: do not run it inside `PageRenderer.draw` or an
-  export.
+  (`changeSelection` in `LemonViewModel`), when the inline editor closes after a
+  translation (`finishEdit`/`handOffEdit`/the page-change effect), and at the
+  end of the translation stage (`Pipeline.translatePages`, or the fill when a
+  fill follows it, because the mask is trimmed to the boxes), the frame is
+  trimmed to the lines or columns the renderer drew (`PageRenderer.tightFrame`,
+  applied by `TextFit.tighten`). It is a crop only: the alignment edge and the
+  block centre (the top for columns) stay put, so no glyph moves or re-wraps.
+  The box carries the size it was drawn at (`sizeOverride`), because auto-fit in
+  a frame this tight would land a hair below it; a manual resize still clears
+  that and resizes the font, as always. A fixed-size layer (an imported koharu
+  block with `fit = none`) keeps its size and only loses the frame.
+  Trimming is refused for a blank box, a turned layer, Latin set vertically
+  (its transposed frame is positioned from the box's own axes), a box the text
+  already overflows, and a crop that would flip AUTO between horizontal and
+  vertical. It is applied when one side loses more than a pixel and the other
+  grows by no more than the layout tolerances allow (2 px), so a box the text
+  already fills to the edge still crops the other way - that was the "select and
+  deselect does nothing" case.
+  Selection and crop are one undo step; a second crop of an already tight box
+  changes nothing. The crop is a saved edit, not a drawing rule: do not run it
+  inside `PageRenderer.draw` or an export.
 - **Resize and move.** Gestures live only in `canvas/CanvasGestures.kt`. A grip
   hit on the single selected layer starts `Mode.RESIZE`; only the four
   **corner** grips exist (`gripPoints`, `BoxMath.handleAt`) - the edge
@@ -958,6 +966,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the rotated half-size change, so the corner opposite the grip stays where it
   is on screen; `BoxMath.resize` alone moved the centre and made a turned box
   slide under the finger.
+  **The font follows the drag live.** `CanvasInteraction.preview` drops the
+  layer's exact size while `resizingId` is set (`autoFit = true,
+  sizeOverride = 0`), the same thing `vm.resizeLayerBox` does on release, so
+  every frame of the drag re-fits the text. Keeping the exact size there made
+  the text stay at the old size until the finger lifted. The box is not clamped
+  to the page, so a box past the edge keeps its place.
 - **A custom box is its own frame.** `vm.addTextLayer` sets `autoFrame = false`
   and `role = FREE_TEXT`; `Frames.resolve` returns the drawn box for any
   non-dialogue role even when it sits inside a balloon, so selecting it no longer
@@ -1478,8 +1492,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   It skips a box with `minApplied`; the size control, a manual resize, and the
   project-wide *Apply minimum font size* set that flag, so a run never re-raises
   a size the user chose. The Apply action itself grows frames and marks every
-  box it considered. A box can therefore extend beyond the page/image rather
-  than keep the text overflowing its own frame.
+  box it considered.
+  **No frame is clamped to the page.** `TextFit.boxForSize`, `ensureExactBoxes`,
+  the size control and a grip resize all grow a box about its centre and leave
+  it outside the page; `BoxMath.clamp` is gone, so touching a box the
+  translation or the minimum pushed past the edge cannot snap it back inside. A
+  box that needs the room extends beyond the image rather than clipping its
+  text.
   **Exact sizes never overflow:** `TextFit.ensureExactBoxes` grows a box after a
   longer translation, a wider face or a rotation, so a fixed size is always
   fitted. A manual resize is the opposite rule: it clears the exact size and

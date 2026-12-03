@@ -95,17 +95,6 @@ object BoxMath {
         return translate(resized, tx, ty)
     }
 
-    /** Keeps a box inside the page; used after a resize so a grip cannot leave the artwork. */
-    fun clamp(box: Box, pageWidth: Int, pageHeight: Int): Box {
-        val width = pageWidth.toFloat().coerceAtLeast(MIN_SIZE)
-        val height = pageHeight.toFloat().coerceAtLeast(MIN_SIZE)
-        val boxWidth = box.width.coerceAtMost(width)
-        val boxHeight = box.height.coerceAtMost(height)
-        val left = box.left.coerceIn(0f, width - boxWidth)
-        val top = box.top.coerceIn(0f, height - boxHeight)
-        return Box(left, top, left + boxWidth, top + boxHeight)
-    }
-
     /** True when ([x], [y]) is within [radius] of a corner grip of [box]. */
     fun handleAt(box: Box, x: Float, y: Float, radius: Float): ResizeHandle? {
         val grips = listOf(

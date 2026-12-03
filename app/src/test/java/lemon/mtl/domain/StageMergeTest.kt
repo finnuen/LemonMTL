@@ -102,4 +102,35 @@ class StageMergeTest {
         assertEquals(0f, merged.single().typography.sizeOverride)
         assertEquals("A", merged.single().translation)
     }
+
+    @Test
+    fun `the fill carries the crop the translation cut after it`() {
+        val before = listOf(layer("a", "あ", "A"))
+        val stored = listOf(layer("a", "あ", "A"))
+        val cropped = before.single().copy(
+            box = Box(0f, 0f, 8f, 8f),
+            autoFrame = false,
+            typography = before.single().typography.copy(autoFit = true, sizeOverride = 14f),
+        )
+        val merged = StageMerge.layout(stored, listOf(cropped), before)
+        assertEquals(Box(0f, 0f, 8f, 8f), merged.single().box)
+        assertEquals(14f, merged.single().typography.sizeOverride)
+        assertEquals("A", merged.single().translation)
+    }
+
+    @Test
+    fun `a box resized while the fill ran is not cropped`() {
+        val before = listOf(layer("a", "あ", "A"))
+        val stored = listOf(
+            layer("a", "あ", "A").copy(box = Box(2f, 2f, 12f, 12f), autoFrame = false),
+        )
+        val cropped = before.single().copy(
+            box = Box(0f, 0f, 8f, 8f),
+            autoFrame = false,
+            typography = before.single().typography.copy(autoFit = true, sizeOverride = 14f),
+        )
+        val merged = StageMerge.layout(stored, listOf(cropped), before)
+        assertEquals(Box(2f, 2f, 12f, 12f), merged.single().box)
+        assertEquals(0f, merged.single().typography.sizeOverride)
+    }
 }

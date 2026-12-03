@@ -39,10 +39,12 @@ class LayerEditsTest {
     }
 
     @Test
-    fun `resizing sets the box and clamps it to the page`() {
+    fun `resizing sets the box and leaves it outside the page`() {
         val resized = LayerEdits.resize(page(layer()), "t1", Box(900f, 100f, 1400f, 400f))
         val result = resized.text.single()
-        assertEquals(1000f, result.box.right, 0.01f)
+        // A box that a translation or the minimum pushed past the edge keeps
+        // its place: a grip must not snap it back inside the artwork.
+        assertEquals(1400f, result.box.right, 0.01f)
         assertFalse(result.autoFrame)
     }
 

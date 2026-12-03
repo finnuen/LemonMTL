@@ -410,8 +410,10 @@ class ProjectRepository(private val context: Context) {
                 status = incoming.status,
             )
 
-            // Inpainting owns the overlay.
+            // Inpainting owns the overlay, and settles a frame the translation
+            // cut to its text after the fill, without touching the words.
             Stage.INPAINTING -> current.copy(
+                text = StageMerge.layout(current.text, incoming.text, previous?.text),
                 cleanupFile = incoming.cleanupFile,
                 status = incoming.status,
             )

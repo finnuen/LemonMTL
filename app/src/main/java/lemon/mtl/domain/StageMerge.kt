@@ -65,4 +65,39 @@ object StageMerge {
             }
         }
     }
+
+    /**
+     * The layout a stage that does not own the words may settle.
+     *
+     * The fill runs after the translation, and the text boxes are cut to their
+     * text once the fill no longer needs the roomy frame for its mask. That is
+     * a layout change carried by a stage whose page otherwise only adds the
+     * overlay. A box the user moved, resized or restyled while the fill ran is
+     * theirs, exactly as in [text].
+     */
+    fun layout(
+        current: List<TextLayer>,
+        incoming: List<TextLayer>,
+        previous: List<TextLayer>?,
+    ): List<TextLayer> {
+        val produced = incoming.associateBy { it.id }
+        val before = previous?.associateBy { it.id }
+        return current.map { layer ->
+            val fresh = produced[layer.id] ?: return@map layer
+            val old = before?.get(layer.id)
+            val untouched = old == null ||
+                (layer.box == old.box &&
+                    layer.typography == old.typography &&
+                    layer.autoFrame == old.autoFrame)
+            if (!untouched) {
+                layer
+            } else {
+                layer.copy(
+                    box = fresh.box,
+                    autoFrame = fresh.autoFrame,
+                    typography = fresh.typography,
+                )
+            }
+        }
+    }
 }

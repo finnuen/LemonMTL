@@ -23,8 +23,9 @@ object LayerEdits {
     /** Sets a layer's frame from a grip drag. */
     fun resize(page: Page, layerId: String, box: Box): Page {
         val layer = page.text.firstOrNull { it.id == layerId } ?: return page
-        val clamped = BoxMath.clamp(box, page.width, page.height)
-        return replace(page, layer.copy(box = clamped, autoFrame = false))
+        // The frame is not kept inside the page: a box the translation or the
+        // minimum pushed past the edge must not jump back when it is resized.
+        return replace(page, layer.copy(box = box, autoFrame = false))
     }
 
     /** Hands the frame back to the balloon it belongs to. */

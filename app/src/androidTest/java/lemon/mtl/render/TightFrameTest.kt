@@ -158,6 +158,27 @@ class TightFrameTest {
     }
 
     @Test
+    fun fixedSizeCropKeepsTheText() {
+        val layer = TextLayer(
+            id = "t1",
+            translation = "text text text\ntext text text",
+            box = Box(300f, 100f, 700f, 900f),
+            typography = Typography(font = Fonts.SYSTEM, autoFit = false, size = 18f),
+            role = lemon.mtl.model.TextRole.FREE_TEXT,
+            autoFrame = false,
+        )
+        val page = page(layer)
+        val cropped = TextFit.tighten(context, page, setOf("t1"), emptyList(), TextDefaults())
+        assertNotEquals(page, cropped)
+        assertSameText(page, cropped, "t1")
+        // A koharu block with fit = none keeps its size; only the frame goes.
+        val after = cropped.text.first()
+        assertEquals(false, after.typography.autoFit)
+        assertEquals(18f, after.typography.size, 0.01f)
+        assertEquals(0f, after.typography.sizeOverride, 0.01f)
+    }
+
+    @Test
     fun aBlankBoxIsLeftAlone() {
         val layer = TextLayer(
             id = "t1",

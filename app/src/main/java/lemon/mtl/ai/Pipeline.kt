@@ -419,6 +419,7 @@ class Pipeline(
         // page per request: a provider counts requests, so a chapter costs one
         // per page now - the price of an answer that fits the read timeout and
         // an output ceiling, and of a failure that costs one page.
+        var translatedPages: Set<String> = emptySet()
         if (Stage.TRANSLATION in stages && !isCancelled()) {
             onPausePoint()
             val targets = ordered.mapNotNull { page -> current.pages.firstOrNull { it.id == page.id } }
@@ -436,10 +437,19 @@ class Pipeline(
                 // translation typed while the request was in flight is the
                 // user's, and the commit must leave it alone.
                 val beforeTranslation = current.pages.associateBy { it.id }
-                val batch = translatePages(project.id, current, targets, textIds) { message, fraction ->
+                val batch = translatePages(
+                    project.id,
+                    current,
+                    targets,
+                    textIds,
+                    // Inpainting reads the boxes for its mask, so a combined
+                    // run crops after the fill instead (below).
+                    tight = Stage.INPAINTING !in stages,
+                ) { message, fraction ->
                     report(0, Stage.TRANSLATION, message, fraction)
                 }
                 current = batch.project
+                translatedPages = batch.translated
                 for (page in targets) {
                     // Only a page whose translation really arrived is committed
                     // for the stage; the rest stay unfinished for a resume.
@@ -462,8 +472,21 @@ class Pipeline(
                 onPausePoint()
                 val working = current.pages.firstOrNull { it.id == page.id } ?: continue
                 val filled = inpaintOne(index, working)
-                current = replace(current, filled)
-                onPageUpdated(filled, Stage.INPAINTING, working)
+                // The fill needed the frame the translation was fitted into;
+                // now that it is done, a translated box can take its own size.
+                val settled = if (page.id in translatedPages) {
+                    TextFit.tighten(
+                        context,
+                        filled,
+                        textIds ?: filled.text.mapTo(HashSet()) { it.id },
+                        settings.fonts(),
+                        settings.textDefaults(),
+                    )
+                } else {
+                    filled
+                }
+                current = replace(current, settled)
+                onPageUpdated(settled, Stage.INPAINTING, working)
             }
         }
         current
@@ -739,6 +762,8 @@ class Pipeline(
         project: Project,
         pages: List<Page>,
         ids: Set<String>? = null,
+        /** Crop each translated box to its text; false while a fill still needs the roomy frame. */
+        tight: Boolean = true,
         onProgress: (String, Float) -> Unit = { _, _ -> },
     ): TranslationResult {
         val provider = settings.providerId
@@ -866,7 +891,25 @@ class Pipeline(
                         settings.fonts(),
                         settings.textDefaults(),
                     )
-                    fitted.copy(status = PageStatus.TRANSLATED)
+                    // The translation is what the page will show, so the box now
+                    // takes its size: a roomy detection frame or a balloon
+                    // becomes the text's own box, as it does when a box is
+                    // deselected in the editor. The crop pins the drawn size,
+                    // so the text does not move or re-wrap. A fill that follows
+                    // still needs the original frame for its mask, so it is
+                    // cropped after the fill instead.
+                    if (!tight) {
+                        fitted.copy(status = PageStatus.TRANSLATED)
+                    } else {
+                        val cropped = TextFit.tighten(
+                            context,
+                            fitted,
+                            ids ?: fitted.text.mapTo(HashSet()) { it.id },
+                            settings.fonts(),
+                            settings.textDefaults(),
+                        )
+                        cropped.copy(status = PageStatus.TRANSLATED)
+                    }
                 } else {
                     page
                 }

@@ -66,10 +66,13 @@ per-layer font, colour, outline, alignment and writing direction.
   20 → 24, 24 → 28 — and an exact size grows its box after a longer translation
   or a wider face. Dragging a box grip still resizes the text: a manual resize
   clears the exact size and auto-fits the new frame.
-  Leaving a box cuts it down to its text: deselect it, or close the editor after
-  typing a translation, and the frame shrinks to the lettering without moving it,
-  changing its size or re-wrapping it — a roomy detection box or balloon becomes
-  a box that fits what it shows. The zoom control stays at the right. The
+  Leaving a box cuts it down to its text: deselect it, close the editor after
+  typing a translation, or let a translation run finish, and the frame shrinks
+  to the lettering without moving it, changing its size or re-wrapping it — a
+  roomy detection box or balloon becomes a box that fits what it shows. A box the
+  translation or the minimum font size grows past the page edge stays there; the
+  page no longer pulls it back, and the text follows a resize while the grip is
+  still held. The zoom control stays at the right. The
   canvas zooms the box above the chat-style input that sits on the keyboard;
   Done is at the right of the field, Enter starts a new row, and the view
   returns to what you had when you finish. While the card is open the box can

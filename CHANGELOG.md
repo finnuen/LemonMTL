@@ -99,13 +99,22 @@ and later removed is simply not here. The commit history has the detail.
   wider face, so it cannot overflow. Dragging a box grip still resizes the font:
   a manual resize clears the exact size and auto-fits the new box. 0 returns to
   auto-fit; the readout follows the drawn size in real time, decimals included.
-- **A box is cut to its text when it is left** - deselecting it, or closing the
-  editor after typing a translation, trims the frame to the lettering the
-  renderer drew, at the size on screen: the text does not move, change size or
-  wrap again. The alignment edge and the block centre stay put, so only the
-  empty space goes; a balloon's roomy frame becomes the text's own box, which
-  then follows the text. A turned box, a fixed size and a blank box are left
-  alone, and one undo brings the old frame back.
+- **A box is cut to its text when it is left** - deselecting it, closing the
+  editor after typing a translation, or the end of a translation run trims the
+  frame to the lettering the renderer drew, at the size on screen: the text does
+  not move, change size or wrap again. The alignment edge and the block centre
+  stay put, so only the empty space goes; a balloon's roomy frame becomes the
+  text's own box, which then follows the text. In a run that also inpaints, the
+  crop waits for the fill, because the fill reads the roomy frame to build its
+  mask. An imported koharu block fixed with `fit = none` keeps its size and only
+  loses the frame; a turned box and a blank box are left alone, and one undo
+  brings the old frame back.
+- **The font follows the box while it is dragged** - resizing with a corner grip
+  re-fits the text on every frame, not only when the finger lifts.
+- **A box the translation pushed past the page stays there** - the page edge no
+  longer clamps a box: growing for a longer translation or the minimum font size
+  can leave it over the margin, and resizing it afterwards does not snap it back
+  inside the artwork.
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,

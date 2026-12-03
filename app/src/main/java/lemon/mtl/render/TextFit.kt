@@ -19,9 +19,11 @@ object TextFit {
 
     /**
      * The smallest frame whose natural fit reaches [target], or null when the
-     * text is blank or the frame would barely change. The page bounds cap how
-     * far a box can grow; a target the page cannot hold returns that capped
-     * frame and the exact size overflows it, which is the last resort.
+     * text is blank or the frame would barely change.
+     *
+     * The frame grows about its centre and is not kept inside the page: a box
+     * whose text needs the room may extend past the image rather than leave the
+     * text overflowing its own frame.
      */
     fun boxForSize(
         context: Context,
@@ -30,39 +32,19 @@ object TextFit {
         target: Float,
         fontStack: List<String>,
         defaults: TextDefaults,
-        /**
-         * Keep the frame inside the page. A minimum application passes false:
-         * a box may grow past the image rather than leave the text overflowing
-         * its own frame.
-         */
-        clampToPage: Boolean = true,
     ): Box? {
         if (layer.translation.ifBlank { layer.source }.isBlank()) return null
         val base = PageRenderer.frameFor(layer, page)
-        val maxScale = if (clampToPage) {
-            minOf(
-                20f,
-                maxOf(
-                    1f,
-                    minOf(
-                        page.width.toFloat() / base.width.coerceAtLeast(1f),
-                        page.height.toFloat() / base.height.coerceAtLeast(1f),
-                    ),
-                ),
-            )
-        } else {
-            50f
-        }
+        val maxScale = 50f
         fun frameAt(scale: Float): Box {
             val width = (base.width * scale).coerceAtLeast(8f)
             val height = (base.height * scale).coerceAtLeast(8f)
-            val box = Box(
+            return Box(
                 base.centerX - width / 2f,
                 base.centerY - height / 2f,
                 base.centerX + width / 2f,
                 base.centerY + height / 2f,
             )
-            return if (clampToPage) box.clampTo(page.width, page.height) else box
         }
         fun naturalFit(scale: Float): Float {
             val probe = layer.copy(
@@ -143,7 +125,6 @@ object TextFit {
                 maxOf(target, 10f),
                 fontStack,
                 defaults,
-                clampToPage = false,
             ) ?: return@map layer
             changed = true
             // The frame is what is raised, not the stored font size: the box
@@ -169,8 +150,10 @@ object TextFit {
      * roomier than the translation needs. This trims it to the lines or
      * columns [PageRenderer.tightFrame] measured: the glyphs stay where they
      * are, at the size they are drawn, and only the empty space goes. A box
-     * that is already tight, has no text, carries a fixed size, or is turned is
-     * left alone, so [page] is returned unchanged when there is nothing to cut.
+     * that is already tight, has no text or is turned is left alone, so [page]
+     * is returned unchanged when there is nothing to cut. A fixed-size layer
+     * (an imported koharu block with `fit = none`) keeps its size and only
+     * loses the frame.
      */
     fun tighten(
         context: Context,
@@ -186,26 +169,27 @@ object TextFit {
             val box = PageRenderer.tightFrame(context, page, layer, fontStack, defaults)
                 ?: return@map layer
             val current = PageRenderer.frameFor(layer, page)
-            // Only a crop: a box whose text overflows it is left as the user
-            // made it, and a box that is already this small is not touched.
-            val shrinks = box.width <= current.width + 0.5f &&
-                box.height <= current.height + 0.5f &&
-                (current.width - box.width > 1f || current.height - box.height > 1f)
-            if (!shrinks) return@map layer
+            // Only a crop: one side has to lose real space, and the other is
+            // allowed the half-pixel of slack the layout tolerances leave (a
+            // box the text already fills must still crop the other way).
+            val narrows = current.width - box.width > 1f || current.height - box.height > 1f
+            val fits = box.width <= current.width + 2f && box.height <= current.height + 2f
+            if (!narrows || !fits) return@map layer
             changed = true
             // The size the text is drawn at becomes the box's own size. Auto-fit
             // in a frame this tight would land a hair below it (the engine's
             // fit tolerances), and the point of the crop is that nothing about
             // the text changes: the size control and a resize still choose a
             // new size, and the box follows it.
-            layer.copy(
-                box = box,
-                autoFrame = false,
-                typography = layer.typography.copy(
+            val typography = if (layer.typography.autoFit) {
+                layer.typography.copy(
                     autoFit = true,
                     sizeOverride = PageRenderer.fittedFontSize(context, page, layer, fontStack, defaults),
-                ),
-            )
+                )
+            } else {
+                layer.typography
+            }
+            layer.copy(box = box, autoFrame = false, typography = typography)
         }
         return if (changed) page.copy(text = layers) else page
     }

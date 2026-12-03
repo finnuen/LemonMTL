@@ -66,6 +66,18 @@ class CanvasInteraction {
                 frame.bottom + dragDelta.y / scale,
             )
         }
-        return layer.copy(box = box, autoFrame = false, angle = rotateAngle ?: layer.angle) to box
+        return layer.copy(
+            box = box,
+            autoFrame = false,
+            angle = rotateAngle ?: layer.angle,
+            // A resize hands the font back to the frame; the release clears the
+            // exact size for the same reason, so the live preview must do it
+            // too or the text stays at the old size until the finger lifts.
+            typography = if (resizingId != null) {
+                layer.typography.copy(autoFit = true, sizeOverride = 0f)
+            } else {
+                layer.typography
+            },
+        ) to box
     }
 }

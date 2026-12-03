@@ -1883,7 +1883,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         maxOf(target, 10f),
                         fonts,
                         defaults,
-                        clampToPage = false,
                     )
                     val typography = layer.typography.copy(
                         autoFit = true,

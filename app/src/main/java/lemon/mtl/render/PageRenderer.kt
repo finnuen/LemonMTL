@@ -208,7 +208,6 @@ object PageRenderer {
     ): Box? {
         val text = layer.text
         if (text.isBlank()) return null
-        if (!layer.typography.autoFit) return null
         if (layer.angle != 0f) return null
         val frame = frameFor(layer, page)
         if (frame.width <= 2f || frame.height <= 2f) return null
@@ -245,11 +244,11 @@ object PageRenderer {
             val width = layout.maxLineWidth
             if (width <= 0f) return null
             val half = layout.totalHeight / 2f
-            // A hair of slack on the free sides: the line breaker calls a word
-            // that is wider than the frame a break, and the trimmed width is
-            // exactly the widest word. The anchor edge does not move, so the
-            // text stays where it is.
-            val pad = 1f
+            // A hair of slack on the free sides only: the line breaker calls a
+            // word wider than the frame a break, and the trimmed width is the
+            // widest word's. The anchor edge does not move, so the text stays
+            // where it is, and the height is the block's own.
+            val pad = 0.5f
             val left = when (typography.alignment) {
                 Align.START -> layoutFrame.left
                 Align.CENTER -> layoutFrame.centerX - width / 2f - pad
@@ -260,7 +259,7 @@ object PageRenderer {
                 Align.CENTER -> layoutFrame.centerX + width / 2f + pad
                 Align.END -> layoutFrame.right
             }
-            Box(left, layoutFrame.centerY - half - pad, right, layoutFrame.centerY + half + pad)
+            Box(left, layoutFrame.centerY - half, right, layoutFrame.centerY + half)
         }
         // The renderer insets the frame by the outline width and 2% of its
         // short side before laying the text out, so the box is that much
@@ -273,22 +272,25 @@ object PageRenderer {
         }
         // Auto-fit's maximum size is the frame's width (its height for
         // columns). A narrow short line trimmed to itself could be shrunk by
-        // that cap, so the text keeps the room it was drawn with.
+        // that cap, so the text keeps the room it was drawn with. A fixed size
+        // is not searched, so it needs no such room.
         val fitted = layout.fontSize
-        if (layout.vertical) {
-            if (box.height < fitted) return null
-        } else {
-            val want = fitted * 2f
-            if (box.width < want) {
-                box = when (typography.alignment) {
-                    Align.START -> Box(box.left, box.top, box.left + want, box.bottom)
-                    Align.END -> Box(box.right - want, box.top, box.right, box.bottom)
-                    Align.CENTER -> Box(
-                        box.centerX - want / 2f,
-                        box.top,
-                        box.centerX + want / 2f,
-                        box.bottom,
-                    )
+        if (typography.autoFit) {
+            if (layout.vertical) {
+                if (box.height < fitted) return null
+            } else {
+                val want = fitted * 2f
+                if (box.width < want) {
+                    box = when (typography.alignment) {
+                        Align.START -> Box(box.left, box.top, box.left + want, box.bottom)
+                        Align.END -> Box(box.right - want, box.top, box.right, box.bottom)
+                        Align.CENTER -> Box(
+                            box.centerX - want / 2f,
+                            box.top,
+                            box.centerX + want / 2f,
+                            box.bottom,
+                        )
+                    }
                 }
             }
         }

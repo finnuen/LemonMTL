@@ -342,7 +342,10 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                                 // on screen; the plain centre shift made a
                                 // turned box slide away under the finger.
                                 val resized = BoxMath.resizeRotated(base, grip, dx, dy, angle)
-                                interaction.resizeBox = BoxMath.clamp(resized, host.page.width, host.page.height)
+                                // Not clamped to the page: a box already past
+                                // the edge would otherwise snap back inside the
+                                // moment a grip was touched.
+                                interaction.resizeBox = resized
                                 interaction.resizingId = layerId
                                 interaction.resizeHandle = grip
                             }
