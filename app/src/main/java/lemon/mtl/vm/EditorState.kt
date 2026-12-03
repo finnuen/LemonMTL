@@ -154,7 +154,7 @@ data class SettingsState(
     val defaultBorderColor: Long = 0xFFFFFFFF,
     val defaultBorderWidth: Float = 4f,
     /** Readability floor for auto-fit; 0 keeps the built-in 9 px floor. */
-    val minFontSize: Float = 0f,
+    val minFontSize: Float = 20f,
     /** Draw an outline around every textbox, not only the selected one. */
     val showTextBorders: Boolean = false,
     /**

@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,21 +15,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,13 +42,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -115,20 +126,22 @@ fun SettingsScreen(
     ) { uris -> if (uris.isNotEmpty()) vm.importLocalFonts(uris) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var showInstructionProfiles by remember { mutableStateOf(false) }
-    // The API key and the instructions used to be drafts until their Save
-    // button was pressed. The instructions save themselves now (1.79), so only
-    // the key is a draft; it lives here, not inside a tab, so switching tabs
-    // does not drop it, and leaving Settings asks before discarding it.
+    // The API key is edited in place: the field shows bullets while it has
+    // focus and a short first/last indicator when it does not. It saves itself
+    // when it loses focus, when the provider or tab changes, and when Settings
+    // is left, so there is no Save button and nothing is left unsaved. The
+    // stored key is never shown whole and the indicator is plain text, so the
+    // key cannot be copied out of the display.
     var keyDraft by remember(settings.provider, settings.geminiKey) {
         mutableStateOf(settings.geminiKey)
     }
-
-    var showUnsaved by remember { mutableStateOf(false) }
-    val unsavedKey = keyDraft.cleanCredential() != settings.geminiKey
-    // The instructions save themselves, so only the key can be unsaved.
-    val unsaved = unsavedKey
+    fun saveKey() {
+        val typed = keyDraft.cleanCredential()
+        if (typed != settings.geminiKey) vm.updateSettings { it.copy(geminiKey = typed) }
+    }
     fun leave() {
-        if (unsaved) showUnsaved = true else onBack()
+        saveKey()
+        onBack()
     }
     BackHandler { leave() }
     val models = settings.geminiModels
@@ -146,10 +159,15 @@ fun SettingsScreen(
         if (models.isEmpty() && settings.geminiKey.isNotBlank()) refreshModels()
     }
 
+    val focusManager = LocalFocusManager.current
     Column(
         modifier
             .fillMaxSize()
-            .background(colors.titlebar),
+            .background(colors.titlebar)
+            // A tap on the screen's own background (not on a control, which
+            // consumes its press) ends editing, so the key field saves itself
+            // and falls back to its indicator.
+            .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
     ) {
         Row(
             Modifier
@@ -177,7 +195,11 @@ fun SettingsScreen(
                         .height(34.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (tab == item) colors.accent else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable { tab = item },
+                        .clickable {
+                            // The key saves itself when the provider tab is left.
+                            saveKey()
+                            tab = item
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -222,15 +244,6 @@ fun SettingsScreen(
                     val provider = Provider.from(settings.provider)
                     val providerName = Providers.labelOf(settings.provider, settings.customEndpoints)
                     var showProviders by remember { mutableStateOf(false) }
-                    // A key typed but not saved belongs to the provider it was
-                    // typed for: every switch keeps it, the way a profile
-                    // switch keeps the instructions draft.
-                    fun keepKeyDraft() {
-                        val typed = keyDraft.cleanCredential()
-                        if (typed != settings.geminiKey) {
-                            vm.updateSettings { it.copy(geminiKey = typed) }
-                        }
-                    }
                     Card {
                         Text("AI service", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(2.dp))
@@ -270,30 +283,104 @@ fun SettingsScreen(
                         Spacer(Modifier.height(10.dp))
                         FieldLabel("API key")
                         Spacer(Modifier.height(5.dp))
-                        val key = keyDraft
-                        var reveal by remember { mutableStateOf(false) }
+                        val keyHint = if (Providers.isCustom(settings.provider)) {
+                            "API key"
+                        } else {
+                            provider.keyHint.ifBlank { "API key" }
+                        }
+                        // Focused: bullets, editable, saved when the field is
+                        // left. Unfocused: a short first/last indicator that is
+                        // plain text (no selection, no copy). The X clears the
+                        // stored key at once.
+                        var keyFocused by remember(settings.provider) { mutableStateOf(false) }
+                        var keyHadFocus by remember(settings.provider) { mutableStateOf(false) }
+                        val keyFocus = remember { FocusRequester() }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            LemonTextField(
-                                value = key,
-                                onValueChange = { keyDraft = it },
-                                placeholder = if (Providers.isCustom(settings.provider)) {
-                                    "API key"
-                                } else {
-                                    provider.keyHint.ifBlank { "API key" }
-                                },
-                                modifier = Modifier.weight(1f),
-                                visualTransformation = if (reveal) {
-                                    VisualTransformation.None
-                                } else {
-                                    PasswordVisualTransformation()
-                                },
-                            )
-                            GhostIconButton(
-                                if (reveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                if (reveal) "Hide key" else "Show key",
-                                size = 34,
-                                onClick = { reveal = !reveal },
-                            )
+                            if (keyFocused) {
+                                // No Copy or Cut in the selection menu: the key
+                                // can be typed or pasted into, never copied out,
+                                // even while it is being edited.
+                                CompositionLocalProvider(
+                                    LocalTextToolbar provides NoCopyToolbar(LocalTextToolbar.current),
+                                ) {
+                                    LemonTextField(
+                                        value = keyDraft,
+                                        onValueChange = { keyDraft = it },
+                                        placeholder = keyHint,
+                                        modifier = Modifier.weight(1f),
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Password,
+                                            imeAction = ImeAction.Done,
+                                        ),
+                                        keyboardActions = KeyboardActions(
+                                            onDone = {
+                                                saveKey()
+                                                focusManager.clearFocus()
+                                            },
+                                        ),
+                                        visualTransformation = PasswordVisualTransformation(),
+                                        focusRequester = keyFocus,
+                                        onFocusChanged = { focused ->
+                                            if (focused) {
+                                                keyHadFocus = true
+                                            } else if (keyHadFocus) {
+                                                // Losing focus is the save.
+                                                saveKey()
+                                                keyFocused = false
+                                                keyHadFocus = false
+                                            }
+                                        },
+                                    )
+                                }
+                                LaunchedEffect(Unit) { keyFocus.requestFocus() }
+                                // A safety net for the app being backgrounded
+                                // mid-edit: save a pause in typing, while the
+                                // field still saves on the way out.
+                                LaunchedEffect(keyDraft) {
+                                    if (keyFocused) {
+                                        kotlinx.coroutines.delay(800)
+                                        saveKey()
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 34.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(colors.background)
+                                        .border(1.dp, colors.input, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            keyHadFocus = false
+                                            keyFocused = true
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        if (keyDraft.isBlank()) keyHint else keyIndicator(keyDraft),
+                                        style = LemonType.body,
+                                        color = if (keyDraft.isBlank()) {
+                                            colors.mutedForeground
+                                        } else {
+                                            colors.foreground
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (keyDraft.isNotBlank()) {
+                                GhostIconButton(
+                                    Icons.Filled.Close,
+                                    "Clear key",
+                                    size = 34,
+                                    onClick = {
+                                        keyDraft = ""
+                                        vm.updateSettings { it.copy(geminiKey = "") }
+                                    },
+                                )
+                            }
                         }
                         if (Providers.needsBaseUrl(settings.provider)) {
                             Spacer(Modifier.height(8.dp))
@@ -321,12 +408,8 @@ fun SettingsScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlineButton("Save key") {
-                                vm.updateSettings { it.copy(geminiKey = key.cleanCredential()) }
-                                testResult = "Saved."
-                            }
                             OutlineButton("Test") {
-                                vm.updateSettings { it.copy(geminiKey = key.cleanCredential()) }
+                                saveKey()
                                 scope.launch {
                                     testResult = "Testing…"
                                     vm.testProvider { result -> testResult = result }
@@ -368,11 +451,11 @@ fun SettingsScreen(
                             favoriteProviders = settings.favoriteProviders,
                             baseUrlOf = vm::providerBaseUrl,
                             onSelect = { id ->
-                                keepKeyDraft()
+                                saveKey()
                                 vm.setProvider(id)
                             },
                             onCreate = {
-                                keepKeyDraft()
+                                saveKey()
                                 vm.createCustomEndpoint()
                             },
                             onRename = vm::renameCustomEndpoint,
@@ -801,31 +884,6 @@ fun SettingsScreen(
             onDismiss = { showInstructionProfiles = false },
         )
     }
-    if (showUnsaved) {
-        AlertDialog(
-            onDismissRequest = { showUnsaved = false },
-            title = { Text("Unsaved changes", style = LemonType.heading) },
-            text = {
-                Column {
-                    Text("Leaving Settings discards:", style = LemonType.small, color = colors.foreground)
-                    if (unsavedKey) {
-                        Text("· the API key you typed", style = LemonType.small, color = colors.mutedForeground)
-                    }
-
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showUnsaved = false
-                    onBack()
-                }) { Text("Discard", color = colors.destructive) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showUnsaved = false }) { Text("Keep editing") }
-            },
-            containerColor = colors.popover,
-        )
-    }
 }
 
 private enum class SettingsTab(val label: String) {
@@ -835,6 +893,44 @@ private enum class SettingsTab(val label: String) {
     TRANSLATION("Translation"),
     TYPESETTING("Fonts"),
     ABOUT("About"),
+}
+
+/**
+ * What the API key field shows when it does not have focus: a few characters
+ * from each end, never the whole key. A short value is all bullets, because
+ * showing both ends of it would be showing it.
+ */
+private fun keyIndicator(key: String): String {
+    val clean = key.cleanCredential()
+    if (clean.length <= 10) return "•".repeat(clean.length.coerceAtMost(10))
+    return clean.take(4) + "…" + clean.takeLast(4)
+}
+
+/**
+ * The platform selection menu with Copy and Cut removed. The API key field can
+ * be pasted into and typed, but its contents cannot be copied out, even while
+ * it is focused; Select all and Paste stay because they do not reveal the key.
+ */
+private class NoCopyToolbar(private val delegate: TextToolbar) : TextToolbar {
+    override val status: TextToolbarStatus get() = delegate.status
+
+    override fun showMenu(
+        rect: Rect,
+        onCopyRequested: (() -> Unit)?,
+        onPasteRequested: (() -> Unit)?,
+        onCutRequested: (() -> Unit)?,
+        onSelectAllRequested: (() -> Unit)?,
+    ) {
+        delegate.showMenu(
+            rect = rect,
+            onCopyRequested = null,
+            onPasteRequested = onPasteRequested,
+            onCutRequested = null,
+            onSelectAllRequested = onSelectAllRequested,
+        )
+    }
+
+    override fun hide() = delegate.hide()
 }
 
 /** Readable floors offered for auto-fit, in page pixels. */

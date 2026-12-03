@@ -157,7 +157,8 @@ per-layer font, colour, outline, alignment and writing direction.
   more cores, detection may briefly open four runners (eight threads) to run the
   page's passes in parallel; OCR and inpainting keep the chosen count.
 - **Settings → Fonts**: default colour, border and width for new text - including
-  layers detection creates - and a minimum font size (Auto, or 10-96 px).
+  layers detection creates - and a minimum font size (20 px by default; Auto,
+  or 10-96 px).
   New OCR and translated text below it gets a larger frame once, which may
   extend past the page rather than leave the lettering overflowing its box; no
   size is pinned, and *Apply minimum font size* does the same for the whole
@@ -272,6 +273,13 @@ the background; undo keeps the last 100 edits of the session.
 - On Android 13+, allow notifications: the processing notification is how a
   long run is kept alive in the background and how its progress is shown.
 - An API key for the translation service, entered once in Settings → Provider.
+  **The key is never shown whole:** while you edit it the field is bullets, and
+  when you leave it the field shows the first and last four characters
+  (`AIza…GHIJ`) as plain text that cannot be selected or copied; even the
+  editable field's selection menu has no Copy or Cut, so the key cannot be
+  taken out of the screen. It saves itself
+  when the field loses focus and when you switch tabs, providers or leave
+  Settings; the X beside it clears the stored key at once.
   Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI, Together,
   OpenCode Go, DeepL and
   a custom OpenAI-compatible endpoint are built in. The

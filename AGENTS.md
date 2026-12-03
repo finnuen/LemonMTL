@@ -1480,7 +1480,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   default CC Wild Words Lower), colour and border; `withDefaults` is applied only
   where *new* text is made (`Pipeline.detect`, `vm.addTextLayer`), never to an
   existing layer. `minFontSize` is the value the Settings → Fonts action applies
-  once (0 = the engine's 9 px); it is no longer a floor in the renderer. Since
+  once (0 = the engine's 9 px); it is no longer a floor in the renderer. The
+  default is 20 px for an install that has never set it; an explicit Auto (0) or
+  another size is kept. Since
   1.93 a layer has
   its own `Typography.sizeOverride`, serialized as `minSize`: 0 means auto-fit,
   above 0 it is the exact size the layer is drawn at, and the size control also
@@ -1649,16 +1651,30 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   flushes it in `shutdown`/`onCleared`), and a settings change never pushes an
   undo snapshot: typing in the instructions field would otherwise fill the undo
   stack with the project.
-- **A draft asks before it is thrown away.** The provider's API key and the
-  instructions are drafts until their Save button is pressed, so they live at
-  the `SettingsScreen` level rather than inside a tab: switching tabs keeps
-  them, and leaving Settings (the back arrow or system Back) shows *Unsaved
-  changes* naming what would be lost, with Discard and Keep editing. The
-  screen owns Back while it is open (`LemonApp` disables its own handler), and
-  a switch keeps what is on screen: another instructions profile writes the
-  draft into the active profile first, and another provider writes the key
-  draft into the provider it was typed for. Everything else in Settings is
-  written as it changes and does not ask.
+- **Nothing in Settings is a draft to discard.** The instructions save
+  themselves, and the API key saves when its field loses focus, when the tab or
+  provider changes, and when Settings is left (the back arrow or system Back
+  calls `saveKey()` first). So there is no *Save key*, no *Unsaved changes*
+  dialog, and the screen still owns Back while it is open (`LemonApp` disables
+  its own handler). An instructions profile switch writes the draft into the
+  active profile first, and a provider switch saves the key into the provider it
+  was typed for. Everything else in Settings is written as it changes.
+- **The API key is never shown whole, and it cannot be copied out.** The empty
+  field shows the provider's key hint (`AIza…`); a saved key shows the first and
+  last four characters (`AIza…GHIJ`). `SettingsScreen` composes the field in two
+  states: focused, a `PasswordVisualTransformation` field (bullets, editable,
+  keyboard type Password, `ImeAction.Done`); unfocused, a plain `Text` with
+  `keyIndicator(key)`, or bullets when the value is short. The indicator is a
+  `Text` in a clickable row, not a text field, so there is no selection or
+  copy; tapping it opens the field. The focused field is wrapped in
+  `NoCopyToolbar`, a `TextToolbar` that passes `onCopyRequested = null` and
+  `onCutRequested = null` to the platform menu (Paste and Select all stay), so
+  the key cannot be copied even while it is edited. The `X` beside it
+  (`Icons.Filled.Close`) clears the stored key immediately — do not put the
+  Show/Hide eye back, it was removed on request. The field saves when it loses
+  focus, and the screen's background has a `detectTapGestures` that clears focus
+  (controls consume their own presses, so a button tap does not blur), while
+  the tab, provider and Back paths call `saveKey()` directly.
 - **Settings draws over the screen, it does not replace it.** `LemonApp` keeps
   the editor (or the project list) composed and draws `SettingsScreen` on top
   with `fillMaxSize`, so an open inline editor, its draft, the canvas zoom and

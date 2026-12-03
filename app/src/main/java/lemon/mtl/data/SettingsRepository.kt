@@ -403,9 +403,9 @@ class SettingsRepository(context: Context) {
         get() = prefs.getFloat("default_border_width", 4f)
         set(value) = prefs.edit().putFloat("default_border_width", value).apply()
 
-    /** 0 means Auto: the engine's built-in 9 px floor. */
+    /** 0 means Auto: the engine's built-in 9 px floor. The default is 20. */
     var minFontSize: Float
-        get() = prefs.getFloat("min_font_size", 0f)
+        get() = prefs.getFloat("min_font_size", 20f)
         set(value) = prefs.edit().putFloat("min_font_size", value).apply()
 
     /** Outline every textbox on the canvas, without selecting it first. */

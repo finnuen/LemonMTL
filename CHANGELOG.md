@@ -188,10 +188,18 @@ and later removed is simply not here. The commit history has the detail.
   it is the project's disk; *Lemon MTL project* exports can carry the same
   history (*Include undo history*), so an imported zip comes with its arrows,
   and a page-scope zip carries only those pages' steps.
-- **An unsaved key asks first** - the API key is the one draft that prompts
-  when you leave Settings, and switching tabs or providers keeps it. The
-  instructions save themselves, and a half-typed translation is written before
-  the project closes, so closing from the drawer keeps the last line.
+- **The API key saves itself and stays hidden** - the field shows bullets while
+  you edit it and a first/last indicator (`AIza…GHIJ`) when you leave it;
+  nothing peeks at the whole key, the indicator is plain text, and even the
+  editable field's selection menu has no Copy or Cut, so the key cannot be taken
+  out of the screen. It saves when the field loses focus (a tap on empty space
+  or the keyboard's Done), when the tab or provider changes and when Settings is
+  left, so there is no Save button; the X beside it clears the stored key at
+  once. A half-typed translation is written
+  before the project closes, so closing from the drawer keeps the last line.
+- **The minimum font size starts at 20 px** - a fresh install (or one that never
+  touched the setting) applies at least 20 px instead of Auto; an explicit Auto
+  or another size is kept.
 - **Ticks everywhere** - pages, projects and text boxes are ticked, *Select…*
   takes all, none or a range, and the delete button deletes what is ticked after
   asking.
