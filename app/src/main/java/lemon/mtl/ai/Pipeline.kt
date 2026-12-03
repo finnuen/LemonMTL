@@ -21,6 +21,7 @@ import lemon.mtl.model.Stage
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.WritingMode
 import lemon.mtl.model.withDefaults
+import lemon.mtl.render.TextFit
 import kotlin.math.abs
 
 /**
@@ -498,7 +499,9 @@ class Pipeline(
         })
         val maskName = saveMask(projectId, page.id, result.mask)
         // Sampled ink can be grey or half-tone; the app defaults replace it for
-        // new text unless the user turned them off.
+        // new text unless the user turned them off. The global minimum is not
+        // applied here: the text is still blank, so it is applied once OCR or
+        // translation fills it (see applyMinimumOnce).
         val defaults = settings.textDefaults()
         val texts = result.texts.map { it.copy(typography = it.typography.withDefaults(defaults)) }
         return page.copy(
@@ -641,9 +644,27 @@ class Pipeline(
             updated[layer.id] = layer.copy(source = text, translation = "", direction = direction)
         }
         onProgress(1f, "Read ${page.label} (${targets.size} boxes)")
-        return page.copy(
+        val result = page.copy(
             text = page.text.map { updated[it.id] ?: it },
             status = PageStatus.READ,
+        )
+        // The text now exists, so the global minimum can be applied once to a
+        // box that would otherwise be too small, and an exact size from a
+        // previous edit can be fitted to its real box.
+        val withMinimum = TextFit.applyMinimumOnce(
+            context,
+            result,
+            settings.minFontSize,
+            settings.fonts(),
+            settings.textDefaults(),
+            updated.keys,
+        )
+        return TextFit.ensureExactBoxes(
+            context,
+            withMinimum,
+            settings.fonts(),
+            settings.textDefaults(),
+            updated.keys,
         )
     }
 
@@ -831,7 +852,24 @@ class Pipeline(
         // whose request failed stays unfinished so the resume picks it up.
         updated = updated.copy(
             pages = updated.pages.map { page ->
-                if (page.id in translated) page.copy(status = PageStatus.TRANSLATED) else page
+                if (page.id in translated) {
+                    val withMinimum = TextFit.applyMinimumOnce(
+                        context,
+                        page,
+                        settings.minFontSize,
+                        settings.fonts(),
+                        settings.textDefaults(),
+                    )
+                    val fitted = TextFit.ensureExactBoxes(
+                        context,
+                        withMinimum,
+                        settings.fonts(),
+                        settings.textDefaults(),
+                    )
+                    fitted.copy(status = PageStatus.TRANSLATED)
+                } else {
+                    page
+                }
             },
         )
         onProgress(

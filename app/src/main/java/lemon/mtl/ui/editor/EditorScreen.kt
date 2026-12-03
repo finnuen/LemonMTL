@@ -505,6 +505,7 @@ fun EditorScreen(
                         onStroke = { stroke ->
                             vm.updateTypography { it.copy(strokeWidth = stroke) }
                         },
+                        onFontSizeStep = vm::stepFontSize,
                         onFontSizeCommit = vm::setFontSize,
                         viewport = viewport,
                     )

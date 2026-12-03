@@ -62,8 +62,10 @@ per-layer font, colour, outline, alignment and writing direction.
   Selecting a box also swaps the bottom tool row for a size bar — outline
   width (1 point a tap) and font size (4 points a tap; the field shows the
   actual size, changing it resizes the box up or down to fit that size, and 0
-  returns to Auto) —
-  with the zoom control kept at the right. The
+  returns to Auto). With several boxes selected, each steps from its own size —
+  20 → 24, 24 → 28 — and an exact size grows its box after a longer translation
+  or a wider face.
+  The zoom control stays at the right. The
   canvas zooms the box above the chat-style input that sits on the keyboard;
   Done is at the right of the field, Enter starts a new row, and the view
   returns to what you had when you finish. While the card is open the box can
@@ -148,9 +150,10 @@ per-layer font, colour, outline, alignment and writing direction.
   more cores, detection may briefly open four runners (eight threads) to run the
   page's passes in parallel; OCR and inpainting keep the chosen count.
 - **Settings → Fonts**: default colour, border and width for new text - including
-  layers detection creates - and a minimum font size (Auto, or 10-96 px) that
-  *Apply minimum font size* raises smaller boxes to once, growing their frames.
-  It is not a permanent floor. The defaults are a starting point; any layer can
+  layers detection creates - and a minimum font size (Auto, or 10-96 px).
+  OCR and translated text below it are raised to it once, and *Apply minimum
+  font size* does the same for the whole project, growing their frames. It is
+  not a permanent floor. The defaults are a starting point; any layer can
   change them in
   Properties. The **Custom fonts** card at the bottom manages your imported
   `.ttf`/`.otf` faces and their stars; the full Hugging Face library is browsed

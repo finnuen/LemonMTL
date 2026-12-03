@@ -112,6 +112,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `domain/` | pure Kotlin: `BoxMath`, `Frames`, `FontSteps` (the font-size 4-point step), `LayerEdits`, `Selection`, `History`, `StageMerge` (what a stage may overwrite), `Untitled` (the import counter) |
 | `vm/RunSession.kt` | a run's plans, stage flags and per-stage finished keys |
 | `render/PageRenderer.kt` | artwork + cleanup + text into one bitmap |
+| `render/TextFit.kt` | exact-size box fitting, the one-time minimum application and the grow-to-fit rule |
 | `render/TextLayoutEngine.kt` | wrap and binary-search the font size; the engine's 9 px readability floor |
 | `ai/` | detection, OCR, inpainting, `Provider`/`Translation` and the three translator clients, `Pipeline` |
 | `ai/TextMaskModel.kt` | `comic-text-mask` on ONNX Runtime: one 384 px letterboxed crop per text box, thresholded into the page mask |
@@ -644,7 +645,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   second round. *Close Lemon MTL*, a swipe from Recents and an OS kill all
   leave it in place. A restored run gets
   a Paused row in the strip too, and `resumeRun` reuses that row instead of
-  adding a second one. `UiState.runIndicators`
+  adding a second one. **A resumed row must not be removed by the old failure
+  timer.** `finishActivity` schedules a 6 s removal; `resumeRun` calls
+  `reviveActivity`, which cancels that timer and resets a FAILED entry (progress,
+  detail, start time) while a paused entry keeps its progress. The delayed
+  removal also only drops DONE/FAILED/STOPPED entries, so a line revived to
+  RUNNING/QUEUED is safe even if the timer already fired. `UiState.runIndicators`
   feeds the row suffix and `runStatus` the
   wide run bar; a text box-scope run is short and not logged.
 - **Selected text box scope.** `Scope.SELECTED_TEXT` runs the selected stages on
@@ -1078,6 +1084,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   shows the stored value, where 0 means auto; that is what
   `NumberField.displayValue` is for. The steps go through `domain/FontSteps`,
   rounding away from the current size to a whole number: 25.5 -> 30, 30 -> 34.
+  **The steps are per box:** with several selected, each steps from its own
+  actual size (20 -> 24, 24 -> 28), not from the primary's next value; a typed
+  value or a preset is still absolute.
   **Changing the size resizes the box.** `vm.setFontSize` binary-searches a
   scaled frame from 0.02x to the page's limit, takes the **smallest** frame
   whose natural fit reaches the target, and pins `autoFrame = false`; the exact
@@ -1438,11 +1447,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   its own `Typography.sizeOverride`, serialized as `minSize`: 0 means auto-fit,
   above 0 it is the exact size the layer is drawn at, and the size control also
   resizes the frame to fit it. The global `minFontSize` is **no longer a
-  render-time floor**: the renderer uses only the engine's 9 px, and Settings →
-  Fonts applies the setting once through *Apply minimum font size*, which raises
-  boxes below it and grows their frames. The Properties/selection-bar control
-  writes the exact size with `autoFit = true`; a legacy fixed layer
-  (`autoFit = false`) keeps its `size` until edited, and 0 returns it to auto.
+  render-time floor**: the renderer uses only the engine's 9 px, and after OCR
+  and after translation `TextFit.applyMinimumOnce` raises auto-fit boxes whose
+  text would draw below it once (larger auto boxes are left alone); Settings →
+  Fonts *Apply minimum font size* does the same for the whole project once.
+  **Exact sizes never overflow:** `TextFit.ensureExactBoxes` grows a box after a
+  longer translation, a wider face, a rotation or a manual shrink, so a fixed
+  size is always fitted. The Properties/selection-bar control writes the exact
+  size with `autoFit = true`; a legacy fixed layer (`autoFit = false`) keeps its
+  `size` until edited (and is also grown to fit), and 0 returns it to auto.
 - **Translation providers.** `ai/Provider.kt` lists the shipped services and
   `ai/Providers.kt` the ids beyond them; `Translation.create` builds
   `GeminiTranslator` (native API), `ChatTranslator` (every OpenAI-compatible

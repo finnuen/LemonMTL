@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import lemon.mtl.domain.FontSteps
 import lemon.mtl.model.Typography
 import lemon.mtl.ui.components.ColorRow
 import lemon.mtl.ui.components.NumberField
@@ -264,7 +263,9 @@ fun TextSizeBar(
     /** The size the box is drawn at; follows the fit and the box in real time. */
     effectiveSize: Float,
     onStroke: (Float) -> Unit,
-    /** Step, Done or focus loss: set the exact size and resize the box to it. */
+    /** +1 or -1: step each selected box from its own size. */
+    onFontSizeStep: (Int) -> Unit,
+    /** A typed value, Done or focus loss: set this exact size on the selection. */
     onFontSizeCommit: (Float) -> Unit,
     viewport: CanvasViewport,
     modifier: Modifier = Modifier,
@@ -318,7 +319,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onFontSizeCommit(FontSteps.down(effectiveSize)) }
+            ) { onFontSizeStep(-1) }
             NumberField(
                 value = size,
                 displayValue = effectiveSize,
@@ -337,7 +338,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onFontSizeCommit(FontSteps.up(effectiveSize)) }
+            ) { onFontSizeStep(1) }
         }
 
         Spacer(Modifier.width(10.dp))

@@ -41,6 +41,7 @@ import lemon.mtl.data.StrokePainter
 import lemon.mtl.data.UpdateChecker
 import lemon.mtl.data.UpdateResult
 import lemon.mtl.data.UpdateState
+import lemon.mtl.domain.FontSteps
 import lemon.mtl.domain.History
 import lemon.mtl.domain.HistoryEntry
 import lemon.mtl.domain.HistorySnapshot
@@ -75,6 +76,7 @@ import lemon.mtl.model.newId
 import lemon.mtl.model.withDefaults
 import lemon.mtl.render.FontProvider
 import lemon.mtl.render.PageRenderer
+import lemon.mtl.render.TextFit
 import lemon.mtl.service.AppVisibility
 import lemon.mtl.service.CompletionSound
 import lemon.mtl.service.ProcessingService
@@ -1729,7 +1731,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Free rotation with 90° snap points, committed when the grip is released. */
     fun rotateLayer(layerId: String, angle: Float) {
-        mutateActivePage { LayerEdits.rotate(it, layerId, angle) }
+        val app = getApplication<Application>()
+        val fonts = settings.fonts()
+        val defaults = settings.textDefaults()
+        mutateActivePage { page ->
+            val rotated = LayerEdits.rotate(page, layerId, angle)
+            TextFit.ensureExactBoxes(app, rotated, fonts, defaults, setOf(layerId))
+        }
         saveNow()
     }
 
@@ -1737,7 +1745,19 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Grip drag: sets the layer's frame outright. */
     fun resizeLayerBox(layerId: String, box: Box, commit: Boolean = true) {
-        mutateActivePage(live = !commit) { LayerEdits.resize(it, layerId, box) }
+        val app = getApplication<Application>()
+        val fonts = settings.fonts()
+        val defaults = settings.textDefaults()
+        mutateActivePage(live = !commit) { page ->
+            val resized = LayerEdits.resize(page, layerId, box)
+            if (commit) {
+                // An exact size may not fit a box the user just shrank; grow it
+                // back rather than let the text overflow.
+                TextFit.ensureExactBoxes(app, resized, fonts, defaults, setOf(layerId))
+            } else {
+                resized
+            }
+        }
         if (commit) saveNow()
     }
 
@@ -1791,7 +1811,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (layer.translation.ifBlank { layer.source }.isBlank()) return@map layer
                     val actual = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
                     if (actual >= target - 0.05f) return@map layer
-                    val box = boxForFontSize(app, page, layer, maxOf(target, 10f), fonts, defaults)
+                    val box = TextFit.boxForSize(app, page, layer, maxOf(target, 10f), fonts, defaults)
                     raised++
                     if (box == null) {
                         layer.copy(typography = layer.typography.copy(autoFit = true, sizeOverride = target))
@@ -1834,10 +1854,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** One `mutateProject` over every layer's typography, so one undo step. */
     private fun rewriteTypography(transform: (Typography) -> Typography) {
+        val app = getApplication<Application>()
+        val fonts = settings.fonts()
+        val defaults = settings.textDefaults()
         mutateProject { current ->
             current.copy(
                 pages = current.pages.map { page ->
-                    page.copy(text = page.text.map { layer -> layer.copy(typography = transform(layer.typography)) })
+                    val updated = page.copy(
+                        text = page.text.map { layer ->
+                            layer.copy(typography = transform(layer.typography))
+                        },
+                    )
+                    // A new face or a thicker outline can make exact sizes
+                    // overflow; grow those boxes in the same undo step.
+                    TextFit.ensureExactBoxes(app, updated, fonts, defaults)
                 },
             )
         }
@@ -1876,7 +1906,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val now = System.currentTimeMillis()
         val coalesce = now - lastTypographyUndo < 900
         lastTypographyUndo = now
-        mutateActivePage(live = coalesce) { LayerEdits.typography(it, ids, transform) }
+        val app = getApplication<Application>()
+        val fonts = settings.fonts()
+        val defaults = settings.textDefaults()
+        mutateActivePage(live = coalesce) { page ->
+            val updated = LayerEdits.typography(page, ids, transform)
+            // A wider face or a writing-direction change can make an exact
+            // size overflow; keep the no-overflow rule here too.
+            TextFit.ensureExactBoxes(app, updated, fonts, defaults, ids)
+        }
         ensurePageFonts()
     }
 
@@ -1910,7 +1948,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 if (layer.id !in ids) continue
                 val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
                 if (kotlin.math.abs(exact - current) < 0.2f) continue
-                boxForFontSize(app, page, layer, boxTarget, fonts, defaults)
+                TextFit.boxForSize(app, page, layer, boxTarget, fonts, defaults)
                     ?.let { boxes[layer.id] = it }
             }
         }
@@ -1938,81 +1976,56 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * The smallest frame whose natural auto-fit reaches [target] for [layer].
-     *
-     * The frame is scaled about its centre, keeping its shape and a balloon's
-     * inner rectangle, and the search covers shrinking and growing. "Smallest
-     * frame that fits the size" is the point: the exact per-box size can then
-     * be drawn without overflowing. A binary search handles the line-break
-     * jumps a single ratio would overshoot, and the page bounds cap how far a
-     * box can grow. The probe clears the exact size so the natural fit is
-     * measured. Returns null when there is no text, or the frame would barely
-     * change.
+     * Steps every selected box from its own actual size, so 20 -> 24 and
+     * 24 -> 28 rather than flattening both to the primary's next value. The
+     * step buttons use this; a typed value still sets every box to the same
+     * absolute size.
      */
-    private fun boxForFontSize(
-        context: android.content.Context,
-        page: Page,
-        layer: TextLayer,
-        target: Float,
-        fonts: List<String>,
-        defaults: TextDefaults,
-    ): Box? {
-        if (layer.translation.ifBlank { layer.source }.isBlank()) return null
-        val base = PageRenderer.frameFor(layer, page)
-        val maxScale = minOf(
-            20f,
-            maxOf(
-                1f,
-                minOf(
-                    page.width.toFloat() / base.width.coerceAtLeast(1f),
-                    page.height.toFloat() / base.height.coerceAtLeast(1f),
-                ),
-            ),
-        )
-        fun frameAt(scale: Float): Box {
-            val width = (base.width * scale).coerceAtLeast(8f)
-            val height = (base.height * scale).coerceAtLeast(8f)
-            return Box(
-                base.centerX - width / 2f,
-                base.centerY - height / 2f,
-                base.centerX + width / 2f,
-                base.centerY + height / 2f,
-            ).clampTo(page.width, page.height)
-        }
-        fun naturalFit(scale: Float): Float {
-            val probe = layer.copy(
-                box = frameAt(scale),
-                autoFrame = false,
-                typography = layer.typography.copy(autoFit = true, sizeOverride = 0f),
-            )
-            return PageRenderer.fittedFontSize(context, page, probe, fonts, defaults)
-        }
-        val result = if (naturalFit(maxScale) < target) {
-            // The page cannot hold a box large enough for this size; the exact
-            // size is the last word and the text overflows the largest frame.
-            frameAt(maxScale)
-        } else {
-            var low = 0.02f
-            var high = maxScale
-            var best = high
-            repeat(12) {
-                val mid = (low + high) / 2f
-                if (naturalFit(mid) >= target) {
-                    best = mid
-                    high = mid
-                } else {
-                    low = mid
-                }
+    fun stepFontSize(direction: Int) {
+        val ids = _state.value.selectedTexts
+        val page = _state.value.page ?: return
+        if (ids.isEmpty()) return
+        val app = getApplication<Application>()
+        val fonts = settings.fonts()
+        val defaults = settings.textDefaults()
+        val sizes = HashMap<String, Float>()
+        val boxes = HashMap<String, Box>()
+        for (layer in page.text) {
+            if (layer.id !in ids) continue
+            val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
+            val next = if (direction > 0) FontSteps.up(current) else FontSteps.down(current)
+            val exact = if (next > 0f) maxOf(next, 9f) else 0f
+            sizes[layer.id] = exact
+            if (exact > 0f && kotlin.math.abs(exact - current) >= 0.2f) {
+                TextFit.boxForSize(
+                    app,
+                    page,
+                    layer,
+                    maxOf(exact, 10f),
+                    fonts,
+                    defaults,
+                )?.let { boxes[layer.id] = it }
             }
-            frameAt(best)
         }
-        return if (kotlin.math.abs(result.width - base.width) < 0.5f &&
-            kotlin.math.abs(result.height - base.height) < 0.5f
-        ) {
-            null
-        } else {
-            result
+        if (sizes.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val coalesce = now - lastTypographyUndo < 900
+        lastTypographyUndo = now
+        mutateActivePage(live = coalesce) { currentPage ->
+            currentPage.copy(
+                text = currentPage.text.map { layer ->
+                    val exact = sizes[layer.id] ?: return@map layer
+                    val typography = layer.typography.copy(autoFit = true, sizeOverride = exact)
+                    val box = boxes[layer.id]
+                    if (box == null) {
+                        layer.copy(typography = typography)
+                    } else {
+                        layer.copy(box = box, autoFrame = false, typography = typography)
+                    }
+                },
+            )
         }
+        ensurePageFonts()
     }
 
     /**
@@ -2086,7 +2099,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun setTranslationOnPage(pageId: String, layerId: String, text: String) {
         val page = _state.value.project?.pages?.firstOrNull { it.id == pageId } ?: return
         if (page.text.firstOrNull { it.id == layerId }?.translation == text) return
-        mutatePage(pageId) { LayerEdits.setTranslation(it, layerId, text) }
+        val app = getApplication<Application>()
+        val fonts = settings.fonts()
+        val defaults = settings.textDefaults()
+        mutatePage(pageId) { current ->
+            val updated = LayerEdits.setTranslation(current, layerId, text)
+            // A longer translation must grow the exact-size box, not spill out
+            // of it.
+            TextFit.ensureExactBoxes(app, updated, fonts, defaults, setOf(layerId))
+        }
         saveNow()
     }
 
@@ -2591,7 +2612,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (session.stopped) return@withLock
                     session.paused = false
                     activeSessionId = session.id
-                    updateEntryState(session.id, ActivityState.RUNNING)
+                    reviveActivity(session.id, ActivityState.RUNNING)
                     publishRuns()
                 }
             }
@@ -2606,7 +2627,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             pausable = true,
         )
         if (_state.value.activity.any { it.id == session.id }) {
-            updateEntryState(session.id, entry.state)
+            reviveActivity(session.id, entry.state)
         } else {
             addActivity(entry)
         }
@@ -3547,16 +3568,56 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Pending 6 s removals, so a resumed entry cannot be removed mid-run. */
+    private val activityDismissals = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    /**
+     * Puts a finished entry back to work. The failure's delayed removal is
+     * cancelled, and a terminal entry restarts from zero; a paused one keeps
+     * the progress it already had.
+     */
+    private fun reviveActivity(id: String, state: ActivityState) {
+        activityDismissals.remove(id)?.cancel()
+        val now = System.currentTimeMillis()
+        updateActivity(id) { entry ->
+            if (entry.state == ActivityState.FAILED ||
+                entry.state == ActivityState.DONE ||
+                entry.state == ActivityState.STOPPED
+            ) {
+                entry.copy(
+                    state = state,
+                    detail = "",
+                    progress = 0f,
+                    startedAt = now,
+                    durationMs = 0L,
+                )
+            } else {
+                entry.copy(state = state, detail = "")
+            }
+        }
+    }
+
     private fun finishActivity(id: String, state: ActivityState, detail: String) {
         updateActivity(id) {
             it.copy(state = state, detail = detail, durationMs = System.currentTimeMillis() - it.startedAt, progress = 1f)
         }
-        viewModelScope.launch {
+        activityDismissals.remove(id)?.cancel()
+        val job = viewModelScope.launch {
             delay(6000)
+            // A line revived by Resume is RUNNING/QUEUED again; the old failure
+            // timer must not take the bar away from the run it came back from.
             _state.update { current ->
-                current.copy(activity = current.activity.filterNot { it.id == id })
+                current.copy(
+                    activity = current.activity.filterNot {
+                        it.id == id && (it.state == ActivityState.DONE ||
+                            it.state == ActivityState.FAILED ||
+                            it.state == ActivityState.STOPPED)
+                    },
+                )
             }
+            activityDismissals.remove(id)
         }
+        activityDismissals[id] = job
     }
 
     /**
@@ -3570,6 +3631,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissActivity(id: String) {
+        activityDismissals.remove(id)?.cancel()
         _state.update { state -> state.copy(activity = state.activity.filterNot { it.id == id }) }
     }
 

@@ -94,8 +94,10 @@ and later removed is simply not here. The commit history has the detail.
 - **Font size, and the box follows it** - the size control stores an actual
   size; changing it grows or shrinks the box to fit the lettering, so a larger
   value no longer overflows the frame and a smaller one no longer needs a grip
-  drag. 0 returns to auto-fit. The readout follows the drawn size in real time,
-  decimals included.
+  drag. With several boxes selected, +4 steps each from its own size (20 -> 24,
+  24 -> 28). An exact size also grows its box after a longer translation or a
+  wider face, so it cannot overflow. 0 returns to auto-fit; the readout follows
+  the drawn size in real time, decimals included.
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
@@ -138,8 +140,10 @@ and later removed is simply not here. The commit history has the detail.
 - **Copy and paste inside both text fields** - source and translation each
   carry paste and copy at the field's right edge, so text moves in and out
   without selecting it first.
-- **The global minimum font size is applied once** - Settings → Fonts →
-  *Apply minimum font size* raises boxes below it and grows their frames; it is
+- **The global minimum font size is applied once** - after OCR and after
+  translation, boxes whose text would draw below it are raised to it and their
+  frames grow; boxes that already fit larger stay on auto-fit. Settings → Fonts
+  → *Apply minimum font size* does the same for the whole project once. It is
   not a permanent floor, so every box keeps the exact size it was given.
 - **Outline width and font size from the canvas** - the bar shown with a
   text box selected carries both: outline steps a point a tap, font size four
@@ -213,6 +217,9 @@ and later removed is simply not here. The commit history has the detail.
 - **A failed run resumes where it stopped** - a translation that dies partway
   leaves the run paused instead of throwing it away, and Resume sends only the
   pages whose translation is still missing, not the ones already saved.
+- **Resume keeps its activity row** - the old failure line's 6-second removal is
+  cancelled when the run is resumed, so the strip shows the run it came back to
+  instead of disappearing.
 - **Run saves the instructions first** - a guidance draft typed in the run sheet
   is written before the first request, so the page cannot go out with the
   previous text.
