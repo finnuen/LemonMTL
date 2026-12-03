@@ -141,6 +141,12 @@ fun EditorScreen(
     fun finishEdit() {
         if (editingId == null) return
         commitDraft()
+        // The box has its text now, so it can be cut down to it: the editor was
+        // opened on the roomy detection frame, and the translation does not
+        // need that empty space.
+        val id = editingId
+        val pageId = editingPageId
+        if (id != null && pageId != null) vm.tightenTextOnPage(pageId, setOf(id))
         // Put the viewport back where it was before the zoom-in. The canvas
         // re-centres itself once the IME closes and it grows again.
         editSnapshot?.let { viewport.restore(it) }
@@ -166,6 +172,10 @@ fun EditorScreen(
     fun handOffEdit() {
         if (editingId == null) return
         commitDraft()
+        // The text of the box being left is settled, so it can be cut to it.
+        val id = editingId
+        val pageId = editingPageId
+        if (id != null && pageId != null) vm.tightenTextOnPage(pageId, setOf(id))
         editingId = null
         editingPageId = null
         // The keyboard stays up: the next box's editor opens in the same
@@ -183,10 +193,14 @@ fun EditorScreen(
     }
 
     // The page bar can change the page while the card is open. Commit to the
-    // page the text was typed on; the new page's viewport is left alone.
+    // page the text was typed on and cut the box down to that text; the new
+    // page's viewport is left alone.
     LaunchedEffect(state.activePageId) {
         if (editingId != null && editingPageId != state.activePageId) {
+            val id = editingId
+            val pageId = editingPageId
             commitDraft()
+            if (id != null && pageId != null) vm.tightenTextOnPage(pageId, setOf(id))
             editingId = null
             editingPageId = null
             editSnapshot = null

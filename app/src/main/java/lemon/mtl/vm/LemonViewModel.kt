@@ -1660,20 +1660,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (additive && layerId in selected) selected.remove(layerId) else selected.add(layerId)
         }
         if (selected == before) return
-        // Selection is part of the undo timeline: a tap on the canvas that
-        // deselects is easy to do by accident, and undo should bring it back.
-        _state.value.project?.let { record(HistoryEntry(it, before.toList())) }
-        _state.value = _state.value.copy(selectedTexts = selected)
-        syncHistory()
+        changeSelection(selected, before)
     }
 
     /** Replaces the text selection with [ids]; used by the long-press Select. */
     fun selectTexts(ids: Set<String>) {
         val before = _state.value.selectedTexts
         if (ids == before) return
-        _state.value.project?.let { record(HistoryEntry(it, before.toList())) }
-        _state.value = _state.value.copy(selectedTexts = ids)
-        syncHistory()
+        changeSelection(ids, before)
     }
 
     fun clearSelection() {
@@ -1688,9 +1682,75 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val all = page.text.mapTo(HashSet()) { it.id }
         val next = if (before.containsAll(all)) emptySet<String>() else all
         if (next == before) return
-        _state.value.project?.let { record(HistoryEntry(it, before.toList())) }
-        _state.value = _state.value.copy(selectedTexts = next)
+        changeSelection(next, before)
+    }
+
+    /**
+     * Moves the selection, cutting each box that leaves it down to its text.
+     *
+     * A detection box and a balloon both leave a lot of empty frame around the
+     * lettering; once the box is deselected that space is only in the way, so
+     * it is trimmed. [TextFit.tighten] keeps the alignment edge and the drawn
+     * size, so the text itself does not move or change; a box whose text is
+     * blank, fixed or turned is left as it is.
+     *
+     * Selection and crop are one undo step: undoing a tap that deselected also
+     * puts the old frame back.
+     */
+    private fun changeSelection(next: Set<String>, before: Set<String>) {
+        val project = _state.value.project
+        if (project == null) {
+            _state.value = _state.value.copy(selectedTexts = next)
+            return
+        }
+        // Selection is part of the undo timeline: a tap on the canvas that
+        // deselects is easy to do by accident, and undo should bring it back.
+        record(HistoryEntry(project, before.toList()))
+        val leaving = before - next
+        val page = _state.value.page
+        val tight = if (leaving.isEmpty() || page == null) {
+            project
+        } else {
+            val app = getApplication<Application>()
+            val cropped = TextFit.tighten(
+                app,
+                page,
+                leaving,
+                settings.fonts(),
+                settings.textDefaults(),
+            )
+            if (cropped == page) {
+                project
+            } else {
+                project.copy(pages = project.pages.map { if (it.id == page.id) cropped else it })
+            }
+        }
+        _state.value = _state.value.copy(project = tight, selectedTexts = next)
         syncHistory()
+        if (tight !== project) scheduleSave(tight)
+    }
+
+    /**
+     * Cuts a box down to the text it shows, after its translation was put in.
+     *
+     * The inline editor closes when the user is done typing; the box it was
+     * zoomed into should then be the text's own size, not the roomy detection
+     * frame. This is the same crop a deselect does, as its own undo step, and
+     * it does nothing when the box is already tight.
+     */
+    fun tightenTextOnPage(pageId: String, ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val page = _state.value.project?.pages?.firstOrNull { it.id == pageId } ?: return
+        val app = getApplication<Application>()
+        val cropped = TextFit.tighten(
+            app,
+            page,
+            ids,
+            settings.fonts(),
+            settings.textDefaults(),
+        )
+        if (cropped == page) return
+        mutatePage(pageId) { cropped }
     }
 
     /** Ticks every page in the rail; when all are ticked, clears them. */

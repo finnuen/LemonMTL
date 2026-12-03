@@ -183,6 +183,128 @@ object PageRenderer {
             .layout.fontSize
     }
 
+    /**
+     * The smallest frame that draws this layer's text exactly as it is now, or
+     * null when the box cannot be cropped.
+     *
+     * The frame is trimmed to the lines or columns the renderer drew. The edge
+     * the alignment anchors stays put, and so does the vertical centre of a
+     * block (the top of a column), so no glyph moves: only the empty space
+     * around the text is removed. Auto-fit's largest size is capped by the
+     * frame's width (the height for columns), so a short narrow line gets that
+     * much room and the result is checked against [fittedFontSize]; a crop
+     * that would pick another size is refused.
+     *
+     * A turned layer and Latin set vertically (laid out in a transposed frame
+     * and then rotated) are left alone: their text is positioned from the
+     * box's own axes, so trimming would move it.
+     */
+    fun tightFrame(
+        context: Context,
+        page: Page,
+        layer: TextLayer,
+        fontStack: List<String>,
+        defaults: TextDefaults,
+    ): Box? {
+        val text = layer.text
+        if (text.isBlank()) return null
+        if (!layer.typography.autoFit) return null
+        if (layer.angle != 0f) return null
+        val frame = frameFor(layer, page)
+        if (frame.width <= 2f || frame.height <= 2f) return null
+        val typography = layer.typography
+        val vertical = TextLayoutEngine.vertical(typography, text, frame)
+        if (vertical && !TextLayoutEngine.isCjk(text)) return null
+        val prepared = prepare(context, layer, frame, text, fontStack, defaults)
+        val layout = prepared.layout
+        // A frame the text already overflows is not a box with empty space in
+        // it; trimming it would move the break points.
+        if (layout.overflow) return null
+        val layoutFrame = prepared.layoutFrame
+        val tight = if (layout.vertical) {
+            val columns = layout.columns
+            val longest = columns.maxOfOrNull { it.length } ?: 0
+            if (longest == 0) return null
+            val width = columns.size * layout.lineHeight
+            val left = when (typography.alignment) {
+                Align.START -> layoutFrame.right - width
+                Align.CENTER -> layoutFrame.centerX - width / 2f
+                Align.END -> layoutFrame.left
+            }
+            // A column is drawn downwards from the top of the layout frame, so
+            // the top stays where it is. The height is the cells the renderer
+            // used (its own descent is not counted, as in the layout), plus a
+            // half pixel so the column split cannot fall to one char less.
+            Box(
+                left,
+                layoutFrame.top,
+                left + width,
+                layoutFrame.top + layout.totalHeight + 0.5f,
+            )
+        } else {
+            val width = layout.maxLineWidth
+            if (width <= 0f) return null
+            val half = layout.totalHeight / 2f
+            // A hair of slack on the free sides: the line breaker calls a word
+            // that is wider than the frame a break, and the trimmed width is
+            // exactly the widest word. The anchor edge does not move, so the
+            // text stays where it is.
+            val pad = 1f
+            val left = when (typography.alignment) {
+                Align.START -> layoutFrame.left
+                Align.CENTER -> layoutFrame.centerX - width / 2f - pad
+                Align.END -> layoutFrame.right - width - pad
+            }
+            val right = when (typography.alignment) {
+                Align.START -> layoutFrame.left + width + pad
+                Align.CENTER -> layoutFrame.centerX + width / 2f + pad
+                Align.END -> layoutFrame.right
+            }
+            Box(left, layoutFrame.centerY - half - pad, right, layoutFrame.centerY + half + pad)
+        }
+        // The renderer insets the frame by the outline width and 2% of its
+        // short side before laying the text out, so the box is that much
+        // larger than the area the text occupies.
+        val stroke = typography.strokeWidth.coerceAtLeast(0f)
+        var box = tight
+        repeat(4) {
+            val edge = stroke + 0.02f * minOf(box.width, box.height).coerceAtLeast(0f)
+            box = Box(tight.left - edge, tight.top - edge, tight.right + edge, tight.bottom + edge)
+        }
+        // Auto-fit's maximum size is the frame's width (its height for
+        // columns). A narrow short line trimmed to itself could be shrunk by
+        // that cap, so the text keeps the room it was drawn with.
+        val fitted = layout.fontSize
+        if (layout.vertical) {
+            if (box.height < fitted) return null
+        } else {
+            val want = fitted * 2f
+            if (box.width < want) {
+                box = when (typography.alignment) {
+                    Align.START -> Box(box.left, box.top, box.left + want, box.bottom)
+                    Align.END -> Box(box.right - want, box.top, box.right, box.bottom)
+                    Align.CENTER -> Box(
+                        box.centerX - want / 2f,
+                        box.top,
+                        box.centerX + want / 2f,
+                        box.bottom,
+                    )
+                }
+            }
+        }
+        // AUTO sets CJK vertically in a tall box and horizontally otherwise; a
+        // crop that changes which one it is would lay the text out again.
+        if (TextLayoutEngine.vertical(typography, text, box) != vertical) return null
+        // The frame must be able to draw the text at the size it is drawn at; a
+        // frame that would make auto-fit choose a smaller one would overflow.
+        // (Auto-fit may reach a hair higher here, which is harmless: the crop
+        // pins the size and the frame is the text's own bounds.)
+        val candidate = layer.copy(box = box, autoFrame = false)
+        val after = fittedFontSize(context, page, candidate, fontStack, defaults)
+        if (after < fitted - 0.1f) return null
+        return box
+    }
+
     /** Draws one layer; returns true when the text had to overflow its frame. */
     fun drawTextLayer(
         canvas: Canvas,

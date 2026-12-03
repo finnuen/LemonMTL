@@ -931,6 +931,22 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   runs after the project is gone and the view model then has no page to write
   to. The drawer is outside the canvas, so opening it does not close the editor
   and the last keystrokes would otherwise be lost.
+- **A box left alone is cut to its text.** When a layer leaves the selection
+  (`changeSelection` in `LemonViewModel`), and when the inline editor closes
+  after a translation (`finishEdit`/`handOffEdit`/the page-change effect), the
+  frame is trimmed to the lines or columns the renderer drew
+  (`PageRenderer.tightFrame`, applied by `TextFit.tighten`). It is a crop only:
+  the alignment edge and the block centre (the top for columns) stay put, so no
+  glyph moves or re-wraps. The box carries the size it was drawn at
+  (`sizeOverride`), because auto-fit in a frame this tight would land a hair
+  below it; a manual resize still clears that and resizes the font, as always.
+  Trimming is refused for a blank box, a legacy fixed size, a turned layer,
+  Latin set vertically (its transposed frame is positioned from the box's own
+  axes), a box the text already overflows, and a crop that would flip AUTO
+  between horizontal and vertical. Selection and crop are one undo step; a
+  second crop of an already tight box changes nothing. The crop is a saved
+  edit, not a drawing rule: do not run it inside `PageRenderer.draw` or an
+  export.
 - **Resize and move.** Gestures live only in `canvas/CanvasGestures.kt`. A grip
   hit on the single selected layer starts `Mode.RESIZE`; only the four
   **corner** grips exist (`gripPoints`, `BoxMath.handleAt`) - the edge

@@ -162,6 +162,55 @@ object TextFit {
     }
 
     /**
+     * Cuts each of [ids] down to the text it shows, when that changes nothing
+     * about the text itself.
+     *
+     * The box a detection or a balloon left around the lettering is usually
+     * roomier than the translation needs. This trims it to the lines or
+     * columns [PageRenderer.tightFrame] measured: the glyphs stay where they
+     * are, at the size they are drawn, and only the empty space goes. A box
+     * that is already tight, has no text, carries a fixed size, or is turned is
+     * left alone, so [page] is returned unchanged when there is nothing to cut.
+     */
+    fun tighten(
+        context: Context,
+        page: Page,
+        ids: Set<String>,
+        fontStack: List<String>,
+        defaults: TextDefaults,
+    ): Page {
+        if (ids.isEmpty()) return page
+        var changed = false
+        val layers = page.text.map { layer ->
+            if (layer.id !in ids) return@map layer
+            val box = PageRenderer.tightFrame(context, page, layer, fontStack, defaults)
+                ?: return@map layer
+            val current = PageRenderer.frameFor(layer, page)
+            // Only a crop: a box whose text overflows it is left as the user
+            // made it, and a box that is already this small is not touched.
+            val shrinks = box.width <= current.width + 0.5f &&
+                box.height <= current.height + 0.5f &&
+                (current.width - box.width > 1f || current.height - box.height > 1f)
+            if (!shrinks) return@map layer
+            changed = true
+            // The size the text is drawn at becomes the box's own size. Auto-fit
+            // in a frame this tight would land a hair below it (the engine's
+            // fit tolerances), and the point of the crop is that nothing about
+            // the text changes: the size control and a resize still choose a
+            // new size, and the box follows it.
+            layer.copy(
+                box = box,
+                autoFrame = false,
+                typography = layer.typography.copy(
+                    autoFit = true,
+                    sizeOverride = PageRenderer.fittedFontSize(context, page, layer, fontStack, defaults),
+                ),
+            )
+        }
+        return if (changed) page.copy(text = layers) else page
+    }
+
+    /**
      * Grows every exact-size box whose text no longer fits its frame.
      *
      * This is the no-overflow rule: an exact size is not allowed to spill out

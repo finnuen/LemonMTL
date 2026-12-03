@@ -99,6 +99,13 @@ and later removed is simply not here. The commit history has the detail.
   wider face, so it cannot overflow. Dragging a box grip still resizes the font:
   a manual resize clears the exact size and auto-fits the new box. 0 returns to
   auto-fit; the readout follows the drawn size in real time, decimals included.
+- **A box is cut to its text when it is left** - deselecting it, or closing the
+  editor after typing a translation, trims the frame to the lettering the
+  renderer drew, at the size on screen: the text does not move, change size or
+  wrap again. The alignment edge and the block centre stay put, so only the
+  empty space goes; a balloon's roomy frame becomes the text's own box, which
+  then follows the text. A turned box, a fixed size and a blank box are left
+  alone, and one undo brings the old frame back.
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
