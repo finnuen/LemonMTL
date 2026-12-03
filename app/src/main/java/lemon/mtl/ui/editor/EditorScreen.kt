@@ -364,7 +364,6 @@ fun EditorScreen(
                             }
                         },
                         onHandOffEdit = { handOffEdit() },
-                        onExitEdit = { finishEdit() },
                         onSelectMany = { ids ->
                             focusManager.clearFocus()
                             vm.selectTexts(ids)

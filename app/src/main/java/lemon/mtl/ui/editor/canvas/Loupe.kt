@@ -21,9 +21,16 @@ import lemon.mtl.vm.Tool
 private const val LOUPE_ZOOM = 3f
 private val LOUPE_RADIUS = 56.dp
 
-/** The brush loupe: no smaller than this, and no larger than 45 % of the view. */
-private val BRUSH_LOUPE_MIN = 62.dp
-private const val BRUSH_LOUPE_ZOOM = 1.8f
+/**
+ * The brush loupe's radius: fixed, so choosing a fat brush does not turn the
+ * glass into a big disc that covers the page. The brush is drawn at a quarter of
+ * it, and the magnification is chosen to keep that 4:1 ratio whatever the brush
+ * (a 160 px brush is shown smaller than life, a 16 px one magnified).
+ */
+private val BRUSH_LOUPE_RADIUS = 62.dp
+
+/** The brush's circle inside the glass is this share of the outer radius. */
+private const val BRUSH_LOUPE_INNER = 0.25f
 
 /** Clear space between the brush's edge and the loupe's, in canvas pixels. */
 private const val BRUSH_LOUPE_GAP = 88f
@@ -52,11 +59,11 @@ data class LiveStroke(
  * loupe's magnification, exactly where the brush will land — with the brush's
  * true footprint left on the canvas below it.
  *
- * [at] is the finger in canvas pixels, [pagePoint] the same place in page
- * pixels, and [brushRadius] the brush's true on-screen radius. The disc is
- * sized so the magnified brush fits inside it with a margin; below the minimum
- * a thin brush still gets a readable disc, and a fat one grows it until the
- * viewport caps it.
+ * The glass has a fixed radius ([BRUSH_LOUPE_RADIUS]). The brush is always a
+ * quarter of it ([BRUSH_LOUPE_INNER]), so the magnification follows the brush:
+ * a 16 px brush is magnified, a 160 px one is shown below 100 %. [at] is the
+ * finger in canvas pixels, [pagePoint] the same place in page pixels, and
+ * [brushRadius] the brush's true on-screen radius.
  */
 fun DrawScope.drawBrushLoupe(
     image: ImageBitmap?,
@@ -69,9 +76,9 @@ fun DrawScope.drawBrushLoupe(
 ) {
     if (pageScale <= 0f) return
     val maxRadius = min(size.width, size.height) * 0.45f
-    val inLoupe = brushRadius * BRUSH_LOUPE_ZOOM
-    val outer = (inLoupe * 2f).coerceAtLeast(BRUSH_LOUPE_MIN.toPx()).coerceAtMost(maxRadius)
-    if (outer <= 0f) return
+    val outer = BRUSH_LOUPE_RADIUS.toPx().coerceAtMost(maxRadius)
+    if (outer <= 1f) return
+    val inner = outer * BRUSH_LOUPE_INNER
 
     // Above the finger, unless there is no room there, then below it.
     val margin = outer + 8f
@@ -83,7 +90,11 @@ fun DrawScope.drawBrushLoupe(
     val disc = Path().apply {
         addOval(Rect(center.x - outer, center.y - outer, center.x + outer, center.y + outer))
     }
-    val half = (outer / (BRUSH_LOUPE_ZOOM * pageScale)).coerceAtLeast(1f)
+    // Screen pixels per page pixel inside the disc are chosen so the brush's
+    // on-screen radius maps to [inner]: a bigger brush shows less page, not a
+    // bigger glass. A zero brush falls back to a plain magnified sample.
+    val zoom = if (brushRadius > 0.5f) inner / brushRadius else 1f
+    val half = (outer / (zoom * pageScale)).coerceAtLeast(1f)
     val span = (half * 2f).toInt().coerceAtLeast(1)
     val dstOffset = IntOffset((center.x - outer).toInt(), (center.y - outer).toInt())
     val dstSize = IntSize((outer * 2f).toInt(), (outer * 2f).toInt())
@@ -95,6 +106,18 @@ fun DrawScope.drawBrushLoupe(
     }
     // Screen pixels per page pixel inside the disc, for the live stroke.
     val perPage = (outer * 2f) / span.coerceAtLeast(1)
+    // The finger is not always the disc centre: at a page edge the source
+    // rectangle is clamped, and the brush ring stayed in the middle while the
+    // artwork moved under it. Map the page point through the same source
+    // offset the sample uses, so the ring sits on the brush's real place.
+    val brushCenter = if (image != null) {
+        Offset(
+            dstOffset.x + (pagePoint.x - sx) * perPage,
+            dstOffset.y + (pagePoint.y - sy) * perPage,
+        )
+    } else {
+        center
+    }
     clipPath(disc) {
         drawCircle(colors.canvas, outer, center)
         if (image != null) {
@@ -149,11 +172,15 @@ fun DrawScope.drawBrushLoupe(
     // edge reads on white paper and on black tone alike.
     drawCircle(Color.Black.copy(alpha = 0.5f), outer, center, style = Stroke(5f))
     drawCircle(Color.White, outer, center, style = Stroke(2f))
-    // The brush, at the loupe's magnification: this is what the crosshair was.
-    val shown = min(inLoupe, outer * 0.8f)
+    // The brush, at the loupe's magnification and at its mapped place. The
+    // ring is clipped to the glass so a brush at a page edge does not paint a
+    // circle over the canvas outside it.
+    val shown = brushRadius * perPage / pageScale
     if (shown > 1f) {
-        drawCircle(Color.Black.copy(alpha = 0.55f), shown, center, style = Stroke(3.5f))
-        drawCircle(Color.White, shown, center, style = Stroke(1.8f))
+        clipPath(disc) {
+            drawCircle(Color.Black.copy(alpha = 0.55f), shown, brushCenter, style = Stroke(3.5f))
+            drawCircle(Color.White, shown, brushCenter, style = Stroke(1.8f))
+        }
     }
 }
 

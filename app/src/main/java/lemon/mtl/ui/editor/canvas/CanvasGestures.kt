@@ -50,11 +50,10 @@ class CanvasGestureHost(
     var sample: (Offset) -> Long? = { null }
     /** Layer whose drawn text is at a page point, or null; see [hitText]. */
     var textAt: (Float, Float, Float) -> String? = { _, _, _ -> null }
-    /** The layer whose inline editor is open, or null. A touch on the canvas
-     *  closes it first — except on that box itself, which can be dragged,
-     *  resized, rotated or long-pressed while its text is typed. */
+    /** The layer whose inline editor is open, or null. A canvas gesture does
+     *  not close it: the box can be dragged, resized, rotated, panned to or
+     *  zoomed around while its text is typed; another box takes the editor. */
     var editingId: String? = null
-    var onExitEdit: () -> Unit = {}
     /** Commit the open editor but leave the canvas where it is. */
     var onHandOffEdit: () -> Unit = {}
     var onEditText: (String) -> Unit = {}
@@ -101,7 +100,11 @@ private const val LONG_PRESS_MS = 500L
 private const val LONG_PRESS_SLOP_DP = 4f
 
 fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
-    this.pointerInput(host.page.id, host.tool) {
+    // The tool is read from the host when a touch begins, not a key: restarting
+    // the pointer loop on every tool change dropped the first touch (and the
+    // first few moves) after picking a brush, which read as a stroke that only
+    // started once the finger had travelled. Only the page restarts it.
+    this.pointerInput(host.page.id) {
         coroutineScope {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -247,25 +250,17 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                 }
             }
 
-            // A touch on the canvas finishes an open inline editor unless it
-            // lands on the box being edited: dragging, resizing, rotating,
-            // tapping or long-pressing that box is how it is adjusted while the
-            // text is typed, so the card stays open. A tap on *another* box
-            // hands the editor over to it in one tap; a press anywhere else
-            // closes the editor and is not interpreted at all — it was aimed at
-            // the zoomed-in view, and the viewport snaps back on the way out.
+            // A touch on the canvas keeps an open inline editor open. Dragging
+            // pans or moves, a pinch and a double tap zoom, and the card stays
+            // where it is; a tap on *another* box hands the editor over to it.
+            // Closing is Done, Back, a tap outside the canvas, or leaving the
+            // page - not a gesture aimed at the zoomed-in view.
             val editedId = host.editingId
             val onEditedBox = editedId != null && layerId == editedId
-            // With the editor open, a press away from the edited box is decided on
-            // *release*: landing on another box hands the editor over, landing on
-            // the artwork or a drag closes it. Deciding on the press meant a tap
-            // that missed the neighbouring box by a few pixels closed the editor
-            // (and put the view back) instead of moving to that box.
-            var leavingEdit = editedId != null && !onEditedBox
-            if (leavingEdit) {
-                mode = Mode.NONE
-                interaction.reset()
-            }
+            // With the editor open, a press away from the edited box is decided
+            // on *release*: landing on another box hands the editor over, and
+            // anything else is left to the normal gesture.
+            val leavingEdit = editedId != null && !onEditedBox
 
             // A press that rests on a box opens its menu. The job is a child of
             // this pointer scope, so a pinch or the end of the gesture cancels
@@ -469,9 +464,11 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     Mode.PAN -> {
                         // A tap on empty canvas deselects on release (a pan
                         // leaves the selection alone), then the second tap of
-                        // a pair zooms in around the finger.
+                        // a pair zooms in around the finger. With an inline
+                        // editor open the tap is not a deselect: the editor
+                        // stays, and the canvas is just being panned/zoomed.
                         if (moved < TAP_SLOP_DP.dp.toPx()) {
-                            host.onSelect(null, false)
+                            if (host.editingId == null) host.onSelect(null, false)
                             val now = SystemClock.uptimeMillis()
                             if (now - host.lastEmptyTapAt in 1..DOUBLE_TAP_MS) {
                                 host.lastEmptyTapAt = 0L
@@ -556,10 +553,10 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         host.onHandOffEdit()
                         host.onSelect(target, false)
                         host.onEditText(target)
-                    } else {
-                        host.editingId = null
-                        host.onExitEdit()
                     }
+                    // Anything else - artwork, a pan, a pinch, a double-tap zoom
+                    // - leaves the editor open. It is how the box is inspected
+                    // while the text is typed, not a request to finish.
                 }
             }
 

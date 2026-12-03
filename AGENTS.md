@@ -946,18 +946,20 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   column, directly above the IME: `imePadding()` on the editor column is what
   lifts it, because target 36 no longer resizes the window for the keyboard.
   A pause in typing commits through `vm.setTranslationOnPage` (320 ms debounce,
-  so undo keeps whole sentences); **Done** (right of the field), Back, a tap
-  outside and a page change commit the same draft. Enter is a newline, not
+  so undo keeps whole sentences); **Done** (right of the field), Back, and a page
+  change commit the same draft. Enter is a newline, not
   Done: `KeyboardOptions(imeAction = ImeAction.Default)` and no `onDone`.
-  `finishEdit` restores the snapshot. A touch on the canvas closes the editor
-  and ends the gesture there: the tap was aimed at the zoomed-in view, so it
-  must not select something else after the view snaps back.
+  `finishEdit` restores the snapshot. **A canvas gesture keeps the editor open**:
+  dragging pans or moves, pinching and double-tapping zoom, and the card stays
+  put; only Done, Back, a page change or leaving the project finish it. A canvas
+  tap was treated as "aimed at the zoomed-in view" and closed the editor, which
+  made it impossible to pan or zoom while typing.
   **Tapping another box moves the editor to it.** With the card open, a press
   away from the edited box is decided on *release*: a tap that lands on another
   box commits the draft, selects that box and opens its editor in the same
-  zoom; a tap on the artwork - or a drag - closes the editor and puts the view
-  back. It was decided on the press until 1.73, and a tap that missed the
-  neighbouring box by a few pixels closed the editor instead of moving to it.
+  zoom. Any other release - artwork, a pan, a pinch, a double-tap zoom - leaves
+  the editor open. It was decided on the press until 1.73, and a tap that missed
+  the neighbouring box by a few pixels closed the editor instead of moving to it.
   **The keyboard stays up across a switch.** `handOffEdit` no longer hides it,
   and `InlineTextEditor` takes the box id and re-requests focus when it
   changes (`LaunchedEffect(boxId)`): the card is the same composable with new
@@ -1737,15 +1739,26 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `composite.sample(viewport.toPage(last))`, and `vm.setBrushColor` remembers
   the colour in the shared palette. **Brush, eraser and remove get the same
   loupe**, drawn by `drawBrushLoupe`: a magnified disc **above the finger** (the
-  eyedropper's geometry, `BRUSH_LOUPE_GAP` = 48 px of clear space), and inside it
+  eyedropper's geometry, `BRUSH_LOUPE_GAP` = 88 px of clear space), and inside it
   **the brush** at the loupe's magnification instead of a crosshair, so the ring
   is where the brush will land. The true footprint stays on the canvas under the
-  finger via `drawBrushCursor`. The disc is sized so the magnified brush fits
-  with a margin (`BRUSH_LOUPE_MIN` 62 dp, capped at 45 % of the view) and falls
-  below the finger when there is no room above it. The size ring is a black under-stroke plus a
+  finger via `drawBrushCursor`. The glass is a **fixed** radius
+  (`BRUSH_LOUPE_RADIUS` 62 dp, capped at 45 % of a tiny view) and the brush is
+  always a quarter of it (`BRUSH_LOUPE_INNER`): the magnification follows the
+  brush, so a 16 px brush is enlarged and a 160 px one is shown below 100 %
+  instead of turning the disc into a huge one. The disc falls below the finger
+  when there is no room above it. The brush ring is mapped through the same
+  clamped source offset as the artwork, so near a page edge it sits where the
+  brush really is rather than fixed at the disc centre. The size ring is a black under-stroke plus a
   white over-stroke, because a white-only ring vanished on paper and a
   colour-only one on black tone. The `+` at the end of the compact row opens the
   full colour box.
+  **A stroke starts on the first move.** The pointer loop is keyed by the page,
+  not the tool: keying it on `host.tool` restarted the detector when a brush was
+  picked and dropped the first touch and its early moves, which read as the
+  brush waking up only after a long drag. Every move still adds a dab (the only
+  guard drops a point identical to the last), so there is no radius-sized dead
+  zone either.
   **The glass shows the stroke being made.** The disc samples `composite.image`,
   and the composite is repainted on release, so a line the eraser had already
   removed still showed in the loupe. `drawBrushLoupe` takes a `LiveStroke` (the

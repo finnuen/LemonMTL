@@ -96,7 +96,6 @@ fun EditorCanvas(
     onStartEdit: (String) -> Unit,
     /** Commit the open editor but keep the canvas zoomed: another box takes over. */
     onHandOffEdit: () -> Unit,
-    onExitEdit: () -> Unit,
     onSelectMany: (Set<String>) -> Unit,
     onRestoreSelection: (Set<String>) -> Unit,
     onToggleLayer: (String) -> Unit,
@@ -198,7 +197,6 @@ fun EditorCanvas(
         host.onEditText = onStartEdit
         host.onDeleteLayer = onDeleteLayer
         host.onHandOffEdit = onHandOffEdit
-        host.onExitEdit = onExitEdit
         host.onLongPress = { id, at, before ->
             menu = LayerMenuState(id, at, before)
         }
