@@ -82,11 +82,13 @@ per-layer font, colour, outline, alignment and writing direction.
   centred; a larger one can be dragged until an edge reaches the middle of the
   view, so a corner can be brought in to work on. Brush and eraser strokes
   appear while the finger is down, not on release.
-- **Processing bar**: the current scope and the four stage numbers (1 Detection,
-  2 OCR, 3 Inpainting, 4 Translation), then Run — or **Stop | Pause** while it
-  goes and **Stop | Resume** when paused. Tapping the bar opens one scroll:
-  Scope, Stages — each with its own **Run** — **Run selected stages**, then
-  Output (target language, translator model with a refresh, instructions).
+- **Processing bar**: the current scope and the five stage numbers (1 Detection,
+  2 Masking, 3 OCR, 4 Inpainting, 5 Translation), then Run — or **Stop |
+  Pause** while it goes and **Stop | Resume** when paused. Tapping the bar
+  opens one scroll: Scope, Stages — each with its own **Run**, and a `▼` beside
+  the four model stages picks among the models already downloaded — **Run
+  selected stages**, then Output (target language, translator model with a
+  refresh, instructions).
   Scope is the current page, selected text box, selected pages or the entire
   project. *Selected text box* re-reads, re-fills or re-translates just the
   boxes ticked in Properties — including free text you placed yourself — and
@@ -759,7 +761,7 @@ Release notes for every version, from 1.1 to now, are in [CHANGELOG.md](CHANGELO
   and its mask restored - no mask or cleanup entry became a page;
 - **Redo translate** on one text box turned `煙突修理?` into `Chimney repair?`
   while the other layers stayed untouched;
-- the run bar reads `Current page · stages 1 2 3 4` again.
+- the run bar reads `Current page · 1 2 3 4 5`.
 
 A duplicate project id (from importing an archive and from a repeated
 migration) crashed the project list; imports now get a fresh id, the migration

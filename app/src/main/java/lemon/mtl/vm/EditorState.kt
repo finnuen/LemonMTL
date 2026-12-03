@@ -37,7 +37,13 @@ data class UiState(
     val hideAllLayers: Boolean = false,
     val tool: Tool = Tool.SELECT,
     val scope: Scope = Scope.PAGE,
-    val stages: Set<Stage> = setOf(Stage.DETECTION, Stage.OCR, Stage.INPAINTING, Stage.TRANSLATION),
+    val stages: Set<Stage> = setOf(
+        Stage.DETECTION,
+        Stage.MASKING,
+        Stage.OCR,
+        Stage.INPAINTING,
+        Stage.TRANSLATION,
+    ),
     val activity: List<ActivityEntry> = emptyList(),
     val running: Boolean = false,
     /** The open project's run, for the wide Run/Pause button. */
@@ -56,6 +62,9 @@ data class UiState(
      */
     val missingModels: Int = 0,
     val missingModelBytes: Long = 0,
+    /** Every choice in every stage, for the Download all button. */
+    val missingAllModels: Int = 0,
+    val missingAllBytes: Long = 0,
     /** 0..1 while a model download runs; null when idle. */
     val modelDownload: Float? = null,
     val modelDownloadLabel: String = "",

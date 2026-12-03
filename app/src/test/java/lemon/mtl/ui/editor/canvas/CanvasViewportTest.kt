@@ -67,34 +67,34 @@ class CanvasViewportTest {
     }
 
     @Test
-    fun `focusOn caps a small box at 250 percent`() {
+    fun `focusOn makes a small box 60 percent of the view`() {
         val viewport = viewport()
         viewport.focusOn(Rect(100f, 100f, 200f, 200f))
-        // Fitting a 100 px box into the view would need more than the 2.5x cap.
-        assertEquals(2.5f, viewport.scale, 0.001f)
+        // 60 % of 1000 px for a 100 px box is 6x, past the old 250 % ceiling.
+        assertEquals(6f, viewport.scale, 0.001f)
         val centre = viewport.toScreen(Offset(150f, 150f))
         assertEquals(500f, centre.x, 0.5f)
         assertEquals(500f, centre.y, 0.5f)
     }
 
     @Test
-    fun `focusOn caps a tall box at 80 percent of the view`() {
+    fun `focusOn makes a tall box 60 percent of the view`() {
         val viewport = viewport()
-        // 100 x 500: the width would allow 4x, but that would be 2000 px tall,
-        // so the height cap (800 px) decides instead.
+        // 100 x 500: the width would allow 6x, but that would be 3000 px tall,
+        // so the height (600 px, 60 % of the view) decides instead.
         viewport.focusOn(Rect(200f, 200f, 300f, 700f))
-        assertEquals(1.6f, viewport.scale, 0.001f)
-        assertEquals(800f, 500f * viewport.scale, 0.5f)
+        assertEquals(1.2f, viewport.scale, 0.001f)
+        assertEquals(600f, 500f * viewport.scale, 0.5f)
     }
 
     @Test
-    fun `focusOn zooms out when the box is taller than the cap`() {
+    fun `focusOn zooms out when the box is larger than 60 percent`() {
         val viewport = viewport()
         viewport.zoomBy(2f)
-        // 4000 px tall in a 1000 px view: the cap forces 0.2, less than the
-        // scale the user was already at.
+        // 4000 px tall in a 1000 px view: 60 % of the view forces 0.15,
+        // less than the scale the user was already at.
         viewport.focusOn(Rect(0f, 0f, 300f, 4000f))
-        assertEquals(0.2f, viewport.scale, 0.001f)
+        assertEquals(0.15f, viewport.scale, 0.001f)
     }
 
     @Test

@@ -24,7 +24,8 @@ import lemon.mtl.model.withDefaults
 import kotlin.math.abs
 
 /**
- * Runs koharu's four stages over the selected pages.
+ * Runs the five stages over the selected pages: detection, masking, OCR,
+ * translation, and inpainting last when both it and translation are selected.
  *
  * Order and skip rules follow the desktop pipeline: detection feeds OCR and
  * inpainting, translation needs OCR text, a page that already has text regions
@@ -321,11 +322,12 @@ class Pipeline(
             val clamped = fraction.coerceIn(0f, 1f)
             val overall = when {
                 inpaintLast -> {
-                    // Four fixed shares: detect, read, translate, fill.
+                    // Fixed shares: detect, mask, read, translate, fill.
                     val (from, to) = when (stage) {
-                        Stage.DETECTION -> 0f to 0.25f
-                        Stage.OCR -> 0.25f to 0.40f
-                        Stage.TRANSLATION -> 0.40f to 0.55f
+                        Stage.DETECTION -> 0f to 0.22f
+                        Stage.MASKING -> 0.22f to 0.30f
+                        Stage.OCR -> 0.30f to 0.42f
+                        Stage.TRANSLATION -> 0.42f to 0.55f
                         else -> 0.55f to 1f
                     }
                     from + (to - from) * ((index + clamped) / ordered.size.coerceAtLeast(1))
@@ -374,6 +376,18 @@ class Pipeline(
                 }
                 current = replace(current, working)
                 onPageUpdated(working, Stage.DETECTION, before)
+            }
+
+            if (Stage.MASKING in stages && !isCancelled()) {
+                report(index, Stage.MASKING, "Masking ${working.label}", 0f)
+                val before = working
+                working = mask(project.id, working, isCancelled) { fraction, message ->
+                    report(index, Stage.MASKING, message, fraction)
+                }
+                current = replace(current, working)
+                // A "From the detector" run keeps the mask detection wrote;
+                // committing it still marks the stage finished for a resume.
+                onPageUpdated(working, Stage.MASKING, before)
             }
 
             if (Stage.OCR in stages && !isCancelled()) {
@@ -465,54 +479,24 @@ class Pipeline(
     ): Page {
         if (isCancelled()) throw kotlinx.coroutines.CancellationException("Detection stopped")
         val source = projects.pageBitmap(projectId, page) ?: return page
-        // A masking model splits the stage in two: the detector names the
-        // boxes in the first half, the model marks the lettering in the
-        // second.
-        val textMask = textMasker()
-        val detected = if (textMask == null) 1f else 0.5f
+        // Detection places the boxes; the mask is its own stage, so a page
+        // can be masked again without finding them a second time.
         val result = detector().detect(source, isCancelled, onProgress = { phase, done, total ->
             val over = total.coerceAtLeast(1)
             when (phase) {
                 // Opening the interpreters is the first tenth of the stage; the
                 // pass count is what the rest of the bar measures.
                 DetectPhase.LOADING ->
-                    onProgress(detected * 0.1f * done / over, "Loading model ($done/$total)")
+                    onProgress(0.1f * done / over, "Loading model ($done/$total)")
 
                 DetectPhase.PASSES ->
                     onProgress(
-                        detected * (0.1f + 0.9f * done / over),
+                        0.1f + 0.9f * done / over,
                         "Detecting ${page.label} ($done/$total)",
                     )
             }
         })
-        val mask = when {
-            // One model pass per text box, then the ink fallback for a box it
-            // read as empty, so no box loses its lettering.
-            textMask != null -> {
-                val segmented = textMask.mask(source, result.texts, isCancelled) { done, total ->
-                    onProgress(
-                        detected + (1f - detected) * done / total.coerceAtLeast(1),
-                        "Masking ${page.label} ($done/$total)",
-                    )
-                }
-                val combined = maskFromSegmentation(source, result.texts, segmented)
-                if (combined !== segmented) segmented?.recycle()
-                if (combined == null) {
-                    result.mask
-                } else {
-                    result.mask?.let { if (combined !== it) it.recycle() }
-                    combined
-                }
-            }
-
-            else -> result.mask
-        }
-        val maskName = mask?.let { bitmap ->
-            val file = projects.newMaskFile(projectId, page.id)
-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            bitmap.recycle()
-            file.name
-        }
+        val maskName = saveMask(projectId, page.id, result.mask)
         // Sampled ink can be grey or half-tone; the app defaults replace it for
         // new text unless the user turned them off.
         val defaults = settings.textDefaults()
@@ -527,6 +511,64 @@ class Pipeline(
             cleanupFile = null,
             status = PageStatus.DETECTED,
         )
+    }
+
+    /** One mask bitmap as the page's mask file; the bitmap is recycled. */
+    private fun saveMask(projectId: String, pageId: String, mask: Bitmap?): String? =
+        mask?.let { bitmap ->
+            val file = projects.newMaskFile(projectId, pageId)
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+            file.name
+        }
+
+    /**
+     * The page's mask, built from the boxes already on it.
+     *
+     * The masker choice decides how: the comic text mask reads each box, and
+     * a box it reads as empty falls back to its ink; "From the detector"
+     * keeps the mask detection wrote, because those instance planes are not
+     * stored anywhere else. A page with no mask and no detector choice falls
+     * back to the ink of its boxes rather than masking whole rectangles.
+     */
+    private fun mask(
+        projectId: String,
+        page: Page,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Float, String) -> Unit = { _, _ -> },
+    ): Page {
+        if (isCancelled()) throw kotlinx.coroutines.CancellationException("Masking stopped")
+        val source = projects.pageBitmap(projectId, page) ?: return page
+        val choice = StageModels.masker(settings.maskModel)
+        val mask = if (choice.kind == ModelKind.TEXT_MASK) {
+            val model = textMasker() ?: return page
+            val segmented = model.mask(source, page.text, isCancelled) { done, total ->
+                onProgress(
+                    done / total.coerceAtLeast(1).toFloat(),
+                    "Masking ${page.label} ($done/$total)",
+                )
+            } ?: return page
+            val combined = maskFromSegmentation(source, page.text, segmented)
+            if (combined !== segmented) segmented.recycle()
+            combined
+        } else {
+            // The detector's mask is already on the page. Rebuilding it would
+            // mean running detection again, which is a different stage.
+            if (page.maskFile != null) return page
+            TextMask.build(
+                page.width,
+                page.height,
+                planes = emptyList(),
+                source = source,
+                inkBoxes = page.text.map { it.box to it.angle },
+            )
+        }
+        if (mask == null) {
+            PipelineLog.line("mask: nothing to mask on ${page.label}")
+            return page
+        }
+        val name = saveMask(projectId, page.id, mask) ?: return page
+        return page.copy(maskFile = name)
     }
 
     private suspend fun recognize(

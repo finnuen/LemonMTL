@@ -228,18 +228,18 @@ object StageModels {
         ModelChoice(
             id = "detector",
             kind = ModelKind.NONE,
-            stage = Stage.DETECTION,
+            stage = Stage.MASKING,
             name = "From the detector",
             note = "The detector's own mask: the layout model marks the letters themselves, " +
-                "AnimeText marks the letters it can pick out inside each box. Free — it runs " +
-                "as part of detection.",
+                "AnimeText marks the letters it can pick out inside each box. Free — detection " +
+                "writes it, so the Masking stage keeps it.",
             files = emptyList(),
             isDefault = true,
         ),
         ModelChoice(
             id = "comic-text-mask",
             kind = ModelKind.TEXT_MASK,
-            stage = Stage.DETECTION,
+            stage = Stage.MASKING,
             name = "Comic text mask",
             note = "Marks just the letters inside each box, so frames, borders and drawings " +
                 "around them stay. About a second a box; 55 MB.",
@@ -276,9 +276,9 @@ object StageModels {
         if (Stage.DETECTION in stages) wanted += detector(detectorId).files
         if (Stage.OCR in stages) wanted += ocr(ocrId).files
         if (Stage.INPAINTING in stages) wanted += inpaint(inpaintId).files
-        // The masking model is read by detection and by nothing else: a run that
-        // only reads text or fills an existing mask must not wait for 131 MB.
-        if (Stage.DETECTION in stages) wanted += masker(maskId).files
+        // The masking model belongs to its own stage: a run that only reads
+        // text or fills an existing mask must not wait for 55 MB.
+        if (Stage.MASKING in stages) wanted += masker(maskId).files
         return wanted.distinct()
     }
 

@@ -31,11 +31,13 @@ object RunScope {
     }
 
     /**
-     * The ticked stages a scope can actually run: detection places boxes, and a
-     * text box scope already has one.
+     * The ticked stages a scope can actually run: detection places boxes and
+     * masking is a page operation, while a text box scope already has its box
+     * and is masked from its own lettering by the inpainter.
      */
     fun stages(scope: Scope, stages: Set<Stage>): Set<Stage> =
-        if (scope == Scope.SELECTED_TEXT) stages - Stage.DETECTION else stages
+        if (scope == Scope.SELECTED_TEXT) stages - Stage.DETECTION - Stage.MASKING
+        else stages
 
     /** The count the sheet shows and both Run controls dim on. */
     fun pageCount(

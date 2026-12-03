@@ -68,21 +68,18 @@ class CanvasViewport {
     }
 
     /**
-     * Zooms in on a page rectangle and centres it in the view. The width may
-     * use most of the view, but the height is capped at 80% of it, so a tall
-     * box never reaches the top bar or the inline editor under the canvas. A
-     * box that is already larger than that is zoomed out to fit; one smaller
-     * than the cap is never zoomed out (a box bigger than the view stays at its
-     * current scale). Used by the inline text editor.
+     * Fits a page rectangle into 60 % of the view and centres it. Used by the
+     * inline text editor: the box fills a little over half the canvas, with
+     * room around it, and a box smaller or larger than that is zoomed to the
+     * same share - there is no 250 % ceiling, only the viewport's own limits.
      */
-    fun focusOn(rect: Rect, maxScale: Float = 2.5f) {
+    fun focusOn(rect: Rect) {
         if (viewSize.width <= 0f || viewSize.height <= 0f) return
         val width = rect.width.coerceAtLeast(1f)
         val height = rect.height.coerceAtLeast(1f)
-        val widthFit = viewSize.width * 0.78f / width
-        val heightCap = viewSize.height * 0.80f / height
-        scale = min(max(scale, min(maxScale, widthFit)), heightCap)
-            .coerceIn(MIN_SCALE, MAX_SCALE)
+        val widthFit = viewSize.width * 0.60f / width
+        val heightFit = viewSize.height * 0.60f / height
+        scale = min(widthFit, heightFit).coerceIn(MIN_SCALE, MAX_SCALE)
         offset = Offset(
             viewSize.width / 2f - rect.center.x * scale,
             viewSize.height / 2f - rect.center.y * scale,

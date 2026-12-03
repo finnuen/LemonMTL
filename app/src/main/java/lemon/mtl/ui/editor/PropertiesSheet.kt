@@ -1,6 +1,10 @@
 package lemon.mtl.ui.editor
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -35,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
@@ -44,6 +51,7 @@ import lemon.mtl.model.TextRole
 import lemon.mtl.ui.components.CommitTextField
 import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.NoOverscroll
+import lemon.mtl.ui.components.StepButton
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.GhostIconButton
@@ -142,6 +150,8 @@ fun PropertiesSheet(
                     )
                     Spacer(Modifier.height(10.dp))
                 } else {
+                    val context = LocalContext.current
+                    val clipboard = context.getSystemService(ClipboardManager::class.java)
                     TextProperties(
                         vm = vm,
                         primary = primary,
@@ -162,6 +172,17 @@ fun PropertiesSheet(
                         onCommit = { text -> vm.setSourceText(primary.id, text) },
                         modifier = Modifier.fillMaxWidth(),
                         minHeight = 40,
+                        trailing = {
+                            GhostIconButton(
+                                Icons.Filled.ContentCopy,
+                                "Copy source text",
+                                size = 30,
+                            ) {
+                                clipboard?.setPrimaryClip(
+                                    ClipData.newPlainText("Source text", primary.source),
+                                )
+                            }
+                        },
                     )
                     Spacer(Modifier.height(8.dp))
                     FieldLabel("Translation")
@@ -171,6 +192,39 @@ fun PropertiesSheet(
                         onCommit = { text -> vm.setTranslation(primary.id, text) },
                         modifier = Modifier.fillMaxWidth(),
                         minHeight = 44,
+                        trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                GhostIconButton(
+                                    Icons.Filled.ContentPaste,
+                                    "Paste translation",
+                                    size = 30,
+                                ) {
+                                    val pasted = clipboard?.primaryClip
+                                        ?.takeIf { it.itemCount > 0 }
+                                        ?.getItemAt(0)
+                                        ?.coerceToText(context)
+                                        ?.toString()
+                                    if (!pasted.isNullOrEmpty()) {
+                                        vm.setTranslation(primary.id, pasted)
+                                    }
+                                }
+                                Box(
+                                    Modifier
+                                        .width(1.dp)
+                                        .height(16.dp)
+                                        .background(colors.border),
+                                )
+                                GhostIconButton(
+                                    Icons.Filled.ContentCopy,
+                                    "Copy translation",
+                                    size = 30,
+                                ) {
+                                    clipboard?.setPrimaryClip(
+                                        ClipData.newPlainText("Translation", primary.translation),
+                                    )
+                                }
+                            }
+                        },
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -287,7 +341,7 @@ fun PropertiesSheet(
                             size = 28,
                             tint = colors.mutedForeground,
                             // The tick decides the scope: ticked boxes when there
-                            // are any, everything when there are none — which is
+                            // are any, everything when there are none â€” which is
                             // what the trash meant before, so nothing is lost.
                             onClick = {
                                 deletingLayers = if (selected.isEmpty()) {
@@ -312,7 +366,7 @@ fun PropertiesSheet(
                                 onDelete = {
                                     // The row's trash means that row until
                                     // something is ticked, and the ticks after
-                                    // that — in which case it asks, listing them.
+                                    // that â€” in which case it asks, listing them.
                                     if (selected.isEmpty()) {
                                         vm.deleteLayers(setOf(layer.id))
                                     } else {

@@ -90,9 +90,13 @@ fun SettingsScreen(
     /** The selected models' missing files, so the Pipeline tab can offer the download. */
     missingModels: Int = 0,
     missingModelBytes: Long = 0,
+    /** Every choice in every stage, for "Download all models". */
+    missingAllModels: Int = 0,
+    missingAllBytes: Long = 0,
     modelDownload: Float? = null,
     modelDownloadLabel: String = "",
     onDownloadModels: () -> Unit = {},
+    onDownloadAllModels: () -> Unit = {},
     onCancelModelDownload: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -200,9 +204,12 @@ fun SettingsScreen(
                     update = { transform -> vm.updateSettings(transform) },
                     missingModels = missingModels,
                     missingModelBytes = missingModelBytes,
+                    missingAllModels = missingAllModels,
+                    missingAllBytes = missingAllBytes,
                     modelDownload = modelDownload,
                     modelDownloadLabel = modelDownloadLabel,
                     onDownloadModels = onDownloadModels,
+                    onDownloadAllModels = onDownloadAllModels,
                     onCancelModelDownload = onCancelModelDownload,
                     onDeleteModel = vm::deleteModel,
                 )
@@ -920,9 +927,12 @@ private fun PipelineSection(
     update: ((SettingsState) -> SettingsState) -> Unit,
     missingModels: Int,
     missingModelBytes: Long,
+    missingAllModels: Int,
+    missingAllBytes: Long,
     modelDownload: Float?,
     modelDownloadLabel: String,
     onDownloadModels: () -> Unit,
+    onDownloadAllModels: () -> Unit,
     onCancelModelDownload: () -> Unit,
     onDeleteModel: (ModelChoice) -> Unit,
 ) {
@@ -1123,6 +1133,21 @@ private fun PipelineSection(
             Text(
                 "Every model the pipeline runs is installed.",
                 style = LemonType.small,
+                color = colors.mutedForeground,
+            )
+        }
+        if (modelDownload == null && missingAllModels > 0) {
+            Spacer(Modifier.height(8.dp))
+            // Every size of every stage, not just the selected ones: the
+            // button a user presses once to be able to switch freely later.
+            OutlineButton(
+                text = "Download all models · " + ModelLibrary.sizeLabel(missingAllBytes),
+                onClick = onDownloadAllModels,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Every detection, masking, OCR and inpainting model in the catalogue.",
+                style = LemonType.tiny,
                 color = colors.mutedForeground,
             )
         }

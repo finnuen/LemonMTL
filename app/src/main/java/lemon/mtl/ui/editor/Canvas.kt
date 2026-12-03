@@ -31,7 +31,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import lemon.mtl.domain.Frames
 import lemon.mtl.model.Box
@@ -115,6 +119,10 @@ fun EditorCanvas(
     val colors = LocalLemon.current
     val interaction = remember(page.id) { CanvasInteraction() }
     val composite = remember(page.id) { CanvasComposite(page.width, page.height) }
+    // One render at a time: a cancelled effect keeps drawing its back buffer
+    // while the next one starts, and two writers on one bitmap can show a
+    // half-drawn page (a white block) until the next redraw.
+    val renderLock = remember { Mutex() }
     var menu by remember(page.id) { mutableStateOf<LayerMenuState?>(null) }
     val sourceImage = remember(source) { source?.asImageBitmap() }
     // A face that finishes downloading redraws the page in it.
@@ -149,17 +157,22 @@ fun EditorCanvas(
         val renderPage = if (hidden) page.copy(text = emptyList()) else page
         val renderCleanup = if (hidden || !page.cleanupVisible) null else cleanup
         val rendered = withContext(Dispatchers.Default) {
-            composite.render(
-                context,
-                renderPage,
-                source,
-                renderCleanup,
-                fontStack,
-                interaction.hiddenLayerId,
-                textDefaults,
-                cleanupAlpha,
-            )
+            renderLock.withLock {
+                composite.render(
+                    context,
+                    renderPage,
+                    source,
+                    renderCleanup,
+                    fontStack,
+                    interaction.hiddenLayerId,
+                    textDefaults,
+                    cleanupAlpha,
+                )
+            }
         }
+        // This effect may have been cancelled while the native draw ran; the
+        // new page's render must be the one that lands.
+        currentCoroutineContext().ensureActive()
         composite.publish(rendered)
     }
 

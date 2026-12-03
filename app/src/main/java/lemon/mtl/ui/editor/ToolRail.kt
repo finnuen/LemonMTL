@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import lemon.mtl.model.Typography
 import lemon.mtl.ui.components.ColorRow
 import lemon.mtl.ui.components.NumberField
+import lemon.mtl.ui.components.StepButton
 import lemon.mtl.ui.editor.canvas.CanvasViewport
 import lemon.mtl.ui.icons.EraserIcon
 import lemon.mtl.ui.theme.LemonType
@@ -242,41 +243,21 @@ fun BrushBar(
     }
 }
 
-@Composable
-private fun StepButton(
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val colors = LocalLemon.current
-    Box(
-        modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(colors.foreground.copy(alpha = 0.08f))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = LemonType.tiny, color = colors.foreground)
-    }
-}
 
 /**
  * The bottom bar while Select has a textbox selected: it replaces the tool
- * row, keeping the zoom control on the right. Two step groups sit side by
- * side - outline width (0.5 steps, 0-32) then font size (2 px steps) - each
- * `[<] [number] [>]`; the fields take a typed value too.
+ * row, keeping the zoom control on the right. One step group - outline width,
+ * 1 point a tap - `[<] [number] [>]`; the field takes a typed value too.
  */
 @Composable
 fun TextSizeBar(
     typography: Typography,
-    onSize: (Float) -> Unit,
     onStroke: (Float) -> Unit,
     viewport: CanvasViewport,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
     val outline = typography.strokeWidth
-    val size = typography.size
 
     Row(
         modifier
@@ -300,7 +281,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onStroke((outline - 0.5f).coerceIn(0f, 32f)) }
+            ) { onStroke((outline - 1f).coerceIn(0f, 32f)) }
             NumberField(
                 value = outline,
                 onCommit = { value -> onStroke(value.coerceIn(0f, 32f)) },
@@ -314,31 +295,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onStroke((outline + 0.5f).coerceIn(0f, 32f)) }
-
-            // Font size.
-            StepButton(
-                label = "<",
-                modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp),
-            ) { onSize((size - 2f).coerceIn(6f, 300f)) }
-            NumberField(
-                value = size,
-                onCommit = { value -> if (value > 0f) onSize(value.coerceIn(6f, 300f)) },
-                modifier = Modifier.width(54.dp),
-                min = 6f,
-                max = 300f,
-                // One decimal: 24.5 shows as 24.5, and a 2 px step lands on
-                // 26.5 instead of being rounded away.
-                decimals = 1,
-            )
-            StepButton(
-                label = ">",
-                modifier = Modifier
-                    .weight(1f)
-                    .height(34.dp),
-            ) { onSize((size + 2f).coerceIn(6f, 300f)) }
+            ) { onStroke((outline + 1f).coerceIn(0f, 32f)) }
         }
 
         Spacer(Modifier.width(10.dp))

@@ -54,22 +54,28 @@ class StageModelsTest {
         assertEquals(files.size, files.toSet().size)
     }
 
-    /** The comic text mask reads boxes, so it is a masking choice and nothing else. */
+    /** The comic text mask reads boxes, so it is its own stage's model. */
     @Test
-    fun `the comic text mask masks boxes and is only needed by detection`() {
+    fun `the comic text mask masks boxes and is only needed by masking`() {
         val choice = StageModels.masker("comic-text-mask")
         assertEquals(ModelKind.TEXT_MASK, choice.kind)
         assertEquals(listOf("comic_text_mask_384.onnx"), choice.files)
         assertTrue("comic_text_mask_384.onnx" in StageModels.activeFiles("", "", "", "comic-text-mask"))
         assertTrue(
             "comic_text_mask_384.onnx" in
+                StageModels.filesFor(setOf(Stage.MASKING), "", "", "", "comic-text-mask"),
+        )
+        // Detection places boxes, reading reads them, and filling a mask does
+        // not need the masker: only the Masking stage does.
+        assertFalse(
+            "comic_text_mask_384.onnx" in
                 StageModels.filesFor(setOf(Stage.DETECTION), "", "", "", "comic-text-mask"),
         )
-        // Reading text or filling an existing mask must not wait for 55 MB.
         assertFalse(
             "comic_text_mask_384.onnx" in
                 StageModels.filesFor(setOf(Stage.OCR, Stage.INPAINTING), "", "charspot-nano", "hayai_inpaint", "comic-text-mask"),
         )
+        assertTrue(StageModels.MASKERS.all { it.stage == Stage.MASKING })
     }
 
     /** Masking is the detector's own, or the comic text mask; the layout model left it. */

@@ -24,6 +24,7 @@ import lemon.mtl.ui.components.DropdownField
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.FontPicker
 import lemon.mtl.ui.components.NumberField
+import lemon.mtl.ui.components.StepButton
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
@@ -163,15 +164,31 @@ fun TextProperties(
         Column(Modifier.weight(1f)) {
             FieldLabel("Border width")
             Spacer(Modifier.height(3.dp))
-            NumberField(
-                value = typography.strokeWidth,
-                min = 0f,
-                max = 32f,
-                decimals = 1,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = "0",
-                onCommit = { stroke -> vm.updateTypography { it.copy(strokeWidth = stroke) } },
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                // One point a tap, like the selection bar's outline width.
+                StepButton("<", Modifier.width(30.dp).height(34.dp)) {
+                    vm.updateTypography {
+                        it.copy(strokeWidth = (it.strokeWidth - 1f).coerceIn(0f, 32f))
+                    }
+                }
+                NumberField(
+                    value = typography.strokeWidth,
+                    min = 0f,
+                    max = 32f,
+                    decimals = 1,
+                    modifier = Modifier.weight(1f),
+                    placeholder = "0",
+                    onCommit = { stroke -> vm.updateTypography { it.copy(strokeWidth = stroke) } },
+                )
+                StepButton(">", Modifier.width(30.dp).height(34.dp)) {
+                    vm.updateTypography {
+                        it.copy(strokeWidth = (it.strokeWidth + 1f).coerceIn(0f, 32f))
+                    }
+                }
+            }
         }
     }
     Spacer(Modifier.height(6.dp))

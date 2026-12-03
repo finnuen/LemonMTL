@@ -173,12 +173,21 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   licence. `Pipeline` switches on the choice's `kind` to build the engine, so
   adding a model is a choice, its manifest entries and a branch — nothing else.
   `PageDetector`/`PageOcr`/`InpaintEngine` are the seams.
-  **Masking is its own choice.** Settings → Pipeline carries a *Masking* row
-  beside Detection (`StageModels.MASKERS`, preference `mask_model`) with two
-  answers: *From the detector* (the default) and *Comic text mask*. The
-  default uses whatever the detector supplies — the layout model's instance
-  masks, or the ink inside AnimeText's boxes — and costs no download and no
-  extra pass, so a fresh install behaves as it always did.
+  **Masking is its own choice and its own stage.** Settings → Pipeline
+  carries a *Masking* row beside Detection (`StageModels.MASKERS`, preference
+  `mask_model`) with two answers: *From the detector* (the default) and
+  *Comic text mask*. The default uses whatever the detector supplies — the
+  layout model's instance masks, or the ink inside AnimeText's boxes — and
+  costs no download and no extra pass, so a fresh install behaves as it
+  always did. Since 1.81 the run sheet lists **Masking as stage 2** (the
+  display order is detection, masking, OCR, inpainting, translation; the
+  backend still runs detection → masking → OCR → translation → inpainting
+  last). Detection now only places boxes and writes the detector's mask;
+  `Pipeline.mask` builds the page mask from those boxes with the selected
+  masker, so it can run again without detecting. With *From the detector* it
+  keeps the mask detection wrote (a re-run is a no-op); with the comic model
+  it reads each box and falls back to ink for a box the model answered as
+  empty. The 55 MB masker is downloaded only when *Masking* is selected.
   **The layout model used to be a masker and was removed in 1.59.** `maskOnly`
   skipped only the region and typography assembly, so it ran the same nine
   passes and cost within a few seconds of detecting with it (65–77 s on the
@@ -712,7 +721,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   move the smoothing into the view model or the run will report fake progress to
   everything else.
 - **Translation is one page per request.** `Pipeline.run` finishes detection,
-  OCR and inpainting for every page, then calls `translatePages`, which sends
+  masking and OCR for every page, then calls `translatePages`, which sends
   each page's segments as its own request, in project order, and writes the
   answers back by page and layer. Nothing larger is allowed: a whole project
   in one request (342 segments from 38 pages, measured) ran past the read
@@ -727,11 +736,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   strip moves while the provider works.
   **Translation runs before inpainting when both are selected.** Inpainting is
   the long stage, so the chapter's words are saved first and a run stopped in the
-  middle keeps them: detect and read every page, translate the batch, then fill
-  page by page. The rows keep their numbers and `Pipeline.run` maps the four
-  phases onto fixed shares of the bar (0-25 % detect, 25-40 % read, 40-55 %
-  translate, 55-100 % fill) so it never goes backwards. A run with one of the two
-  keeps the old per-page order.
+  middle keeps them: detect, mask and read every page, translate the batch,
+  then fill page by page. The rows keep their numbers and `Pipeline.run` maps
+  the five phases onto fixed shares of the bar (0-22 % detect, 22-30 % mask,
+  30-42 % read, 42-55 % translate, 55-100 % fill) so it never goes backwards.
+  A run with one of the two keeps the old per-page order.
   **A page that dies costs that page, not the chapter.** A failed request is
   retried twice (2 s then 4 s) when it looks like the network - an I/O failure
   such as `Software caused connection abort`, a 408, a 429 or a 5xx; a 400 or a
@@ -1018,16 +1027,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
 - **Selection size bar.** When Select has a text box selected, `EditorScreen`
-  shows `TextSizeBar` in place of `EditorToolbar`: two `[<] [number] [>]` groups
-  — **outline width** first (0.5 steps, 0–32, one decimal) then **font size**
-  (1 px steps, 6–300) — and the zoom control on the right. The four step buttons
-  have `weight(1f)` and 34 dp height so they fill the row and match the number
-  boxes; do not drop them back to the 22 dp `StepButton` default. The bar reads
-  the primary selected layer's typography and writes through
-  `vm.updateTypography`, so the change covers the whole selection and is one
-  undo entry; a size step or typed size sets `autoFit = false`. There is no
-  Auto/preset dropdown on the bar any more - Auto lives in the Properties size
-  dropdown, and `SIZE_STEPS` (`ui/editor/TextSize.kt`) stays for that one.
+  shows `TextSizeBar` in place of `EditorToolbar`: one `[<] [number] [>]`
+  group — **outline width** (1 point a tap, 0–32, one decimal) — and the zoom
+  control on the right. Font size is not on this bar (1.81): it lives in the
+  Properties size dropdown, with `SIZE_STEPS` (`ui/editor/TextSize.kt`). The
+  two step buttons take the slack with `weight(1f)` and 34 dp height so they
+  fill the row and match the number box; do not drop them back to the 22 dp
+  `StepButton` default. The bar reads the primary selected layer's typography
+  and writes through `vm.updateTypography`, so the change covers the whole
+  selection and is one undo entry. The Properties sheet's Border width field
+  has the same `<` `>` pair (30 dp, 1 point a tap), sharing
+  `ui/components/StepButton.kt`.
   The separator and the zoom must sit at the same x as in `EditorToolbar`:
   both bars are `[the rest, weight(1f)] [10 dp] [divider] [4 dp] [ZoomControl]`,
   with `ZoomControl` fixed at 108 dp. Give the step buttons the slack inside the
@@ -1591,8 +1601,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   not `produceState`: a new page starts at null, so the previous page's artwork
   or cleanup overlay can never be composited onto it while the new bitmap
   decodes.
-- **Processing sheet.** Scope, stages (each with Run), *Run selected stages*, then the
-  translation output, expanded on one scroll - no sub-pages. Its content column
+- **Processing sheet.** Scope, five stages (each with Run; the four model
+  stages show a `[▼ | Run]` split whose arrow lists that stage's downloaded
+  models — the current one too — and switches the setting), *Run selected
+  stages*, then the translation output, expanded on one scroll - no sub-pages.
+  Its content column
   is capped with `heightIn(max = 0.72 * window height)` because a modal sheet
   measures content unbounded; without the cap the Run button falls off the
   screen with no way to scroll to it. From the project list the same sheet is

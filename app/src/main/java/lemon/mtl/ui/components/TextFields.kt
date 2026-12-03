@@ -3,6 +3,9 @@ package lemon.mtl.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -52,6 +55,8 @@ fun LemonTextField(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     onFocusChanged: ((Boolean) -> Unit)? = null,
     focusRequester: FocusRequester? = null,
+    /** An action drawn inside the field's right edge, e.g. copy or paste. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalLemon.current
     BasicTextField(
@@ -78,11 +83,17 @@ fun LemonTextField(
             )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         decorationBox = { inner ->
-            Box(contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty() && placeholder.isNotEmpty()) {
-                    Text(placeholder, style = style, color = colors.mutedForeground, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty() && placeholder.isNotEmpty()) {
+                        Text(placeholder, style = style, color = colors.mutedForeground, maxLines = 1)
+                    }
+                    inner()
                 }
-                inner()
+                if (trailing != null) {
+                    Spacer(Modifier.width(6.dp))
+                    trailing()
+                }
             }
         },
     )
@@ -100,6 +111,7 @@ fun CommitTextField(
     singleLine: Boolean = false,
     placeholder: String = "",
     minHeight: Int = 52,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     var local by remember(value) { mutableStateOf(value) }
     var focused by remember { mutableStateOf(false) }
@@ -116,6 +128,7 @@ fun CommitTextField(
         placeholder = placeholder,
         singleLine = singleLine,
         minHeight = minHeight,
+        trailing = trailing,
         onFocusChanged = { isFocused ->
             if (isFocused) {
                 focused = true

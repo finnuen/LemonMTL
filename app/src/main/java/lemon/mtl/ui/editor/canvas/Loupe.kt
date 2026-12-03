@@ -23,10 +23,10 @@ private val LOUPE_RADIUS = 56.dp
 
 /** The brush loupe: no smaller than this, and no larger than 45 % of the view. */
 private val BRUSH_LOUPE_MIN = 62.dp
-private const val BRUSH_LOUPE_ZOOM = 2.5f
+private const val BRUSH_LOUPE_ZOOM = 1.8f
 
 /** Clear space between the brush's edge and the loupe's, in canvas pixels. */
-private const val BRUSH_LOUPE_GAP = 48f
+private const val BRUSH_LOUPE_GAP = 88f
 
 /**
  * The stroke being made, for the loupe to draw over its sample.

@@ -387,6 +387,9 @@ class ProjectRepository(private val context: Context) {
             // Detection rebuilds the page's analysis, so its page is the page.
             Stage.DETECTION -> incoming
 
+            // Masking owns the page mask, and nothing else.
+            Stage.MASKING -> current.copy(maskFile = incoming.maskFile)
+
             // OCR owns source and translation; the user's box, typography and
             // a translation typed while it ran stay.
             Stage.OCR -> current.copy(

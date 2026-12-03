@@ -469,9 +469,6 @@ fun EditorScreen(
                 if (state.tool == Tool.SELECT && state.selectedLayers.isNotEmpty()) {
                     TextSizeBar(
                         typography = state.selectedLayers.first().typography,
-                        onSize = { size ->
-                            vm.updateTypography { it.copy(autoFit = false, size = size) }
-                        },
                         onStroke = { stroke ->
                             vm.updateTypography { it.copy(strokeWidth = stroke) }
                         },
@@ -627,7 +624,6 @@ private fun RunBar(
                 maxLines = 1,
             )
             Text("  ·  ", style = LemonType.tiny, color = colors.mutedForeground)
-            Text("stages", style = LemonType.tiny, color = colors.mutedForeground.copy(alpha = 0.7f))
             Stage.values().forEach { stage ->
                 // Detection places boxes; a textbox scope already has one.
                 val enabled = stage in stages && (stage != Stage.DETECTION || scope != Scope.SELECTED_TEXT)

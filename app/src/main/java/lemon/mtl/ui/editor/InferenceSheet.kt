@@ -1,6 +1,7 @@
 package lemon.mtl.ui.editor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,12 +13,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -32,8 +36,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import lemon.mtl.ai.ModelChoice
+import lemon.mtl.ai.StageModels
 import lemon.mtl.model.Languages
+import lemon.mtl.model.ModelLibrary
 import lemon.mtl.ai.Providers
 import lemon.mtl.domain.RunScope
 import lemon.mtl.model.Scope
@@ -94,6 +102,44 @@ fun InferenceSheet(
     // Detection places boxes, and a textbox scope already has one, so it is
     // not part of a textbox run even if it is ticked.
     val detectionAllowed = forProjects || state.scope != Scope.SELECTED_TEXT
+    // The page mask is built from boxes; a text box run masks its own ink,
+    // so the stage has nothing to do there.
+    val maskingAllowed = forProjects || state.scope != Scope.SELECTED_TEXT
+    fun choicesFor(stage: Stage): List<ModelChoice> = when (stage) {
+        Stage.DETECTION -> StageModels.DETECTORS
+        Stage.MASKING -> StageModels.MASKERS
+        Stage.OCR -> StageModels.OCRS
+        Stage.INPAINTING -> StageModels.INPAINTERS
+        Stage.TRANSLATION -> emptyList()
+    }
+    fun selectedModelId(stage: Stage): String = when (stage) {
+        Stage.DETECTION -> settings.detectorModel
+        Stage.MASKING -> settings.maskModel
+        Stage.OCR -> settings.ocrModel
+        Stage.INPAINTING -> settings.inpaintModel
+        Stage.TRANSLATION -> ""
+    }
+    /** The stage's models that are on the phone, plus the selected one. */
+    fun downloadedChoices(stage: Stage): List<ModelChoice> {
+        val all = choicesFor(stage)
+        if (all.isEmpty()) return emptyList()
+        val downloaded = all.filter { choice ->
+            choice.files.isEmpty() || choice.files.all { ModelLibrary.fileFor(it) != null }
+        }
+        val current = all.firstOrNull { it.id == selectedModelId(stage) }
+        return if (current != null && current !in downloaded) downloaded + current else downloaded
+    }
+    fun pickModel(stage: Stage, choice: ModelChoice) {
+        vm.updateSettings { settings ->
+            when (stage) {
+                Stage.DETECTION -> settings.copy(detectorModel = choice.id)
+                Stage.MASKING -> settings.copy(maskModel = choice.id)
+                Stage.OCR -> settings.copy(ocrModel = choice.id)
+                Stage.INPAINTING -> settings.copy(inpaintModel = choice.id)
+                Stage.TRANSLATION -> settings
+            }
+        }
+    }
     val runnableStages = if (forProjects) state.stages else RunScope.stages(state.scope, state.stages)
     val runActive = state.runStatus == RunStatus.RUNNING || state.runStatus == RunStatus.QUEUED
     var showInstructionProfiles by remember { mutableStateOf(false) }
@@ -172,18 +218,28 @@ fun InferenceSheet(
                 FieldLabel("Stages")
                 Spacer(Modifier.height(4.dp))
                 Stage.values().forEach { stage ->
+                    val allowed = when (stage) {
+                        Stage.DETECTION -> detectionAllowed
+                        Stage.MASKING -> maskingAllowed
+                        else -> true
+                    }
                     StageOption(
                         number = stage.ordinal + 1,
                         label = stage.label,
-                        detail = if (stage == Stage.DETECTION && !detectionAllowed) {
-                            "Not needed: the text box is already placed."
-                        } else {
-                            stage.description
+                        detail = when {
+                            stage == Stage.DETECTION && !allowed ->
+                                "Not needed: the text box is already placed."
+                            stage == Stage.MASKING && !allowed ->
+                                "Not needed: a text box is masked from its own lettering."
+                            else -> stage.description
                         },
                         selected = stage in state.stages,
-                        enabled = detectionAllowed || stage != Stage.DETECTION,
+                        enabled = allowed,
                         runEnabled = (forProjects || !state.running) &&
-                            pagesForScope > 0 && (detectionAllowed || stage != Stage.DETECTION),
+                            pagesForScope > 0 && allowed,
+                        models = downloadedChoices(stage),
+                        selectedModel = selectedModelId(stage),
+                        onPickModel = { choice -> pickModel(stage, choice) },
                         onClick = { vm.toggleStage(stage) },
                         onRun = if (forProjects) {
                             null
@@ -224,7 +280,7 @@ fun InferenceSheet(
                             "Runs the selected stages on ${pluralize(projectCount, "project")}, in order."
                         state.running -> "A run is in progress."
                         runnableStages.isEmpty() && state.scope == Scope.SELECTED_TEXT ->
-                            "Detection is not available for a text box; select OCR, Inpainting or Translation."
+                            "Detection and masking are not available for a text box; select OCR, Inpainting or Translation."
                         runnableStages.isEmpty() -> "Select at least one stage."
                         pagesForScope == 0 && state.scope == Scope.SELECTED_TEXT ->
                             "Select a text box on the canvas or in Properties."
@@ -343,6 +399,10 @@ private fun StageOption(
     selected: Boolean,
     enabled: Boolean,
     runEnabled: Boolean,
+    /** The stage's downloaded models; empty means a plain Run button. */
+    models: List<ModelChoice> = emptyList(),
+    selectedModel: String = "",
+    onPickModel: (ModelChoice) -> Unit = {},
     onClick: () -> Unit,
     onRun: (() -> Unit)?,
 ) {
@@ -381,7 +441,102 @@ private fun StageOption(
         // The project page runs everything at once, so its stage rows carry no
         // Run of their own.
         if (onRun != null) {
-            OutlineButton("Run", enabled = runEnabled, onClick = { onRun() })
+            if (models.isEmpty()) {
+                OutlineButton("Run", enabled = runEnabled, onClick = { onRun() })
+            } else {
+                StageRunControl(
+                    models = models,
+                    selectedId = selectedModel,
+                    runEnabled = runEnabled,
+                    onPick = onPickModel,
+                    onRun = onRun,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * `[▼ | Run]`: the arrow switches the stage's model among the ones already
+ * downloaded, and Run starts the stage on its own.
+ */
+@Composable
+private fun StageRunControl(
+    models: List<ModelChoice>,
+    selectedId: String,
+    runEnabled: Boolean,
+    onPick: (ModelChoice) -> Unit,
+    onRun: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier
+            .height(34.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            Box(
+                Modifier
+                    .width(30.dp)
+                    .height(34.dp)
+                    .clickable { open = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("\u25BC", style = LemonType.tiny, color = colors.foreground)
+            }
+            DropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                modifier = Modifier
+                    .background(colors.popover)
+                    .widthIn(min = 190.dp),
+            ) {
+                models.forEach { choice ->
+                    val selected = choice.id == selectedId
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                choice.name,
+                                style = LemonType.body,
+                                color = if (selected) colors.primary else colors.foreground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingIcon = {
+                            if (selected) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        },
+                        onClick = {
+                            open = false
+                            onPick(choice)
+                        },
+                    )
+                }
+            }
+        }
+        Box(Modifier.width(1.dp).height(18.dp).background(colors.border))
+        Box(
+            Modifier
+                .height(34.dp)
+                .clickable(enabled = runEnabled) { onRun() }
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "Run",
+                style = LemonType.label,
+                color = if (runEnabled) colors.foreground else colors.mutedForeground,
+            )
         }
     }
 }

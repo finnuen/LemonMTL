@@ -20,8 +20,17 @@ and later removed is simply not here. The commit history has the detail.
 - **Thresholds are set where they belong** - each AnimeText size uses the score
   its model card recommends; the layout model gets three sliders under
   Detection, live when it is picked and dimmed when it is not.
-- **Masking is a choice** - the detector's own mask, or the comic text mask,
-  which marks just the letters at about a second a box.
+- **Masking is its own stage** - the detector's own mask, or the comic text
+  mask, which marks just the letters at about a second a box. The run sheet
+  lists it as stage 2, so the mask can be rebuilt from boxes already found
+  without detecting again; the pipeline still translates after OCR and fills
+  last.
+- **Every model stage picks its model where it runs** - the run sheet's
+  `[▼ | Run]` split lists the models already downloaded for that stage (the
+  current one too), so switching between them no longer means a trip to
+  Settings.
+- **Download all models** - one button under Settings → Pipeline → Downloads
+  fetches every size of every stage, with the remaining size on the label.
 - **The mask follows the lettering** - a caption's dotted frame, a drawn arrow
   and the paper inside a balloon stay, and a page without a mask is rebuilt from
   its boxes instead of painted over.
@@ -54,8 +63,9 @@ and later removed is simply not here. The commit history has the detail.
   way to hand a whole project over in one go.
 - **Inpainting is the model's job** - every masked pixel goes to LaMa Manga or
   Hayai Inpaint Nano; nothing in between touches the page.
-- **Stages run alone or together** - a run with both translation and inpainting
-  reads and saves every page first, then translates, then fills.
+- **Stages run alone or together** - a run with both translation and
+  inpainting reads and saves every page first, then translates, then fills;
+  detection, masking, OCR and translation each have their own Run too.
 
 ## Editor
 
@@ -102,6 +112,20 @@ and later removed is simply not here. The commit history has the detail.
 - **A white brush leaves a visible trail** - the live stroke gets a hairline
   dark edge, so covering lettering on white paper shows where the brush is, and
   the brush loupe draws the stroke as it is made instead of the page as it was.
+- **The brush loupe is farther and wider** - it magnifies less and sits well
+  clear of the finger, so a line can be aimed without the glass crowding it.
+- **Copy and paste beside the text fields** - the source has a copy icon, and
+  the translation has paste and copy, so text can be moved in and out without
+  selecting it first.
+- **Outline width from the canvas** - the bar shown with a text box selected
+  keeps only the outline width, steps it a point a tap, and fills the space the
+  old font-size group took; the Properties Border width field has the same
+  `<` `>` pair.
+- **The editor fits the box to 60 % of the canvas** - no 250 % ceiling, and the
+  box is shown at a readable share even when it is tiny, with room around it.
+- **A half-drawn page can no longer flash** - renders run one at a time and a
+  cancelled redraw cannot publish over the page on screen, which is what left
+  a white block until the page was reopened.
 - **A page moves by number** - the row menu's *Move…* takes a destination
   position, so an imported page at the end of a chapter no longer has to be
   walked into place one Move up at a time.

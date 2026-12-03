@@ -1359,6 +1359,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var promptGate: CompletableDeferred<Boolean>? = null
     /** Distinguishes "the banner asked" from "a run is waiting" for the dialog. */
     private var promptStartsDownload = false
+    /** The files a pending "download all" asked for; empty means selected. */
+    private var requestedModels: List<String> = emptyList()
 
     /**
      * The files the selected detection and OCR models need. Read from the
@@ -1375,11 +1377,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun refreshModelState() {
         val missing = ModelLibrary.missing(selectedFiles())
+        val missingAll = ModelLibrary.missing(allModelFiles())
         _state.value = _state.value.copy(
             missingModels = missing.size,
             missingModelBytes = missing.sumOf { it.bytes },
+            missingAllModels = missingAll.size,
+            missingAllBytes = missingAll.sumOf { it.bytes },
         )
     }
+
+    /** Every file any stage can run, for the download-all button. */
+    private fun allModelFiles(): List<String> =
+        (StageModels.DETECTORS + StageModels.OCRS + StageModels.INPAINTERS + StageModels.MASKERS)
+            .flatMap { it.files }
+            .distinct()
 
     fun dismissModelBanner() {
         _state.value = _state.value.copy(modelBannerDismissed = true)
@@ -1392,6 +1403,27 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshModelState()
             return
         }
+        requestedModels = emptyList()
+        if (metered() && !meteredApproved) {
+            promptStartsDownload = true
+            _state.value = _state.value.copy(modelPrompt = true)
+            return
+        }
+        startModelDownload()
+    }
+
+    /**
+     * Settings' "Download all models": every choice in every stage, not only
+     * the selected ones. The same prompt and progress as the banner.
+     */
+    fun requestDownloadAllModels() {
+        if (downloadJob?.isActive == true) return
+        val files = allModelFiles()
+        if (ModelLibrary.missing(files).isEmpty()) {
+            refreshModelState()
+            return
+        }
+        requestedModels = files
         if (metered() && !meteredApproved) {
             promptStartsDownload = true
             _state.value = _state.value.copy(modelPrompt = true)
@@ -1427,6 +1459,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** "Not now": the banner stays, a run that was waiting stops. */
     fun dismissModelPrompt() {
         promptStartsDownload = false
+        requestedModels = emptyList()
         _state.value = _state.value.copy(modelPrompt = false)
         promptGate?.complete(false)
     }
@@ -1440,7 +1473,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun startModelDownload() {
         if (downloadRunning) return
         val app = getApplication<Application>()
-        val missing = ModelLibrary.missing(selectedFiles())
+        val files = requestedModels.ifEmpty { selectedFiles() }
+        requestedModels = emptyList()
+        val missing = ModelLibrary.missing(files)
         if (missing.isEmpty()) {
             refreshModelState()
             return
@@ -1935,6 +1970,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
+        if (stage == Stage.MASKING && _state.value.scope == Scope.SELECTED_TEXT) {
+            _state.value = _state.value.copy(
+                error = "Masking is a page mask; a text box is masked from its own lettering.",
+            )
+            return
+        }
         runWith(setOf(stage))
     }
 
@@ -1949,18 +1990,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "Select at least one stage first.")
             return
         }
-        // A textbox is already placed, so detection has nothing to do: the
-        // scope means "re-read / re-fill / re-translate this box".
+        // A textbox is already placed, so detection has nothing to do, and
+        // the page mask is built from boxes: the scope means "re-read /
+        // re-fill / re-translate this box".
         val scope = _state.value.scope
         val textIds = if (scope == Scope.SELECTED_TEXT) _state.value.selectedTexts else null
         if (scope == Scope.SELECTED_TEXT && textIds.isNullOrEmpty()) {
             _state.value = _state.value.copy(error = "Select a text box on the canvas or in Properties first.")
             return
         }
-        var stages = if (textIds != null) requested - Stage.DETECTION else requested
+        var stages = if (textIds != null) {
+            requested - Stage.DETECTION - Stage.MASKING
+        } else {
+            requested
+        }
         if (stages.isEmpty()) {
             _state.value = _state.value.copy(
-                error = "Detection is not available for a text box; select OCR, Inpainting or Translation.",
+                error = "A text box run has no detection or masking; select OCR, Inpainting or Translation.",
             )
             return
         }
