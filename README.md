@@ -79,16 +79,20 @@ per-layer font, colour, outline, alignment and writing direction.
   still be dragged, resized, turned or long-pressed for its menu; a tap
   anywhere else commits and closes. Drag the box to move, drag any of its
   four corner grips to resize, and drag the round grip above the box to turn it.
-  Rotation is free, with soft snap points at 0, 90, 180 and 270 degrees.
+  Rotation is free, with soft snap points at 0, 90, 180 and 270 degrees; it
+  keeps the box's footprint (the text keeps its size and is laid out inside the
+  turned frame).
   Double-tap empty canvas to zoom in around the finger; long-press a box for
-  Select / Hide / Delete (Select adds the box to the current selection, so two
-  long-presses can select several, and any drag cancels the hold); while
+  **Unselect** / Hide / Delete when it is already selected, or **Select** when
+  it is not (Select adds the box to the current selection, so two long-presses
+  can select several, and any drag cancels the hold); while
   Select or Text is in hand, a swipe in from the left edge opens the pages
   drawer and one from the right edge opens Properties — a brush, eraser,
   remove or picker keeps the edge for the page instead. The toolbar is at the
   bottom, next to the zoom control; the paint tools add a size strip above it,
   and the brush and the eyedropper add the colour row — the eraser and the
-  remove brush take no colour. Holding the eyedropper on the page shows a
+  remove brush take no colour. Tapping a tool already in hand keeps it; it does
+  not switch back to Select. Holding the eyedropper on the page shows a
   magnifying loupe with a crosshair, and the colour under it is picked on
   release and joins the shared colour row. A page smaller than the view is
   centred; a larger one can be dragged until an edge reaches the middle of the
@@ -111,6 +115,8 @@ per-layer font, colour, outline, alignment and writing direction.
   the top of the canvas with the current step, its percentage, a progress rule
   and Pause / Stop (a run waiting for another reads **Queued**); a finished line
   says **Done** and removes itself. It does not move the page when it appears.
+  The **Processing finished** message is a banner above the page bar and tool
+  row, so it never covers the controls.
 - **Project list**: **Create**, **Import**, **Export** and **Run** sit in two rows
   of two, because four in one row cropped the labels. A Lemon MTL project `.zip`
   or a koharu desktop `.khr` opens as a project; an image ZIP, a CBZ or a plain
@@ -401,6 +407,10 @@ Release notes for every version, from 1.1 to now, are in [CHANGELOG.md](CHANGELO
   runs the same check on demand ("Up to date." or "Could not check."). A failed
   launch check stays silent. With no release published yet, the check reports
   current.
+- **About names the install.** Beside the version, build type and build number,
+  it lists the Android version and device, the four pipeline models in use, the
+  translator and model, and the storage folder with the free space, so a bug
+  report can say exactly what was running.
 - **Pre-release audit fixes.** Project-archive imports no longer trust the
   scene's file names (a `../` page could write outside the project), require
   every page image, and cap entry sizes; swiping the app away during a run no

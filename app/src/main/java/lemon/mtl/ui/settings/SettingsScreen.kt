@@ -1,5 +1,7 @@
 package lemon.mtl.ui.settings
 
+import android.os.Build
+
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,6 +62,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import lemon.mtl.BuildConfig
 import lemon.mtl.data.UpdateState
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.FontCatalog
@@ -698,6 +701,42 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {
+                        Text("This install", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(2.dp))
+                        val selectedProvider = Provider.from(settings.provider)
+                        val selectedModel = if (selectedProvider.needsModel) {
+                            settings.geminiModel.ifBlank { "no model" }
+                        } else {
+                            "not used"
+                        }
+                        val free = runCatching { vm.freeSpaceBytes() }.getOrDefault(0L)
+                        AboutLine("Version", "$version · build ${BuildConfig.VERSION_CODE} (${BuildConfig.BUILD_TYPE})")
+                        AboutLine(
+                            "Device",
+                            "${Build.VERSION.RELEASE} · API ${Build.VERSION.SDK_INT} · " +
+                                "${Build.MANUFACTURER} ${Build.MODEL}",
+                        )
+                        AboutLine(
+                            "Pipeline",
+                            "${StageModels.detector(settings.detectorModel).name} · " +
+                                "${StageModels.masker(settings.maskModel).name} · " +
+                                "${StageModels.ocr(settings.ocrModel).name} · " +
+                                "${StageModels.inpaint(settings.inpaintModel).name}",
+                        )
+                        AboutLine(
+                            "Translating with",
+                            "${Providers.labelOf(settings.provider, settings.customEndpoints)} · $selectedModel",
+                        )
+                        val storagePath = runCatching { vm.storagePath() }.getOrDefault("")
+                        if (storagePath.isNotBlank()) {
+                            AboutLine(
+                                "Storage",
+                                "$storagePath · ${ModelLibrary.sizeLabel(free)} free",
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card {
                         Text("Updates", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -931,6 +970,34 @@ private class NoCopyToolbar(private val delegate: TextToolbar) : TextToolbar {
     }
 
     override fun hide() = delegate.hide()
+}
+
+/**
+ * One label/value line in the About tab: the label in the muted colour and the
+ * value allowed to wrap, so a long pipeline list or path reads in place.
+ */
+@Composable
+private fun AboutLine(label: String, value: String) {
+    val colors = LocalLemon.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            label,
+            style = LemonType.small,
+            color = colors.mutedForeground,
+            modifier = Modifier.width(108.dp),
+        )
+        Text(
+            value,
+            style = LemonType.small,
+            color = colors.foreground,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 /** Readable floors offered for auto-fit, in page pixels. */

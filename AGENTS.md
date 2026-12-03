@@ -998,8 +998,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   comparison must therefore become "not DIALOGUE" when the question is about
   framing, or a sound effect starts balloon-fitting again.
 - **Long press, double tap, edges.** A 500 ms hold on a box runs
-  `host.onLongPress` and opens `LayerMenuOverlay` (Select / Hide / Delete) at the
-  press point; the gesture then skips its release action. Any travel past
+  `host.onLongPress` and opens `LayerMenuOverlay` at the press point; the
+  gesture then skips its release action. The first action reads **Unselect** when
+  the held box was already in the selection and **Select** otherwise, and does
+  what it says to the selection that was in force before the press. The row is
+  placed 10 dp right and below the press and then clamped, so the finger that
+  opened it is never over an action and its release cannot fire one (that was
+  invisible while the action was always Select, and deselected the box once it
+  became Unselect). Any travel past
   `LONG_PRESS_SLOP_DP` (4 dp) cancels the job, so a drag never opens the menu,
   and Back closes the menu instead of falling through to the close-project
   prompt. A double tap on **empty** canvas calls `host.onZoomAt` (1.75x at the
@@ -1028,6 +1034,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   corner grips, and a resize drag is rotated back into the box's axes first.
   `interaction.rotateAngle` is the live angle while the grip is held; the layer
   is hidden from the composite and drawn live, like a drag.
+  **Rotation does not grow the box.** `vm.rotateLayer` only sets the angle; it
+  no longer runs `ensureExactBoxes`. A turned layer lays the text out in the
+  largest upright frame that fits inside the box, so keeping an exact size
+  inside a smaller rotated frame made the box grow several times over. The text
+  keeps its size and the box keeps its footprint; at an angle that cannot hold
+  the text, the text is allowed to overflow rather than resize the box.
 - **Borders on demand.** `settings.showTextBorders` (the dashed-square toggle at
   the right of the page bar, opposite the hide eye) draws a dashed outline in
   the palette's `primary` around every
@@ -1099,10 +1111,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   a hand-made selection is what this replaced.
   The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
+- **The tool in hand stays in hand.** `vm.setTool` returns early when the tool
+  is already active, so tapping the eraser (or any tool) a second time keeps it
+  rather than falling back to Select. A paint tool adds its 40 dp strip (size,
+  cleanup) above the page bar; the tool row itself does not move, so a second
+  tap lands on the same icon.
 - **Selection size bar.** When Select has a text box selected, `EditorScreen`
   shows `TextSizeBar` in place of `EditorToolbar`: two `[<] [number] [>]`
-  groups — **outline width** (1 point a tap, 0–32, one decimal) then the box's
-  **font size** (4 points a tap) — and the zoom control on the right.
+  groups - **outline width** (1 point a tap, 0-32, one decimal) then the box's
+  **font size** (4 points a tap) - and the zoom control on the right.
   The four step buttons take the slack with `weight(1f)` and 34 dp height so
   they fill the row and match the number boxes; do not drop them back to the
   22 dp `StepButton` default. The bar reads the primary selected layer's
@@ -1777,6 +1794,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `stoppable = false`, so it shows no Stop it cannot honour. A run waiting for
   another's pause point has `ActivityState.QUEUED` and reads **Queued**, the
   same word as the project row.
+- **The message banner sits above the editor's bottom bars.** `LemonApp` draws
+  `banner` (a completion message or an error) at `BottomCenter`; with a project
+  open it is lifted 116 dp, or 156 dp while a paint tool shows its 40 dp strip,
+  so it never covers the page bar or the tool row (it used to sit at 12 dp over
+  both). The project list keeps it at 12 dp.
 - **Words in the UI.** Stages are **selected** (the sheet's rows are numbered
   toggles, not ticks), pages and projects are **ticked**, and the boxes on the
   canvas are **text boxes** in visible text (identifiers stay `TextLayer` /

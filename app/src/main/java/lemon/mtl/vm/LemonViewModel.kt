@@ -898,6 +898,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun storageDescription(): String = projects.storageDescription()
 
+    /** The app's own folder, for Settings → About. */
+    fun storagePath(): String = runCatching { projects.storageRoot().absolutePath }.getOrDefault("")
+
+    /** Free space on the volume that holds the app's folders. */
+    fun freeSpaceBytes(): Long = runCatching { projects.storageRoot().usableSpace }.getOrDefault(0L)
+
     /**
      * Re-reads the profile names, for a picker that is about to open.
      *
@@ -1202,6 +1208,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     // ---- selection and tools ----------------------------------------------
 
     fun setTool(tool: Tool) {
+        // Tapping the tool already in hand keeps it. It must never fall back to
+        // Select, which read as a mode switch on the second tap.
+        if (_state.value.tool == tool) return
         _state.value = _state.value.copy(tool = tool)
     }
 
@@ -1789,15 +1798,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (commit) saveNow()
     }
 
-    /** Free rotation with 90° snap points, committed when the grip is released. */
+    /**
+     * Free rotation with 90° snap points, committed when the grip is released.
+     *
+     * The box is left exactly where it is: a turned layer lays its text out in
+     * the largest frame that fits inside the box (see `PageRenderer`), so
+     * growing the box to keep an exact size made it absurdly large at an angle.
+     * The text keeps its size and the box keeps its footprint.
+     */
     fun rotateLayer(layerId: String, angle: Float) {
-        val app = getApplication<Application>()
-        val fonts = settings.fonts()
-        val defaults = settings.textDefaults()
-        mutateActivePage { page ->
-            val rotated = LayerEdits.rotate(page, layerId, angle)
-            TextFit.ensureExactBoxes(app, rotated, fonts, defaults, setOf(layerId))
-        }
+        mutateActivePage { page -> LayerEdits.rotate(page, layerId, angle) }
         saveNow()
     }
 

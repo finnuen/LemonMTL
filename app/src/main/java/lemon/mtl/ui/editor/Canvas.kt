@@ -489,15 +489,26 @@ fun EditorCanvas(
         // The long-press menu lives inside the canvas so its point is in the
         // same coordinates as the gesture that opened it.
         menu?.let { open ->
+            // A box that was already in the selection before the press can be
+            // taken out of it; one that was not is added to what was there.
+            val heldWasSelected = open.id in open.before
             LayerMenuOverlay(
                 at = open.at,
                 canvasWidth = constraints.maxWidth,
                 canvasHeight = constraints.maxHeight,
+                selected = heldWasSelected,
                 onSelect = {
                     // "Select" adds the held box to the selection that was in
                     // force before the press, so long-pressing a second box
                     // builds a multi-selection instead of replacing the first.
-                    onSelectMany(open.before + open.id)
+                    // "Unselect" is the same rule the other way round.
+                    onSelectMany(
+                        if (heldWasSelected) {
+                            open.before - open.id
+                        } else {
+                            open.before + open.id
+                        },
+                    )
                     menu = null
                 },
                 onHide = {

@@ -42,6 +42,7 @@ import lemon.mtl.ui.start.StartScreen
 import lemon.mtl.ui.theme.LemonTheme
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.Tool
 import lemon.mtl.vm.LemonViewModel
 
 /**
@@ -209,11 +210,22 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                     )
                 }
 
+                // Above the editor's own bottom bars, not over them: the page
+                // bar and tool row are 52 dp each, and a paint tool adds its
+                // 40 dp strip above the page bar. The project list keeps the
+                // banner at the very bottom.
+                val paintTool = state.tool == Tool.BRUSH || state.tool == Tool.ERASER ||
+                    state.tool == Tool.REMOVE || state.tool == Tool.PICKER
+                val bannerLift = when {
+                    state.project == null -> 12.dp
+                    paintTool -> 156.dp
+                    else -> 116.dp
+                }
                 AnimatedVisibility(
                     visible = banner != null,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(12.dp),
+                        .padding(start = 12.dp, end = 12.dp, bottom = bannerLift),
                 ) {
                     Box(
                         Modifier

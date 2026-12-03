@@ -26,7 +26,8 @@ import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
- * The menu a long press on a textbox opens: Select, Hide, Delete.
+ * The menu a long press on a textbox opens: Select (or Unselect when the box
+ * was already selected), Hide, Delete.
  *
  * One row of three actions at the point that was held, clamped inside the
  * canvas so an edge press still shows the whole menu. A tap anywhere else
@@ -37,6 +38,8 @@ fun LayerMenuOverlay(
     at: Offset,
     canvasWidth: Int,
     canvasHeight: Int,
+    /** The held box was already selected before the press: the first action removes it. */
+    selected: Boolean,
     onSelect: () -> Unit,
     onHide: () -> Unit,
     onDelete: () -> Unit,
@@ -49,8 +52,13 @@ fun LayerMenuOverlay(
     val density = LocalDensity.current
     val width = with(density) { 244.dp.toPx() }
     val height = with(density) { 48.dp.toPx() }
-    val x = at.x.coerceIn(0f, (canvasWidth - width).coerceAtLeast(0f))
-    val y = at.y.coerceIn(0f, (canvasHeight - height).coerceAtLeast(0f))
+    // Leave the held point just outside the row: the long press that opened the
+    // menu is still under the finger, and its release must not land on the
+    // first action. Offset then clamp, so an edge press puts the row on the
+    // other side of the finger instead of under it.
+    val gap = with(density) { 10.dp.toPx() }
+    val x = (at.x + gap).coerceIn(0f, (canvasWidth - width).coerceAtLeast(0f))
+    val y = (at.y + gap).coerceIn(0f, (canvasHeight - height).coerceAtLeast(0f))
 
     Box(
         Modifier
@@ -70,7 +78,7 @@ fun LayerMenuOverlay(
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MenuItem("Select", colors.foreground, onSelect)
+        MenuItem(if (selected) "Unselect" else "Select", colors.foreground, onSelect)
         MenuItem("Hide", colors.foreground, onHide)
         MenuItem("Delete", colors.destructive, onDelete)
     }

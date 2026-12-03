@@ -115,6 +115,20 @@ and later removed is simply not here. The commit history has the detail.
   longer clamps a box: growing for a longer translation or the minimum font size
   can leave it over the margin, and resizing it afterwards does not snap it back
   inside the artwork.
+- **A rotated box keeps its footprint** - turning a box no longer grows it to
+  hold the text; the text keeps its size and is laid out in the largest frame
+  that fits inside the turned box.
+- **The tool in hand stays in hand** - tapping the eraser or any tool a second
+  time keeps it instead of falling back to Select.
+- **Long press says Unselect for a selected box** - and takes it out of the
+  selection; an unselected box still offers Select and joins the selection. The
+  menu opens just clear of the finger, so lifting after the hold no longer fires
+  its first action.
+- **Finished messages sit above the page controls** - the completion banner is
+  lifted over the page bar and tool row instead of covering them.
+- **About names the install** - version and build, Android version and device,
+  the four pipeline models, the translator and model, and the storage folder
+  with the free space beside them.
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
