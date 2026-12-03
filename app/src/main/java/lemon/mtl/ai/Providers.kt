@@ -12,7 +12,12 @@ import kotlinx.serialization.Serializable
  * renameable and deletable.
  */
 @Serializable
-data class CustomEndpoint(val id: String, val name: String)
+data class CustomEndpoint(
+    val id: String,
+    val name: String,
+    /** Streams, has no total timeout and is not retried; made by *Local endpoint*. */
+    val local: Boolean = false,
+)
 
 /** One row of the provider picker, resolved to what the UI has to show. */
 data class ProviderChoice(
@@ -28,8 +33,10 @@ data class ProviderGroups(
     val favorites: List<ProviderChoice> = emptyList(),
     val presets: List<ProviderChoice> = emptyList(),
     val customs: List<ProviderChoice> = emptyList(),
+    val locals: List<ProviderChoice> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = favorites.isEmpty() && presets.isEmpty() && customs.isEmpty()
+    val isEmpty: Boolean
+        get() = favorites.isEmpty() && presets.isEmpty() && customs.isEmpty() && locals.isEmpty()
 }
 
 /**
@@ -85,11 +92,16 @@ object Providers {
     ): ProviderGroups {
         val rows = presets.filter { it != Provider.CUSTOM }.map {
             ProviderChoice(id = it.id, label = it.label, preset = it)
-        } + custom.map { ProviderChoice(id = it.id, label = it.name, custom = true) }
+        } + custom.map {
+            ProviderChoice(id = it.id, label = it.name, custom = true)
+        }
+        val customRows = rows.filter { it.custom && it.id !in favorites }
+        val localIds = custom.filter { it.local }.map { it.id }.toSet()
         return ProviderGroups(
             favorites = rows.filter { it.id in favorites },
             presets = rows.filter { !it.custom && it.id !in favorites },
-            customs = rows.filter { it.custom && it.id !in favorites },
+            customs = customRows.filter { it.id !in localIds },
+            locals = customRows.filter { it.id in localIds },
         )
     }
 }

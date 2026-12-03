@@ -66,6 +66,7 @@ internal fun ProviderPickerDialog(
     baseUrlOf: (String) -> String,
     onSelect: (String) -> Unit,
     onCreate: () -> Unit,
+    onCreateLocal: () -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
@@ -91,6 +92,11 @@ internal fun ProviderPickerDialog(
                     onCreate()
                     onDismiss()
                 }
+                Spacer(Modifier.height(6.dp))
+                OutlineButton("+ Local endpoint", Modifier.fillMaxWidth()) {
+                    onCreateLocal()
+                    onDismiss()
+                }
                 Spacer(Modifier.height(10.dp))
 
                 Group("Favourites", groups.favorites, providerId, favoriteProviders, baseUrlOf,
@@ -98,6 +104,8 @@ internal fun ProviderPickerDialog(
                 Group("Presets", groups.presets, providerId, favoriteProviders, baseUrlOf,
                     onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
                 Group("Custom endpoints", groups.customs, providerId, favoriteProviders, baseUrlOf,
+                    onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
+                Group("Local endpoints", groups.locals, providerId, favoriteProviders, baseUrlOf,
                     onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
 
                 if (groups.isEmpty) {

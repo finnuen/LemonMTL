@@ -179,6 +179,39 @@ class TightFrameTest {
     }
 
     @Test
+    fun aTurnedCentredBoxCropsWithoutMovingTheText() {
+        val layer = TextLayer(
+            id = "t1",
+            translation = "text text text\ntext text text",
+            box = Box(300f, 100f, 700f, 900f),
+            typography = Typography(font = Fonts.SYSTEM, alignment = lemon.mtl.model.Align.CENTER),
+            role = lemon.mtl.model.TextRole.FREE_TEXT,
+            angle = 90f,
+            autoFrame = false,
+        )
+        val page = page(layer)
+        val cropped = TextFit.tighten(context, page, setOf("t1"), emptyList(), TextDefaults())
+        assertNotEquals("a turned centred box was left uncropped", page, cropped)
+        assertSameText(page, cropped, "t1")
+    }
+
+    @Test
+    fun aTurnedStartAlignedBoxIsLeftAlone() {
+        // The rotation pivots on the frame centre, and this crop would move it.
+        val layer = TextLayer(
+            id = "t1",
+            translation = "text text text\ntext text text",
+            box = Box(300f, 100f, 700f, 900f),
+            typography = Typography(font = Fonts.SYSTEM, alignment = lemon.mtl.model.Align.START),
+            role = lemon.mtl.model.TextRole.FREE_TEXT,
+            angle = 45f,
+            autoFrame = false,
+        )
+        val page = page(layer)
+        assertEquals(page, TextFit.tighten(context, page, setOf("t1"), emptyList(), TextDefaults()))
+    }
+
+    @Test
     fun aBlankBoxIsLeftAlone() {
         val layer = TextLayer(
             id = "t1",

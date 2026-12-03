@@ -35,6 +35,18 @@ class ProvidersTest {
     }
 
     @Test
+    fun aLocalEndpointIsListedOnItsOwn() {
+        val custom = listOf(
+            CustomEndpoint("custom-1", "Home Ollama", local = true),
+            CustomEndpoint("custom-2", "Work box"),
+        )
+        val groups = Providers.groups(Provider.entries.toList(), custom, emptySet())
+        assertEquals(listOf("custom-2"), groups.customs.map { it.id })
+        assertEquals(listOf("custom-1"), groups.locals.map { it.id })
+        assertEquals(emptyList<String>(), groups.favorites.map { it.id })
+    }
+
+    @Test
     fun `a label is the name for a custom endpoint and the label for a preset`() {
         val custom = listOf(CustomEndpoint("custom-1", "Home Ollama"))
         assertEquals("Home Ollama", Providers.labelOf("custom-1", custom))

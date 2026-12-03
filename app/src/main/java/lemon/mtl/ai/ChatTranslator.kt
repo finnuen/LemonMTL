@@ -1,7 +1,13 @@
 package lemon.mtl.ai
 
 import android.graphics.Bitmap
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -23,17 +29,25 @@ import java.net.URL
  * The page image is not sent: most of these providers need a vision model and
  * a different request shape, and the surrounding text already carries the
  * continuity the prompt asks for.
+ *
+ * A **local endpoint** (`local = true`, created from the provider window's
+ * *Local endpoint* button) is meant for a model running on the phone or the
+ * LAN. It streams the answer, waits as long as the model needs with only an
+ * inactivity timeout, retries nothing, and its Stop can cancel the request.
  */
 class ChatTranslator(
     private val baseUrl: String,
     private val apiKey: String,
     private val model: String,
     private val session: String = "",
+    private val local: Boolean = false,
 ) : Translator {
 
     override val label: String = "Chat"
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val stream = local
+    private val readTimeoutMs = if (local) LOCAL_READ_TIMEOUT_MS else READ_TIMEOUT_MS
 
     /** OpenCode Go routes by session and asks clients to name themselves. */
     private val openCode: Boolean
@@ -53,6 +67,7 @@ class ChatTranslator(
         instructions: String,
         @Suppress("UNUSED_PARAMETER") page: Bitmap?,
         reasoning: String,
+        onStream: (Int) -> Unit,
     ): List<String> = withContext(Dispatchers.IO) {
         if (texts.isEmpty()) return@withContext emptyList()
         val prompt = TranslationPrompt.build(texts, sourceLanguage, targetLanguage, instructions)
@@ -74,6 +89,7 @@ class ChatTranslator(
                     put("reasoning_effort", Reasoning.effort(reasoning))
                 }
             }
+            if (stream) put("stream", true)
             put("messages", buildJsonArray {
                 add(buildJsonObject {
                     put("role", "system")
@@ -85,12 +101,8 @@ class ChatTranslator(
                 })
             })
         }
-        val response = post("/chat/completions", body.toString())
-        val content = runCatching {
-            json.parseToJsonElement(response).jsonObject["choices"]!!.jsonArray[0]
-                .jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content
-        }.getOrNull() ?: throw IllegalStateException("The provider returned an unexpected response.")
-        parseTranslations(content, texts.size)
+        val response = post("/chat/completions", body.toString(), onStream)
+        parseTranslations(response, texts.size)
     }
 
     override suspend fun listModels(): List<String> = withContext(Dispatchers.IO) {
@@ -111,13 +123,13 @@ class ChatTranslator(
         return "OK · ${out.firstOrNull().orEmpty()}"
     }
 
-    private fun get(path: String): String {
+    private suspend fun get(path: String): String {
         val connection = URL(normalizeBase() + path).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
         if (apiKey.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $apiKey")
         prepare(connection)
         connection.connectTimeout = CONNECT_TIMEOUT_MS
-        connection.readTimeout = READ_TIMEOUT_MS
+        connection.readTimeout = readTimeoutMs
         return try {
             readBody(connection)
         } finally {
@@ -125,7 +137,21 @@ class ChatTranslator(
         }
     }
 
-    private fun post(path: String, body: String): String {
+    /**
+     * One POST. A streaming answer is assembled from the SSE deltas and
+     * reported through [onStream] every few characters; a server that ignores
+     * `stream` and answers with JSON is read as before.
+     *
+     * The request is cancelled through the connection: the pipeline's Stop
+     * cancels the coroutine, and the blocked read would otherwise wait for the
+     * timeout (there is no total timeout for a local endpoint, so that wait
+     * could be the rest of the model's answer).
+     */
+    private suspend fun post(
+        path: String,
+        body: String,
+        onStream: (Int) -> Unit = {},
+    ): String {
         val connection = URL(normalizeBase() + path).openConnection() as HttpURLConnection
         connection.requestMethod = "POST"
         connection.doOutput = true
@@ -133,14 +159,71 @@ class ChatTranslator(
         if (apiKey.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $apiKey")
         prepare(connection)
         connection.connectTimeout = CONNECT_TIMEOUT_MS
-        connection.readTimeout = READ_TIMEOUT_MS
-        return try {
+        connection.readTimeout = readTimeoutMs
+        // A Stop that arrives before the request does not need a socket.
+        currentCoroutineContext().ensureActive()
+        // The read below blocks its thread, so a cancelled job does not reach
+        // its finally until the socket answers. A watcher child suspended on
+        // awaitCancellation runs its finally the moment the job is cancelled,
+        // which closes the connection; Stop then returns at once instead of
+        // waiting out the timeout (a local endpoint has no total limit).
+        val watcher = CoroutineScope(currentCoroutineContext()).launch(
+            start = CoroutineStart.UNDISPATCHED,
+        ) {
+            try {
+                awaitCancellation()
+            } finally {
+                connection.disconnect()
+            }
+        }
+        try {
             connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            readBody(connection)
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                val text = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                throw IllegalStateException("$code ${text.take(300)}")
+            }
+            if (stream && connection.contentType?.contains("text/event-stream") == true) {
+                var received = 0
+                var notified = 0
+                val content = connection.inputStream
+                    .bufferedReader(Charsets.UTF_8)
+                    .useLines { lines ->
+                        ChatStream.read(lines) { piece ->
+                            received += piece.length
+                            if (received - notified >= STREAM_PROGRESS_CHARS) {
+                                notified = received
+                                onStream(received)
+                            }
+                        }
+                    }
+                if (notified < received) onStream(received)
+                if (content.isBlank()) {
+                    throw IllegalStateException("The provider streamed no text.")
+                }
+                return content
+            }
+            return extractContent(
+                connection.inputStream.bufferedReader().use { it.readText() },
+            )
+        } catch (error: Throwable) {
+            // The disconnect used to cancel the read arrives as a socket
+            // failure; the coroutine is already cancelled, and the pipeline
+            // must see that, not a retryable network error.
+            currentCoroutineContext().ensureActive()
+            throw error
         } finally {
+            watcher.cancel()
             connection.disconnect()
         }
     }
+
+    /** The model's text, from the JSON envelope a non-streaming reply uses. */
+    private fun extractContent(response: String): String =
+        runCatching {
+            json.parseToJsonElement(response).jsonObject["choices"]!!.jsonArray[0]
+                .jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content
+        }.getOrNull() ?: throw IllegalStateException("The provider returned an unexpected response.")
 
     private fun readBody(connection: HttpURLConnection): String {
         val code = connection.responseCode
@@ -174,6 +257,17 @@ class ChatTranslator(
          * one page's segments should never need.
          */
         const val READ_TIMEOUT_MS = 180_000
+
+        /**
+         * A local model has no total limit; this is the longest silence that
+         * still counts as alive. With streaming the gap is a token, so ten
+         * minutes only fires for a server that died or never started.
+         */
+        const val LOCAL_READ_TIMEOUT_MS = 600_000
+
+        /** How many characters arrive between progress updates on the strip. */
+        const val STREAM_PROGRESS_CHARS = 24
+
         val USER_AGENT = "LemonMTL/${lemon.mtl.BuildConfig.VERSION_NAME}"
     }
 }

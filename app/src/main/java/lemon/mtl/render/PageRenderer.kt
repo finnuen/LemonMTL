@@ -130,10 +130,9 @@ object PageRenderer {
         }
         val layoutFrame = when {
             rotateLatin -> transposed(textFrame)
-            // A turned layer is laid out in a frame whose own turn fits the
-            // box it occupies; laying it out in the whole box and then turning
-            // it made the text overflow by the rotation's own growth.
-            layer.angle != 0f -> uprightWithin(textFrame, layer.angle)
+            // A turned layer is laid out in its own frame and then turned with
+            // it, so rotating changes only the angle: the font size and the
+            // line breaks stay exactly as they were at 0 degrees.
             else -> textFrame
         }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -195,9 +194,13 @@ object PageRenderer {
      * much room and the result is checked against [fittedFontSize]; a crop
      * that would pick another size is refused.
      *
-     * A turned layer and Latin set vertically (laid out in a transposed frame
-     * and then rotated) are left alone: their text is positioned from the
-     * box's own axes, so trimming would move it.
+     * A turned layer is cropped in its own (unrotated) frame: the text is laid
+     * out before the turn, so the crop keeps the size and the lines and only
+     * trims the frame, then the whole frame turns. Only a centred horizontal
+     * block is cropped while turned: the rotation pivots on the frame centre,
+     * and a crop that moved the centre would move the text, which is the case
+     * for a start/end aligned block and for upright columns (drawn down from
+     * the frame's top). Latin set vertically is left alone as well.
      */
     fun tightFrame(
         context: Context,
@@ -208,12 +211,16 @@ object PageRenderer {
     ): Box? {
         val text = layer.text
         if (text.isBlank()) return null
-        if (layer.angle != 0f) return null
         val frame = frameFor(layer, page)
         if (frame.width <= 2f || frame.height <= 2f) return null
         val typography = layer.typography
         val vertical = TextLayoutEngine.vertical(typography, text, frame)
         if (vertical && !TextLayoutEngine.isCjk(text)) return null
+        if (layer.angle != 0f &&
+            (typography.alignment != Align.CENTER || vertical)
+        ) {
+            return null
+        }
         val prepared = prepare(context, layer, frame, text, fontStack, defaults)
         val layout = prepared.layout
         // A frame the text already overflows is not a box with empty space in
@@ -375,38 +382,6 @@ object PageRenderer {
             frame.centerY - halfHeight,
             frame.centerX + halfWidth,
             frame.centerY + halfHeight,
-        )
-    }
-
-    /**
-     * The largest upright rectangle that, turned by [angle] about its centre,
-     * still fits [frame]. A turned drawing of a `w x h` rectangle has a
-     * bounding box of `w|cos| + h|sin|` by `w|sin| + h|cos|`; solving that for
-     * `w, h` gives the size the text can be laid out in before it is turned.
-     * Near 45° the two solutions collapse, and a square is used.
-     */
-    private fun uprightWithin(frame: Box, angle: Float): Box {
-        val radians = Math.toRadians(angle.toDouble())
-        val c = kotlin.math.abs(kotlin.math.cos(radians)).toFloat()
-        val s = kotlin.math.abs(kotlin.math.sin(radians)).toFloat()
-        val width = frame.width.coerceAtLeast(1f)
-        val height = frame.height.coerceAtLeast(1f)
-        val denominator = c * c - s * s
-        val upright = if (kotlin.math.abs(denominator) < 0.2f) {
-            val side = (width + height) / (2f * (c + s).coerceAtLeast(0.1f))
-            side to side
-        } else {
-            val a = (width * c - height * s) / denominator
-            val b = (height * c - width * s) / denominator
-            a.coerceIn(width * 0.25f, width) to b.coerceIn(height * 0.25f, height)
-        }
-        val cx = frame.centerX
-        val cy = frame.centerY
-        return Box(
-            cx - upright.first / 2f,
-            cy - upright.second / 2f,
-            cx + upright.first / 2f,
-            cy + upright.second / 2f,
         )
     }
 

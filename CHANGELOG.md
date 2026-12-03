@@ -61,6 +61,11 @@ and later removed is simply not here. The commit history has the detail.
   and each renameable and deletable; the list is favourites first, then the
   services, then yours. A model can be typed in the model window when the
   endpoint does not list one.
+- **Local endpoints, streamed** - *+ Local endpoint* is a custom endpoint for a
+  model on the phone or the LAN: no key needed, the answer streams in as it is
+  written and the run strip counts the characters received, there is no total
+  timeout (ten minutes between bytes is the only limit), a timeout is not
+  retried, and Stop cancels the request.
 - **Eleven translation providers** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq,
   Mistral, xAI, Together, OpenCode Go and DeepL, each with its own key, model
   and favourites.
@@ -79,8 +84,9 @@ and later removed is simply not here. The commit history has the detail.
 - **Auto-fit typesetting** - the translation is wrapped and sized to the
   balloon, with font, colour, outline, alignment and writing direction per layer.
 - **Rotation and diagonal text** - a box turns freely and snaps within 6° of
-  0/90/180/270; two turned detection passes find slanted captions and typeset
-  them upright in the largest frame that fits.
+  0/90/180/270; two turned detection passes find slanted captions. Turning a
+  box changes only the angle: the font size and the line breaks are exactly
+  what they were at 0°, and the box keeps its footprint.
 - **Vertical CJK, rotated Latin** - upright columns for Japanese, a transposed
   frame for Latin in a vertical box.
 - **Brush, eraser and remove** - a loupe above the finger shows the brush at
@@ -107,19 +113,19 @@ and later removed is simply not here. The commit history has the detail.
   text's own box, which then follows the text. In a run that also inpaints, the
   crop waits for the fill, because the fill reads the roomy frame to build its
   mask. An imported koharu block fixed with `fit = none` keeps its size and only
-  loses the frame; a turned box and a blank box are left alone, and one undo
-  brings the old frame back.
+  loses the frame; a turned box that is not a centred horizontal block and a
+  blank box are left alone, and one undo brings the old frame back.
 - **The font follows the box while it is dragged** - resizing with a corner grip
   re-fits the text on every frame, not only when the finger lifts.
 - **A box the translation pushed past the page stays there** - the page edge no
   longer clamps a box: growing for a longer translation or the minimum font size
   can leave it over the margin, and resizing it afterwards does not snap it back
   inside the artwork.
-- **A rotated box keeps its footprint** - turning a box no longer grows it to
-  hold the text; the text keeps its size and is laid out in the largest frame
-  that fits inside the turned box.
-- **The tool in hand stays in hand** - tapping the eraser or any tool a second
-  time keeps it instead of falling back to Select.
+- **A rotated box keeps its footprint, and its type** - turning a box no
+  longer grows it or re-wraps its text: the text is laid out in the box's own
+  unrotated frame at the size it already had, then turned with the frame.
+- **A second tap on a paint tool returns to Select** - tap the eraser to paint,
+  tap it again to put Select back; Select itself stays Select.
 - **Long press says Unselect for a selected box** - and takes it out of the
   selection; an unselected box still offers Select and joins the selection. The
   menu opens just clear of the finger, so lifting after the hold no longer fires

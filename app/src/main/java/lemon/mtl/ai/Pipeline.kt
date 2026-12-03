@@ -768,12 +768,14 @@ class Pipeline(
     ): TranslationResult {
         val provider = settings.providerId
         val providerName = Providers.labelOf(provider, settings.customEndpoints())
+        val local = settings.customEndpoints().firstOrNull { it.id == provider }?.local == true
         val translator = Translation.create(
             provider,
             settings.key(provider),
             settings.model(provider),
             settings.base(provider),
             session = settings.opencodeSession(),
+            local = local,
         )
         val ordered = pages.sortedBy { candidate ->
             project.pages.indexOfFirst { page -> page.id == candidate.id }
@@ -826,12 +828,27 @@ class Pipeline(
                         instructions = settings.instructions,
                         page = pageImage,
                         reasoning = settings.reasoning(provider),
+                        onStream = { chars ->
+                            // A local model writes the array token by token: the
+                            // strip counts what has arrived instead of sitting
+                            // still for minutes. The fraction sits inside this
+                            // page's share, so the bar never jumps backwards
+                            // when the answer is applied.
+                            onProgress(
+                                "Receiving from $providerName (${index + 1}/${batches.size}) · $chars chars",
+                                share + 0.75f / batches.size * 0.5f,
+                            )
+                        },
                     )
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Throwable) {
                     lastError = error
-                    if (!isTransientTranslationFailure(error) || attempt >= TRANSLATE_ATTEMPTS) break
+                    // A local endpoint is not retried: a timeout means the
+                    // server is slow or gone, and waiting another ten minutes
+                    // on the same page is not a fix.
+                    val attempts = if (local) 1 else TRANSLATE_ATTEMPTS
+                    if (!isTransientTranslationFailure(error) || attempt >= attempts) break
                     PipelineLog.line(
                         "translate: ${page.label} failed " +
                             "(${error.message?.take(160)}); retrying",

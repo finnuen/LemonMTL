@@ -40,6 +40,7 @@ class DeepLTranslator(private val apiKey: String, baseUrl: String = "") : Transl
         @Suppress("UNUSED_PARAMETER") instructions: String,
         @Suppress("UNUSED_PARAMETER") page: Bitmap?,
         @Suppress("UNUSED_PARAMETER") reasoning: String,
+        @Suppress("UNUSED_PARAMETER") onStream: (Int) -> Unit,
     ): List<String> = withContext(Dispatchers.IO) {
         if (texts.isEmpty()) return@withContext emptyList()
         if (apiKey.isBlank()) throw IllegalStateException("No DeepL API key is configured.")

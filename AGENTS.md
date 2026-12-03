@@ -945,7 +945,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   a frame this tight would land a hair below it; a manual resize still clears
   that and resizes the font, as always. A fixed-size layer (an imported koharu
   block with `fit = none`) keeps its size and only loses the frame.
-  Trimming is refused for a blank box, a turned layer, Latin set vertically
+  Trimming is refused for a blank box, a turned box that is not a centred
+  horizontal block (the rotation pivots on the frame centre, so a crop that
+  moved it would move the text), Latin set vertically
   (its transposed frame is positioned from the box's own axes), a box the text
   already overflows, and a crop that would flip AUTO between horizontal and
   vertical. It is applied when one side loses more than a pixel and the other
@@ -1034,12 +1036,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   corner grips, and a resize drag is rotated back into the box's axes first.
   `interaction.rotateAngle` is the live angle while the grip is held; the layer
   is hidden from the composite and drawn live, like a drag.
-  **Rotation does not grow the box.** `vm.rotateLayer` only sets the angle; it
-  no longer runs `ensureExactBoxes`. A turned layer lays the text out in the
-  largest upright frame that fits inside the box, so keeping an exact size
-  inside a smaller rotated frame made the box grow several times over. The text
-  keeps its size and the box keeps its footprint; at an angle that cannot hold
-  the text, the text is allowed to overflow rather than resize the box.
+  **Rotation does not grow the box, and it changes nothing but the angle.**
+  `vm.rotateLayer` only sets the angle; it no longer runs `ensureExactBoxes`.
+  `PageRenderer.prepare` lays a turned layer out in its unturned frame and then
+  turns it with the frame, so the font size and the line breaks are exactly
+  what they were at 0 degrees. It used to lay the text out in the largest
+  upright rectangle that fits inside the turned box (`uprightWithin`), which
+  re-wrapped the text and made the box grow; that function is gone. The box
+  keeps its footprint, and at an angle that cannot hold the text the text
+  overflows rather than resizing the box. A centred horizontal box is still cut
+  to its text on deselect (see the crop rule): the trimmed frame keeps the
+  centre, which is the rotation pivot, so nothing moves.
 - **Borders on demand.** `settings.showTextBorders` (the dashed-square toggle at
   the right of the page bar, opposite the hide eye) draws a dashed outline in
   the palette's `primary` around every
@@ -1111,9 +1118,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   a hand-made selection is what this replaced.
   The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
-- **The tool in hand stays in hand.** `vm.setTool` returns early when the tool
-  is already active, so tapping the eraser (or any tool) a second time keeps it
-  rather than falling back to Select. A paint tool adds its 40 dp strip (size,
+- **A second tap on a paint tool returns to Select.** `vm.setTool` switches to
+  `Tool.SELECT` when the tapped tool is the one already active and is not
+  Select itself; Select stays Select. A paint tool adds its 40 dp strip (size,
   cleanup) above the page bar; the tool row itself does not move, so a second
   tap lands on the same icon.
 - **Selection size bar.** When Select has a text box selected, `EditorScreen`
@@ -1346,7 +1353,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   turned hits; `TextMask.build` masks their ink with `inkBoxes` instead. OCR
   reads such a layer from a copy of the page turned back upright
   (`Pipeline.rotatePage`), and the renderer lays the translation out in the
-  largest upright frame whose turn fits the box (`PageRenderer.uprightWithin`).
+  box's own frame and turns the whole thing, so the turn does not re-wrap it.
   The seven tiled passes run on a pool of independent `Interpreter`s (each pass
   has its own tensors, so they cannot share one): four runners two threads each
   on a High 6+ core device, fewer below, capped by `ActivityManager` free memory
@@ -1550,6 +1557,21 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   **A model can be typed** in the model window (`Use "<what you typed>"`),
   which is the only way to name a model on an endpoint whose `/models` is
   empty or unreachable.
+  **A local endpoint is a custom endpoint with `local = true`** (1.101). The
+  picker's `+ Local endpoint` creates it (`createCustomEndpoint(local = true)`),
+  it is listed under *Local endpoints*, and a key is optional: a base URL is
+  enough for `providersWithKey`. `ChatTranslator` streams it (`stream: true`,
+  `data:` events read by `ai/ChatStream.kt`, which joins the deltas into the
+  same JSON array a non-streaming reply carries) and reports the characters
+  that have arrived through `Translator.translate`'s `onStream`, so the run
+  strip counts *Receiving from <provider> (i/n) · N chars* instead of sitting
+  still. It has **no total timeout** - the 10-minute read timeout is an
+  inactivity limit between bytes - a timeout is not retried
+  (`Pipeline.translatePages` sets `attempts = 1` for it), and Stop cancels it:
+  the blocking socket read is closed by a watcher child suspended on
+  `awaitCancellation`, whose `finally` disconnects the connection. A server
+  that ignores `stream` and answers JSON is read as before. Do not give a local
+  endpoint the retry policy or the 180 s read timeout of a remote one.
   **The run sheet picks the translator too** (1.76): between the target
   language and the model row, listing only providers that can actually
   translate - a shipped service with a key, or a custom endpoint with a key *or*
@@ -2002,6 +2024,13 @@ composited over it, so two runs are a diff.
   reconnect to a run it no longer owns.
 - A face download has no retry button: the activity entry says what failed, and
   picking the face again retries, which is enough until someone needs more.
+- **A local endpoint has been tested against a socket, not a model.** The SSE
+  parse is a JVM test (`ChatStreamTest`), the client is an instrumented test
+  against an in-process `ServerSocket` (assembled answer, progress, JSON
+  fallback, error event, HTTP error, cancellation), and there is no test that
+  runs Ollama or llama.cpp end to end. The model name still has to be typed if
+  `/models` is empty, and a server that accepts the connection and sends
+  nothing holds the run for the ten-minute inactivity timeout.
 - The `1.0` release is published on GitHub and mirrored to GitLab with its
   `LemonMTL.apk`; the README download block points at
   `releases/latest/download/LemonMTL.apk`. A later release mirrors the asset the

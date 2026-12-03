@@ -35,6 +35,7 @@ class GeminiTranslator(
         instructions: String,
         page: Bitmap?,
         reasoning: String,
+        @Suppress("UNUSED_PARAMETER") onStream: (Int) -> Unit,
     ): List<String> = withContext(Dispatchers.IO) {
         if (texts.isEmpty()) return@withContext emptyList()
         if (apiKey.isBlank()) throw IllegalStateException("No Gemini API key is configured.")

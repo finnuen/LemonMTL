@@ -150,8 +150,9 @@ object TextFit {
      * roomier than the translation needs. This trims it to the lines or
      * columns [PageRenderer.tightFrame] measured: the glyphs stay where they
      * are, at the size they are drawn, and only the empty space goes. A box
-     * that is already tight, has no text or is turned is left alone, so [page]
-     * is returned unchanged when there is nothing to cut. A fixed-size layer
+     * that is already tight, has no text, is turned off-centre, or holds Latin
+     * set vertically is left alone, so [page] is returned unchanged when there
+     * is nothing to cut. A fixed-size layer
      * (an imported koharu block with `fit = none`) keeps its size and only
      * loses the frame.
      */

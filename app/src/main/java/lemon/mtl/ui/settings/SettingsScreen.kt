@@ -246,6 +246,8 @@ fun SettingsScreen(
                 SettingsTab.PROVIDERS -> {
                     val provider = Provider.from(settings.provider)
                     val providerName = Providers.labelOf(settings.provider, settings.customEndpoints)
+                    val isLocal = settings.customEndpoints
+                        .firstOrNull { it.id == settings.provider }?.local == true
                     var showProviders by remember { mutableStateOf(false) }
                     Card {
                         Text("AI service", style = LemonType.label, color = colors.foreground)
@@ -284,12 +286,12 @@ fun SettingsScreen(
                             Text("▾", style = LemonType.small, color = colors.mutedForeground)
                         }
                         Spacer(Modifier.height(10.dp))
-                        FieldLabel("API key")
+                        FieldLabel(if (isLocal) "API key (optional)" else "API key")
                         Spacer(Modifier.height(5.dp))
-                        val keyHint = if (Providers.isCustom(settings.provider)) {
-                            "API key"
-                        } else {
-                            provider.keyHint.ifBlank { "API key" }
+                        val keyHint = when {
+                            isLocal -> "optional - empty for a local server"
+                            Providers.isCustom(settings.provider) -> "API key"
+                            else -> provider.keyHint.ifBlank { "API key" }
                         }
                         // Focused: bullets, editable, saved when the field is
                         // left. Unfocused: a short first/last indicator that is
@@ -409,6 +411,17 @@ fun SettingsScreen(
                                  )
                              }
                         }
+                        if (isLocal) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Local endpoint: the answer streams in as the model writes it, so the " +
+                                    "run strip counts what arrived. There is no total timeout — ten minutes " +
+                                    "without a byte is the only failure — a time-out is not retried, and " +
+                                    "Stop cancels the request.",
+                                style = LemonType.tiny,
+                                color = colors.mutedForeground,
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlineButton("Test") {
@@ -461,6 +474,10 @@ fun SettingsScreen(
                                 saveKey()
                                 vm.createCustomEndpoint()
                             },
+                            onCreateLocal = {
+                                saveKey()
+                                vm.createCustomEndpoint(local = true)
+                            },
                             onRename = vm::renameCustomEndpoint,
                             onDelete = vm::deleteCustomEndpoint,
                             onToggleFavorite = vm::toggleFavoriteProvider,
@@ -492,7 +509,7 @@ fun SettingsScreen(
                         // Only Gemini reads the image; ChatTranslator and DeepL
                         // ignore it, so the switch is not offered where it would
                         // do nothing.
-                        if (Provider.from(settings.provider).kind == Provider.Kind.GEMINI) {
+                        if (Providers.kindOf(settings.provider) == Provider.Kind.GEMINI) {
                             ToggleRow(
                                 title = "Send the page image",
                                 description = "Gemini sees the artwork to disambiguate speakers and balloons.",
@@ -502,7 +519,7 @@ fun SettingsScreen(
                                 },
                             )
                         }
-                        if (Provider.from(settings.provider).kind != Provider.Kind.DEEPL) {
+                        if (Providers.kindOf(settings.provider) != Provider.Kind.DEEPL) {
                             Spacer(Modifier.height(10.dp))
                             FieldLabel("Reasoning")
                             Spacer(Modifier.height(5.dp))

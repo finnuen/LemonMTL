@@ -898,6 +898,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun storageDescription(): String = projects.storageDescription()
 
+    /**
+     * The glyph fallback chain, favourites first, then the stack, then the
+     * system face. The canvas, the Properties preview, the fitted-size readout
+     * and the crop all measure with this one list: a box trimmed with a
+     * different fallback face re-wrapped its text after the crop.
+     */
+    fun fontChain(): List<String> = settings.fonts()
+
     /** The app's own folder, for Settings → About. */
     fun storagePath(): String = runCatching { projects.storageRoot().absolutePath }.getOrDefault("")
 
@@ -959,11 +967,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * A new custom endpoint, named after its number and selected at once so its
-     * base URL is the next thing on screen.
+     * base URL is the next thing on screen. A [local] endpoint is the same thing
+     * with the local rules: it streams, has no total timeout and is not retried.
      */
-    fun createCustomEndpoint() {
+    fun createCustomEndpoint(local: Boolean = false) {
         val id = settings.newCustomEndpointId()
-        val endpoint = CustomEndpoint(id, "Custom endpoint ${id.substringAfterLast('-')}")
+        val number = id.substringAfterLast('-')
+        val name = if (local) "Local endpoint $number" else "Custom endpoint $number"
+        val endpoint = CustomEndpoint(id, name, local)
         updateSettings { state -> state.copy(customEndpoints = state.customEndpoints + endpoint) }
         setProvider(id)
     }
@@ -1207,11 +1218,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- selection and tools ----------------------------------------------
 
+    /**
+     * Picks a tool. Tapping the tool already in hand puts **Select** back (a
+     * paint tool is a temporary mode), except on Select itself, where there is
+     * nothing to go back to.
+     */
     fun setTool(tool: Tool) {
-        // Tapping the tool already in hand keeps it. It must never fall back to
-        // Select, which read as a mode switch on the second tap.
-        if (_state.value.tool == tool) return
-        _state.value = _state.value.copy(tool = tool)
+        val current = _state.value.tool
+        val next = if (tool == current && tool != Tool.SELECT) Tool.SELECT else tool
+        if (next == current) return
+        _state.value = _state.value.copy(tool = next)
     }
 
     /** Peek at the artwork only: every textbox and the cleanup overlay hide. */
@@ -3462,12 +3478,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun translator(): Translator {
         val provider = _settings.value.provider
+        val local = _settings.value.customEndpoints.firstOrNull { it.id == provider }?.local == true
         return Translation.create(
             provider,
             _settings.value.geminiKey.cleanCredential(),
             _settings.value.geminiModel,
             _settings.value.providerBaseUrl.cleanCredential(),
             session = settings.opencodeSession(),
+            local = local,
         )
     }
 

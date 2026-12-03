@@ -108,6 +108,10 @@ fun EditorScreen(
     // zoom the user set (it used to re-fit at 49 % on every page change).
     val viewport = remember(state.project?.id) { CanvasViewport() }
     val textDefaults = settings.textDefaults
+    // The fallback chain the canvas draws with and the crop measures with are
+    // the same list; the crop lives in the view model, so ask it rather than
+    // reconstructing the chain here.
+    val fontChain = vm.fontChain()
     // The size readout is measured with the real face. A download bumps this
     // flow, so the number is recomputed in the same frame the preview redraws.
     @Suppress("UNUSED_VARIABLE")
@@ -328,7 +332,7 @@ fun EditorScreen(
                         page = page,
                         source = sourceState.value,
                         cleanup = cleanupState.value,
-                        fontStack = settings.fontStack,
+                        fontStack = fontChain,
                         textDefaults = textDefaults,
                         viewport = viewport,
                         editingId = editingId,
@@ -507,7 +511,7 @@ fun EditorScreen(
                             context,
                             sizePage,
                             sizeLayer,
-                            settings.fontStack,
+                            fontChain,
                             textDefaults,
                         )
                     } else {
@@ -538,7 +542,7 @@ fun EditorScreen(
         PropertiesSheet(
             vm = vm,
             state = state,
-            fontStack = settings.fontStack,
+            fontStack = fontChain,
             textDefaults = textDefaults,
             favorites = settings.favoriteFonts,
             onDismiss = { showProperties = false },
