@@ -83,8 +83,8 @@ fun TextProperties(
             options = listOf(0f to "Auto") + SIZE_STEPS.map { it to it.toInt().toString() },
             modifier = Modifier.weight(1f),
             onSelect = { size ->
-                // A floor, not a fixed size: lowering it also shrinks the box
-                // so the lettering actually gets smaller.
+                // A floor, not a fixed size: the box is resized to the size
+                // that draws at this font size, up or down.
                 vm.setMinFontSize(size)
             },
         )
@@ -97,13 +97,9 @@ fun TextProperties(
                 decimals = 1,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = "Auto",
-                onCommit = { size ->
-                    // Typing sets the floor only; leaving the field shrinks the
-                    // box once, so "20" is not resized as "2" then "20".
-                    vm.updateTypography {
-                        it.copy(autoFit = true, minSize = size.coerceIn(0f, 300f))
-                    }
-                },
+                // Typing waits for Done or focus loss; a half-typed number
+                // would resize the box once per digit.
+                onCommit = { },
                 onCommitFinished = { size -> vm.setMinFontSize(size) },
             )
         }

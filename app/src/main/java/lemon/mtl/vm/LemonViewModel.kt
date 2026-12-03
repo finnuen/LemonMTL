@@ -1861,14 +1861,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Sets the selected boxes' minimum font size, and shrinks a box when the
-     * new floor is below the size auto-fit chose.
+     * Sets the selected boxes' minimum font size and resizes each box to the
+     * size that draws at that font size.
      *
-     * The floor alone only raises: auto-fit still picks the largest size the
-     * old box allows, so lowering the number used to do nothing until the box
-     * was resized by hand. Lowering it now scales the frame down to the smaller
-     * text (a few passes, because the fit follows the frame). Raising it keeps
-     * the old behaviour and leaves the frame alone; 0 returns to auto.
+     * A floor alone only raises: auto-fit still picks the largest size the old
+     * box allows, so raising the floor overflowed the text and lowering it did
+     * nothing until the box was resized by hand. Both directions now scale the
+     * frame - up or down - until its natural fit is at or under the target, so
+     * the lettering reaches the requested size and the box follows it. 0
+     * returns to auto and leaves the frame alone.
      */
     fun setMinFontSize(minSize: Float) {
         val ids = _state.value.selectedTexts
@@ -1886,8 +1887,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             for (layer in page.text) {
                 if (layer.id !in ids) continue
                 val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
-                if (target >= current - 0.05f) continue
-                shrinkBoxToFit(app, page, layer, target, fonts, defaults)?.let { boxes[layer.id] = it }
+                if (kotlin.math.abs(target - current) < 0.2f) continue
+                boxForFontSize(app, page, layer, target, fonts, defaults)?.let { boxes[layer.id] = it }
             }
         }
         val now = System.currentTimeMillis()
@@ -1914,14 +1915,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * The frame that makes auto-fit land at or just under [target] for [layer].
+     * The frame whose natural auto-fit is at or just under [target] for [layer].
      *
-     * The frame is scaled about its centre, which keeps its shape and a
-     * balloon's inner rectangle, and a few passes are enough because the fit
-     * follows the frame size. The probe clears the old floor so the natural fit
-     * can be measured below it. Returns null when there is no text to fit.
+     * The frame is scaled about its centre, keeping its shape and a balloon's
+     * inner rectangle. The search covers shrinking and growing: the largest
+     * frame under the target is the last one whose natural fit is still small
+     * enough, and the new floor then draws at exactly the target. A binary
+     * search handles the line-break jumps a single ratio would overshoot, and
+     * the page bounds cap how far a box can grow. The probe clears the old
+     * floor so the natural fit can be measured on both sides of it. Returns
+     * null when there is no text, or when the box would barely change.
      */
-    private fun shrinkBoxToFit(
+    private fun boxForFontSize(
         context: android.content.Context,
         page: Page,
         layer: TextLayer,
@@ -1931,6 +1936,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     ): Box? {
         if (layer.translation.ifBlank { layer.source }.isBlank()) return null
         val base = PageRenderer.frameFor(layer, page)
+        val maxScale = minOf(
+            20f,
+            maxOf(
+                1f,
+                minOf(
+                    page.width.toFloat() / base.width.coerceAtLeast(1f),
+                    page.height.toFloat() / base.height.coerceAtLeast(1f),
+                ),
+            ),
+        )
         fun frameAt(scale: Float): Box {
             val width = (base.width * scale).coerceAtLeast(8f)
             val height = (base.height * scale).coerceAtLeast(8f)
@@ -1941,30 +1956,40 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 base.centerY + height / 2f,
             ).clampTo(page.width, page.height)
         }
-        // The largest frame whose natural fit is still at or under the target:
-        // the new floor then sets the drawn size to the target with almost no
-        // overflow. A binary search handles the line-break jumps that a single
-        // ratio would overshoot.
-        var low = 0.05f
-        var high = 1f
-        var best = low
-        repeat(8) {
-            val mid = (low + high) / 2f
-            val candidate = frameAt(mid)
+        fun naturalFit(scale: Float): Float {
             val probe = layer.copy(
-                box = candidate,
+                box = frameAt(scale),
                 autoFrame = false,
                 typography = layer.typography.copy(autoFit = true, minSize = 0f),
             )
-            val fit = PageRenderer.fittedFontSize(context, page, probe, fonts, defaults)
-            if (fit <= target + 0.05f) {
-                best = mid
-                low = mid
-            } else {
-                high = mid
-            }
+            return PageRenderer.fittedFontSize(context, page, probe, fonts, defaults)
         }
-        return frameAt(best)
+        val result = if (naturalFit(maxScale) <= target + 0.05f) {
+            // The page cannot hold a box large enough for this size; give it
+            // the largest frame there is and let the floor be the last word.
+            frameAt(maxScale)
+        } else {
+            var low = 0.02f
+            var high = maxScale
+            var best = low
+            repeat(12) {
+                val mid = (low + high) / 2f
+                if (naturalFit(mid) <= target + 0.05f) {
+                    best = mid
+                    low = mid
+                } else {
+                    high = mid
+                }
+            }
+            frameAt(best)
+        }
+        return if (kotlin.math.abs(result.width - base.width) < 0.5f &&
+            kotlin.math.abs(result.height - base.height) < 0.5f
+        ) {
+            null
+        } else {
+            result
+        }
     }
 
     /**

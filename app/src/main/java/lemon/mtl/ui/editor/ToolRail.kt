@@ -255,8 +255,8 @@ fun BrushBar(
  * the auto-fit result, or the floor when it is larger. It updates with the
  * box and the text. The stored floor is shown only while the field is being
  * edited; typing 0 clears it back to auto. A step lands on a whole number
- * (see [FontSteps]); lowering it also shrinks the box, so a smaller floor
- * actually makes the lettering smaller.
+ * (see [FontSteps]). Changing the size resizes the box - up or down - so the
+ * lettering reaches the requested size instead of overflowing the frame.
  */
 @Composable
 fun TextSizeBar(
@@ -264,9 +264,7 @@ fun TextSizeBar(
     /** The size the box is drawn at; follows the fit and the box in real time. */
     effectiveSize: Float,
     onStroke: (Float) -> Unit,
-    /** Typing: set the floor only, so a two-digit number is not resized per digit. */
-    onMinSize: (Float) -> Unit,
-    /** Step, Done or focus loss: set the floor and shrink the box to fit it. */
+    /** Step, Done or focus loss: set the floor and resize the box to it. */
     onMinSizeCommit: (Float) -> Unit,
     viewport: CanvasViewport,
     modifier: Modifier = Modifier,
@@ -314,8 +312,8 @@ fun TextSizeBar(
             ) { onStroke((outline + 1f).coerceIn(0f, 32f)) }
 
             // The box's auto-fit floor. 0 clears it and follows the global
-            // minimum in Settings; lowering it shrinks the box to the smaller
-            // text instead of leaving the lettering where auto-fit put it.
+            // minimum in Settings. A higher size grows the box to fit the
+            // larger text; a lower one shrinks it.
             StepButton(
                 label = "<",
                 modifier = Modifier
@@ -325,7 +323,9 @@ fun TextSizeBar(
             NumberField(
                 value = minSize,
                 displayValue = effectiveSize,
-                onCommit = { value -> onMinSize(value.coerceIn(0f, 300f)) },
+                // Typing waits for Done or focus loss: applying a half-typed
+                // number live would resize the box once per digit.
+                onCommit = { },
                 onCommitFinished = { value -> onMinSizeCommit(value.coerceIn(0f, 300f)) },
                 modifier = Modifier.width(54.dp),
                 min = 0f,

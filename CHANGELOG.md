@@ -91,9 +91,10 @@ and later removed is simply not here. The commit history has the detail.
 - **Edge swipes leave painting tools alone** - the left and right edge strips
   open the drawer and Properties only with Select or Text, so a brush stroke
   near the margin cannot open a sidebar.
-- **Lowering the minimum font size shrinks the box** - the floor still raises
-  the text, but a lower value now scales the frame down to the smaller text and
-  pins it, so the lettering gets smaller without dragging a grip. The readout in
+- **Changing the minimum font size resizes the box** - the floor still raises
+  the text, but changing it now scales the frame up or down to the size that
+  draws at that font size, so the lettering reaches the requested size without
+  overflowing and a smaller value no longer needs a grip drag. The readout in
   the selection bar follows the drawn size in real time, decimals included.
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on
   another box hands the editor over.

@@ -1078,14 +1078,18 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   floor, and 0 means auto; that is what `NumberField.displayValue` is for. The
   steps go through `domain/FontSteps`, rounding away from the current size to a
   whole number: 25.5 -> 30, 30 -> 34.
-  **Lowering the floor also shrinks the box.** `vm.setMinFontSize` binary-searches
-  a scaled frame whose natural fit is at or under the target, sets the box and
-  pins `autoFrame = false`; a floor alone only raises, because auto-fit still
-  chooses the largest size the old frame allows. Typing sets the floor live and
-  the shrink runs on Done/focus loss (`NumberField.onCommitFinished`), so "20"
-  is not resized as "2" then "20"; the step buttons and the Properties dropdown
-  commit immediately. Raising the floor leaves the frame alone, and 0 returns
-  to auto without moving it.
+  **Changing the size resizes the box, not just the font.** `vm.setMinFontSize`
+  binary-searches a scaled frame from 0.02x to the page's limit, takes the
+  largest frame whose natural fit is at or under the target, and pins
+  `autoFrame = false`. A floor alone only raises: raising it overflowed the
+  frame, and lowering it did nothing because auto-fit still chose the largest
+  size the old frame allowed. Both directions now grow or shrink the frame so
+  the lettering reaches the requested size without overflowing; when the page
+  cannot hold a big enough frame, the floor is the last word. The search
+  handles line-break jumps that a single ratio would overshoot. 0 returns to
+  auto and leaves the frame alone. Typing waits for Done/focus loss
+  (`NumberField.onCommitFinished`), so "20" is not resized as "2" then "20";
+  the step buttons and the Properties dropdown commit immediately.
   The Properties sheet's Border width field has the same `<` `>`
   pair (30 dp, 1 point a tap), sharing `ui/components/StepButton.kt`.
   The separator and the zoom must sit at the same x as in `EditorToolbar`:
@@ -1434,8 +1438,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   has its own `Typography.minSize`: the renderer uses
   `maxOf(defaults.minFontSize, layer.minSize)`, and the Properties/selection-bar
   control writes it with `autoFit = true`, so it is a floor, never a fixed size.
-  Zero clears the per-box floor. Lowering the floor also calls `setMinFontSize`
-  to shrink the frame to the smaller text; raising it leaves the frame alone.
+  Zero clears the per-box floor. Changing the floor calls `setMinFontSize`,
+  which also resizes the frame to the size that draws at it (grows for a
+  larger value, shrinks for a smaller one); 0 leaves the frame alone.
   Legacy layers with `autoFit = false` keep their fixed size until edited; a
   fixed size is never raised by either floor.
 - **Translation providers.** `ai/Provider.kt` lists the shipped services and
