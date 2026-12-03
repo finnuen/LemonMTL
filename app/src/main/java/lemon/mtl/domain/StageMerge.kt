@@ -18,8 +18,10 @@ import lemon.mtl.model.TextLayer
  *    stored translation differs from what the run started from, which means the
  *    user edited it while the request was in flight.
  *
- * The boxes stay because the run's page is compared by layer id, and a layer the
- * user added (not in [incoming]) is kept untouched by the caller.
+ * The layout (box, autoFrame and typography) is the run's only when the layer
+ * still has the layout the stage started with; a box the user moved, resized or
+ * restyled during the stage stays theirs. That is how the global minimum and
+ * the grow-to-fit correction reach the saved page without overwriting an edit.
  */
 object StageMerge {
 
@@ -34,17 +36,32 @@ object StageMerge {
         return current.map { layer ->
             val fresh = produced[layer.id] ?: return@map layer
             val old = before?.get(layer.id)
+            val layoutUntouched = old == null ||
+                (layer.box == old.box &&
+                    layer.typography == old.typography &&
+                    layer.autoFrame == old.autoFrame)
+            val base = if (layoutUntouched) {
+                layer.copy(
+                    box = fresh.box,
+                    autoFrame = fresh.autoFrame,
+                    typography = fresh.typography,
+                )
+            } else {
+                layer
+            }
             if (source) {
+                // The user typed a corrected source: the whole layer is theirs,
+                // including the layout the run fitted for the machine read.
                 if (old != null && layer.source != old.source) return@map layer
                 val translation = if (old != null && layer.translation != old.translation) {
                     layer.translation
                 } else {
                     fresh.translation
                 }
-                layer.copy(source = fresh.source, translation = translation)
+                base.copy(source = fresh.source, translation = translation)
             } else {
-                if (old != null && layer.translation != old.translation) layer
-                else layer.copy(translation = fresh.translation)
+                if (old != null && layer.translation != old.translation) return@map layer
+                base.copy(translation = fresh.translation)
             }
         }
     }

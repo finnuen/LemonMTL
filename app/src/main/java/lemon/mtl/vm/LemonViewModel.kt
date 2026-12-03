@@ -1745,15 +1745,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Grip drag: sets the layer's frame outright. */
     fun resizeLayerBox(layerId: String, box: Box, commit: Boolean = true) {
-        val app = getApplication<Application>()
-        val fonts = settings.fonts()
-        val defaults = settings.textDefaults()
         mutateActivePage(live = !commit) { page ->
             val resized = LayerEdits.resize(page, layerId, box)
             if (commit) {
-                // An exact size may not fit a box the user just shrank; grow it
-                // back rather than let the text overflow.
-                TextFit.ensureExactBoxes(app, resized, fonts, defaults, setOf(layerId))
+                // A manual resize is the user asking the text to follow the new
+                // frame, so drop any exact size and let auto-fit choose again.
+                // This is the one thing a resize keeps: the font changes with
+                // the box, whatever size the box had before.
+                LayerEdits.typography(resized, setOf(layerId)) {
+                    it.copy(autoFit = true, sizeOverride = 0f)
+                }
             } else {
                 resized
             }

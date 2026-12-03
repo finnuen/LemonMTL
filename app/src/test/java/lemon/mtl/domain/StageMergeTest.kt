@@ -68,4 +68,38 @@ class StageMergeTest {
         val answer = listOf(layer("a", "あ", "new"))
         assertEquals("new", StageMerge.text(stored, answer, null, source = false).single().translation)
     }
+
+    @Test
+    fun `the run's fitted box and size are saved when the layout was untouched`() {
+        val before = listOf(layer("a", "あ", ""))
+        val stored = listOf(layer("a", "あ", ""))
+        val fitted = before.single().copy(
+            translation = "A",
+            box = Box(0f, 0f, 20f, 20f),
+            autoFrame = false,
+            typography = before.single().typography.copy(autoFit = true, sizeOverride = 20f),
+        )
+        val merged = StageMerge.text(stored, listOf(fitted), before, source = false)
+        assertEquals(Box(0f, 0f, 20f, 20f), merged.single().box)
+        assertEquals(20f, merged.single().typography.sizeOverride)
+        assertEquals(false, merged.single().autoFrame)
+    }
+
+    @Test
+    fun `a box the user resized during the run stays theirs`() {
+        val before = listOf(layer("a", "あ", ""))
+        val moved = listOf(
+            layer("a", "あ", "").copy(box = Box(5f, 5f, 15f, 15f), autoFrame = false),
+        )
+        val fitted = before.single().copy(
+            translation = "A",
+            box = Box(0f, 0f, 20f, 20f),
+            autoFrame = false,
+            typography = before.single().typography.copy(autoFit = true, sizeOverride = 20f),
+        )
+        val merged = StageMerge.text(moved, listOf(fitted), before, source = false)
+        assertEquals(Box(5f, 5f, 15f, 15f), merged.single().box)
+        assertEquals(0f, merged.single().typography.sizeOverride)
+        assertEquals("A", merged.single().translation)
+    }
 }

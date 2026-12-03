@@ -709,7 +709,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   OCR owns `source` and a translation it blanked, translation owns `translation`,
   inpainting owns the overlay. A field the user changed in the meantime is kept
   (`domain/StageMerge.kt`, JVM-tested), so a translation typed while the provider
-  was thinking survives the answer. The page counts finished for that stage only
+  was thinking survives the answer. **OCR and translation also save the run's
+  layout when the user did not touch it:** if the current box, `autoFrame` and
+  typography still equal the stage's `previous`, `StageMerge` takes the incoming
+  layout too. That is how `TextFit.applyMinimumOnce` and `ensureExactBoxes`
+  reach the saved page; a box the user moved, resized or restyled during the
+  stage stays theirs. The page counts finished for that stage only
   when it was actually written; a failed save is logged and the page is retried on
   resume. An import is refused while a run, page job or export is active.
   **Resume is per stage.** `RunSession.finished` holds `project/page/STAGE`,
@@ -1094,10 +1099,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   shrinks for a smaller one, so the box follows the font either way. If the
   page cannot hold a large enough frame, the exact size is the last word and the
   text overflows. The search handles line-break jumps a single ratio would
-  overshoot. 0 clears the exact size and leaves the frame alone. Typing waits
-  for Done/focus loss (`NumberField.onCommitFinished`), so "20" is not resized
-  as "2" then "20"; the step buttons and the Properties dropdown commit
-  immediately.
+  overshoot. 0 clears the exact size and leaves the frame alone. **A manual
+  resize clears the exact size**: dragging a grip is the user asking the font
+  to follow the box again, so `resizeLayerBox` sets `autoFit = true` and
+  `sizeOverride = 0`; without that, an exact size pinned the text and resizing
+  the box did nothing. Typing waits for Done/focus loss
+  (`NumberField.onCommitFinished`), so "20" is not resized as "2" then "20"; the
+  step buttons and the Properties dropdown commit immediately.
   The Properties sheet's Border width field has the same `<` `>`
   pair (30 dp, 1 point a tap), sharing `ui/components/StepButton.kt`.
   The separator and the zoom must sit at the same x as in `EditorToolbar`:
@@ -1452,8 +1460,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   text would draw below it once (larger auto boxes are left alone); Settings →
   Fonts *Apply minimum font size* does the same for the whole project once.
   **Exact sizes never overflow:** `TextFit.ensureExactBoxes` grows a box after a
-  longer translation, a wider face, a rotation or a manual shrink, so a fixed
-  size is always fitted. The Properties/selection-bar control writes the exact
+  longer translation, a wider face or a rotation, so a fixed size is always
+  fitted. A manual resize is the opposite rule: it clears the exact size and
+  auto-fits, because resizing the box must change the font. The
+  Properties/selection-bar control writes the exact
   size with `autoFit = true`; a legacy fixed layer (`autoFit = false`) keeps its
   `size` until edited (and is also grown to fit), and 0 returns it to auto.
 - **Translation providers.** `ai/Provider.kt` lists the shipped services and

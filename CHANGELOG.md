@@ -96,8 +96,9 @@ and later removed is simply not here. The commit history has the detail.
   value no longer overflows the frame and a smaller one no longer needs a grip
   drag. With several boxes selected, +4 steps each from its own size (20 -> 24,
   24 -> 28). An exact size also grows its box after a longer translation or a
-  wider face, so it cannot overflow. 0 returns to auto-fit; the readout follows
-  the drawn size in real time, decimals included.
+  wider face, so it cannot overflow. Dragging a box grip still resizes the font:
+  a manual resize clears the exact size and auto-fits the new box. 0 returns to
+  auto-fit; the readout follows the drawn size in real time, decimals included.
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
@@ -142,9 +143,11 @@ and later removed is simply not here. The commit history has the detail.
   without selecting it first.
 - **The global minimum font size is applied once** - after OCR and after
   translation, boxes whose text would draw below it are raised to it and their
-  frames grow; boxes that already fit larger stay on auto-fit. Settings → Fonts
-  → *Apply minimum font size* does the same for the whole project once. It is
-  not a permanent floor, so every box keeps the exact size it was given.
+  frames grow; that fitted box and size are saved with the stage, while a box
+  the user moved during the run stays theirs. Boxes that already fit larger stay
+  on auto-fit. Settings → Fonts → *Apply minimum font size* does the same for the
+  whole project once. It is not a permanent floor, so every box keeps the exact
+  size it was given.
 - **Outline width and font size from the canvas** - the bar shown with a
   text box selected carries both: outline steps a point a tap, font size four
   points a tap, and the Properties Border width field has the same `<` `>`
