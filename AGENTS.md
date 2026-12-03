@@ -392,12 +392,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   folder a person can find and back up.
   **Deleting a project moves it to `Trash/`, it does not remove it** (1.86):
   the folder is renamed to `<name> <yyMMdd-HHmmss>` beside `Projects/`, and the
-  Trash entry in the project list restores it or empties the bin. Android's own
-  recycle bin only covers media through MediaStore; no public API trashes an
+  Recycle bin entry in the project list restores it or empties the bin. Android's
+  own recycle bin only covers media through MediaStore; no public API trashes an
   arbitrary folder, so this is the app's own. `ProjectRepository.trash()` reads
   the entries (the stamp in the folder name is the deletion time, because a
   rename keeps the old mtime); `restore` puts one back under `Projects/` with a
-  unique name.
+  unique name. The UI says *Recycle bin*; `Trash` is only the folder and code
+  name.
   **The project list's order is a setting** (1.87): `model/ProjectSort.kt` is the
   one list of orders (newest/oldest, name A-Z/Z-A, most/fewest pages), stored in
   `project_sort` and read through `SettingsRepository.projectSort()`.

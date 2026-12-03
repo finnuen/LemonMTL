@@ -486,7 +486,7 @@ class ProjectRepository(private val context: Context) {
         }
         if (!runCatching { dir.renameTo(target) }.getOrDefault(false)) {
             if (!runCatching { dir.copyRecursively(target, overwrite = true) }.getOrDefault(false)) {
-                error("Could not move ${project.name} to Trash")
+                error("Could not move ${project.name} to the recycle bin")
             }
             if (!dir.deleteRecursively()) error("Could not clear ${project.name} after moving it")
         }

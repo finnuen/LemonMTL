@@ -54,7 +54,7 @@ internal fun TrashDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Trash", style = LemonType.heading) },
+        title = { Text("Recycle bin", style = LemonType.heading) },
         text = {
             Column(
                 Modifier
@@ -69,7 +69,7 @@ internal fun TrashDialog(
                 )
                 Spacer(Modifier.height(8.dp))
                 if (entries.isEmpty()) {
-                    Text("Trash is empty.", style = LemonType.body, color = colors.mutedForeground)
+                    Text("Recycle bin is empty.", style = LemonType.body, color = colors.mutedForeground)
                 }
                 entries.forEach { entry ->
                     Row(
@@ -113,7 +113,7 @@ internal fun TrashDialog(
                 onClick = { confirmEmpty = true },
             ) {
                 Text(
-                    "Empty trash",
+                    "Empty bin",
                     color = if (entries.isEmpty()) colors.mutedForeground else colors.destructive,
                 )
             }
@@ -124,11 +124,11 @@ internal fun TrashDialog(
     if (confirmEmpty) {
         AlertDialog(
             onDismissRequest = { confirmEmpty = false },
-            title = { Text("Empty trash?", style = LemonType.heading) },
+            title = { Text("Empty bin?", style = LemonType.heading) },
             text = {
                 Text(
-                    "The ${pluralize(entries.size, "project folder")} in Trash and every page in " +
-                        "them are removed from this device. This cannot be undone.",
+                    "The ${pluralize(entries.size, "project folder")} in the recycle bin and " +
+                        "every page in them are removed from this device. This cannot be undone.",
                     style = LemonType.body,
                 )
             },
@@ -136,7 +136,7 @@ internal fun TrashDialog(
                 TextButton(onClick = {
                     onEmpty()
                     confirmEmpty = false
-                }) { Text("Empty trash", color = colors.destructive) }
+                }) { Text("Empty bin", color = colors.destructive) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmEmpty = false }) { Text("Cancel") }

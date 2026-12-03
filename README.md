@@ -104,8 +104,9 @@ per-layer font, colour, outline, alignment and writing direction.
   or a koharu desktop `.khr` opens as a project; an image ZIP, a CBZ or a plain
   image starts a new project instead.
   Each row carries a pencil that renames the project — the folder in phone
-  storage is renamed with it — and a trash that moves it to Trash. A *Trash*
-  entry above the list opens the deleted projects, with Restore and Empty.
+  storage is renamed with it — and a trash that moves it to the recycle bin. A
+  *Recycle bin* entry above the list opens the deleted projects, with Restore
+  and Empty.
   A **Sort** chip above the list orders it newest or oldest first, A to Z or
   Z to A, or by page count, and keeps the choice.
   *Close Lemon MTL* is

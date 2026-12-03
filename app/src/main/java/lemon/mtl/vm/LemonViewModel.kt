@@ -591,14 +591,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val result = runCatching { withContext(Dispatchers.IO) { projects.delete(project) } }
             if (result.isFailure) {
                 _state.value = _state.value.copy(
-                    error = "Could not move the project to Trash: ${result.exceptionOrNull()?.message}",
+                    error = "Could not move the project to the recycle bin: ${result.exceptionOrNull()?.message}",
                 )
                 return@launch
             }
             if (_state.value.project?.id == project.id) closeProject()
             refreshProjects()
             refreshTrash()
-            _state.value = _state.value.copy(message = "${project.name} moved to Trash")
+            _state.value = _state.value.copy(message = "${project.name} moved to the recycle bin")
         }
     }
 
@@ -641,9 +641,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshTrash()
             _state.value = _state.value.copy(
                 message = if (failed == 0) {
-                    "Trash emptied"
+                    "Recycle bin emptied"
                 } else {
-                    "Trash emptied except ${pluralize(failed, "folder")}"
+                    "Recycle bin emptied except ${pluralize(failed, "folder")}"
                 },
             )
         }
@@ -678,9 +678,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshTrash()
             _state.value = _state.value.copy(
                 message = if (failed == 0) {
-                    "Moved ${pluralize(chosen.size, "project", "projects")} to Trash"
+                    "Moved ${pluralize(chosen.size, "project", "projects")} to the recycle bin"
                 } else {
-                    "Moved ${chosen.size - failed} of ${chosen.size} to Trash; $failed could not be moved"
+                    "Moved ${chosen.size - failed} of ${chosen.size} to the recycle bin; $failed could not be moved"
                 },
             )
         }

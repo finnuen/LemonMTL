@@ -181,10 +181,10 @@ and later removed is simply not here. The commit history has the detail.
 - **The project list sorts** - newest or oldest first, A to Z or Z to A, most or
   fewest pages. Numbers in a name sort by value ("Chapter 2" before
   "Chapter 10"), the choice is remembered, and the list re-orders at once.
-- **Deleted projects wait in Trash** - the project trash moves the folder to
-  `Lemon MTL/Trash` instead of removing it, and a Trash entry above the list
-  restores it or empties the bin. Android's recycle bin handles media only, so
-  a project folder needs its own.
+- **Deleted projects wait in the recycle bin** - the project trash moves the folder to
+  `Lemon MTL/Trash` instead of removing it, and a Recycle bin entry above the
+  list restores it or empties the bin. Android's recycle bin handles media only,
+  so a project folder needs its own.
 - **A translation CSV round trip** - the export carries the instructions, and a
   returned sheet is matched by key, page and index, or a unique source; a blank
   translation never overwrites.

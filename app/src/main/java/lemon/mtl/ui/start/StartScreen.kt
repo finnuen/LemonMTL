@@ -373,7 +373,7 @@ fun StartScreen(
                     }
                     if (state.trash.isNotEmpty()) {
                         Text(
-                            "Trash",
+                            "Recycle bin\u2026",
                             style = LemonType.tiny,
                             color = colors.primary,
                             modifier = Modifier
@@ -519,8 +519,8 @@ fun StartScreen(
             title = { Text("Delete project?", style = LemonType.heading) },
             text = {
                 Text(
-                    "\u201c${project.name}\u201d and its pages move to Trash. You can restore it " +
-                        "from Trash in the project list.",
+                    "\u201c${project.name}\u201d and its pages move to the recycle bin. You can " +
+                        "restore it from the recycle bin in the project list.",
                     style = LemonType.body,
                 )
             },
@@ -528,7 +528,7 @@ fun StartScreen(
                 TextButton(onClick = {
                     onDelete(project)
                     pendingDelete = null
-                }) { Text("Move to Trash", color = colors.destructive) }
+                }) { Text("Move to recycle bin", color = colors.destructive) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
@@ -553,10 +553,11 @@ fun StartScreen(
     if (confirmingDeleteSelected) {
         val chosen = projects.filter { it.id in selected }
         DeleteSelectedDialog(
-            title = "Move ${pluralize(chosen.size, "project", "projects")} to Trash?",
-            note = "These folders and their pages move to Trash, so a wrong delete can " +
-                "be undone. Restore them from Trash, or delete them for good there.",
-            confirmLabel = "Move to Trash",
+            title = "Move ${pluralize(chosen.size, "project", "projects")} to the recycle bin?",
+            note = "These folders and their pages move to the recycle bin, so a wrong delete " +
+                "can be undone. Restore them from the recycle bin, or delete them for good " +
+                "there.",
+            confirmLabel = "Move to recycle bin",
             items = chosen.map { it.name },
             onConfirm = {
                 confirmingDeleteSelected = false
