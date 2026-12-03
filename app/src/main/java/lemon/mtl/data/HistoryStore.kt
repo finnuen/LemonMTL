@@ -101,9 +101,31 @@ class HistoryStore(private val projects: ProjectRepository) {
         return Stored(HistorySnapshot(undo, redo), cleanup, masks)
     }
 
+    /**
+     * The cleanup and mask names [snapshot] points at.
+     *
+     * The open sweep keeps a file only when a page or a history entry names it.
+     * A stack restored from this session's memory has no folder to read those
+     * names from, so it asks here instead.
+     */
+    fun references(snapshot: HistorySnapshot): Stored {
+        val cleanup = HashSet<String>()
+        val masks = HashSet<String>()
+        (snapshot.undo + snapshot.redo).forEach { entry ->
+            entry.project.pages.forEach { page ->
+                page.cleanupFile?.let { cleanup += it }
+                page.maskFile?.let { masks += it }
+            }
+        }
+        return Stored(snapshot, cleanup, masks)
+    }
+
     /** Deletes what this store wrote, and the folder when it is empty. */
-    fun clear(project: Project) {
-        val dir = folder(project)
+    fun clear(project: Project) = clear(project.id)
+
+    /** The same, for a project that is no longer open (and has no object here). */
+    fun clear(projectId: String) {
+        val dir = folder(projectId)
         if (!dir.isDirectory) return
         dir.listFiles()?.forEach { file ->
             if (file.isFile && (isEntryName(file.name) || file.name == HistoryCodec.INDEX)) {
@@ -113,7 +135,9 @@ class HistoryStore(private val projects: ProjectRepository) {
         dir.delete()
     }
 
-    private fun folder(project: Project) = File(projects.directory(project.id), FOLDER)
+    private fun folder(project: Project) = folder(project.id)
+
+    private fun folder(projectId: String) = File(projects.directory(projectId), FOLDER)
 
     private fun isEntryName(name: String): Boolean =
         name.startsWith("s-") && name.endsWith(".json.gz") && '/' !in name && '\\' !in name

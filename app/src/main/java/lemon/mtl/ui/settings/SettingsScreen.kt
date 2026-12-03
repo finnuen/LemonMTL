@@ -44,19 +44,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalTextToolbar
-import androidx.compose.ui.platform.TextToolbar
-import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,12 +123,13 @@ fun SettingsScreen(
     ) { uris -> if (uris.isNotEmpty()) vm.importLocalFonts(uris) }
     var testResult by remember { mutableStateOf<String?>(null) }
     var showInstructionProfiles by remember { mutableStateOf(false) }
-    // The API key is edited in place: the field shows bullets while it has
-    // focus and a short first/last indicator when it does not. It saves itself
-    // when it loses focus, when the provider or tab changes, and when Settings
-    // is left, so there is no Save button and nothing is left unsaved. The
-    // stored key is never shown whole and the indicator is plain text, so the
-    // key cannot be copied out of the display.
+    // The API key is edited in place as ordinary text: it is visible while the
+    // field has focus and a short first/last indicator when it does not. It
+    // saves itself when it loses focus, when the provider or tab changes, and
+    // when Settings is left, so there is no Save button and nothing is left
+    // unsaved. The indicator is plain text, never the whole stored key; the
+    // field itself asks for no password keyboard, because the secure keyboard
+    // some phones show for one covers the screen.
     var keyDraft by remember(settings.provider, settings.geminiKey) {
         mutableStateOf(settings.geminiKey)
     }
@@ -293,50 +288,40 @@ fun SettingsScreen(
                             Providers.isCustom(settings.provider) -> "API key"
                             else -> provider.keyHint.ifBlank { "API key" }
                         }
-                        // Focused: bullets, editable, saved when the field is
-                        // left. Unfocused: a short first/last indicator that is
-                        // plain text (no selection, no copy). The X clears the
-                        // stored key at once.
+                        // Focused: the key is edited as ordinary text and saved
+                        // when the field is left. Unfocused: a short first/last
+                        // indicator. The X clears the stored key at once.
                         var keyFocused by remember(settings.provider) { mutableStateOf(false) }
                         var keyHadFocus by remember(settings.provider) { mutableStateOf(false) }
                         val keyFocus = remember { FocusRequester() }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (keyFocused) {
-                                // No Copy or Cut in the selection menu: the key
-                                // can be typed or pasted into, never copied out,
-                                // even while it is being edited.
-                                CompositionLocalProvider(
-                                    LocalTextToolbar provides NoCopyToolbar(LocalTextToolbar.current),
-                                ) {
-                                    LemonTextField(
-                                        value = keyDraft,
-                                        onValueChange = { keyDraft = it },
-                                        placeholder = keyHint,
-                                        modifier = Modifier.weight(1f),
-                                        keyboardOptions = KeyboardOptions(
-                                            keyboardType = KeyboardType.Password,
-                                            imeAction = ImeAction.Done,
-                                        ),
-                                        keyboardActions = KeyboardActions(
-                                            onDone = {
-                                                saveKey()
-                                                focusManager.clearFocus()
-                                            },
-                                        ),
-                                        visualTransformation = PasswordVisualTransformation(),
-                                        focusRequester = keyFocus,
-                                        onFocusChanged = { focused ->
-                                            if (focused) {
-                                                keyHadFocus = true
-                                            } else if (keyHadFocus) {
-                                                // Losing focus is the save.
-                                                saveKey()
-                                                keyFocused = false
-                                                keyHadFocus = false
-                                            }
+                                LemonTextField(
+                                    value = keyDraft,
+                                    onValueChange = { keyDraft = it },
+                                    placeholder = keyHint,
+                                    modifier = Modifier.weight(1f),
+                                    keyboardOptions = KeyboardOptions(
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            saveKey()
+                                            focusManager.clearFocus()
                                         },
-                                    )
-                                }
+                                    ),
+                                    focusRequester = keyFocus,
+                                    onFocusChanged = { focused ->
+                                        if (focused) {
+                                            keyHadFocus = true
+                                        } else if (keyHadFocus) {
+                                            // Losing focus is the save.
+                                            saveKey()
+                                            keyFocused = false
+                                            keyHadFocus = false
+                                        }
+                                    },
+                                )
                                 LaunchedEffect(Unit) { keyFocus.requestFocus() }
                                 // A safety net for the app being backgrounded
                                 // mid-edit: save a pause in typing, while the
@@ -960,33 +945,6 @@ private fun keyIndicator(key: String): String {
     val clean = key.cleanCredential()
     if (clean.length <= 10) return "•".repeat(clean.length.coerceAtMost(10))
     return clean.take(4) + "…" + clean.takeLast(4)
-}
-
-/**
- * The platform selection menu with Copy and Cut removed. The API key field can
- * be pasted into and typed, but its contents cannot be copied out, even while
- * it is focused; Select all and Paste stay because they do not reveal the key.
- */
-private class NoCopyToolbar(private val delegate: TextToolbar) : TextToolbar {
-    override val status: TextToolbarStatus get() = delegate.status
-
-    override fun showMenu(
-        rect: Rect,
-        onCopyRequested: (() -> Unit)?,
-        onPasteRequested: (() -> Unit)?,
-        onCutRequested: (() -> Unit)?,
-        onSelectAllRequested: (() -> Unit)?,
-    ) {
-        delegate.showMenu(
-            rect = rect,
-            onCopyRequested = null,
-            onPasteRequested = onPasteRequested,
-            onCutRequested = null,
-            onSelectAllRequested = onSelectAllRequested,
-        )
-    }
-
-    override fun hide() = delegate.hide()
 }
 
 /**

@@ -799,6 +799,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   to put the source text into the translation, which looked translated and was
   not. A failed run logs `run failed: …` through `PipelineLog` before the
   banner, so the reason survives in logcat after the banner fades.
+  **An echoed segment number is stripped.** The prompt numbers its segments
+  (`0: …`), and some models - the Hunyuan-MT finetunes such as Hy-MT2 among
+  them - answer with the number still in the string (`"5: Everyone was
+  worried."`). `parseTranslations` and the Gemini reader pass every value
+  through `cleanTranslation` (`ai/Translation.kt`), which takes
+  `^\d{1,3}\s*[:：]` and the following space, but only when the colon is not
+  followed by a digit, so a time or a score (`5:30`, `2:1`) is untouched. Do
+  not loosen that guard, and do not strip four digits: `2024: …` is a year.
 - **Defaults seed, never override.** `Typography.withDefaults` is applied in
   `Pipeline.detect` and `vm.addTextLayer`; `PageRenderer` always uses the
   layer's own colour and border. Do not re-add a render-time override: the
@@ -1113,9 +1121,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   junk token is skipped without losing the rest. **A range adds to the tick,
   it never replaces it** (tick pages 1-3 by hand, ask for 10-20, all six are
   ticked); only *Deselect all* clears anything. Positions are 1-based rows as
-  the list is shown. `vm.selectPages` unions and `vm.clearPageSelection` is
-  the only clear - keep that asymmetry, because a dialog that silently dropped
-  a hand-made selection is what this replaced.
+  the list is shown, and the project list draws that same number at the left of
+  every row (`ProjectRow`'s `position`, from `itemsIndexed`), so the range field
+  does not ask the user to count rows. `vm.selectPages` unions and
+  `vm.clearPageSelection` is the only clear - keep that asymmetry, because a
+  dialog that silently dropped a hand-made selection is what this replaced.
   The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
 - **A second tap on a paint tool returns to Select.** `vm.setTool` switches to
@@ -1289,17 +1299,31 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the last second) and by Close Lemon MTL, at most 20 steps per stack; the
   in-session stack stays at 100. A state that comes back costs no new file,
   because the name *is* the hash of the bytes.
+  **Leaving a project keeps its undo/redo in memory** (1.102). `closeProject`
+  stores the newest 20 steps of both stacks in `sessionHistory` before it
+  clears the open ones, and `openProject` restores them; walking out to the
+  list and back is not closing the app. That map is the whole story with the
+  setting off - nothing is written to the folder, and the copies die with the
+  process. With it on, the folder is written as before and the folder is the
+  copy that survives a restart.
+  **A full close is the purge, and only then.** `shutdown` (Close Lemon MTL)
+  and `onCleared` (the activity finishing) clear the folders of every project
+  visited this session when the setting is off, and drop `sessionHistory`;
+  with it on they keep the folder. Switching the setting off no longer deletes
+  anything at once - a toggle is not an app close. A process kill leaves no
+  session map and no new folder, so the next launch is clean; a folder an
+  earlier session or an import left is still read (see below) and is cleared
+  at the next full close.
   **The sweep keeps what history points at.** The snapshots reference
   cleanup overlays and masks that are no page's current state; handing those
   names to `sweep` is what stops the first undo after reopening from painting
-  with a file that is gone.
+  with a file that is gone. A stack restored from `sessionHistory` has no
+  folder to read them from, so `HistoryStore.references(snapshot)` derives the
+  names from the entries instead.
   **Reading is unconditional; writing is the setting.** A project that carries
   a history - imported, copied back by hand, or kept from when the setting was
   on - gets its arrows even with it off, and nothing is deleted on the way in.
-  Off means nothing is kept: closing the project (or switching the setting off
-  while it is open) deletes the folder, and the next open sweeps the overlays
-  only that folder was keeping. That asymmetry is deliberate - a delete at
-  open time would quietly throw away an imported history.
+  A delete at open time would quietly throw away an imported history.
   **An archive can carry it.** *Include undo history* in either export sheet
   (`export_history`, remembered like the format) writes `history/` into the
   *Lemon MTL project* zip - the editor passes the live stacks, the project
@@ -1698,17 +1722,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   its own handler). An instructions profile switch writes the draft into the
   active profile first, and a provider switch saves the key into the provider it
   was typed for. Everything else in Settings is written as it changes.
-- **The API key is never shown whole, and it cannot be copied out.** The empty
-  field shows the provider's key hint (`AIza…`); a saved key shows the first and
-  last four characters (`AIza…GHIJ`). `SettingsScreen` composes the field in two
-  states: focused, a `PasswordVisualTransformation` field (bullets, editable,
-  keyboard type Password, `ImeAction.Done`); unfocused, a plain `Text` with
-  `keyIndicator(key)`, or bullets when the value is short. The indicator is a
-  `Text` in a clickable row, not a text field, so there is no selection or
-  copy; tapping it opens the field. The focused field is wrapped in
-  `NoCopyToolbar`, a `TextToolbar` that passes `onCopyRequested = null` and
-  `onCutRequested = null` to the platform menu (Paste and Select all stay), so
-  the key cannot be copied even while it is edited. The `X` beside it
+- **The API key field is ordinary text.** The empty field shows the provider's
+  key hint (`AIza…`); a saved key shows the first and last four characters
+  (`AIza…GHIJ`) while unfocused. `SettingsScreen` composes it in two states:
+  focused, a normal `LemonTextField` (`ImeAction.Done`, no password keyboard
+  type, no `PasswordVisualTransformation`, no copy-blocking toolbar) - the
+  password/secure keyboard some phones swap in for a password field is
+  deliberately not requested, and the key is visible while it is edited;
+  unfocused, a plain `Text` with `keyIndicator(key)`, or bullets when the value
+  is short. The indicator is a `Text` in a clickable row, not a text field, so
+  there is no selection or copy; tapping it opens the field. The `X` beside it
   (`Icons.Filled.Close`) clears the stored key immediately — do not put the
   Show/Hide eye back, it was removed on request. The field saves when it loses
   focus, and the screen's background has a `detectTapGestures` that clears focus

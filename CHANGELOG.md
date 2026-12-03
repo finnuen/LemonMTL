@@ -73,6 +73,9 @@ and later removed is simply not here. The commit history has the detail.
   together and its answer is written back before the next page starts, so a
   slow or dropped call costs that page and no more; the .csv export is the
   way to hand a whole project over in one go.
+- **A model's echoed segment number is dropped** - some models answer
+  `5: Everyone was worried.` instead of the text alone; the number and its
+  colon are removed, while a real time or score (`5:30`, `2:1`) is kept.
 - **Inpainting is the model's job** - every masked pixel goes to LaMa Manga or
   Hayai Inpaint Nano; nothing in between touches the page.
 - **Stages run alone or together** - a run with both translation and
@@ -201,28 +204,31 @@ and later removed is simply not here. The commit history has the detail.
 - **A page moves by number** - the row menu's *Move…* takes a destination
   position, so an imported page at the end of a chapter no longer has to be
   walked into place one Move up at a time.
-- **Undo history can survive closing the app** - *Keep undo history* in
-  Settings → Pipeline writes up to 20 steps per project into the project
-  folder and reads them back when you reopen it, keeping the cleanup
-  overlays those steps need instead of sweeping them. Off by default, since
-  it is the project's disk; *Lemon MTL project* exports can carry the same
-  history (*Include undo history*), so an imported zip comes with its arrows,
-  and a page-scope zip carries only those pages' steps.
-- **The API key saves itself and stays hidden** - the field shows bullets while
-  you edit it and a first/last indicator (`AIza…GHIJ`) when you leave it;
-  nothing peeks at the whole key, the indicator is plain text, and even the
-  editable field's selection menu has no Copy or Cut, so the key cannot be taken
-  out of the screen. It saves when the field loses focus (a tap on empty space
-  or the keyboard's Done), when the tab or provider changes and when Settings is
-  left, so there is no Save button; the X beside it clears the stored key at
-  once. A half-typed translation is written
-  before the project closes, so closing from the drawer keeps the last line.
+- **Undo history survives leaving a project** - going back to the project list
+  and reopening a project keeps its undo and redo steps for the rest of the
+  session. Only closing the app clears them, unless *Keep undo history* in
+  Settings → Pipeline is on: then up to 20 steps per project are written into
+  the project folder and read back after a restart, keeping the cleanup
+  overlays those steps need instead of sweeping them. *Lemon MTL project*
+  exports can carry the same history (*Include undo history*), so an imported
+  zip comes with its arrows, and a page-scope zip carries only those pages'
+  steps.
+- **The API key field is ordinary text** - the key is visible while you edit it
+  and saves itself when the field loses focus (a tap on empty space or the
+  keyboard's Done), when the tab or provider changes and when Settings is left,
+  so there is no Save button. Away from the field it shows only a first/last
+  indicator (`AIza…GHIJ`); the X beside it clears the stored key at once. The
+  password-style keyboard and copy-blocking menu are gone, because the secure
+  keyboard some phones show for a password field covered the screen. A
+  half-typed translation is written before the project closes, so closing from
+  the drawer keeps the last line.
 - **The minimum font size starts at 20 px** - a fresh install (or one that never
   touched the setting) applies at least 20 px instead of Auto; an explicit Auto
   or another size is kept.
 - **Ticks everywhere** - pages, projects and text boxes are ticked, *Select…*
   takes all, none or a range, and the delete button deletes what is ticked after
-  asking.
+  asking. Project rows carry their 1-based number at the left, so a range is
+  read off the list instead of counted by eye.
 
 ## Files
 

@@ -120,15 +120,29 @@ fun parseTranslations(content: String, expected: Int): List<String> {
             LENIENT_JSON
                 .parseToJsonElement(content.substring(start, end + 1))
                 .jsonArray
-                .map { it.jsonPrimitive.content }
+                .map { cleanTranslation(it.jsonPrimitive.content) }
         }.getOrNull()
         if (parsed != null) return parsed
     }
     val lines = content.lines()
-        .map { it.trim().removePrefix("- ").trim('"') }
+        .map { cleanTranslation(it.trim().removePrefix("- ").trim('"')) }
         .filter { it.isNotEmpty() }
     return if (expected > 0) lines.take(expected) else lines
 }
+
+/**
+ * Drops the segment id a model echoed back before its translation, such as
+ * `5: Everyone was worried.` -> `Everyone was worried.`
+ *
+ * The prompt numbers its segments (`0: ...`) and some models, Hunyuan-MT
+ * finetunes among them, answer with that number still in the string. A time or
+ * a score is left alone: the separator only counts when the next character is
+ * not a digit (`5:30` stays).
+ */
+fun cleanTranslation(value: String): String =
+    SEGMENT_PREFIX.replaceFirst(value, "")
+
+private val SEGMENT_PREFIX = Regex("""^\s*\d{1,3}\s*[:：](?!\d)\s*""")
 
 /** One parser for every provider answer; a Json instance per call is wasteful. */
 private val LENIENT_JSON = Json { isLenient = true }

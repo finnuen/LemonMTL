@@ -20,7 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.ModelLibrary
@@ -413,9 +414,12 @@ fun StartScreen(
                     }
                 } else {
                     LazyColumn(Modifier.fillMaxWidth().height(projectListHeight(projects.size))) {
-                        items(projects, key = { it.id }) { project ->
+                        itemsIndexed(projects, key = { _, project -> project.id }) { index, project ->
                             ProjectRow(
                                 project = project,
+                                // The row's position as the list is shown: the
+                                // Select… range asks for these numbers.
+                                position = index + 1,
                                 ticked = project.id in selected,
                                 runStatus = state.runIndicators[project.id],
                                 onOpen = { onOpen(project) },
@@ -791,6 +795,7 @@ private fun ModelBanner(
 @Composable
 private fun ProjectRow(
     project: Project,
+    position: Int,
     ticked: Boolean,
     runStatus: RunStatus?,
     onOpen: () -> Unit,
@@ -807,6 +812,17 @@ private fun ProjectRow(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The same 1-based row number the Select… range counts with. A LazyRow
+        // list of projects has no page labels to read a position from, and
+        // counting rows by eye is what the range field asked of the user.
+        Text(
+            "$position",
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(22.dp),
+        )
+        Spacer(Modifier.width(8.dp))
         Box(
             Modifier
                 .size(32.dp)

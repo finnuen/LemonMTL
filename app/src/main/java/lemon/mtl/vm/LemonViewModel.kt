@@ -106,6 +106,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     private val historyStore = HistoryStore(projects)
 
+    /**
+     * The stacks of projects left earlier in this session, so going back to the
+     * list and reopening a project keeps its undo and redo. Leaving a project
+     * is not closing the app; only a full close drops these (unless persistence
+     * is on, in which case the folder has them). Newest 20 steps per stack,
+     * the same depth the folder keeps. Concurrent because the project-list
+     * export reads it off the main thread.
+     */
+    private val sessionHistory = java.util.concurrent.ConcurrentHashMap<String, HistorySnapshot>()
+
     /** Something changed since the last write; a clean app close writes nothing. */
     private var historyDirty = false
 
@@ -461,6 +471,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         name.trim().map { if (it in "<>:\"/\\|?*") '_' else it }.joinToString("").ifBlank { "Lemon MTL" }
 
     fun openProject(project: Project) {
+        // Opening another project straight from one (not through the list)
+        // must not lose the one that was on screen. Opening the one already
+        // there is a no-op, not a reason to clear its stacks.
+        _state.value.project?.let { open ->
+            if (open.id == project.id) return
+            keepSessionHistory(open)
+        }
         history.clear()
         historyDirty = false
         _state.value = _state.value.copy(
@@ -475,33 +492,71 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // not disturb anything.
         publishRuns()
         syncHistory()
-        // The stored history is read before the sweep, because it names the
-        // overlays that are no longer any page's current state and the sweep
-        // must not take them away. Reading is unconditional: a project that
-        // carries a history - imported, copied back by hand, or kept from when
-        // the setting was on - gets its arrows, and nothing is deleted on the
-        // way in. The setting decides whether the next close writes one.
-        viewModelScope.launch(Dispatchers.IO) {
-            val stored = historyStore.read(project)
-            projects.sweep(project, stored?.cleanup.orEmpty(), stored?.masks.orEmpty())
-            val snapshot = stored?.snapshot
-            if (snapshot != null && !snapshot.isEmpty) {
-                withContext(Dispatchers.Main) {
-                    // Only if nothing was edited while the folder was read.
-                    val stillOpen = _state.value.project?.id == project.id
-                    if (stillOpen && history.undoDepth == 0 && !historyDirty) {
-                        history.restore(snapshot.undo, snapshot.redo)
-                        syncHistory()
-                        PipelineLog.line(
-                            "history: ${project.name} restored " +
-                                "${snapshot.undo.size} undo and ${snapshot.redo.size} redo step(s)",
-                        )
+        // A project left earlier in this session comes back with its undo and
+        // redo. Leaving a project is not closing the app, and the session's
+        // stack is newer than the folder, so the folder is not read for it.
+        val kept = sessionHistory.remove(project.id)
+        if (kept != null) {
+            history.restore(kept.undo, kept.redo)
+            // If persistence is on, the folder may be a write behind (the
+            // stack was kept in memory while the setting was off).
+            historyDirty = _settings.value.persistHistory
+            syncHistory()
+            val refs = historyStore.references(kept)
+            viewModelScope.launch(Dispatchers.IO) {
+                projects.sweep(project, refs.cleanup, refs.masks)
+            }
+            PipelineLog.line(
+                "history: ${project.name} restored ${kept.undo.size} undo and " +
+                    "${kept.redo.size} redo step(s) from this session",
+            )
+        } else {
+            // The stored history is read before the sweep, because it names the
+            // overlays that are no longer any page's current state and the sweep
+            // must not take them away. Reading is unconditional: a project that
+            // carries a history - imported, copied back by hand, or kept from when
+            // the setting was on - gets its arrows, and nothing is deleted on the
+            // way in.
+            viewModelScope.launch(Dispatchers.IO) {
+                val stored = historyStore.read(project)
+                projects.sweep(project, stored?.cleanup.orEmpty(), stored?.masks.orEmpty())
+                val snapshot = stored?.snapshot
+                if (snapshot != null && !snapshot.isEmpty) {
+                    withContext(Dispatchers.Main) {
+                        // Only if nothing was edited while the folder was read.
+                        val stillOpen = _state.value.project?.id == project.id
+                        if (stillOpen && history.undoDepth == 0 && !historyDirty) {
+                            history.restore(snapshot.undo, snapshot.redo)
+                            syncHistory()
+                            PipelineLog.line(
+                                "history: ${project.name} restored " +
+                                    "${snapshot.undo.size} undo and ${snapshot.redo.size} redo step(s)",
+                            )
+                        }
                     }
                 }
             }
         }
         // Faces the project uses but this install has not fetched yet.
         ensurePageFonts(project)
+    }
+
+    /**
+     * Keeps the open project's stacks for the rest of the session: walking back
+     * to the project list must not throw them away. A full app close is what
+     * drops them (unless persistence is on); the newest steps are kept, the
+     * same depth a folder stores.
+     */
+    private fun keepSessionHistory(project: Project) {
+        val snapshot = HistorySnapshot(
+            undo = history.undoEntries().takeLast(PERSISTED_STEPS),
+            redo = history.redoEntries().takeLast(PERSISTED_STEPS),
+        )
+        if (snapshot.isEmpty) {
+            sessionHistory.remove(project.id)
+        } else {
+            sessionHistory[project.id] = snapshot
+        }
     }
 
     /**
@@ -520,15 +575,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         exportActivityId = null
         stopServiceIfIdle()
         saveNow()
-        // Before the stacks are cleared: the point of persisting them is that
-        // the next open has them back. With the setting off, what an earlier
-        // session kept goes here instead - that is what "off" reclaims.
+        // Keep the stacks for the rest of the session before they are cleared:
+        // returning to the list and opening the project again must not lose
+        // undo/redo. The folder is written only with persistence on; with it
+        // off, a full app close drops what memory holds (see [shutdown]).
+        _state.value.project?.let { project -> keepSessionHistory(project) }
         if (_settings.value.persistHistory) {
             saveHistory()
-        } else {
-            _state.value.project?.let { project ->
-                viewModelScope.launch(Dispatchers.IO) { historyStore.clear(project) }
-            }
         }
         _state.value = _state.value.copy(project = null, activePageId = null, selectedPages = emptySet(), selectedTexts = emptySet())
         publishRuns()
@@ -571,12 +624,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             null
         }
+        // With persistence off, a full close is when the stacks go: the in-
+        // memory copies are about to die, and a folder an earlier session (or
+        // an import) left behind is cleared here too.
+        val historyToDrop = if (_settings.value.persistHistory) {
+            emptySet()
+        } else {
+            sessionHistory.keys.toSet() + listOfNotNull(project?.id)
+        }
+        // The map is main-thread state; take the ids now so the IO block does
+        // not race onCleared, which runs when the activity finishes.
+        sessionHistory.clear()
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 if (project != null) runCatching { projects.save(project) }
                 if (project != null && pendingHistory != null) {
                     runCatching { historyStore.write(project, pendingHistory) }
                 }
+                for (id in historyToDrop) runCatching { historyStore.clear(id) }
                 writeInstructionsNow()
                 // The writer coroutine dies with the scope: write the pause
                 // record here, so the next launch resumes from the last page
@@ -3251,9 +3316,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val project = projects.read(id) ?: continue
             if (project.pages.isEmpty()) continue
             val before = done
-            // These projects are closed, so the folder is the only copy.
+            // These projects are closed. The folder is the copy that survives a
+            // restart; a project left in this session may have its stacks only
+            // in memory (persistence off), so that copy is preferred.
             val stored = if (format == ExportFormat.ZIP && includeHistory) {
-                historyStore.read(project)?.snapshot ?: HistorySnapshot()
+                sessionHistory[id]
+                    ?: historyStore.read(project)?.snapshot
+                    ?: HistorySnapshot()
             } else {
                 HistorySnapshot()
             }
@@ -3381,15 +3450,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (next.persistHistory) {
                 // Turning it on mid-project must still write what is already on
                 // the undo stack; a close with nothing recorded would otherwise
-                // save nothing and the arrows would come back empty.
-                if (history.undoDepth > 0) historyDirty = true
+                // save nothing and the arrows would come back empty. A redo
+                // stack alone counts too: a restored session can hold one.
+                if (history.undoDepth > 0 || history.redoDepth > 0) historyDirty = true
             } else {
-                // Off means off, now rather than at the next close: the folder
-                // this project was keeping is removed at once.
+                // Stop writing, but do not delete anything now: history is
+                // purged when the app is closed entirely, not on a toggle.
                 historyDirty = false
-                _state.value.project?.let { project ->
-                    viewModelScope.launch(Dispatchers.IO) { historyStore.clear(project) }
-                }
             }
         }
         if (next.exportHistory != previous.exportHistory) settings.exportHistory = next.exportHistory
@@ -3806,6 +3873,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         settings.close()
         _state.value.project?.let { runCatching { projects.save(it) } }
         runCatching { writeInstructionsNow() }
+        // The activity is finishing, so this is a full close: with persistence
+        // off the stacks go, as on an explicit Close Lemon MTL.
+        if (!_settings.value.persistHistory) {
+            val ids = sessionHistory.keys.toSet() + listOfNotNull(_state.value.project?.id)
+            for (id in ids) runCatching { historyStore.clear(id) }
+            sessionHistory.clear()
+        }
         if (!wasRunning) pipeline.close()
         super.onCleared()
     }
