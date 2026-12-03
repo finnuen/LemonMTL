@@ -26,6 +26,7 @@ import lemon.mtl.model.Project
 import lemon.mtl.model.Region
 import lemon.mtl.model.RegionKind
 import lemon.mtl.model.TextLayer
+import lemon.mtl.model.TextDefaults
 import lemon.mtl.model.TextRole
 import lemon.mtl.model.WritingMode
 import lemon.mtl.render.PageRenderer
@@ -130,7 +131,19 @@ object KoharuProjectWriter {
                     db.insertWithOnConflict("blobs", null, blob, SQLiteDatabase.CONFLICT_IGNORE)
                     val row = ContentValues().apply {
                         put("id", pageId)
-                        put("page", pageJson(pageId, page, hash, sourceTag, targetTag).toString())
+                        put(
+                            "page",
+                            pageJson(
+                                pageId,
+                                page,
+                                hash,
+                                sourceTag,
+                                targetTag,
+                                context,
+                                settings.fonts(),
+                                settings.textDefaults(),
+                            ).toString(),
+                        )
                     }
                     db.insert("pages", null, row)
                 }
@@ -182,6 +195,9 @@ object KoharuProjectWriter {
         backgroundHash: String,
         sourceTag: String,
         targetTag: String,
+        context: Context,
+        fontStack: List<String>,
+        defaults: TextDefaults,
     ): JsonObject {
         val regions = page.regions.filter {
             it.kind == RegionKind.BUBBLE || it.kind == RegionKind.PANEL || it.kind == RegionKind.ONOMATOPOEIA
@@ -202,11 +218,15 @@ object KoharuProjectWriter {
         // and a block outside every region sits on the page itself, which
         // may_hold allows.
         for (region in regions) {
-            val blocks = holders[region.id].orEmpty().map { block(it, sourceTag, targetTag) }
+            val blocks = holders[region.id].orEmpty().map {
+                block(it, page, context, fontStack, defaults, sourceTag, targetTag)
+            }
             val kind = if (region.kind == RegionKind.BUBBLE) "balloon" else "panel"
             layers += container(kind, regionPath(region), blocks)
         }
-        layers += loose.map { block(it, sourceTag, targetTag) }
+        layers += loose.map {
+            block(it, page, context, fontStack, defaults, sourceTag, targetTag)
+        }
         return buildJsonObject {
             put("id", pageId)
             putJsonObject("size") {
@@ -235,9 +255,29 @@ object KoharuProjectWriter {
             put("children", JsonArray(children))
         }
 
-    private fun block(layer: TextLayer, sourceTag: String, targetTag: String): JsonObject {
-        val style = textStyle(layer)
-        val frame = frame(layer)
+    private fun block(
+        layer: TextLayer,
+        page: Page,
+        context: Context,
+        fontStack: List<String>,
+        defaults: TextDefaults,
+        sourceTag: String,
+        targetTag: String,
+    ): JsonObject {
+        // koharu stores one size per block; the app draws auto-fit text at a
+        // size it works out per page, so the fitted size is what koharu has to
+        // receive - its base size stays 24 otherwise, which is what showed
+        // every box at 24. `best` then lets koharu's own fit adjust to its
+        // metrics, and a fixed layer keeps its size with `none`.
+        val fittedSize = PageRenderer.fittedFontSize(
+            context,
+            page,
+            layer,
+            fontStack,
+            defaults,
+        )
+        val style = textStyle(layer, fittedSize)
+        val frame = frame(layer, page)
         val transform = transform(layer)
         val direction = if (layer.typography.writingMode == WritingMode.VERTICAL) {
             "vertical"
@@ -291,7 +331,7 @@ object KoharuProjectWriter {
         put("children", JsonArray(emptyList()))
     }
 
-    private fun textStyle(layer: TextLayer): JsonObject {
+    private fun textStyle(layer: TextLayer, fittedSize: Float): JsonObject {
         val typography = layer.typography
         val font = KoharuFonts.toKoharu(typography.font)
         return buildJsonObject {
@@ -299,7 +339,7 @@ object KoharuProjectWriter {
                 put("family", font.family)
                 font.weight?.let { put("weight", it) }
                 font.italic?.let { put("italic", it) }
-                put("size", typography.size.toDouble())
+                put("size", fittedSize.toDouble())
                 put("fill", rgba(typography.color))
                 if (typography.strokeWidth > 0f && alpha(typography.strokeColor) > 0) {
                     put("stroke", rgba(typography.strokeColor))
@@ -317,8 +357,11 @@ object KoharuProjectWriter {
         }
     }
 
-    private fun frame(layer: TextLayer): JsonObject {
-        val box = layer.box
+    private fun frame(layer: TextLayer, page: Page): JsonObject {
+        // The app frames a lone dialogue layer in its balloon; writing the
+        // detected box here put koharu's text in a smaller frame than the one
+        // the app fitted, so the size could not match either.
+        val box = PageRenderer.frameFor(layer, page)
         val typography = layer.typography
         // `anchor` says where the lines sit along the block axis. This app
         // centres them vertically in the box for horizontal text, so a
@@ -343,10 +386,10 @@ object KoharuProjectWriter {
                     put("width", box.width.toDouble())
                     put("height", box.height.toDouble())
                 }
-                // The renderer shrinks only when the text would overflow, which
-                // is what this app's auto-fit does; "best" would inflate a
-                // short line to fill the frame.
-                put("fit", "shrink")
+                // The size written above is already the fitted one, so shrink
+                // keeps it and only steps in if koharu's metrics need; it also
+                // reads back as auto-fit. A fixed layer keeps its size with none.
+                put("fit", if (typography.autoFit) "shrink" else "none")
                 put("anchor", anchor)
             }
         }

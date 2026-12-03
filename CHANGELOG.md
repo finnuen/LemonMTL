@@ -162,6 +162,12 @@ and later removed is simply not here. The commit history has the detail.
 - **Five exports** - images (PNG, JPEG or WebP with a quality), CBZ, koharu
   `.khr`, a project ZIP and a translation CSV, to the app's own tree or a folder
   you pick.
+- **A koharu round trip keeps the font and the size** - a library face
+  exports as its own family (`BadaBoom BB` no longer becomes CC Wild Words),
+  and the block carries the size the app actually draws, not the 24-point
+  base. Its frame is the balloon the app fitted, and the import picks the
+  exact face again; older `.khr` files that already lost the family cannot
+  be repaired.
 - **An import reports in the strip** - the project list's Import shows its
   progress there, like an import inside a project, instead of appearing to do
   nothing on a batch.

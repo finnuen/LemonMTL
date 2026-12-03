@@ -91,18 +91,26 @@ object PageRenderer {
      */
     fun frameFor(layer: TextLayer, page: Page): Box = Frames.resolve(layer, page)
 
-    /** Draws one layer; returns true when the text had to overflow its frame. */
-    fun drawTextLayer(
-        canvas: Canvas,
+    /**
+     * One layer's layout, paint and frame: shared by drawing and by the fitted
+     * size the .khr export writes for it.
+     */
+    private class Prepared(
+        val layout: TextLayout,
+        val layoutFrame: Box,
+        val paint: Paint,
+        val rotateLatin: Boolean,
+    )
+
+    private fun prepare(
         context: Context,
         layer: TextLayer,
         frame: Box,
+        text: String,
         fontStack: List<String>,
         defaults: TextDefaults,
-        hitSink: ((TextHit) -> Unit)? = null,
-    ): Boolean {
+    ): Prepared {
         val typography = layer.typography
-        val text = layer.text
         val vertical = TextLayoutEngine.vertical(typography, text, frame)
         // Upright columns are right for CJK. Latin in a vertical box reads as a
         // ladder of single letters, so it is rotated instead: horizontal lines
@@ -128,17 +136,9 @@ object PageRenderer {
             layer.angle != 0f -> uprightWithin(textFrame, layer.angle)
             else -> textFrame
         }
-
-        // Colours are per layer; the app defaults only seed new text, so a
-        // layer edited in Properties keeps what the user chose. The readability
-        // floor is the one thing that applies to every layer.
-        val fillColor = typography.color
-        val borderColor = typography.strokeColor
-        val borderWidth = typography.strokeWidth
-
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = FontProvider.forLayer(context, typography.font, fontStack, text)
-            color = fillColor.toInt()
+            color = typography.color.toInt()
         }
         val layout = TextLayoutEngine.layout(
             text,
@@ -151,6 +151,52 @@ object PageRenderer {
         // The fitting search leaves the paint at the last size it tried, which
         // may be one that did not fit; draw at the chosen size.
         paint.textSize = layout.fontSize
+        return Prepared(layout, layoutFrame, paint, rotateLatin)
+    }
+
+    /**
+     * The size this layer is drawn at, for the .khr export: the fixed size, or
+     * the size the auto-fit chose. koharu stores one size per block, so the
+     * export writes this rather than the base size, which is what showed every
+     * box as 24 regardless of how the app drew it.
+     */
+    fun fittedFontSize(
+        context: Context,
+        page: Page,
+        layer: TextLayer,
+        fontStack: List<String>,
+        defaults: TextDefaults,
+    ): Float {
+        if (!layer.typography.autoFit) return layer.typography.size
+        val text = layer.translation.ifBlank { layer.source }
+        if (text.isBlank()) return layer.typography.size
+        return prepare(context, layer, frameFor(layer, page), text, fontStack, defaults)
+            .layout.fontSize
+    }
+
+    /** Draws one layer; returns true when the text had to overflow its frame. */
+    fun drawTextLayer(
+        canvas: Canvas,
+        context: Context,
+        layer: TextLayer,
+        frame: Box,
+        fontStack: List<String>,
+        defaults: TextDefaults,
+        hitSink: ((TextHit) -> Unit)? = null,
+    ): Boolean {
+        val typography = layer.typography
+        val prepared = prepare(context, layer, frame, layer.text, fontStack, defaults)
+        val layout = prepared.layout
+        val layoutFrame = prepared.layoutFrame
+        val paint = prepared.paint
+        val rotateLatin = prepared.rotateLatin
+
+        // Colours are per layer; the app defaults only seed new text, so a
+        // layer edited in Properties keeps what the user chose. The readability
+        // floor is the one thing that applies to every layer.
+        val fillColor = typography.color
+        val borderColor = typography.strokeColor
+        val borderWidth = typography.strokeWidth
 
         val rects = hitRects(layout, layoutFrame, paint, typography)
         hitSink?.invoke(TextHit(rects, rotateLatin))

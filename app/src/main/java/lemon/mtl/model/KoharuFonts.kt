@@ -1,5 +1,7 @@
 package lemon.mtl.model
 
+import kotlin.math.abs
+
 /**
  * Bridges koharu 3's font families and the faces this app can set.
  *
@@ -25,12 +27,40 @@ object KoharuFonts {
     fun defaultFor(text: String): String =
         if (text.any(::isCjk)) Fonts.ADOBE_HEITI else Fonts.CCWILDWORDS
 
+    /**
+     * The dataset face nearest a family/weight/italic, as an app font id.
+     *
+     * The koharu font catalog is the same `mayocream/fonts` set the app's
+     * library indexes, so a family that came from it resolves to the exact
+     * face - the old bundled ids for the eighteen, `hf:<file>` for the rest -
+     * instead of falling back to CC Wild Words. Null when the catalog has no
+     * such family (a desktop system font, say).
+     */
+    private fun libraryFace(family: String, bold: Boolean, slanted: Boolean): String? {
+        val key = norm(family)
+        if (key.isBlank()) return null
+        val faces = FontLibrary.all().filter { norm(it.family) == key }
+        if (faces.isEmpty()) return null
+        fun weightOf(entry: FontLibrary.Entry): Int =
+            if (entry.file.contains("bold", true) || entry.name.contains("bold", true)) 700 else 400
+        fun italicOf(entry: FontLibrary.Entry): Boolean =
+            entry.file.contains("italic", true) || entry.name.contains("italic", true)
+        val target = if (bold) 700 else 400
+        return faces.minByOrNull { entry ->
+            abs(weightOf(entry) - target) * 10 + if (italicOf(entry) == slanted) 0 else 1
+        }?.id
+    }
+
     /** The face to draw a koharu family/weight/italic with, never null. */
     fun resolve(family: String?, weight: Int?, italic: Boolean?, text: String): String {
         val name = norm(family)
         val bold = (weight ?: 0) >= 600
         val slanted = italic == true
         if (name.isBlank()) return defaultFor(text)
+        // A family from koharu's own catalog, first: BadaBoom BB and the
+        // other library faces are not in the hand list below, and defaulting
+        // them to CC Wild Words is what changed the font on every import.
+        libraryFace(family.orEmpty(), bold, slanted)?.let { return it }
         return when {
             name == "ccwildwords" || name == "ccwildwordsregular" -> when {
                 bold -> Fonts.CCWILDWORDS_BOLD
@@ -66,26 +96,44 @@ object KoharuFonts {
         }
     }
 
-    /** The koharu family/weight/italic for one of this app's font ids. */
-    fun toKoharu(id: String): Resolved = when (id) {
-        Fonts.CCWILDWORDS -> Resolved("CCWildWords", null, null)
-        Fonts.CCWILDWORDS_BOLD -> Resolved("CCWildWords", 700, null)
-        Fonts.CCWILDWORDS_ITALIC -> Resolved("CCWildWords", null, true)
-        Fonts.CCWILDWORDS_LOWER -> Resolved("CCWildWords", null, null)
-        Fonts.CC_MEANWHILE -> Resolved("CCMeanwhile", null, null)
-        Fonts.CC_VICTORY -> Resolved("CCVictorySpeech", null, null)
-        Fonts.CC_YADA -> Resolved("CCYadaYada", null, null)
-        Fonts.ACME -> Resolved("ACME Secret Agent", null, null)
-        Fonts.CHAINSAW -> Resolved("Chainsawz", null, null)
-        Fonts.CHEWED_PEN -> Resolved("Chewed Pen", null, null)
-        Fonts.CHAR -> Resolved("Char", null, null)
-        Fonts.TEN_CENT -> Resolved("10 Cent Soviet", null, null)
-        Fonts.ANIME_ACE -> Resolved("Anime Ace 3 BB", null, true)
-        Fonts.ASHCAN -> Resolved("Ashcan BB", null, null)
-        Fonts.ASHCAN_BOLD -> Resolved("Ashcan BB", 700, null)
-        Fonts.CREATIVE_BLOCK -> Resolved("CreativeBlock BB", null, null)
-        Fonts.KOMIKA_SLICK -> Resolved("Komika Slick", null, null)
-        Fonts.ADOBE_HEITI -> Resolved("Adobe 黑体 Std", null, null)
-        else -> Resolved("CCWildWords", null, null)
+    /**
+     * The koharu family/weight/italic for one of this app's font ids.
+     *
+     * A library face carries its dataset family in `FontLibrary`, which is
+     * what koharu needs: the old fallback to CC Wild Words made every
+     * `hf:` face export as CC Wild Words.
+     */
+    fun toKoharu(id: String): Resolved {
+        val entry = FontLibrary.get(id)
+        if (entry != null && id.startsWith(FontLibrary.PREFIX)) {
+            val weight = if (
+                entry.file.contains("bold", true) || entry.name.contains("bold", true)
+            ) 700 else null
+            val italic = if (
+                entry.file.contains("italic", true) || entry.name.contains("italic", true)
+            ) true else null
+            return Resolved(entry.family, weight, italic)
+        }
+        return when (id) {
+            Fonts.CCWILDWORDS -> Resolved("CCWildWords", null, null)
+            Fonts.CCWILDWORDS_BOLD -> Resolved("CCWildWords", 700, null)
+            Fonts.CCWILDWORDS_ITALIC -> Resolved("CCWildWords", null, true)
+            Fonts.CCWILDWORDS_LOWER -> Resolved("CCWildWordsLower", null, null)
+            Fonts.CC_MEANWHILE -> Resolved("CCMeanwhile", null, null)
+            Fonts.CC_VICTORY -> Resolved("CCVictorySpeech", null, null)
+            Fonts.CC_YADA -> Resolved("CCYadaYada", null, null)
+            Fonts.ACME -> Resolved("ACME Secret Agent", null, null)
+            Fonts.CHAINSAW -> Resolved("Chainsawz", null, null)
+            Fonts.CHEWED_PEN -> Resolved("Chewed Pen", null, null)
+            Fonts.CHAR -> Resolved("Char", null, null)
+            Fonts.TEN_CENT -> Resolved("10 Cent Soviet", null, null)
+            Fonts.ANIME_ACE -> Resolved("Anime Ace 3 BB", null, true)
+            Fonts.ASHCAN -> Resolved("Ashcan BB", null, null)
+            Fonts.ASHCAN_BOLD -> Resolved("Ashcan BB", 700, null)
+            Fonts.CREATIVE_BLOCK -> Resolved("CreativeBlock BB", null, null)
+            Fonts.KOMIKA_SLICK -> Resolved("Komika Slick", null, null)
+            Fonts.ADOBE_HEITI -> Resolved("Adobe 黑体 Std", null, null)
+            else -> Resolved("CCWildWords", null, null)
+        }
     }
 }
