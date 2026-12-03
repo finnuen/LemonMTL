@@ -8,6 +8,7 @@ import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
+import lemon.mtl.model.ProjectSort
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
 import lemon.mtl.model.TextDefaults
@@ -92,6 +93,8 @@ data class UiState(
 data class SettingsState(
     val theme: String = "system",
     val palette: String = "ocean",
+    /** How the project list is ordered; see [ProjectSort]. */
+    val projectSort: ProjectSort = ProjectSort.NEWEST,
     val sourceLanguage: String = "Japanese",
     val targetLanguage: String = "English",
     val instructions: String = "",

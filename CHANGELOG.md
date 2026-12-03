@@ -178,6 +178,9 @@ and later removed is simply not here. The commit history has the detail.
   a stream that stopped early cannot become a half-black page.
 - **Projects are folders** - plain files in phone storage you can copy or back
   up, kept out of the gallery.
+- **The project list sorts** - newest or oldest first, A to Z or Z to A, most or
+  fewest pages. Numbers in a name sort by value ("Chapter 2" before
+  "Chapter 10"), the choice is remembered, and the list re-orders at once.
 - **Deleted projects wait in Trash** - the project trash moves the folder to
   `Lemon MTL/Trash` instead of removing it, and a Trash entry above the list
   restores it or empties the bin. Android's recycle bin handles media only, so

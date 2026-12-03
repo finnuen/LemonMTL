@@ -131,8 +131,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `ui/editor/canvas/` | viewport, gestures, live interaction state, double-buffered composite, selection chrome |
 | `ui/editor/ToolRail.kt` | the bottom bar (tools + zoom) and the brush strip |
 | `ui/editor/ExportSheet.kt` | pages, format, save location, export |
-| `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export |
+| `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export, sort |
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
+| `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |
 | `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about |
 | `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
@@ -397,6 +398,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the entries (the stamp in the folder name is the deletion time, because a
   rename keeps the old mtime); `restore` puts one back under `Projects/` with a
   unique name.
+  **The project list's order is a setting** (1.87): `model/ProjectSort.kt` is the
+  one list of orders (newest/oldest, name A-Z/Z-A, most/fewest pages), stored in
+  `project_sort` and read through `SettingsRepository.projectSort()`.
+  `refreshProjects` sorts what it reads and `updateSettings` re-sorts the list
+  in hand when the choice changes, so the order applies without a disk reload.
+  Names compare case-insensitively with embedded numbers by value, so
+  "Chapter 2" precedes "Chapter 10"; ties keep the incoming newest-first order.
 - **Instructions are files, one per profile.** The translation guidance lives in
   `Lemon MTL/Instructions/<profile>.txt` beside the project folders (the private
   copy until file access is granted). `SettingsState.instructionProfile` names

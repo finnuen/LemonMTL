@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
@@ -36,6 +38,8 @@ import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -53,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Project
+import lemon.mtl.model.ProjectSort
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportImageFormat
 import lemon.mtl.ui.components.CountPill
@@ -187,13 +192,19 @@ fun StartScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Projects", style = LemonType.title, color = colors.foreground)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Projects", style = LemonType.title, color = colors.foreground)
+                        Spacer(Modifier.width(8.dp))
+                        CountPill(projects.size.toString())
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "Open a workspace or start a new translation.",
                         style = LemonType.body,
                         color = colors.mutedForeground,
                     )
+                    Spacer(Modifier.height(2.dp))
+                    Text("Lemon MTL $version", style = LemonType.tiny, color = colors.mutedForeground)
                 }
                 GhostIconButton(Icons.Filled.Settings, "Settings", onClick = onSettings)
             }
@@ -333,14 +344,19 @@ fun StartScreen(
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Your projects", style = LemonType.label, color = colors.foreground)
-                    Spacer(Modifier.width(8.dp))
-                    CountPill(projects.size.toString())
-                    if (selected.isNotEmpty()) {
-                        Spacer(Modifier.width(8.dp))
-                        Text("${selected.size} selected", style = LemonType.tiny, color = colors.mutedForeground)
+                    if (projects.isNotEmpty()) {
+                        Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
+                        Spacer(Modifier.width(6.dp))
+                        ProjectSortMenu(
+                            sort = settings.projectSort,
+                            onSelect = { sort -> vm.updateSettings { it.copy(projectSort = sort) } },
+                        )
                     }
                     Spacer(Modifier.weight(1f))
+                    if (selected.isNotEmpty()) {
+                        Text("${selected.size} selected", style = LemonType.tiny, color = colors.mutedForeground)
+                        Spacer(Modifier.width(8.dp))
+                    }
                     if (projects.isNotEmpty()) {
                         // The same entry point as the pages rail: all, none, or
                         // a range, and a range adds instead of replacing.
@@ -368,9 +384,7 @@ fun StartScreen(
                                 }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
                     }
-                    Text("Lemon MTL $version", style = LemonType.tiny, color = colors.mutedForeground)
                 }
 
                 if (projects.isEmpty()) {
@@ -619,6 +633,65 @@ fun StartScreen(
 }
 
 private fun projectListHeight(count: Int) = (count.coerceAtMost(6) * 60 + 8).dp
+
+/**
+ * The project list's order, as one chip: the current order is the button, and
+ * the menu lists every [ProjectSort]. The list re-sorts at once, no reload.
+ */
+@Composable
+private fun ProjectSortMenu(sort: ProjectSort, onSelect: (ProjectSort) -> Unit) {
+    val colors = LocalLemon.current
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Text(
+            "${sort.label} \u25BE",
+            style = LemonType.tiny,
+            color = colors.primary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { open = true }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier
+                .background(colors.popover)
+                .widthIn(min = 190.dp),
+        ) {
+            ProjectSort.entries.forEach { choice ->
+                val selected = choice == sort
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            choice.label,
+                            style = LemonType.body,
+                            color = if (selected) colors.primary else colors.foreground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        if (selected) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        } else {
+                            Box(Modifier.size(14.dp))
+                        }
+                    },
+                    onClick = {
+                        open = false
+                        onSelect(choice)
+                    },
+                )
+            }
+        }
+    }
+}
 
 /**
  * The model notice at the top of the project page: what is missing, what it

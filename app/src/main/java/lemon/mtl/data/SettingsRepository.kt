@@ -10,6 +10,7 @@ import lemon.mtl.ai.Providers
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Fonts
+import lemon.mtl.model.ProjectSort
 import lemon.mtl.model.TextDefaults
 
 /** The JSON list of user-made endpoints, and the counter behind their ids. */
@@ -56,6 +57,17 @@ class SettingsRepository(context: Context) {
     var palette: String
         get() = prefs.getString("palette", "ocean") ?: "ocean"
         set(value) = prefs.edit().putString("palette", value).apply()
+
+    /**
+     * How the project list is ordered. A stored name that no longer matches an
+     * entry falls back to newest first instead of failing to open the list.
+     */
+    var projectSortName: String
+        get() = prefs.getString("project_sort", ProjectSort.NEWEST.name) ?: ProjectSort.NEWEST.name
+        set(value) = prefs.edit().putString("project_sort", value).apply()
+
+    fun projectSort(): ProjectSort =
+        runCatching { ProjectSort.valueOf(projectSortName) }.getOrDefault(ProjectSort.NEWEST)
 
     /** The AI service selected for translation. */
     var providerId: String

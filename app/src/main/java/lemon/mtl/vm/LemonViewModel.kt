@@ -214,6 +214,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         return SettingsState(
             theme = settings.theme,
             palette = settings.palette,
+            projectSort = settings.projectSort(),
             sourceLanguage = settings.sourceLanguage,
             targetLanguage = settings.targetLanguage,
             instructions = settings.instructions,
@@ -269,7 +270,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val list = runCatching { withContext(Dispatchers.IO) { projects.list() } }
             _state.update { state ->
                 state.copy(
-                    projects = list.getOrElse { state.projects },
+                    projects = _settings.value.projectSort.sorted(
+                        list.getOrElse { state.projects },
+                    ),
                     loading = false,
                     error = list.exceptionOrNull()?.let { "Could not read the project list: ${it.message}" }
                         ?: state.error,
@@ -3019,6 +3022,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // to rewrite every preference (and the instructions file) each time.
         if (next.theme != previous.theme) settings.theme = next.theme
         if (next.palette != previous.palette) settings.palette = next.palette
+        if (next.projectSort != previous.projectSort) {
+            settings.projectSortName = next.projectSort.name
+            // Re-order what is already in hand: a trip to disk would only read
+            // the same projects back, and the list would jump a frame later.
+            _state.update { it.copy(projects = next.projectSort.sorted(it.projects)) }
+        }
         if (next.sourceLanguage != previous.sourceLanguage) settings.sourceLanguage = next.sourceLanguage
         if (next.targetLanguage != previous.targetLanguage) settings.targetLanguage = next.targetLanguage
         if (next.instructions != previous.instructions) {
