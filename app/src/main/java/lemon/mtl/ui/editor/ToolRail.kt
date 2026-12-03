@@ -252,25 +252,26 @@ fun BrushBar(
  * `[<] [number] [>]`; the fields take typed values.
  *
  * The number shows the size the box is drawn at, not a 0 that hides it. A
- * per-box floor of 0 means auto, so the field falls back to [effectiveSize];
- * typing 0 clears the floor again, and the text returns to that size. The
- * display keeps a decimal (a resized box may be drawn at 25.5) while a step
- * lands on a whole number (see [FontSteps]).
+ * per-box size of 0 means auto, so the field falls back to [effectiveSize];
+ * typing 0 returns to auto-fit. Above the fit the size grows the text, below
+ * it it shrinks the text, without resizing the box. The display keeps a
+ * decimal (a resized box may be drawn at 25.5) while a step lands on a whole
+ * number (see [FontSteps]).
  */
 @Composable
 fun TextSizeBar(
     typography: Typography,
-    /** The size the box is drawn at when [Typography.minSize] is 0 (auto). */
+    /** The size the box is drawn at when [Typography.sizeOverride] is 0 (auto). */
     effectiveSize: Float,
     onStroke: (Float) -> Unit,
-    onMinSize: (Float) -> Unit,
+    onFontSize: (Float) -> Unit,
     viewport: CanvasViewport,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
     val outline = typography.strokeWidth
-    val minSize = typography.minSize
-    val shownMinSize = if (minSize > 0f) minSize else effectiveSize
+    val sizeOverride = typography.sizeOverride
+    val shownSize = if (sizeOverride > 0f) sizeOverride else effectiveSize
 
     Row(
         modifier
@@ -310,18 +311,18 @@ fun TextSizeBar(
                     .height(34.dp),
             ) { onStroke((outline + 1f).coerceIn(0f, 32f)) }
 
-            // The box's auto-fit floor. 0 clears it and follows the global
-            // minimum in Settings; the text still fits the box either way.
+            // The box's exact size. 0 returns to auto-fit; above the fit the
+            // text grows, below it the text shrinks.
             StepButton(
                 label = "<",
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onMinSize(FontSteps.down(shownMinSize)) }
+            ) { onFontSize(FontSteps.down(shownSize)) }
             NumberField(
-                value = minSize,
-                displayValue = shownMinSize,
-                onCommit = { value -> onMinSize(value.coerceIn(0f, 300f)) },
+                value = sizeOverride,
+                displayValue = shownSize,
+                onCommit = { value -> onFontSize(value.coerceIn(0f, 300f)) },
                 modifier = Modifier.width(54.dp),
                 min = 0f,
                 max = 300f,
@@ -333,7 +334,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onMinSize(FontSteps.up(shownMinSize)) }
+            ) { onFontSize(FontSteps.up(shownSize)) }
         }
 
         Spacer(Modifier.width(10.dp))

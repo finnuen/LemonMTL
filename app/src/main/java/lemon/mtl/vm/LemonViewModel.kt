@@ -1756,13 +1756,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Raises every **fixed** size below the minimum to it.
+     * Raises every **fixed** size or exact override below the minimum to it.
      *
      * Not a size for all text: auto-fit boxes are already floored when they are
      * laid out (`TextLayoutEngine`'s `minFontSizeFloor`), so the only boxes this
-     * can help are the ones whose size was set by hand and left too small. Text
-     * at or above the minimum is untouched, which is why it can be pressed on a
-     * finished page.
+     * can help are the ones whose size was set by hand - a legacy fixed layer
+     * or a per-box exact size - and left too small. Text at or above the
+     * minimum is untouched, which is why it can be pressed on a finished page.
      */
     fun applyMinSizeToProject() {
         val project = _state.value.project ?: return
@@ -1778,17 +1778,28 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
+        fun below(typography: Typography): Boolean =
+            if (typography.autoFit) {
+                typography.sizeOverride > 0f && typography.sizeOverride < floor
+            } else {
+                typography.size < floor
+            }
         val tooSmall = project.pages.sumOf { page ->
-            page.text.count { !it.typography.autoFit && it.typography.size < floor }
+            page.text.count { below(it.typography) }
         }
         if (tooSmall == 0) {
             _state.value = _state.value.copy(
-                message = "No fixed size is below the ${floor.toInt()} px minimum.",
+                message = "No size is below the ${floor.toInt()} px minimum.",
             )
             return
         }
         rewriteTypography {
-            if (!it.autoFit && it.size < floor) it.copy(size = floor) else it
+            when {
+                !it.autoFit && it.size < floor -> it.copy(size = floor)
+                it.autoFit && it.sizeOverride > 0f && it.sizeOverride < floor ->
+                    it.copy(sizeOverride = floor)
+                else -> it
+            }
         }
         _state.value = _state.value.copy(
             message = "Raised ${pluralize(tooSmall, "text box", "text boxes")} to ${floor.toInt()} px",

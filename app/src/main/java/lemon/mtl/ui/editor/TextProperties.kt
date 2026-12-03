@@ -45,14 +45,14 @@ import lemon.mtl.vm.LemonViewModel
 fun TextProperties(
     vm: LemonViewModel,
     primary: TextLayer,
-    /** The size the box is drawn at when its own floor is 0 (auto). */
+    /** The size the box is drawn at when no exact size is set (auto). */
     effectiveSize: Float = 0f,
     favorites: Set<String> = emptySet(),
 ) {
     val colors = LocalLemon.current
     val typography = primary.typography
-    val shownMinSize = if (typography.minSize > 0f) typography.minSize else effectiveSize
-    val minLabel = if (shownMinSize <= 0f) "Auto" else formatNumber(shownMinSize, 1)
+    val shownSize = if (typography.sizeOverride > 0f) typography.sizeOverride else effectiveSize
+    val sizeLabel = if (shownSize <= 0f) "Auto" else formatNumber(shownSize, 1)
 
     FieldLabel("Font")
     Spacer(Modifier.height(3.dp))
@@ -75,34 +75,34 @@ fun TextProperties(
     )
     Spacer(Modifier.height(6.dp))
 
-    FieldLabel("Minimum font size")
+    FieldLabel("Font size")
     Spacer(Modifier.height(3.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         DropdownField(
-            value = minLabel,
+            value = sizeLabel,
             options = listOf(0f to "Auto") + SIZE_STEPS.map { it to it.toInt().toString() },
             modifier = Modifier.weight(1f),
             onSelect = { size ->
-                // A floor, not a fixed size: the text still fits the box,
-                // it just may not go below this.
+                // Exact size: above the fit it grows the text, below it it
+                // shrinks the text. 0 returns to auto-fit.
                 vm.updateTypography {
-                    it.copy(autoFit = true, minSize = size.coerceIn(0f, 300f))
+                    it.copy(autoFit = true, sizeOverride = size.coerceIn(0f, 300f))
                 }
             },
         )
         Box(Modifier.width(84.dp)) {
             NumberField(
-                value = typography.minSize,
-                displayValue = shownMinSize,
+                value = typography.sizeOverride,
+                displayValue = shownSize,
                 min = 0f,
                 max = 300f,
                 decimals = 1,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = "Auto",
                 onCommit = { size ->
-                    // 0 drops the per-box floor and follows the global one.
+                    // 0 drops the exact size and returns to auto-fit.
                     vm.updateTypography {
-                        it.copy(autoFit = true, minSize = size.coerceIn(0f, 300f))
+                        it.copy(autoFit = true, sizeOverride = size.coerceIn(0f, 300f))
                     }
                 },
             )

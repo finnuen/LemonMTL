@@ -215,10 +215,11 @@ private fun describe(
         "${FontCatalog.label(settings.defaultFont)}. Colours, positions and sizes stay as they are."
 
     // Not "every box becomes this size": auto-fit boxes are already floored when
-    // they lay out, so only a fixed size below the minimum is raised.
+    // they lay out, so only a fixed size or an exact per-box size below the
+    // minimum is raised.
     ApplyField.SIZE -> "Of the ${pluralize(count, "text box", "text boxes")} in “$project”, the " +
-        "fixed sizes below ${settings.minFontSize.toInt()} px are raised to it. Boxes on auto-fit " +
-        "already respect this minimum, and text that is large enough is untouched."
+        "fixed or exact sizes below ${settings.minFontSize.toInt()} px are raised to it. Boxes " +
+        "still on auto-fit already respect this minimum, and text that is large enough is untouched."
 
     ApplyField.BORDER -> "All ${pluralize(count, "text box", "text boxes")} in “$project” get a " +
         "${settings.defaultBorderWidth} px outline. Colours and sizes stay as they are."

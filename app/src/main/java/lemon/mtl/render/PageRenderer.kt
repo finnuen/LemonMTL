@@ -140,13 +140,22 @@ object PageRenderer {
             typeface = FontProvider.forLayer(context, typography.font, fontStack, text)
             color = typography.color.toInt()
         }
+        // A per-box size is exact. Above the fit it grows the text (and may
+        // overflow, as the old floor did); below it, it shrinks the text,
+        // which is the half a floor could not do without resizing the box.
+        // Keeping autoFit true means clearing the size returns to fitting.
+        val layoutTypography = if (typography.autoFit && typography.sizeOverride > 0f) {
+            typography.copy(autoFit = false, size = typography.sizeOverride)
+        } else {
+            typography
+        }
         val layout = TextLayoutEngine.layout(
             text,
             layoutFrame,
-            typography,
+            layoutTypography,
             paint,
             vertical = vertical && !rotateLatin,
-            minFontSizeFloor = maxOf(defaults.minFontSize, typography.minSize),
+            minFontSizeFloor = defaults.minFontSize,
         )
         // The fitting search leaves the paint at the last size it tried, which
         // may be one that did not fit; draw at the chosen size.
@@ -168,6 +177,9 @@ object PageRenderer {
         defaults: TextDefaults,
     ): Float {
         if (!layer.typography.autoFit) return layer.typography.size
+        // An exact per-box size is the answer whether or not the text is
+        // blank; only a box left on auto-fit needs the layout search.
+        if (layer.typography.sizeOverride > 0f) return layer.typography.sizeOverride
         val text = layer.translation.ifBlank { layer.source }
         if (text.isBlank()) return layer.typography.size
         return prepare(context, layer, frameFor(layer, page), text, fontStack, defaults)

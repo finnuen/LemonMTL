@@ -1,5 +1,6 @@
 package lemon.mtl.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -68,11 +69,15 @@ data class Typography(
     val autoFit: Boolean = true,
     val size: Float = 24f,
     /**
-     * This box's auto-fit floor: text may not be drawn smaller than this.
-     * 0 follows the global minimum font size in the text defaults. It is a
-     * floor, never a fixed size; [autoFit] remains true for new edits.
+     * The size this box is drawn at when above 0; 0 lets auto-fit choose it.
+     *
+     * Stored under the key `minSize` because that is what 1.82–1.89 called it,
+     * when it could only raise the fit. It is now exact: a value above the fit
+     * grows the text, and a value below it shrinks the text without the box
+     * being resized. The field's 0 is still auto-fit.
      */
-    val minSize: Float = 0f,
+    @SerialName("minSize")
+    val sizeOverride: Float = 0f,
     val color: Long = 0xFF000000,
     val strokeColor: Long = 0xFFFFFFFF,
     val strokeWidth: Float = 0f,
