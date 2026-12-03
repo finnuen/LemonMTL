@@ -472,6 +472,9 @@ fun EditorScreen(
                         onStroke = { stroke ->
                             vm.updateTypography { it.copy(strokeWidth = stroke) }
                         },
+                        onMinSize = { min ->
+                            vm.updateTypography { it.copy(autoFit = true, minSize = min) }
+                        },
                         viewport = viewport,
                     )
                 } else {

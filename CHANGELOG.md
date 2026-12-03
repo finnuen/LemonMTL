@@ -20,17 +20,22 @@ and later removed is simply not here. The commit history has the detail.
 - **Thresholds are set where they belong** - each AnimeText size uses the score
   its model card recommends; the layout model gets three sliders under
   Detection, live when it is picked and dimmed when it is not.
-- **Masking is its own stage** - the detector's own mask, or the comic text
-  mask, which marks just the letters at about a second a box. The run sheet
-  lists it as stage 2, so the mask can be rebuilt from boxes already found
-  without detecting again; the pipeline still translates after OCR and fills
-  last.
+- **Masking is its own stage** - detection always builds the detector's own
+  mask; the run sheet's stage 2 rebuilds it with the comic text mask, which
+  marks just the letters at about a second a box, or keeps the detector's
+  when that is the choice. It runs on boxes already found, so a mask can be
+  changed without detecting again; the pipeline still translates after OCR
+  and fills last.
 - **Every model stage picks its model where it runs** - the run sheet's
   `[▼ | Run]` split lists the models already downloaded for that stage (the
   current one too), so switching between them no longer means a trip to
   Settings.
 - **Download all models** - one button under Settings → Pipeline → Downloads
   fetches every size of every stage, with the remaining size on the label.
+- **The download button says what is there** - when the selected models are
+  installed the button stays, dimmed, reading *Selected model is downloaded*
+  instead of disappearing; *All models are downloaded* does the same for the
+  full catalogue.
 - **The mask follows the lettering** - a caption's dotted frame, a drawn arrow
   and the paper inside a balloon stay, and a page without a mask is rebuilt from
   its boxes instead of painted over.
@@ -114,15 +119,23 @@ and later removed is simply not here. The commit history has the detail.
   the brush loupe draws the stroke as it is made instead of the page as it was.
 - **The brush loupe is farther and wider** - it magnifies less and sits well
   clear of the finger, so a line can be aimed without the glass crowding it.
-- **Copy and paste beside the text fields** - the source has a copy icon, and
-  the translation has paste and copy, so text can be moved in and out without
-  selecting it first.
-- **Outline width from the canvas** - the bar shown with a text box selected
-  keeps only the outline width, steps it a point a tap, and fills the space the
-  old font-size group took; the Properties Border width field has the same
-  `<` `>` pair.
-- **The editor fits the box to 60 % of the canvas** - no 250 % ceiling, and the
+- **Copy and paste inside both text fields** - source and translation each
+  carry paste and copy at the field's right edge, so text moves in and out
+  without selecting it first.
+- **Minimum font size, not a fixed size** - the text still auto-fits its box;
+  the control now sets the smallest size it may use. 0 follows the global
+  minimum, entering 30 keeps it reading at 30 or more, and legacy fixed sizes
+  stay as they are until edited.
+- **Outline width and minimum size from the canvas** - the bar shown with a
+  text box selected carries both: outline steps a point a tap, minimum font
+  size two pixels, and the Properties Border width field has the same `<` `>`
+  pair. The *Fit to balloon* and *Sound effect* chips are gone; a box keeps
+  the frame it was drawn on.
+- **The editor fits the box to 50 % of the canvas** - no 250 % ceiling, and the
   box is shown at a readable share even when it is tiny, with room around it.
+- **Gestures are written down** - the About tab lists them: double tap to edit,
+  hold for the layer menu, hold the eye for cleanup opacity, double tap empty
+  canvas to zoom, and the page arrows' hold-to-jump.
 - **A half-drawn page can no longer flash** - renders run one at a time and a
   cancelled redraw cannot publish over the page on screen, which is what left
   a white block until the page was reopened.

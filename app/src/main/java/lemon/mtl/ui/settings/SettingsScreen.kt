@@ -690,6 +690,51 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {
+                        Text("Gestures", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Tap a text box to select it; double tap it to edit the text in place.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Text(
+                            "Tap and hold a text box to select, hide or delete it.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Text(
+                            "Tap and hold the page bar's eye to show the cleanup-opacity slider.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Text(
+                            "Hold « or » for one second to jump to the first or last page.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Text(
+                            "Double tap empty canvas to zoom around the finger.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Text(
+                            "With the eraser in hand, double tap a text box to delete it.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Text(
+                            "Drag a selected box or a corner grip to move or resize it; the round grip rotates.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Text(
+                            "Pinch with two fingers to zoom, and drag to pan.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card {
                         Text("Project storage", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -1114,34 +1159,43 @@ private fun PipelineSection(
                 color = colors.accentForeground,
                 modifier = Modifier.clickable { onCancelModelDownload() }.padding(vertical = 4.dp),
             )
-        } else if (missingModels > 0) {
-            Text(
-                if (missingModels == 1) {
-                    "1 file is not downloaded yet — a run fetches it too."
-                } else {
-                    "$missingModels files are not downloaded yet — a run fetches them too."
-                },
-                style = LemonType.small,
-                color = colors.mutedForeground,
-            )
-            Spacer(Modifier.height(8.dp))
+        } else {
+            if (missingModels > 0) {
+                Text(
+                    if (missingModels == 1) {
+                        "1 file is not downloaded yet — a run fetches it too."
+                    } else {
+                        "$missingModels files are not downloaded yet — a run fetches them too."
+                    },
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            // The button stays when there is nothing to fetch: a disappeared
+            // control read as "the selected model must be somewhere else",
+            // and a dimmed one that says so is the answer to that question.
             OutlineButton(
-                text = "Download · " + ModelLibrary.sizeLabel(missingModelBytes),
+                text = if (missingModels > 0) {
+                    "Download · " + ModelLibrary.sizeLabel(missingModelBytes)
+                } else {
+                    "Selected model is downloaded"
+                },
+                enabled = missingModels > 0,
                 onClick = onDownloadModels,
             )
-        } else {
-            Text(
-                "Every model the pipeline runs is installed.",
-                style = LemonType.small,
-                color = colors.mutedForeground,
-            )
         }
-        if (modelDownload == null && missingAllModels > 0) {
+        if (modelDownload == null) {
             Spacer(Modifier.height(8.dp))
             // Every size of every stage, not just the selected ones: the
             // button a user presses once to be able to switch freely later.
             OutlineButton(
-                text = "Download all models · " + ModelLibrary.sizeLabel(missingAllBytes),
+                text = if (missingAllModels > 0) {
+                    "Download all models · " + ModelLibrary.sizeLabel(missingAllBytes)
+                } else {
+                    "All models are downloaded"
+                },
+                enabled = missingAllModels > 0,
                 onClick = onDownloadAllModels,
             )
             Spacer(Modifier.height(4.dp))

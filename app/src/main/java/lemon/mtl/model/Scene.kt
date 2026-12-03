@@ -67,6 +67,12 @@ data class Typography(
     val font: String = Fonts.CCWILDWORDS,
     val autoFit: Boolean = true,
     val size: Float = 24f,
+    /**
+     * This box's auto-fit floor: text may not be drawn smaller than this.
+     * 0 follows the global minimum font size in the text defaults. It is a
+     * floor, never a fixed size; [autoFit] remains true for new edits.
+     */
+    val minSize: Float = 0f,
     val color: Long = 0xFF000000,
     val strokeColor: Long = 0xFFFFFFFF,
     val strokeWidth: Float = 0f,

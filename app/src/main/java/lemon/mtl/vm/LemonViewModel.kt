@@ -1686,16 +1686,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (commit) saveNow()
     }
 
-    /** Gives a manually sized layer back to its balloon. */
-    fun fitLayerToBalloon(layerId: String) {
-        mutateActivePage { LayerEdits.fitToBalloon(it, layerId) }
-    }
-
-    /** Marks a layer as a sound effect, or back to free text. */
-    fun setLayerRole(layerId: String, role: TextRole) {
-        mutateActivePage { LayerEdits.setRole(it, layerId, role) }
-    }
-
     /** Switches every text box in the open project to the default face, one undo step. */
     fun applyDefaultFontToProject() {
         val project = _state.value.project ?: return

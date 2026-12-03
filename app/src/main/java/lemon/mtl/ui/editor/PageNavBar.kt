@@ -334,7 +334,7 @@ private fun HoldPageButton(
 }
 
 /** How long the first/last buttons must be held. */
-private const val HOLD_MS = 2000L
+private const val HOLD_MS = 1000L
 
 /**
  * A page-step button: the wide inner arrows, on a faint plate so the pair reads

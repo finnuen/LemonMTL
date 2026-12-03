@@ -462,7 +462,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap
   design the user asked for. They are also **hold-to-jump** (`HoldPageButton`):
-  2 s with a ring filling, and a tap does nothing, because a thumb aiming for
+  1 s with a ring filling, and a tap does nothing, because a thumb aiming for
   "next" kept landing on "last". The ring exists **only while an end button is
   held**, and it fills on **both** ends whichever one is pressed — the progress
   is hoisted to `PageNavBar` (`holdProgress`) and passed to both buttons. An
@@ -780,11 +780,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   edge reaches the middle of the view (offset range `[half - size, half]`), not
   merely until it reaches the viewport border. Every pan/zoom goes through it;
   do not set `offset` directly. `snapshot()` / `restore()` bracket the inline
-  text editor. `focusOn(rect)` centres a box; the width may use 78% of the
-  view, but the height is capped at 80% and the cap wins even when that means
-  zooming out, so a tall box never reaches the title bar or the inline editor.
-  It also caps the zoom at **2.5 (250 %)**: a small box used to jump to 400 %
-  and fill the screen.
+  text editor. `focusOn(rect)` centres a box at **50 %** of the view in both
+  axes (the smaller fit wins), zooming in or out as the box needs, and there
+  is no 250 % ceiling: a tiny box is shown at half the canvas, bounded only by
+  the viewport's own 8x limit.
   **One viewport per project.** `EditorScreen` keeps it with
   `remember(state.project?.id)`, not per page, and `CanvasViewport.hasFitted`
   lives on the viewport: turning the page keeps the zoom instead of re-fitting
@@ -905,11 +904,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **A custom box is its own frame.** `vm.addTextLayer` sets `autoFrame = false`
   and `role = FREE_TEXT`; `Frames.resolve` returns the drawn box for any
   non-dialogue role even when it sits inside a balloon, so selecting it no longer
-  jumps to the bubble. The *Fit to balloon* chip sets `autoFrame = true` and
-  changes the role back to `DIALOGUE`; only then does the balloon frame apply.
-  The chip is shown when `!autoFrame || role != DIALOGUE`, so a box drawn before
-  1.11 (which still stores `autoFrame = true` with the `FREE_TEXT` role) can opt
-  in too.
+  jumps to the bubble. The old *Fit to balloon* chip was removed in 1.82, so a
+  box stays on its drawn frame; the model still stores `autoFrame` and the role
+  (an imported or older project keeps its frame choice).
   **A round balloon frames an inscribed rectangle.** `Frames.balloon` insets the
   bubble's bounds by 8 % and then shrinks that rectangle until its corners and
   edge midpoints are inside the bubble polygon, with a further 8 % pull-in. A
@@ -924,10 +921,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `SOUND_EFFECT`. The last two frame identically to the drawn box; the role
   decides what a koharu export calls the block: only `SOUND_EFFECT` is written
   as `sfx`, everything else as `text`, and `sfx` reads back as `SOUND_EFFECT`.
-  The Properties **Sound effect** chip toggles between `FREE_TEXT` and
-  `SOUND_EFFECT` through `vm.setLayerRole` / `LayerEdits.setRole`. Every
-  `role == FREE_TEXT` comparison must therefore become "not DIALOGUE" when the
-  question is about framing, or a sound effect starts balloon-fitting again.
+  The Properties **Sound effect** chip was removed in 1.82 (the categoriser
+  was not worth its row); the role still lives in the model, is read from an
+  import, and `LayerEdits.setRole` is kept for it. Every `role == FREE_TEXT`
+  comparison must therefore become "not DIALOGUE" when the question is about
+  framing, or a sound effect starts balloon-fitting again.
 - **Long press, double tap, edges.** A 500 ms hold on a box runs
   `host.onLongPress` and opens `LayerMenuOverlay` (Select / Hide / Delete) at the
   press point; the gesture then skips its release action. Any travel past
@@ -1027,17 +1025,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
 - **Selection size bar.** When Select has a text box selected, `EditorScreen`
-  shows `TextSizeBar` in place of `EditorToolbar`: one `[<] [number] [>]`
-  group — **outline width** (1 point a tap, 0–32, one decimal) — and the zoom
-  control on the right. Font size is not on this bar (1.81): it lives in the
-  Properties size dropdown, with `SIZE_STEPS` (`ui/editor/TextSize.kt`). The
-  two step buttons take the slack with `weight(1f)` and 34 dp height so they
-  fill the row and match the number box; do not drop them back to the 22 dp
-  `StepButton` default. The bar reads the primary selected layer's typography
-  and writes through `vm.updateTypography`, so the change covers the whole
-  selection and is one undo entry. The Properties sheet's Border width field
-  has the same `<` `>` pair (30 dp, 1 point a tap), sharing
-  `ui/components/StepButton.kt`.
+  shows `TextSizeBar` in place of `EditorToolbar`: two `[<] [number] [>]`
+  groups — **outline width** (1 point a tap, 0–32, one decimal) then the box's
+  **minimum font size** (2 px a tap, 0 means Auto and follows the global floor)
+  — and the zoom control on the right. The four step buttons take the slack
+  with `weight(1f)` and 34 dp height so they fill the row and match the number
+  boxes; do not drop them back to the 22 dp `StepButton` default. The bar reads
+  the primary selected layer's typography and writes through
+  `vm.updateTypography`, so the change covers the whole selection and is one
+  undo entry. The Properties sheet's Border width field has the same `<` `>`
+  pair (30 dp, 1 point a tap), sharing `ui/components/StepButton.kt`.
   The separator and the zoom must sit at the same x as in `EditorToolbar`:
   both bars are `[the rest, weight(1f)] [10 dp] [divider] [4 dp] [ZoomControl]`,
   with `ZoomControl` fixed at 108 dp. Give the step buttons the slack inside the
@@ -1374,8 +1371,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   canvas and `ExportManager` both use it. `enabled` forces the face (`font`,
   default CC Wild Words Lower), colour and border; `withDefaults` is applied only
   where *new* text is made (`Pipeline.detect`, `vm.addTextLayer`), never to an
-  existing layer. `minFontSize` is an auto-fit floor that applies even when
-  colours are not forced (0 = the engine's 9 px). Fixed sizes are never raised.
+  existing layer. `minFontSize` is the global auto-fit floor that applies even
+  when colours are not forced (0 = the engine's 9 px). Since 1.82 a layer also
+  has its own `Typography.minSize`: the renderer uses
+  `maxOf(defaults.minFontSize, layer.minSize)`, and the Properties/selection-bar
+  control writes it with `autoFit = true`, so it is a floor, never a fixed size.
+  Zero clears the per-box floor. Legacy layers with `autoFit = false` keep their
+  fixed size until edited; a fixed size is never raised by either floor.
 - **Translation providers.** `ai/Provider.kt` lists the shipped services and
   `ai/Providers.kt` the ids beyond them; `Translation.create` builds
   `GeminiTranslator` (native API), `ChatTranslator` (every OpenAI-compatible

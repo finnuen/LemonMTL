@@ -146,7 +146,7 @@ object PageRenderer {
             typography,
             paint,
             vertical = vertical && !rotateLatin,
-            minFontSizeFloor = defaults.minFontSize,
+            minFontSizeFloor = maxOf(defaults.minFontSize, typography.minSize),
         )
         // The fitting search leaves the paint at the last size it tried, which
         // may be one that did not fit; draw at the chosen size.

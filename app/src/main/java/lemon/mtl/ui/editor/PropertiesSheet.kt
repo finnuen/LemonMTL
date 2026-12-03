@@ -47,7 +47,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import lemon.mtl.domain.pluralize
 import lemon.mtl.domain.textBoxLabel
-import lemon.mtl.model.TextRole
 import lemon.mtl.ui.components.CommitTextField
 import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.NoOverscroll
@@ -150,8 +149,6 @@ fun PropertiesSheet(
                     )
                     Spacer(Modifier.height(10.dp))
                 } else {
-                    val context = LocalContext.current
-                    val clipboard = context.getSystemService(ClipboardManager::class.java)
                     TextProperties(
                         vm = vm,
                         primary = primary,
@@ -173,15 +170,13 @@ fun PropertiesSheet(
                         modifier = Modifier.fillMaxWidth(),
                         minHeight = 40,
                         trailing = {
-                            GhostIconButton(
-                                Icons.Filled.ContentCopy,
-                                "Copy source text",
-                                size = 30,
-                            ) {
-                                clipboard?.setPrimaryClip(
-                                    ClipData.newPlainText("Source text", primary.source),
-                                )
-                            }
+                            ClipboardActions(
+                                value = primary.source,
+                                clipLabel = "Source text",
+                                pasteLabel = "Paste source text",
+                                copyLabel = "Copy source text",
+                                onPaste = { text -> vm.setSourceText(primary.id, text) },
+                            )
                         },
                     )
                     Spacer(Modifier.height(8.dp))
@@ -193,64 +188,15 @@ fun PropertiesSheet(
                         modifier = Modifier.fillMaxWidth(),
                         minHeight = 44,
                         trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                GhostIconButton(
-                                    Icons.Filled.ContentPaste,
-                                    "Paste translation",
-                                    size = 30,
-                                ) {
-                                    val pasted = clipboard?.primaryClip
-                                        ?.takeIf { it.itemCount > 0 }
-                                        ?.getItemAt(0)
-                                        ?.coerceToText(context)
-                                        ?.toString()
-                                    if (!pasted.isNullOrEmpty()) {
-                                        vm.setTranslation(primary.id, pasted)
-                                    }
-                                }
-                                Box(
-                                    Modifier
-                                        .width(1.dp)
-                                        .height(16.dp)
-                                        .background(colors.border),
-                                )
-                                GhostIconButton(
-                                    Icons.Filled.ContentCopy,
-                                    "Copy translation",
-                                    size = 30,
-                                ) {
-                                    clipboard?.setPrimaryClip(
-                                        ClipData.newPlainText("Translation", primary.translation),
-                                    )
-                                }
-                            }
+                            ClipboardActions(
+                                value = primary.translation,
+                                clipLabel = "Translation",
+                                pasteLabel = "Paste translation",
+                                copyLabel = "Copy translation",
+                                onPaste = { text -> vm.setTranslation(primary.id, text) },
+                            )
                         },
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Shown whenever the frame is not the balloon already,
-                        // including a custom box from before 1.11 (autoFrame
-                        // still true, but its role pins it to the drawn box).
-                        if (!primary.autoFrame || primary.role != TextRole.DIALOGUE) {
-                            PropertyChip("Fit to balloon", selected = false) {
-                                vm.fitLayerToBalloon(primary.id)
-                            }
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        PropertyChip(
-                            "Sound effect",
-                            selected = primary.role == TextRole.SOUND_EFFECT,
-                        ) {
-                            vm.setLayerRole(
-                                primary.id,
-                                if (primary.role == TextRole.SOUND_EFFECT) {
-                                    TextRole.FREE_TEXT
-                                } else {
-                                    TextRole.SOUND_EFFECT
-                                },
-                            )
-                        }
-                    }
                     Spacer(Modifier.height(10.dp))
                     Divider()
                     Spacer(Modifier.height(8.dp))
@@ -402,5 +348,41 @@ fun PropertiesSheet(
             },
             onDismiss = { deletingLayers = null },
         )
+    }
+}
+
+/**
+ * Paste and copy inside a text field's right edge. One row for the source and
+ * one for the translation, so both fields behave the same.
+ */
+@Composable
+private fun ClipboardActions(
+    value: String,
+    clipLabel: String,
+    pasteLabel: String,
+    copyLabel: String,
+    onPaste: (String) -> Unit,
+) {
+    val colors = LocalLemon.current
+    val context = LocalContext.current
+    val clipboard = context.getSystemService(ClipboardManager::class.java)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        GhostIconButton(Icons.Filled.ContentPaste, pasteLabel, size = 30) {
+            val pasted = clipboard?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(context)
+                ?.toString()
+            if (!pasted.isNullOrEmpty()) onPaste(pasted)
+        }
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(16.dp)
+                .background(colors.border),
+        )
+        GhostIconButton(Icons.Filled.ContentCopy, copyLabel, size = 30) {
+            clipboard?.setPrimaryClip(ClipData.newPlainText(clipLabel, value))
+        }
     }
 }

@@ -60,7 +60,7 @@ per-layer font, colour, outline, alignment and writing direction.
   already-selected box to edit its translation on the page, while a double tap
   on an unselected box only zooms around the finger and leaves it unselected.
   Selecting a box also swaps the bottom tool row for a size bar — outline
-  width and font size, each with `<` / number / `>` (outline steps by 0.5) —
+  width (1 point a tap) and minimum font size (2 px a tap, 0 = Auto) —
   with the zoom control kept at the right. The
   canvas zooms the box above the chat-style input that sits on the keyboard;
   Done is at the right of the field, Enter starts a new row, and the view
@@ -118,18 +118,17 @@ per-layer font, colour, outline, alignment and writing direction.
   tick, and **Select all** / **Deselect all** handles the whole list in one tap.
   A live preview of the selected box — with the text box frame drawn around it —
   sits above *Source text*. The type block is
-  dense: font, colour, size (Auto, preset or typed), alignment beside direction,
-  rotation with Reset beside the border width, then the border colour, source and
-  translation. Both colour rows show the same recent colours as the brush, so a
+  dense: font, colour, minimum font size (Auto, preset or typed), alignment
+  beside direction, rotation with Reset beside the border width, then the border
+  colour, source and translation. The source and translation fields carry paste
+  and copy icons inside their right edge. Both colour rows show the same recent
+  colours as the brush, so a
   colour picked anywhere is available everywhere; the colour box adds an opacity
   slider, and 0 % is a fill or an outline you want hidden. The font
   dropdown searches the 1,019-face Hugging Face library and lists your imported
   `.ttf`/`.otf` files with it; the star marks a favourite, and favourites sort
   to the top A-Z. **Settings → Fonts → Custom fonts** (at the bottom of the tab)
-  adds and removes imported faces. A box you drew gets two chips under its
-  translation: **Fit to balloon** hands it back to the balloon it sits in, and
-  **Sound effect** marks it as redrawn lettering so a koharu export writes it as
-  `sfx` rather than narration text. The Text Layer folder also has a trash button
+  adds and removes imported faces. The Text Layer folder also has a trash button
   that deletes every box in one undoable step.
 - **Settings → Pipeline**: detection thresholds with a reset, the **detection,
   OCR and inpainting models** with a note on what each one does and does not

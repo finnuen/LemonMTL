@@ -70,29 +70,34 @@ fun TextProperties(
     )
     Spacer(Modifier.height(6.dp))
 
-    FieldLabel("Size")
+    FieldLabel("Minimum font size")
     Spacer(Modifier.height(3.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         DropdownField(
-            value = if (typography.autoFit) "Auto" else typography.size.toInt().toString(),
+            value = if (typography.minSize <= 0f) "Auto" else typography.minSize.toInt().toString(),
             options = listOf(0f to "Auto") + SIZE_STEPS.map { it to it.toInt().toString() },
             modifier = Modifier.weight(1f),
             onSelect = { size ->
-                if (size == 0f) {
-                    vm.updateTypography { it.copy(autoFit = true) }
-                } else {
-                    vm.updateTypography { it.copy(autoFit = false, size = size) }
+                // A floor, not a fixed size: the text still fits the box,
+                // it just may not go below this.
+                vm.updateTypography {
+                    it.copy(autoFit = true, minSize = size.coerceIn(0f, 300f))
                 }
             },
         )
         Box(Modifier.width(84.dp)) {
             NumberField(
-                value = typography.size,
-                min = 5f,
+                value = typography.minSize,
+                min = 0f,
                 max = 300f,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = "Auto",
-                onCommit = { size -> vm.updateTypography { it.copy(autoFit = false, size = size) } },
+                onCommit = { size ->
+                    // 0 drops the per-box floor and follows the global one.
+                    vm.updateTypography {
+                        it.copy(autoFit = true, minSize = size.coerceIn(0f, 300f))
+                    }
+                },
             )
         }
     }

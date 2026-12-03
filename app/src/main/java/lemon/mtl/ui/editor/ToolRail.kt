@@ -246,18 +246,21 @@ fun BrushBar(
 
 /**
  * The bottom bar while Select has a textbox selected: it replaces the tool
- * row, keeping the zoom control on the right. One step group - outline width,
- * 1 point a tap - `[<] [number] [>]`; the field takes a typed value too.
+ * row, keeping the zoom control on the right. Two step groups - outline width
+ * (1 point a tap) then the box's minimum font size (2 px a tap, 0 follows
+ * the global floor) - each `[<] [number] [>]`; the fields take typed values.
  */
 @Composable
 fun TextSizeBar(
     typography: Typography,
     onStroke: (Float) -> Unit,
+    onMinSize: (Float) -> Unit,
     viewport: CanvasViewport,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
     val outline = typography.strokeWidth
+    val minSize = typography.minSize
 
     Row(
         modifier
@@ -296,6 +299,29 @@ fun TextSizeBar(
                     .weight(1f)
                     .height(34.dp),
             ) { onStroke((outline + 1f).coerceIn(0f, 32f)) }
+
+            // The box's auto-fit floor. 0 clears it and follows the global
+            // minimum in Settings; the text still fits the box either way.
+            StepButton(
+                label = "<",
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp),
+            ) { onMinSize((minSize - 2f).coerceIn(0f, 300f)) }
+            NumberField(
+                value = minSize,
+                onCommit = { value -> onMinSize(value.coerceIn(0f, 300f)) },
+                modifier = Modifier.width(54.dp),
+                min = 0f,
+                max = 300f,
+                placeholder = "Auto",
+            )
+            StepButton(
+                label = ">",
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp),
+            ) { onMinSize((minSize + 2f).coerceIn(0f, 300f)) }
         }
 
         Spacer(Modifier.width(10.dp))
