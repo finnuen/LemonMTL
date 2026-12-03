@@ -400,6 +400,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   rename keeps the old mtime); `restore` puts one back under `Projects/` with a
   unique name. The UI says *Recycle bin*; `Trash` is only the folder and code
   name.
+  **A deleted project must not come back through a late save.** A run
+  cancelled a moment before `delete()` may still deliver a page save; if
+  `directory(id)` no longer finds the folder it would `mkdirs()` a new one and
+  `save()` would recreate the project. `ProjectRepository.deleting` is added
+  before the move and checked by `save`, `savePage` and `HistoryStore`;
+  `restore()` clears it. `deleteProjects` calls `stopRun` on the main thread,
+  before its IO block, because that mutates the session list and UI state.
   **The project list's order is a setting** (1.87): `model/ProjectSort.kt` is the
   one list of orders (newest/oldest, name A-Z/Z-A, most/fewest pages), stored in
   `project_sort` and read through `SettingsRepository.projectSort()`.
@@ -1314,6 +1321,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   session map and no new folder, so the next launch is clean; a folder an
   earlier session or an import left is still read (see below) and is cleared
   at the next full close.
+  **A failed folder write is retried.** `saveHistory` clears `historyDirty`
+  before its IO write so an edit during the write can mark itself; a failed
+  write (disk full, folder gone) sets it back to true, so the next close or
+  backgrounding tries again. The flag is `@Volatile` because the write runs on
+  IO. History must not silently claim to be saved.
+  **A closed project's stack is written again on the way out.**
+  `sessionHistory` keeps the `Project` object with the snapshot, so
+  `saveSessionHistories` (called from `MainActivity.onStop`), `shutdown` and
+  `onCleared` can rewrite a closed project's folder if its first write was
+  still in flight or had failed. Without that, a project closed just before
+  Home/Close could lose its latest steps to a process kill.
   **The sweep keeps what history points at.** The snapshots reference
   cleanup overlays and masks that are no page's current state; handing those
   names to `sweep` is what stops the first undo after reopening from painting
@@ -1425,9 +1443,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   title, a note, and the entries in a `LazyColumn` capped at 260 dp, so a long
   selection scrolls instead of growing past the screen.
   - projects - the trash on a project row. `deleteProjects` stops each project's
-    session before moving its folder to `Trash/` (a page in flight would
-    recreate it) and reports how many failed; the note says the folder can be
-    restored from Trash, and the confirm button reads *Move to Trash*.
+    session on the main thread, then moves its folder to `Trash/` (a page in
+    flight would otherwise recreate it; the repository's `deleting` guard is
+    the second line of defence) and reports how many failed; the note says the
+    folder can be restored from Trash, and the confirm button reads *Move to
+    Trash*.
     Do not add a "Delete selected" row under Export/Run: one was tried in 1.50
     and it was not what the delete button was supposed to mean. The one
     exception is the trash the RunBar carries beside Run (1.68): it acts on the
@@ -1726,8 +1746,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   One `LemonTextField` carries both: pending the key's value, a `PasteClearActions`
   pair inside its right edge (paste, divider, X), and the key's own text.
   **Focused**, the key is entirely visible and editable (plain Text keyboard
-  type, no `PasswordVisualTransformation`), `NoCopyToolbar` keeps Copy/Cut out
-  of its selection menu, and Paste/Select all stay. **Unfocused with a key**,
+  type, no `PasswordVisualTransformation`), and Paste/Select all stay in its
+  selection menu. **Copy and Cut are filtered out of Compose 1.9's new context
+  menu** with `Modifier.filterTextContextMenuComponents` removing
+  `TextContextMenuKeys.CopyKey` and `CutKey`; the legacy `NoCopyToolbar` still
+  covers the old menu, but on its own it no longer reaches the menu that is
+  actually shown (an audit cut the key out of the field with it). **Unfocused
+  with a key**,
   it locks: the field's `value` becomes `keyIndicator(key)` (first/last four
   characters, bullets when the key is too short to show both ends), and
   `enabled = false` makes it dimmed and untappable. A long press on the locked

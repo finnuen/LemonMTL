@@ -217,7 +217,8 @@ and later removed is simply not here. The commit history has the detail.
   box with paste and X inside its right edge. Tap it while it is empty (or press
   the paste button, or long-press a stored key) to unlock it; while focused the
   whole key is visible and editable, Copy and Cut are removed from its selection
-  menu, and the same paste button puts a clipboard key in (sanitised of line
+  menu (including the newer Compose menu, which the old toolbar alone did not
+  reach), and the same paste button puts a clipboard key in (sanitised of line
   breaks). Once it loses focus it locks again: dimmed, untappable, showing only
   the first and last few characters (`AIza…GHIJ`). X clears the stored key. The
   field asks for no password keyboard, and the window keeps `FLAG_SECURE` off,
@@ -245,6 +246,9 @@ and later removed is simply not here. The commit history has the detail.
   base. Its frame is the balloon the app fitted, and the import picks the
   exact face again; older `.khr` files that already lost the family cannot
   be repaired.
+- **A deleted project stays deleted** - a run cancelled just before a delete
+  no longer recreates the folder in Projects, and a project closed just before
+  the app exits writes its undo history again on the way out.
 - **An import reports in the strip** - the project list's Import shows its
   progress there, like an import inside a project, instead of appearing to do
   nothing on a batch.

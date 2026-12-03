@@ -107,16 +107,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private val historyStore = HistoryStore(projects)
 
     /**
-     * The stacks of projects left earlier in this session, so going back to the
-     * list and reopening a project keeps its undo and redo. Leaving a project
-     * is not closing the app; only a full close drops these (unless persistence
-     * is on, in which case the folder has them). Newest 20 steps per stack,
-     * the same depth the folder keeps. Concurrent because the project-list
-     * export reads it off the main thread.
+     * A project left earlier in this session, with the project object the folder
+     * write needs. Leaving a project is not closing the app; only a full close
+     * drops these (unless persistence is on, in which case the folder has them).
+     * Newest 20 steps per stack, the same depth the folder keeps. Concurrent
+     * because the project-list export reads it off the main thread.
      */
-    private val sessionHistory = java.util.concurrent.ConcurrentHashMap<String, HistorySnapshot>()
+    private data class KeptHistory(val project: Project, val snapshot: HistorySnapshot)
+
+    private val sessionHistory = java.util.concurrent.ConcurrentHashMap<String, KeptHistory>()
 
     /** Something changed since the last write; a clean app close writes nothing. */
+    @Volatile
     private var historyDirty = false
 
     private val _state = MutableStateFlow(UiState())
@@ -497,18 +499,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // stack is newer than the folder, so the folder is not read for it.
         val kept = sessionHistory.remove(project.id)
         if (kept != null) {
-            history.restore(kept.undo, kept.redo)
+            history.restore(kept.snapshot.undo, kept.snapshot.redo)
             // If persistence is on, the folder may be a write behind (the
             // stack was kept in memory while the setting was off).
             historyDirty = _settings.value.persistHistory
             syncHistory()
-            val refs = historyStore.references(kept)
+            val refs = historyStore.references(kept.snapshot)
             viewModelScope.launch(Dispatchers.IO) {
                 projects.sweep(project, refs.cleanup, refs.masks)
             }
             PipelineLog.line(
-                "history: ${project.name} restored ${kept.undo.size} undo and " +
-                    "${kept.redo.size} redo step(s) from this session",
+                "history: ${project.name} restored ${kept.snapshot.undo.size} undo and " +
+                    "${kept.snapshot.redo.size} redo step(s) from this session",
             )
         } else {
             // The stored history is read before the sweep, because it names the
@@ -555,7 +557,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (snapshot.isEmpty) {
             sessionHistory.remove(project.id)
         } else {
-            sessionHistory[project.id] = snapshot
+            sessionHistory[project.id] = KeptHistory(project, snapshot)
         }
     }
 
@@ -632,6 +634,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             sessionHistory.keys.toSet() + listOfNotNull(project?.id)
         }
+        // With persistence on, a project closed earlier in this session may
+        // still have an unfinished (or failed) folder write. Its snapshot is
+        // in the map, so write it here in the same synchronous block that
+        // saves the open project; that closes the write/close race.
+        val keptForWrite = if (_settings.value.persistHistory) {
+            sessionHistory.values.toList()
+        } else {
+            emptyList()
+        }
         // The map is main-thread state; take the ids now so the IO block does
         // not race onCleared, which runs when the activity finishes.
         sessionHistory.clear()
@@ -640,6 +651,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 if (project != null) runCatching { projects.save(project) }
                 if (project != null && pendingHistory != null) {
                     runCatching { historyStore.write(project, pendingHistory) }
+                }
+                for (kept in keptForWrite) {
+                    runCatching { historyStore.write(kept.project, kept.snapshot) }
+                        .onFailure { error ->
+                            PipelineLog.line(
+                                "history: could not write ${kept.project.name} on close: ${error.message}",
+                            )
+                        }
                 }
                 for (id in historyToDrop) runCatching { historyStore.clear(id) }
                 writeInstructionsNow()
@@ -731,10 +750,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val chosen = _state.value.projects.filter { it.id in ids }
         if (chosen.isEmpty()) return
         viewModelScope.launch {
+            // stopRun touches the session list and the UI state; the single
+            // delete calls it from the main thread, and the batch must too.
+            for (project in chosen) sessionFor(project.id)?.let { stopRun(it.id) }
             var failed = 0
             withContext(Dispatchers.IO) {
                 for (project in chosen) {
-                    sessionFor(project.id)?.let { stopRun(it.id) }
                     val result = runCatching { projects.delete(project) }
                     if (result.isFailure) {
                         failed++
@@ -3320,7 +3341,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // restart; a project left in this session may have its stacks only
             // in memory (persistence off), so that copy is preferred.
             val stored = if (format == ExportFormat.ZIP && includeHistory) {
-                sessionHistory[id]
+                sessionHistory[id]?.snapshot
                     ?: historyStore.read(project)?.snapshot
                     ?: HistorySnapshot()
             } else {
@@ -3846,6 +3867,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val snapshot = historySnapshot()
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { historyStore.write(project, snapshot) }.onFailure { error ->
+                // A failed write is not "saved": put the dirty flag back so the
+                // next close (or the next backgrounding) retries it. It was
+                // cleared before the write to let an edit made during the write
+                // mark itself, so this is only ever a retry.
+                historyDirty = true
                 PipelineLog.line("history: could not write ${project.name}: ${error.message}")
             }
         }
@@ -3856,6 +3882,29 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         undo = history.undoEntries().takeLast(PERSISTED_STEPS),
         redo = history.redoEntries().takeLast(PERSISTED_STEPS),
     )
+
+    /**
+     * Writes the projects left earlier in this session, when persistence is on.
+     *
+     * Called when the app is backgrounded. A project closed a moment ago may
+     * still have its folder write in flight, and a process kill would lose it;
+     * the session map is the copy that can be written again here.
+     */
+    fun saveSessionHistories() {
+        if (!_settings.value.persistHistory) return
+        val kept = sessionHistory.values.toList()
+        if (kept.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            for (entry in kept) {
+                runCatching { historyStore.write(entry.project, entry.snapshot) }
+                    .onFailure { error ->
+                        PipelineLog.line(
+                            "history: could not write ${entry.project.name}: ${error.message}",
+                        )
+                    }
+            }
+        }
+    }
 
     override fun onCleared() {
         // The view-model scope is already cancelled here, so a launched save
@@ -3874,12 +3923,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         _state.value.project?.let { runCatching { projects.save(it) } }
         runCatching { writeInstructionsNow() }
         // The activity is finishing, so this is a full close: with persistence
-        // off the stacks go, as on an explicit Close Lemon MTL.
+        // off the stacks go, as on an explicit Close Lemon MTL; with it on, any
+        // project closed earlier in the session is written out before the map
+        // dies with the scope.
         if (!_settings.value.persistHistory) {
             val ids = sessionHistory.keys.toSet() + listOfNotNull(_state.value.project?.id)
             for (id in ids) runCatching { historyStore.clear(id) }
-            sessionHistory.clear()
+        } else {
+            for (kept in sessionHistory.values) {
+                runCatching { historyStore.write(kept.project, kept.snapshot) }
+                    .onFailure { error ->
+                        PipelineLog.line(
+                            "history: could not write ${kept.project.name} on exit: ${error.message}",
+                        )
+                    }
+            }
         }
+        sessionHistory.clear()
         if (!wasRunning) pipeline.close()
         super.onCleared()
     }

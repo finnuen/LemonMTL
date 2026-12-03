@@ -35,6 +35,9 @@ class HistoryStore(private val projects: ProjectRepository) {
      * history should not keep an empty directory behind.
      */
     fun write(project: Project, snapshot: HistorySnapshot) {
+        // A project already in Trash must not get a new history folder in
+        // Projects; restore() clears the deleting flag before this can run.
+        if (projects.isDeleting(project.id)) return
         if (snapshot.isEmpty) {
             clear(project)
             return
@@ -125,6 +128,9 @@ class HistoryStore(private val projects: ProjectRepository) {
 
     /** The same, for a project that is no longer open (and has no object here). */
     fun clear(projectId: String) {
+        // The folder lives in Trash now; leave it (and the history it carries)
+        // for a restore, and do not create an empty folder in Projects.
+        if (projects.isDeleting(projectId)) return
         val dir = folder(projectId)
         if (!dir.isDirectory) return
         dir.listFiles()?.forEach { file ->

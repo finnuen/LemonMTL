@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
+import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -332,7 +334,18 @@ fun SettingsScreen(
                                     value = if (keyLocked) keyIndicator(keyDraft) else keyDraft,
                                     onValueChange = { keyDraft = it },
                                     placeholder = keyHint,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        // The new context menu is what Compose
+                                        // 1.9 actually shows; LocalTextToolbar
+                                        // (NoCopyToolbar) no longer reaches it.
+                                        // Filter out Copy and Cut so the key
+                                        // cannot leave the field; Paste and
+                                        // Select all stay.
+                                        .filterTextContextMenuComponents { component ->
+                                            component.key !== TextContextMenuKeys.CopyKey &&
+                                                component.key !== TextContextMenuKeys.CutKey
+                                        },
                                     enabled = !keyLocked,
                                     keyboardOptions = KeyboardOptions(
                                         imeAction = ImeAction.Done,

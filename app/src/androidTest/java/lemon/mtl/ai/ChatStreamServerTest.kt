@@ -130,6 +130,25 @@ class ChatStreamServerTest {
     }
 
     @Test
+    fun anUppercaseContentTypeStillStreams() = runBlocking {
+        val payload = "[\"hello\"]"
+        val port = serve(
+            contentType = "Text/Event-Stream",
+            pieces = listOf(
+                0L to delta(payload),
+                10L to "data: [DONE]\n\n",
+            ),
+        )
+        val answer = translator(port).translate(
+            texts = listOf("a"),
+            sourceLanguage = "Japanese",
+            targetLanguage = "English",
+            instructions = "",
+        )
+        assertEquals(listOf("hello"), answer)
+    }
+
+    @Test
     fun anErrorEventIsReported() = runBlocking {
         val port = serve(
             pieces = listOf(

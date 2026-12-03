@@ -183,7 +183,7 @@ class ChatTranslator(
                 val text = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
                 throw IllegalStateException("$code ${text.take(300)}")
             }
-            if (stream && connection.contentType?.contains("text/event-stream") == true) {
+            if (stream && connection.contentType?.contains("text/event-stream", ignoreCase = true) == true) {
                 var received = 0
                 var notified = 0
                 val content = connection.inputStream

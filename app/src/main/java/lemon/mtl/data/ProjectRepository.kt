@@ -48,6 +48,17 @@ class ProjectRepository(private val context: Context) {
     /** project id -> folder, so renames and saves do not rescan the tree. */
     private val folders = ConcurrentHashMap<String, File>()
 
+    /**
+     * Projects whose folder is being (or has been) moved to Trash. A run that
+     * was cancelled a moment ago may still deliver a page save; that save must
+     * not resolve a fresh folder and recreate the project after the move.
+     * [restore] removes the id again.
+     */
+    private val deleting = ConcurrentHashMap.newKeySet<String>()
+
+    /** True while a project's folder is moving to Trash, or after it has moved. */
+    fun isDeleting(projectId: String): Boolean = projectId in deleting
+
     @Volatile
     private var migrated = false
 
@@ -300,6 +311,9 @@ class ProjectRepository(private val context: Context) {
 
     fun directory(projectId: String): File {
         folders[projectId]?.let { if (it.isDirectory) return it }
+        // A project in Trash must not be given a fresh folder in Projects by a
+        // late read or save; callers that need it back go through restore().
+        if (projectId in deleting) return File(root(), projectId)
         scan()
         folders[projectId]?.let { return it }
         return File(root(), projectId).apply { mkdirs() }
@@ -377,6 +391,7 @@ class ProjectRepository(private val context: Context) {
      * during the provider call survives the answer.
      */
     fun savePage(projectId: String, incoming: Page, stage: Stage, previous: Page?): Page? {
+        if (projectId in deleting) return null
         val stored = read(projectId)
         val current = stored?.pages?.firstOrNull { it.id == incoming.id }
         if (stored == null || current == null) {
@@ -438,7 +453,11 @@ class ProjectRepository(private val context: Context) {
     }
 
     fun save(project: Project) {
+        // A close racing a delete must not create the folder again; delete()
+        // adds the id before touching the folder and keeps it until restore().
+        if (project.id in deleting) return
         synchronized(this) {
+            if (project.id in deleting) return
             val dir = ensureFolderName(project)
             val file = File(dir, "project.json")
             val temp = File(dir, "project.json.tmp")
@@ -478,22 +497,35 @@ class ProjectRepository(private val context: Context) {
      * same storage, which they do; the copy is only a fallback.
      */
     fun delete(project: Project) {
+        if (project.id in deleting) return
+        // Resolve the real folder before the deleting mark: directory() uses
+        // that mark to refuse creating a folder for a project already in Trash.
         val dir = directory(project.id)
-        val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
-        var target = File(trashRoot(), "${dir.name} $stamp")
-        var index = 2
-        while (target.exists()) {
-            target = File(trashRoot(), "${dir.name} $stamp ($index)")
-            index++
-        }
-        if (!runCatching { dir.renameTo(target) }.getOrDefault(false)) {
-            if (!runCatching { dir.copyRecursively(target, overwrite = true) }.getOrDefault(false)) {
-                error("Could not move ${project.name} to the recycle bin")
+        if (!deleting.add(project.id)) return
+        try {
+            synchronized(this) {
+                val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
+                var target = File(trashRoot(), "${dir.name} $stamp")
+                var index = 2
+                while (target.exists()) {
+                    target = File(trashRoot(), "${dir.name} $stamp ($index)")
+                    index++
+                }
+                if (!runCatching { dir.renameTo(target) }.getOrDefault(false)) {
+                    if (!runCatching { dir.copyRecursively(target, overwrite = true) }.getOrDefault(false)) {
+                        error("Could not move ${project.name} to the recycle bin")
+                    }
+                    if (!dir.deleteRecursively()) error("Could not clear ${project.name} after moving it")
+                }
+                folders.remove(project.id)
+                imageCache.evictAll()
             }
-            if (!dir.deleteRecursively()) error("Could not clear ${project.name} after moving it")
+        } catch (error: Throwable) {
+            // The move failed; the original folder may still be usable, so a
+            // later save/delete may try again.
+            deleting.remove(project.id)
+            throw error
         }
-        folders.remove(project.id)
-        imageCache.evictAll()
     }
 
     /** The projects waiting in Trash, newest first. */
@@ -518,6 +550,7 @@ class ProjectRepository(private val context: Context) {
     /** Puts a trashed folder back under Projects, unique-named like a create. */
     fun restore(trashed: Trashed): Boolean {
         if (!trashed.folder.isDirectory) return false
+        val restored = read(trashed.folder)
         val desired = safeName(trashed.name)
         var target = File(root(), desired)
         var index = 2
@@ -535,6 +568,7 @@ class ProjectRepository(private val context: Context) {
             trashed.folder.deleteRecursively()
         }
         imageCache.evictAll()
+        restored?.let { deleting.remove(it.id) }
         return true
     }
 
