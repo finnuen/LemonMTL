@@ -1061,26 +1061,31 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Selection size bar.** When Select has a text box selected, `EditorScreen`
   shows `TextSizeBar` in place of `EditorToolbar`: two `[<] [number] [>]`
   groups — **outline width** (1 point a tap, 0–32, one decimal) then the box's
-  **font size** (4 points a tap) — and the zoom control on the right.
+  **minimum font size** (4 points a tap) — and the zoom control on the right.
   The four step buttons take the slack with `weight(1f)` and 34 dp height so
   they fill the row and match the number boxes; do not drop them back to the
   22 dp `StepButton` default. The bar reads the primary selected layer's
   typography and writes through `vm.updateTypography`, so the change covers the
   whole selection and is one undo entry.
-  **The number is the drawn size, not 0.** `Typography.sizeOverride` is
-  serialized under the key `minSize` (what 1.82–1.89 called it, when it could
-  only raise the fit). 0 still means auto-fit; above 0 the size is exact:
-  `PageRenderer.prepare` lays that layer out with `autoFit = false` at the
-  override, so a larger number grows the text and a smaller one shrinks it
-  without resizing the box. The field's `value` stays the stored override and
-  its `displayValue` is `sizeOverride > 0 ? sizeOverride : effectiveSize`,
-  where `effectiveSize` comes from `PageRenderer.fittedFontSize` (decimals
-  kept: a resized box may be 25.5). Focusing the field shows the stored value,
-  so leaving it commits 0 again rather than writing the readout back as a size;
-  that is what `NumberField.displayValue` is for. The steps go through
-  `domain/FontSteps`, rounding away from the current size to a whole number:
-  25.5 -> 30, 30 -> 34. The `.khr` writer sends `fit = none` for an exact size,
-  so koharu cannot shrink it back to its own fit.
+  **The number is the drawn size, and it is live.** The field's `value` is the
+  stored `minSize` and its `displayValue` is `effectiveSize` from
+  `PageRenderer.fittedFontSize` - always the fitted size, not `minSize` when it
+  is above the fit. That readout is recomputed on every composition (do not
+  remember it: a remembered value went stale after a box resize), and
+  `EditorScreen`/`PropertiesSheet` read `FontProvider.revision`, so a font
+  download recomposes them and the number follows the face that is actually
+  drawn. Focusing shows the stored
+  floor, and 0 means auto; that is what `NumberField.displayValue` is for. The
+  steps go through `domain/FontSteps`, rounding away from the current size to a
+  whole number: 25.5 -> 30, 30 -> 34.
+  **Lowering the floor also shrinks the box.** `vm.setMinFontSize` binary-searches
+  a scaled frame whose natural fit is at or under the target, sets the box and
+  pins `autoFrame = false`; a floor alone only raises, because auto-fit still
+  chooses the largest size the old frame allows. Typing sets the floor live and
+  the shrink runs on Done/focus loss (`NumberField.onCommitFinished`), so "20"
+  is not resized as "2" then "20"; the step buttons and the Properties dropdown
+  commit immediately. Raising the floor leaves the frame alone, and 0 returns
+  to auto without moving it.
   The Properties sheet's Border width field has the same `<` `>`
   pair (30 dp, 1 point a tap), sharing `ui/components/StepButton.kt`.
   The separator and the zoom must sit at the same x as in `EditorToolbar`:
@@ -1189,9 +1194,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   focused and apply valid values live; an outside change wins via `lastSent`.
   Do not re-key the field from the model on every keystroke. `NumberField`
   also takes a `displayValue` for a field whose shown number is derived (the
-  font size, where 0 means auto and the shown number is the fitted size): it is
-  used while unfocused, focusing shows the stored value, and leaving commits
-  that — so a readout can never become a setting by accident.
+  minimum font size, where 0 means auto and the shown number is the fitted
+  size): it is used while unfocused, focusing shows the stored value, and
+  leaving commits that — so a readout can never become a setting by accident.
 - **Overlays are kept for undo.** A cleanup overlay is written under a fresh
   name (`<pageId>-<millis>.png`) and the file it replaces is **not deleted**,
   because the undo stack points at it: with the file gone, one undo appears to
@@ -1425,13 +1430,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   default CC Wild Words Lower), colour and border; `withDefaults` is applied only
   where *new* text is made (`Pipeline.detect`, `vm.addTextLayer`), never to an
   existing layer. `minFontSize` is the global auto-fit floor that applies even
-  when colours are not forced (0 = the engine's 9 px). Since 1.90 a layer also
-  has `Typography.sizeOverride`, serialized as `minSize`: 0 means auto-fit,
-  above 0 it is the exact size (above the fit grows, below it shrinks, and
-  `PageRenderer` lays it out as a fixed size). The global floor still applies
-  only to the auto-fit path. The Properties/selection-bar control writes the
-  override with `autoFit = true`; a legacy fixed layer (`autoFit = false`)
-  keeps its `size` until edited, and 0 returns it to auto.
+  when colours are not forced (0 = the engine's 9 px). Since 1.82 a layer also
+  has its own `Typography.minSize`: the renderer uses
+  `maxOf(defaults.minFontSize, layer.minSize)`, and the Properties/selection-bar
+  control writes it with `autoFit = true`, so it is a floor, never a fixed size.
+  Zero clears the per-box floor. Lowering the floor also calls `setMinFontSize`
+  to shrink the frame to the smaller text; raising it leaves the frame alone.
+  Legacy layers with `autoFit = false` keep their fixed size until edited; a
+  fixed size is never raised by either floor.
 - **Translation providers.** `ai/Provider.kt` lists the shipped services and
   `ai/Providers.kt` the ids beyond them; `Translation.create` builds
   `GeminiTranslator` (native API), `ChatTranslator` (every OpenAI-compatible
@@ -1710,8 +1716,8 @@ button in `ApplyDefaultFontCard` (`ui/settings/FontsTab.kt`), and a
 action is one `mutateProject` and therefore one undo step. The confirmation is
 shared and its sentence comes from `describe()`, which must name the value being
 written and what it will *not* touch — `Apply minimum font size` raises only the
-fixed sizes and exact per-box sizes below the floor, and the dialog says so,
-because "apply a size to all text" is what the user feared.
+fixed sizes below the floor, and the dialog says so, because "apply a size to
+all text" is what the user feared.
 
 **A new canvas tool** — add to `enum class Tool` (`vm/EditorState.kt`), an icon
 in `ui/editor/ToolRail.kt`, and a branch in `canvasGestures`' `when (host.tool)`

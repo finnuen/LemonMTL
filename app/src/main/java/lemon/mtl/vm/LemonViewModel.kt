@@ -67,12 +67,14 @@ import lemon.mtl.model.PageStatus
 import lemon.mtl.model.Project
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
+import lemon.mtl.model.TextDefaults
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.TextRole
 import lemon.mtl.model.Typography
 import lemon.mtl.model.newId
 import lemon.mtl.model.withDefaults
 import lemon.mtl.render.FontProvider
+import lemon.mtl.render.PageRenderer
 import lemon.mtl.service.AppVisibility
 import lemon.mtl.service.CompletionSound
 import lemon.mtl.service.ProcessingService
@@ -1756,13 +1758,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Raises every **fixed** size or exact override below the minimum to it.
+     * Raises every **fixed** size below the minimum to it.
      *
      * Not a size for all text: auto-fit boxes are already floored when they are
      * laid out (`TextLayoutEngine`'s `minFontSizeFloor`), so the only boxes this
-     * can help are the ones whose size was set by hand - a legacy fixed layer
-     * or a per-box exact size - and left too small. Text at or above the
-     * minimum is untouched, which is why it can be pressed on a finished page.
+     * can help are the ones whose size was set by hand and left too small. Text
+     * at or above the minimum is untouched, which is why it can be pressed on a
+     * finished page.
      */
     fun applyMinSizeToProject() {
         val project = _state.value.project ?: return
@@ -1778,28 +1780,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        fun below(typography: Typography): Boolean =
-            if (typography.autoFit) {
-                typography.sizeOverride > 0f && typography.sizeOverride < floor
-            } else {
-                typography.size < floor
-            }
         val tooSmall = project.pages.sumOf { page ->
-            page.text.count { below(it.typography) }
+            page.text.count { !it.typography.autoFit && it.typography.size < floor }
         }
         if (tooSmall == 0) {
             _state.value = _state.value.copy(
-                message = "No size is below the ${floor.toInt()} px minimum.",
+                message = "No fixed size is below the ${floor.toInt()} px minimum.",
             )
             return
         }
         rewriteTypography {
-            when {
-                !it.autoFit && it.size < floor -> it.copy(size = floor)
-                it.autoFit && it.sizeOverride > 0f && it.sizeOverride < floor ->
-                    it.copy(sizeOverride = floor)
-                else -> it
-            }
+            if (!it.autoFit && it.size < floor) it.copy(size = floor) else it
         }
         _state.value = _state.value.copy(
             message = "Raised ${pluralize(tooSmall, "text box", "text boxes")} to ${floor.toInt()} px",
@@ -1856,7 +1847,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** When the last typography edit was recorded, for keystroke coalescing. */
     private var lastTypographyUndo = 0L
 
-    fun updateTypography(transform: (Typography) -> Typography) {        val ids = _state.value.selectedTexts
+    fun updateTypography(transform: (Typography) -> Typography) {
+        val ids = _state.value.selectedTexts
         if (ids.isEmpty()) return
         // Typing a size commits once per digit; folding edits that arrive
         // within a second of each other into one undo step keeps a single
@@ -1866,6 +1858,113 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         lastTypographyUndo = now
         mutateActivePage(live = coalesce) { LayerEdits.typography(it, ids, transform) }
         ensurePageFonts()
+    }
+
+    /**
+     * Sets the selected boxes' minimum font size, and shrinks a box when the
+     * new floor is below the size auto-fit chose.
+     *
+     * The floor alone only raises: auto-fit still picks the largest size the
+     * old box allows, so lowering the number used to do nothing until the box
+     * was resized by hand. Lowering it now scales the frame down to the smaller
+     * text (a few passes, because the fit follows the frame). Raising it keeps
+     * the old behaviour and leaves the frame alone; 0 returns to auto.
+     */
+    fun setMinFontSize(minSize: Float) {
+        val ids = _state.value.selectedTexts
+        val page = _state.value.page ?: return
+        if (ids.isEmpty()) return
+        val floor = minSize.coerceIn(0f, 300f)
+        val app = getApplication<Application>()
+        val fonts = settings.fonts()
+        val defaults = settings.textDefaults()
+        // Below the engine's 9 px the text cannot get smaller; the box must not
+        // chase a size the renderer will refuse.
+        val target = maxOf(floor, defaults.minFontSize, 9f)
+        val boxes = HashMap<String, Box>()
+        if (floor > 0f) {
+            for (layer in page.text) {
+                if (layer.id !in ids) continue
+                val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
+                if (target >= current - 0.05f) continue
+                shrinkBoxToFit(app, page, layer, target, fonts, defaults)?.let { boxes[layer.id] = it }
+            }
+        }
+        val now = System.currentTimeMillis()
+        val coalesce = now - lastTypographyUndo < 900
+        lastTypographyUndo = now
+        mutateActivePage(live = coalesce) { current ->
+            current.copy(
+                text = current.text.map { layer ->
+                    if (layer.id !in ids) {
+                        layer
+                    } else {
+                        val typography = layer.typography.copy(autoFit = true, minSize = floor)
+                        val box = boxes[layer.id]
+                        if (box == null) {
+                            layer.copy(typography = typography)
+                        } else {
+                            layer.copy(box = box, autoFrame = false, typography = typography)
+                        }
+                    }
+                },
+            )
+        }
+        ensurePageFonts()
+    }
+
+    /**
+     * The frame that makes auto-fit land at or just under [target] for [layer].
+     *
+     * The frame is scaled about its centre, which keeps its shape and a
+     * balloon's inner rectangle, and a few passes are enough because the fit
+     * follows the frame size. The probe clears the old floor so the natural fit
+     * can be measured below it. Returns null when there is no text to fit.
+     */
+    private fun shrinkBoxToFit(
+        context: android.content.Context,
+        page: Page,
+        layer: TextLayer,
+        target: Float,
+        fonts: List<String>,
+        defaults: TextDefaults,
+    ): Box? {
+        if (layer.translation.ifBlank { layer.source }.isBlank()) return null
+        val base = PageRenderer.frameFor(layer, page)
+        fun frameAt(scale: Float): Box {
+            val width = (base.width * scale).coerceAtLeast(8f)
+            val height = (base.height * scale).coerceAtLeast(8f)
+            return Box(
+                base.centerX - width / 2f,
+                base.centerY - height / 2f,
+                base.centerX + width / 2f,
+                base.centerY + height / 2f,
+            ).clampTo(page.width, page.height)
+        }
+        // The largest frame whose natural fit is still at or under the target:
+        // the new floor then sets the drawn size to the target with almost no
+        // overflow. A binary search handles the line-break jumps that a single
+        // ratio would overshoot.
+        var low = 0.05f
+        var high = 1f
+        var best = low
+        repeat(8) {
+            val mid = (low + high) / 2f
+            val candidate = frameAt(mid)
+            val probe = layer.copy(
+                box = candidate,
+                autoFrame = false,
+                typography = layer.typography.copy(autoFit = true, minSize = 0f),
+            )
+            val fit = PageRenderer.fittedFontSize(context, page, probe, fonts, defaults)
+            if (fit <= target + 0.05f) {
+                best = mid
+                low = mid
+            } else {
+                high = mid
+            }
+        }
+        return frameAt(best)
     }
 
     /**

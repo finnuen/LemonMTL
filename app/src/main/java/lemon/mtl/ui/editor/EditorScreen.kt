@@ -40,6 +40,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,7 @@ import kotlinx.coroutines.withContext
 import lemon.mtl.domain.RunScope
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
+import lemon.mtl.render.FontProvider
 import lemon.mtl.render.PageRenderer
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.PrimaryButton
@@ -106,6 +108,10 @@ fun EditorScreen(
     // zoom the user set (it used to re-fit at 49 % on every page change).
     val viewport = remember(state.project?.id) { CanvasViewport() }
     val textDefaults = settings.textDefaults
+    // The size readout is measured with the real face. A download bumps this
+    // flow, so the number is recomputed in the same frame the preview redraws.
+    @Suppress("UNUSED_VARIABLE")
+    val fontRevision by FontProvider.revision.collectAsState()
     // What the bar's Run has to know, from the same rule the sheet and the run
     // itself use: the scope has pages to work on and at least one stage that
     // applies.
@@ -479,19 +485,19 @@ fun EditorScreen(
                     val sizePage = state.page
                     // The size bar shows what the box is drawn at; with no
                     // per-box floor that is the auto-fit result, which may be
-                    // fractional. Computed only when the selection changes.
-                    val effectiveFontSize = remember(sizePage, sizeLayer, settings.fontStack, textDefaults) {
-                        if (sizePage != null) {
-                            PageRenderer.fittedFontSize(
-                                context,
-                                sizePage,
-                                sizeLayer,
-                                settings.fontStack,
-                                textDefaults,
-                            )
-                        } else {
-                            sizeLayer.typography.size
-                        }
+                    // fractional. Recomputed on every composition: the fit
+                    // follows the box, the text and a font download, and a
+                    // remembered readout went stale.
+                    val effectiveFontSize = if (sizePage != null) {
+                        PageRenderer.fittedFontSize(
+                            context,
+                            sizePage,
+                            sizeLayer,
+                            settings.fontStack,
+                            textDefaults,
+                        )
+                    } else {
+                        sizeLayer.typography.size
                     }
                     TextSizeBar(
                         typography = sizeLayer.typography,
@@ -499,9 +505,10 @@ fun EditorScreen(
                         onStroke = { stroke ->
                             vm.updateTypography { it.copy(strokeWidth = stroke) }
                         },
-                        onFontSize = { size ->
-                            vm.updateTypography { it.copy(autoFit = true, sizeOverride = size) }
+                        onMinSize = { min ->
+                            vm.updateTypography { it.copy(autoFit = true, minSize = min) }
                         },
+                        onMinSizeCommit = vm::setMinFontSize,
                         viewport = viewport,
                     )
                 } else {

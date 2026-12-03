@@ -34,6 +34,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import lemon.mtl.domain.pluralize
 import lemon.mtl.domain.textBoxLabel
 import lemon.mtl.model.TextDefaults
+import lemon.mtl.render.FontProvider
 import lemon.mtl.render.PageRenderer
 import lemon.mtl.ui.components.CommitTextField
 import lemon.mtl.ui.components.DeleteSelectedDialog
@@ -92,15 +94,17 @@ fun PropertiesSheet(
     val selected = state.selectedLayers
     val primary = selected.firstOrNull()
     val layers = page?.text.orEmpty()
-    // What the box is drawn at when no per-box floor is set; the size fields
-    // show this instead of a 0 that tells the user nothing.
+    // What the box is drawn at right now, floor included. Recomputed on every
+    // composition: a remembered value went stale after a box resize or a font
+    // download, which is the readout the size fields show.
     val context = LocalContext.current
-    val effectiveFontSize = remember(page, primary, fontStack, textDefaults) {
-        if (page != null && primary != null) {
-            PageRenderer.fittedFontSize(context, page, primary, fontStack, textDefaults)
-        } else {
-            0f
-        }
+    // Recompute in the same frame the preview redraws after a font download.
+    @Suppress("UNUSED_VARIABLE")
+    val fontRevision by FontProvider.revision.collectAsState()
+    val effectiveFontSize = if (page != null && primary != null) {
+        PageRenderer.fittedFontSize(context, page, primary, fontStack, textDefaults)
+    } else {
+        0f
     }
     var textExpanded by remember { mutableStateOf(true) }
     /** Which layers the header's trash is about to delete, or null when idle. */

@@ -45,13 +45,13 @@ import lemon.mtl.vm.LemonViewModel
 fun TextProperties(
     vm: LemonViewModel,
     primary: TextLayer,
-    /** The size the box is drawn at when no exact size is set (auto). */
+    /** The size the box is drawn at when its own floor is 0 (auto). */
     effectiveSize: Float = 0f,
     favorites: Set<String> = emptySet(),
 ) {
     val colors = LocalLemon.current
     val typography = primary.typography
-    val shownSize = if (typography.sizeOverride > 0f) typography.sizeOverride else effectiveSize
+    val shownSize = effectiveSize
     val sizeLabel = if (shownSize <= 0f) "Auto" else formatNumber(shownSize, 1)
 
     FieldLabel("Font")
@@ -75,7 +75,7 @@ fun TextProperties(
     )
     Spacer(Modifier.height(6.dp))
 
-    FieldLabel("Font size")
+    FieldLabel("Minimum font size")
     Spacer(Modifier.height(3.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         DropdownField(
@@ -83,16 +83,14 @@ fun TextProperties(
             options = listOf(0f to "Auto") + SIZE_STEPS.map { it to it.toInt().toString() },
             modifier = Modifier.weight(1f),
             onSelect = { size ->
-                // Exact size: above the fit it grows the text, below it it
-                // shrinks the text. 0 returns to auto-fit.
-                vm.updateTypography {
-                    it.copy(autoFit = true, sizeOverride = size.coerceIn(0f, 300f))
-                }
+                // A floor, not a fixed size: lowering it also shrinks the box
+                // so the lettering actually gets smaller.
+                vm.setMinFontSize(size)
             },
         )
         Box(Modifier.width(84.dp)) {
             NumberField(
-                value = typography.sizeOverride,
+                value = typography.minSize,
                 displayValue = shownSize,
                 min = 0f,
                 max = 300f,
@@ -100,11 +98,13 @@ fun TextProperties(
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = "Auto",
                 onCommit = { size ->
-                    // 0 drops the exact size and returns to auto-fit.
+                    // Typing sets the floor only; leaving the field shrinks the
+                    // box once, so "20" is not resized as "2" then "20".
                     vm.updateTypography {
-                        it.copy(autoFit = true, sizeOverride = size.coerceIn(0f, 300f))
+                        it.copy(autoFit = true, minSize = size.coerceIn(0f, 300f))
                     }
                 },
+                onCommitFinished = { size -> vm.setMinFontSize(size) },
             )
         }
     }

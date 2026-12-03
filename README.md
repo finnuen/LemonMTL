@@ -60,9 +60,9 @@ per-layer font, colour, outline, alignment and writing direction.
   already-selected box to edit its translation on the page, while a double tap
   on an unselected box only zooms around the finger and leaves it unselected.
   Selecting a box also swaps the bottom tool row for a size bar — outline
-  width (1 point a tap) and font size (4 points a tap; the field shows the size
-  the box is drawn at, a smaller number shrinks the text, and 0 returns to
-  Auto) —
+  width (1 point a tap) and minimum font size (4 points a tap; the field shows
+  the size the box is drawn at, lowering it also shrinks the box to the smaller
+  text, and 0 clears the floor back to Auto) —
   with the zoom control kept at the right. The
   canvas zooms the box above the chat-style input that sits on the keyboard;
   Done is at the right of the field, Enter starts a new row, and the view
@@ -126,8 +126,8 @@ per-layer font, colour, outline, alignment and writing direction.
   tick, and **Select all** / **Deselect all** handles the whole list in one tap.
   A live preview of the selected box — with the text box frame drawn around it —
   sits above *Source text*. The type block is
-  dense: font, colour, font size (the size it is drawn at, Auto, a preset or
-  typed), alignment
+  dense: font, colour, minimum font size (the size it is drawn at; lowering it
+  shrinks the box to match, Auto, a preset or typed), alignment
   beside direction, rotation with Reset beside the border width, then the border
   colour, source and translation. The source and translation fields carry paste
   and copy icons inside their right edge. Both colour rows show the same recent

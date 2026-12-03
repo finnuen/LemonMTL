@@ -43,6 +43,8 @@ fun NumberField(
      * never be written back as a real setting by leaving the field.
      */
     displayValue: Float = value,
+    /** Fires when editing ends (Done or focus loss), not on every keystroke. */
+    onCommitFinished: ((Float) -> Unit)? = null,
 ) {
     var text by remember { mutableStateOf(formatNumber(displayValue, decimals)) }
     var focused by remember { mutableStateOf(false) }
@@ -72,6 +74,7 @@ fun NumberField(
         text = formatNumber(clamped, decimals)
         lastSent = clamped
         onCommit(clamped)
+        onCommitFinished?.invoke(clamped)
     }
 
     LemonTextField(
