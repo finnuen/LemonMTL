@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
@@ -38,8 +39,9 @@ import lemon.mtl.ui.theme.LocalLemon
  * The app's text input. Grows with its content when [singleLine] is false, so
  * multi-line translation boxes are not clipped at a fixed height.
  *
- * [visualTransformation] exists for the Gemini key field: a credential should
- * not be readable over a shoulder.
+ * [visualTransformation] and [enabled] are there for fields that hide or lock
+ * their contents; the API key field uses them to show its first/last indicator
+ * while locked.
  */
 @Composable
 fun LemonTextField(
@@ -53,18 +55,22 @@ fun LemonTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
+    /** False draws the field dimmed and takes no focus; the decoration stays tappable. */
+    enabled: Boolean = true,
     onFocusChanged: ((Boolean) -> Unit)? = null,
     focusRequester: FocusRequester? = null,
     /** An action drawn inside the field's right edge, e.g. copy or paste. */
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalLemon.current
+    val textColor = if (enabled) colors.foreground else colors.foreground.copy(alpha = 0.45f)
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
         singleLine = singleLine,
-        textStyle = style.copy(color = colors.foreground),
-        cursorBrush = SolidColor(colors.primary),
+        enabled = enabled,
+        textStyle = style.copy(color = textColor),
+        cursorBrush = SolidColor(if (enabled) colors.primary else Color.Transparent),
         keyboardOptions = keyboardOptions,
         keyboardActions = keyboardActions,
         visualTransformation = visualTransformation,

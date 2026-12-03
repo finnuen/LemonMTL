@@ -213,17 +213,19 @@ and later removed is simply not here. The commit history has the detail.
   exports can carry the same history (*Include undo history*), so an imported
   zip comes with its arrows, and a page-scope zip carries only those pages'
   steps.
-- **The API key is censored and stays on the device** - the field shows bullets
-  while you edit it and a first/last indicator (`AIza…GHIJ`) when you leave it.
-  Copy and Cut are removed from its selection menu, and a paste button inside
-  the field inserts a key (sanitised of line breaks) in one tap. The same
-  paste-and-clear pair sits in the Base URL field. It saves when
-  the field loses focus (a tap on empty space or the keyboard's Done), when the
-  tab or provider changes and when Settings is left, so there is no Save button;
-  the X beside it clears the stored key at once. The field asks for no password
-  keyboard, and the window keeps `FLAG_SECURE` off, so screen mirroring keeps
-  working while the key is entered. A half-typed translation is written before
-  the project closes, so closing from the drawer keeps the last line.
+- **The API key is a small vault, shaped exactly like the Base URL field** - one
+  box with paste and X inside its right edge. Tap it while it is empty (or press
+  the paste button, or long-press a stored key) to unlock it; while focused the
+  whole key is visible and editable, Copy and Cut are removed from its selection
+  menu, and the same paste button puts a clipboard key in (sanitised of line
+  breaks). Once it loses focus it locks again: dimmed, untappable, showing only
+  the first and last few characters (`AIza…GHIJ`). X clears the stored key. The
+  field asks for no password keyboard, and the window keeps `FLAG_SECURE` off,
+  so screen mirroring keeps working while the key is entered. It saves when the
+  field loses focus (a tap on empty space or the keyboard's Done), when the tab
+  or provider changes and when Settings is left, so there is no Save button. A
+  half-typed translation is written before the project closes, so closing from
+  the drawer keeps the last line.
 - **The minimum font size starts at 20 px** - a fresh install (or one that never
   touched the setting) applies at least 20 px instead of Auto; an explicit Auto
   or another size is kept.

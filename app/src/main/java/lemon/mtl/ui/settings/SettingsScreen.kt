@@ -58,7 +58,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -295,111 +294,108 @@ fun SettingsScreen(
                             Providers.isCustom(settings.provider) -> "API key"
                             else -> provider.keyHint.ifBlank { "API key" }
                         }
-                        // Focused: the key is edited as ordinary text and saved
-                        // when the field is left. Unfocused: a short first/last
-                        // indicator. The X clears the stored key at once.
+                        // The key is a small vault, shaped exactly like the
+                        // Base URL field: paste and X sit inside its right edge.
+                        // While focused the whole key is visible and editable;
+                        // once it loses focus it locks to a first/last indicator,
+                        // dimmed and untappable. A new key comes in through the
+                        // paste button or a long press; X clears it.
                         var keyFocused by remember(settings.provider) { mutableStateOf(false) }
-                        var keyHadFocus by remember(settings.provider) { mutableStateOf(false) }
                         val keyFocus = remember { FocusRequester() }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (keyFocused) {
-                                // The bullets are drawn by the field, not by a
-                                // password input type: a Password keyboard type
-                                // makes some devices blank screen mirroring and
-                                // screenshots while it is focused. Copy and Cut
-                                // are removed from the selection menu; the paste
-                                // button inside the field is the explicit way in.
-                                CompositionLocalProvider(
-                                    LocalTextToolbar provides NoCopyToolbar(LocalTextToolbar.current),
-                                ) {
-                                    LemonTextField(
-                                        value = keyDraft,
-                                        onValueChange = { keyDraft = it },
-                                        placeholder = keyHint,
-                                        modifier = Modifier.weight(1f),
-                                        keyboardOptions = KeyboardOptions(
-                                            imeAction = ImeAction.Done,
-                                        ),
-                                        keyboardActions = KeyboardActions(
-                                            onDone = {
-                                                saveKey()
-                                                focusManager.clearFocus()
+                        val keyContext = LocalContext.current
+                        val keyLocked = !keyFocused && keyDraft.isNotBlank()
+
+                        fun pastedKey(): String? = keyContext
+                            .getSystemService(ClipboardManager::class.java)
+                            ?.primaryClip
+                            ?.takeIf { it.itemCount > 0 }
+                            ?.getItemAt(0)
+                            ?.coerceToText(keyContext)
+                            ?.toString()
+                            ?.cleanCredential()
+
+                        fun pasteKey() {
+                            val pasted = pastedKey() ?: return
+                            keyDraft = pasted
+                            keyFocused = true
+                        }
+
+                        CompositionLocalProvider(
+                            LocalTextToolbar provides NoCopyToolbar(LocalTextToolbar.current),
+                        ) {
+                            Box(Modifier.fillMaxWidth()) {
+                                LemonTextField(
+                                    // A locked field shows the indicator instead of
+                                    // the key; making it the field's value keeps the
+                                    // same box and trailing buttons as every other
+                                    // text field, and the draft itself is untouched.
+                                    value = if (keyLocked) keyIndicator(keyDraft) else keyDraft,
+                                    onValueChange = { keyDraft = it },
+                                    placeholder = keyHint,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !keyLocked,
+                                    keyboardOptions = KeyboardOptions(
+                                        imeAction = ImeAction.Done,
+                                    ),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            saveKey()
+                                            focusManager.clearFocus()
+                                        },
+                                    ),
+                                    focusRequester = keyFocus,
+                                    onFocusChanged = { focused ->
+                                        keyFocused = focused
+                                        if (!focused) saveKey()
+                                    },
+                                    trailing = {
+                                        PasteClearActions(
+                                            pasteLabel = "Paste API key",
+                                            clearLabel = "Clear key",
+                                            clearEnabled = keyDraft.isNotBlank(),
+                                            onPaste = { pasted ->
+                                                keyDraft = pasted
+                                                keyFocused = true
                                             },
-                                        ),
-                                        visualTransformation = PasswordVisualTransformation(),
-                                        trailing = {
-                                            PasteClearActions(
-                                                pasteLabel = "Paste API key",
-                                                clearLabel = "Clear key",
-                                                clearEnabled = keyDraft.isNotBlank(),
-                                                onPaste = { pasted -> keyDraft = pasted },
-                                                onClear = {
-                                                    keyDraft = ""
-                                                    vm.updateSettings { it.copy(geminiKey = "") }
-                                                },
-                                            )
-                                        },
-                                        focusRequester = keyFocus,
-                                        onFocusChanged = { focused ->
-                                            if (focused) {
-                                                keyHadFocus = true
-                                            } else if (keyHadFocus) {
-                                                // Losing focus is the save.
-                                                saveKey()
-                                                keyFocused = false
-                                                keyHadFocus = false
-                                            }
-                                        },
-                                    )
-                                }
-                                LaunchedEffect(Unit) { keyFocus.requestFocus() }
-                                // A safety net for the app being backgrounded
-                                // mid-edit: save a pause in typing, while the
-                                // field still saves on the way out.
-                                LaunchedEffect(keyDraft) {
-                                    if (keyFocused) {
-                                        kotlinx.coroutines.delay(800)
-                                        saveKey()
-                                    }
-                                }
-                            } else {
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 34.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(colors.background)
-                                        .border(1.dp, colors.input, RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            keyHadFocus = false
-                                            keyFocused = true
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        if (keyDraft.isBlank()) keyHint else keyIndicator(keyDraft),
-                                        style = LemonType.body,
-                                        color = if (keyDraft.isBlank()) {
-                                            colors.mutedForeground
-                                        } else {
-                                            colors.foreground
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                            onClear = {
+                                                keyDraft = ""
+                                                vm.updateSettings { it.copy(geminiKey = "") }
+                                            },
+                                        )
+                                    },
+                                )
+                                if (keyLocked) {
+                                    // A disabled field still runs its own selection
+                                    // gestures, and a long press there reached the
+                                    // toolbar before it was ready (a crash). This
+                                    // transparent strip takes every touch over the
+                                    // text area: a tap does nothing, a long press
+                                    // pastes. It stops short of the trailing pair so
+                                    // paste and X stay tappable.
+                                    Box(
+                                        Modifier
+                                            .matchParentSize()
+                                            .padding(end = 72.dp)
+                                            .pointerInput(keyLocked) {
+                                                detectTapGestures(
+                                                    onTap = {},
+                                                    onLongPress = { pasteKey() },
+                                                )
+                                            },
                                     )
                                 }
                             }
-                            if (!keyFocused && keyDraft.isNotBlank()) {
-                                GhostIconButton(
-                                    Icons.Filled.Close,
-                                    "Clear key",
-                                    size = 34,
-                                    onClick = {
-                                        keyDraft = ""
-                                        vm.updateSettings { it.copy(geminiKey = "") }
-                                    },
-                                )
+                        }
+                        LaunchedEffect(keyFocused) {
+                            if (keyFocused) keyFocus.requestFocus()
+                        }
+                        // A safety net for the app being backgrounded mid-edit:
+                        // save a pause in typing, while the field still saves on
+                        // the way out.
+                        LaunchedEffect(keyDraft) {
+                            if (keyFocused) {
+                                kotlinx.coroutines.delay(800)
+                                saveKey()
                             }
                         }
                         if (Providers.needsBaseUrl(settings.provider)) {
