@@ -1722,16 +1722,25 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   its own handler). An instructions profile switch writes the draft into the
   active profile first, and a provider switch saves the key into the provider it
   was typed for. Everything else in Settings is written as it changes.
-- **The API key field is ordinary text.** The empty field shows the provider's
-  key hint (`AIza…`); a saved key shows the first and last four characters
-  (`AIza…GHIJ`) while unfocused. `SettingsScreen` composes it in two states:
-  focused, a normal `LemonTextField` (`ImeAction.Done`, no password keyboard
-  type, no `PasswordVisualTransformation`, no copy-blocking toolbar) - the
-  password/secure keyboard some phones swap in for a password field is
-  deliberately not requested, and the key is visible while it is edited;
-  unfocused, a plain `Text` with `keyIndicator(key)`, or bullets when the value
-  is short. The indicator is a `Text` in a clickable row, not a text field, so
-  there is no selection or copy; tapping it opens the field. The `X` beside it
+- **The API key is censored, cannot be copied out, and can be pasted in.**
+  The empty field shows the provider's key hint (`AIza…`); a saved key shows
+  the first and last four characters (`AIza…GHIJ`) while unfocused.
+  `SettingsScreen` composes it in two states: focused, a `LemonTextField` with
+  `PasswordVisualTransformation` (the app draws the bullets) and the
+  `NoCopyToolbar` (Copy and Cut are removed from the platform menu; Paste and
+  Select all stay), plus a `PasteClearActions` pair inside the field's trailing
+  edge - paste, a divider, and Clear, the arrangement the editor's source and
+  translation fields use - which reads the clipboard, runs it through
+  `cleanCredential` and puts it in the draft. The **Base URL** field carries the
+  same pair (`Paste base URL` | `Clear base URL`). **The keyboard type is plain
+  Text, not Password** - a
+  Password input type makes some devices treat the window as secure and blank
+  screen mirroring or screenshots while the field is focused, which is why
+  `MainActivity.onCreate` also clears `FLAG_SECURE`. The bullets are a visual
+  transformation only, so a mirrored screen keeps working. Unfocused, a plain
+  `Text` with `keyIndicator(key)`, or bullets when the value is short; the
+  indicator is a `Text` in a clickable row, not a field, so there is no
+  selection or copy. Tapping it opens the field. The `X` beside it
   (`Icons.Filled.Close`) clears the stored key immediately — do not put the
   Show/Hide eye back, it was removed on request. The field saves when it loses
   focus, and the screen's background has a `detectTapGestures` that clears focus

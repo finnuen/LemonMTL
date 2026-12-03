@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -21,6 +22,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A mirrored screen stays useful while the API key is typed. The key is
+        // censored by the field itself; no window in this app blocks screen
+        // capture, and this clears a secure flag a device or library may have
+        // added for a password field.
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         requestNotificationPermission()
         setContent {
             LemonApp(

@@ -213,15 +213,17 @@ and later removed is simply not here. The commit history has the detail.
   exports can carry the same history (*Include undo history*), so an imported
   zip comes with its arrows, and a page-scope zip carries only those pages'
   steps.
-- **The API key field is ordinary text** - the key is visible while you edit it
-  and saves itself when the field loses focus (a tap on empty space or the
-  keyboard's Done), when the tab or provider changes and when Settings is left,
-  so there is no Save button. Away from the field it shows only a first/last
-  indicator (`AIza…GHIJ`); the X beside it clears the stored key at once. The
-  password-style keyboard and copy-blocking menu are gone, because the secure
-  keyboard some phones show for a password field covered the screen. A
-  half-typed translation is written before the project closes, so closing from
-  the drawer keeps the last line.
+- **The API key is censored and stays on the device** - the field shows bullets
+  while you edit it and a first/last indicator (`AIza…GHIJ`) when you leave it.
+  Copy and Cut are removed from its selection menu, and a paste button inside
+  the field inserts a key (sanitised of line breaks) in one tap. The same
+  paste-and-clear pair sits in the Base URL field. It saves when
+  the field loses focus (a tap on empty space or the keyboard's Done), when the
+  tab or provider changes and when Settings is left, so there is no Save button;
+  the X beside it clears the stored key at once. The field asks for no password
+  keyboard, and the window keeps `FLAG_SECURE` off, so screen mirroring keeps
+  working while the key is entered. A half-typed translation is written before
+  the project closes, so closing from the drawer keeps the last line.
 - **The minimum font size starts at 20 px** - a fresh install (or one that never
   touched the setting) applies at least 20 px instead of Auto; an explicit Auto
   or another size is kept.

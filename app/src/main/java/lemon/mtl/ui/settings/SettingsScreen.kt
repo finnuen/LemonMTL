@@ -1,5 +1,6 @@
 package lemon.mtl.ui.settings
 
+import android.content.ClipboardManager
 import android.os.Build
 
 import androidx.activity.compose.BackHandler
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,14 +46,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -296,32 +303,55 @@ fun SettingsScreen(
                         val keyFocus = remember { FocusRequester() }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (keyFocused) {
-                                LemonTextField(
-                                    value = keyDraft,
-                                    onValueChange = { keyDraft = it },
-                                    placeholder = keyHint,
-                                    modifier = Modifier.weight(1f),
-                                    keyboardOptions = KeyboardOptions(
-                                        imeAction = ImeAction.Done,
-                                    ),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = {
-                                            saveKey()
-                                            focusManager.clearFocus()
+                                // The bullets are drawn by the field, not by a
+                                // password input type: a Password keyboard type
+                                // makes some devices blank screen mirroring and
+                                // screenshots while it is focused. Copy and Cut
+                                // are removed from the selection menu; the paste
+                                // button inside the field is the explicit way in.
+                                CompositionLocalProvider(
+                                    LocalTextToolbar provides NoCopyToolbar(LocalTextToolbar.current),
+                                ) {
+                                    LemonTextField(
+                                        value = keyDraft,
+                                        onValueChange = { keyDraft = it },
+                                        placeholder = keyHint,
+                                        modifier = Modifier.weight(1f),
+                                        keyboardOptions = KeyboardOptions(
+                                            imeAction = ImeAction.Done,
+                                        ),
+                                        keyboardActions = KeyboardActions(
+                                            onDone = {
+                                                saveKey()
+                                                focusManager.clearFocus()
+                                            },
+                                        ),
+                                        visualTransformation = PasswordVisualTransformation(),
+                                        trailing = {
+                                            PasteClearActions(
+                                                pasteLabel = "Paste API key",
+                                                clearLabel = "Clear key",
+                                                clearEnabled = keyDraft.isNotBlank(),
+                                                onPaste = { pasted -> keyDraft = pasted },
+                                                onClear = {
+                                                    keyDraft = ""
+                                                    vm.updateSettings { it.copy(geminiKey = "") }
+                                                },
+                                            )
                                         },
-                                    ),
-                                    focusRequester = keyFocus,
-                                    onFocusChanged = { focused ->
-                                        if (focused) {
-                                            keyHadFocus = true
-                                        } else if (keyHadFocus) {
-                                            // Losing focus is the save.
-                                            saveKey()
-                                            keyFocused = false
-                                            keyHadFocus = false
-                                        }
-                                    },
-                                )
+                                        focusRequester = keyFocus,
+                                        onFocusChanged = { focused ->
+                                            if (focused) {
+                                                keyHadFocus = true
+                                            } else if (keyHadFocus) {
+                                                // Losing focus is the save.
+                                                saveKey()
+                                                keyFocused = false
+                                                keyHadFocus = false
+                                            }
+                                        },
+                                    )
+                                }
                                 LaunchedEffect(Unit) { keyFocus.requestFocus() }
                                 // A safety net for the app being backgrounded
                                 // mid-edit: save a pause in typing, while the
@@ -360,7 +390,7 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                            if (keyDraft.isNotBlank()) {
+                            if (!keyFocused && keyDraft.isNotBlank()) {
                                 GhostIconButton(
                                     Icons.Filled.Close,
                                     "Clear key",
@@ -385,6 +415,21 @@ fun SettingsScreen(
                                 },
                                 placeholder = "http://192.168.1.10:11434/v1",
                                 modifier = Modifier.fillMaxWidth(),
+                                trailing = {
+                                    PasteClearActions(
+                                        pasteLabel = "Paste base URL",
+                                        clearLabel = "Clear base URL",
+                                        clearEnabled = base.isNotBlank(),
+                                        onPaste = { pasted ->
+                                            base = pasted
+                                            vm.updateSettings { it.copy(providerBaseUrl = pasted) }
+                                        },
+                                        onClear = {
+                                            base = ""
+                                            vm.updateSettings { it.copy(providerBaseUrl = "") }
+                                        },
+                                    )
+                                },
                             )
                              if (base.startsWith("http://", ignoreCase = true)) {
                                  Spacer(Modifier.height(4.dp))
@@ -945,6 +990,77 @@ private fun keyIndicator(key: String): String {
     val clean = key.cleanCredential()
     if (clean.length <= 10) return "•".repeat(clean.length.coerceAtMost(10))
     return clean.take(4) + "…" + clean.takeLast(4)
+}
+
+/**
+ * Paste and clear inside a field's right edge, the arrangement the editor's
+ * source and translation fields use for paste and copy. Both the API key and
+ * the base URL carry it; the key cannot be copied out, so the second action is
+ * Clear rather than Copy.
+ *
+ * The clipboard is sanitised with [cleanCredential] before it is applied: a key
+ * or URL pasted with a line break is rejected by the HTTP client as an invalid
+ * header, and the field would then look filled but never work.
+ */
+@Composable
+private fun PasteClearActions(
+    pasteLabel: String,
+    clearLabel: String,
+    clearEnabled: Boolean = true,
+    onPaste: (String) -> Unit,
+    onClear: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    val context = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        GhostIconButton(Icons.Filled.ContentPaste, pasteLabel, size = 30) {
+            val pasted = context.getSystemService(ClipboardManager::class.java)
+                ?.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(context)
+                ?.toString()
+                ?.cleanCredential()
+            if (!pasted.isNullOrEmpty()) onPaste(pasted)
+        }
+        Box(
+            Modifier
+                .width(1.dp)
+                .height(16.dp)
+                .background(colors.border),
+        )
+        GhostIconButton(Icons.Filled.Close, clearLabel, size = 30, enabled = clearEnabled) {
+            onClear()
+        }
+    }
+}
+
+/**
+ * The platform selection menu with Copy and Cut removed. The API key field can
+ * be pasted into and typed, but its contents cannot be copied out, even while
+ * it is focused; Select all and Paste stay because they do not reveal the key.
+ * The field's own paste button is the explicit route when the menu is awkward.
+ */
+private class NoCopyToolbar(private val delegate: TextToolbar) : TextToolbar {
+    override val status: TextToolbarStatus get() = delegate.status
+
+    override fun showMenu(
+        rect: Rect,
+        onCopyRequested: (() -> Unit)?,
+        onPasteRequested: (() -> Unit)?,
+        onCutRequested: (() -> Unit)?,
+        onSelectAllRequested: (() -> Unit)?,
+    ) {
+        delegate.showMenu(
+            rect = rect,
+            onCopyRequested = null,
+            onPasteRequested = onPasteRequested,
+            onCutRequested = null,
+            onSelectAllRequested = onSelectAllRequested,
+        )
+    }
+
+    override fun hide() = delegate.hide()
 }
 
 /**
