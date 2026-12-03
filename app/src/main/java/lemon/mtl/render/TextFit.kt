@@ -30,28 +30,39 @@ object TextFit {
         target: Float,
         fontStack: List<String>,
         defaults: TextDefaults,
+        /**
+         * Keep the frame inside the page. A minimum application passes false:
+         * a box may grow past the image rather than leave the text overflowing
+         * its own frame.
+         */
+        clampToPage: Boolean = true,
     ): Box? {
         if (layer.translation.ifBlank { layer.source }.isBlank()) return null
         val base = PageRenderer.frameFor(layer, page)
-        val maxScale = minOf(
-            20f,
-            maxOf(
-                1f,
-                minOf(
-                    page.width.toFloat() / base.width.coerceAtLeast(1f),
-                    page.height.toFloat() / base.height.coerceAtLeast(1f),
+        val maxScale = if (clampToPage) {
+            minOf(
+                20f,
+                maxOf(
+                    1f,
+                    minOf(
+                        page.width.toFloat() / base.width.coerceAtLeast(1f),
+                        page.height.toFloat() / base.height.coerceAtLeast(1f),
+                    ),
                 ),
-            ),
-        )
+            )
+        } else {
+            50f
+        }
         fun frameAt(scale: Float): Box {
             val width = (base.width * scale).coerceAtLeast(8f)
             val height = (base.height * scale).coerceAtLeast(8f)
-            return Box(
+            val box = Box(
                 base.centerX - width / 2f,
                 base.centerY - height / 2f,
                 base.centerX + width / 2f,
                 base.centerY + height / 2f,
-            ).clampTo(page.width, page.height)
+            )
+            return if (clampToPage) box.clampTo(page.width, page.height) else box
         }
         fun naturalFit(scale: Float): Float {
             val probe = layer.copy(
@@ -88,14 +99,18 @@ object TextFit {
     }
 
     /**
-     * Applies the global minimum once to the boxes below it.
+     * Applies the global minimum once to the auto-fit boxes below it.
      *
-     * Only auto-fit boxes are candidates: a box already carrying an exact size
-     * is left alone. If the text would fit at or above the minimum the layer
-     * stays auto-fit, so the minimum raises small text without flattening
-     * larger text to it; otherwise the exact minimum is stored and the frame
-     * grows to fit. Used after OCR and after translation, where the text that
-     * will be read is finally known.
+     * Only a layer that has never had the minimum considered (`minApplied` is
+     * false) and is still on auto-fit is a candidate; a box carrying an exact
+     * size is left alone. If the text would fit at or above the minimum, the
+     * layer stays as it is. Otherwise the frame is grown - past the page if
+     * needed - so auto-fit reaches the minimum. **No
+     * exact size is stored**: the box still auto-fits, so the user can shrink it
+     * again with the size control or a resize without visiting Settings. The
+     * user action (or the project Apply) sets `minApplied`; an unflagged box is
+     * checked again on the next run, which is harmless once its text already
+     * fits.
      */
     fun applyMinimumOnce(
         context: Context,
@@ -109,6 +124,7 @@ object TextFit {
         val target = maxOf(minimum, 9f)
         var changed = false
         val layers = page.text.map { layer ->
+            if (layer.typography.minApplied) return@map layer
             if (!layer.typography.autoFit || layer.typography.sizeOverride > 0f) return@map layer
             if (ids != null && layer.id !in ids) return@map layer
             if (layer.translation.ifBlank { layer.source }.isBlank()) return@map layer
@@ -127,12 +143,19 @@ object TextFit {
                 maxOf(target, 10f),
                 fontStack,
                 defaults,
+                clampToPage = false,
             ) ?: return@map layer
             changed = true
+            // The frame is what is raised, not the stored font size: the box
+            // still auto-fits, so the user can shrink it again with the normal
+            // size control or a resize. The flag makes this once per box.
             layer.copy(
                 box = box,
                 autoFrame = false,
-                typography = layer.typography.copy(autoFit = true, sizeOverride = target),
+                typography = layer.typography.copy(
+                    autoFit = true,
+                    sizeOverride = 0f,
+                ),
             )
         }
         return if (changed) page.copy(text = layers) else page

@@ -152,9 +152,11 @@ per-layer font, colour, outline, alignment and writing direction.
   page's passes in parallel; OCR and inpainting keep the chosen count.
 - **Settings → Fonts**: default colour, border and width for new text - including
   layers detection creates - and a minimum font size (Auto, or 10-96 px).
-  OCR and translated text below it are raised to it once, and *Apply minimum
-  font size* does the same for the whole project, growing their frames. It is
-  not a permanent floor. The defaults are a starting point; any layer can
+  New OCR and translated text below it gets a larger frame once, which may
+  extend past the page rather than leave the lettering overflowing its box; no
+  size is pinned, and *Apply minimum font size* does the same for the whole
+  project. Nothing stops you reducing a box afterwards, and a run leaves a size
+  you chose alone. The defaults are a starting point; any layer can
   change them in
   Properties. The **Custom fonts** card at the bottom manages your imported
   `.ttf`/`.otf` faces and their stars; the full Hugging Face library is browsed

@@ -142,12 +142,13 @@ and later removed is simply not here. The commit history has the detail.
   carry paste and copy at the field's right edge, so text moves in and out
   without selecting it first.
 - **The global minimum font size is applied once** - after OCR and after
-  translation, boxes whose text would draw below it are raised to it and their
-  frames grow; that fitted box and size are saved with the stage, while a box
-  the user moved during the run stays theirs. Boxes that already fit larger stay
-  on auto-fit. Settings → Fonts → *Apply minimum font size* does the same for the
-  whole project once. It is not a permanent floor, so every box keeps the exact
-  size it was given.
+  translation, a box whose text would draw below it gets a larger **frame** so
+  its auto-fit reaches the minimum; the frame may extend past the page/image
+  rather than keep the text overflowing the box. No font size is pinned, so the
+  box can be reduced afterwards. A size you choose or a box you resize is
+  marked, and a later run leaves it alone; Settings → Fonts → *Apply minimum
+  font size* does the same for the whole project once. The setting is not a
+  permanent floor.
 - **Outline width and font size from the canvas** - the bar shown with a
   text box selected carries both: outline steps a point a tap, font size four
   points a tap, and the Properties Border width field has the same `<` `>`

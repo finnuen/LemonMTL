@@ -215,10 +215,13 @@ private fun describe(
         "${FontCatalog.label(settings.defaultFont)}. Colours, positions and sizes stay as they are."
 
     // The global minimum is a one-time action now, not a render floor: every
-    // box whose actual size is below it is raised, and its frame grows to fit.
+    // box whose actual size is below it gets a larger frame so its auto-fit
+    // reaches it, and no exact size is written. Every box is marked, so a later
+    // run will not raise a size the user reduced by hand.
     ApplyField.SIZE -> "Of the ${pluralize(count, "text box", "text boxes")} in “$project”, the " +
-        "boxes smaller than ${settings.minFontSize.toInt()} px are raised to it and their frames " +
-        "grow to fit. Text that is already large enough is untouched."
+        "boxes smaller than ${settings.minFontSize.toInt()} px get the frame they need to auto-fit " +
+        "at least that size. Nothing is pinned, so any box can still be reduced; text that is " +
+        "already large enough is untouched."
 
     ApplyField.BORDER -> "All ${pluralize(count, "text box", "text boxes")} in “$project” get a " +
         "${settings.defaultBorderWidth} px outline. Colours and sizes stay as they are."

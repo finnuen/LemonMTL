@@ -1455,10 +1455,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   its own `Typography.sizeOverride`, serialized as `minSize`: 0 means auto-fit,
   above 0 it is the exact size the layer is drawn at, and the size control also
   resizes the frame to fit it. The global `minFontSize` is **no longer a
-  render-time floor**: the renderer uses only the engine's 9 px, and after OCR
-  and after translation `TextFit.applyMinimumOnce` raises auto-fit boxes whose
-  text would draw below it once (larger auto boxes are left alone); Settings →
-  Fonts *Apply minimum font size* does the same for the whole project once.
+  render-time floor**: the renderer uses only the engine's 9 px.
+  `TextFit.applyMinimumOnce` (after OCR and translation) grows the **frame** of
+  an auto-fit box whose text would draw below it - past the page if needed -
+  and stores no size, so the text still auto-fits and can be reduced afterwards.
+  It skips a box with `minApplied`; the size control, a manual resize, and the
+  project-wide *Apply minimum font size* set that flag, so a run never re-raises
+  a size the user chose. The Apply action itself grows frames and marks every
+  box it considered. A box can therefore extend beyond the page/image rather
+  than keep the text overflowing its own frame.
   **Exact sizes never overflow:** `TextFit.ensureExactBoxes` grows a box after a
   longer translation, a wider face or a rotation, so a fixed size is always
   fitted. A manual resize is the opposite rule: it clears the exact size and

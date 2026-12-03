@@ -79,6 +79,12 @@ data class Typography(
      */
     @SerialName("minSize")
     val sizeOverride: Float = 0f,
+    /**
+     * The global minimum has been considered for this box once, or the user has
+     * chosen its size/resized it. A run skips a flagged box, so reducing a size
+     * by hand is not undone by the next minimum pass.
+     */
+    val minApplied: Boolean = false,
     val color: Long = 0xFF000000,
     val strokeColor: Long = 0xFFFFFFFF,
     val strokeWidth: Float = 0f,

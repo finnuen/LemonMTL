@@ -1753,7 +1753,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // This is the one thing a resize keeps: the font changes with
                 // the box, whatever size the box had before.
                 LayerEdits.typography(resized, setOf(layerId)) {
-                    it.copy(autoFit = true, sizeOverride = 0f)
+                    it.copy(autoFit = true, sizeOverride = 0f, minApplied = true)
                 }
             } else {
                 resized
@@ -1779,13 +1779,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Applies the global minimum font size once to every box below it.
+     * Applies the global minimum font size once to the whole project.
      *
-     * The global minimum is no longer a floor in the renderer: every box keeps
-     * the exact size it was given. This action is the one place the setting is
-     * applied - it raises each box whose actual size is below the minimum and
-     * resizes its frame to the larger text, so the result does not overflow.
-     * One undo step, and it can be pressed on a finished page.
+     * The renderer has no floor. This action resizes the frames of boxes whose
+     * text is below the minimum so their auto-fit text reaches it, and leaves
+     * the layer on auto-fit; it does not store a permanent size. A box can grow
+     * past the page rather than keep the text overflowing its own frame. Every
+     * box it looks at is marked `minApplied`, so a later run will not raise a
+     * size the user reduced by hand. One undo step.
      */
     fun applyMinSizeToProject() {
         val project = _state.value.project ?: return
@@ -1811,17 +1812,28 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 text = page.text.map { layer ->
                     if (layer.translation.ifBlank { layer.source }.isBlank()) return@map layer
                     val actual = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
-                    if (actual >= target - 0.05f) return@map layer
-                    val box = TextFit.boxForSize(app, page, layer, maxOf(target, 10f), fonts, defaults)
+                    if (actual >= target - 0.05f) {
+                        return@map layer.copy(typography = layer.typography.copy(minApplied = true))
+                    }
                     raised++
+                    val box = TextFit.boxForSize(
+                        app,
+                        page,
+                        layer,
+                        maxOf(target, 10f),
+                        fonts,
+                        defaults,
+                        clampToPage = false,
+                    )
+                    val typography = layer.typography.copy(
+                        autoFit = true,
+                        sizeOverride = 0f,
+                        minApplied = true,
+                    )
                     if (box == null) {
-                        layer.copy(typography = layer.typography.copy(autoFit = true, sizeOverride = target))
+                        layer.copy(typography = typography)
                     } else {
-                        layer.copy(
-                            box = box,
-                            autoFrame = false,
-                            typography = layer.typography.copy(autoFit = true, sizeOverride = target),
-                        )
+                        layer.copy(box = box, autoFrame = false, typography = typography)
                     }
                 },
             )
@@ -1834,7 +1846,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         mutateProject { it.copy(pages = pages) }
         _state.value = _state.value.copy(
-            message = "Raised ${pluralize(raised, "text box", "text boxes")} to ${target.toInt()} px",
+            message = "Raised ${pluralize(raised, "text box", "text boxes")} to at least ${target.toInt()} px",
         )
     }
 
@@ -1962,7 +1974,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (layer.id !in ids) {
                         layer
                     } else {
-                        val typography = layer.typography.copy(autoFit = true, sizeOverride = exact)
+                        val typography = layer.typography.copy(
+                            autoFit = true,
+                            sizeOverride = exact,
+                            minApplied = true,
+                        )
                         val box = boxes[layer.id]
                         if (box == null) {
                             layer.copy(typography = typography)
@@ -2016,7 +2032,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             currentPage.copy(
                 text = currentPage.text.map { layer ->
                     val exact = sizes[layer.id] ?: return@map layer
-                    val typography = layer.typography.copy(autoFit = true, sizeOverride = exact)
+                    val typography = layer.typography.copy(
+                        autoFit = true,
+                        sizeOverride = exact,
+                        minApplied = true,
+                    )
                     val box = boxes[layer.id]
                     if (box == null) {
                         layer.copy(typography = typography)
