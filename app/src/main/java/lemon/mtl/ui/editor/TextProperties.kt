@@ -25,6 +25,7 @@ import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.FontPicker
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.StepButton
+import lemon.mtl.ui.components.formatNumber
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
@@ -44,10 +45,14 @@ import lemon.mtl.vm.LemonViewModel
 fun TextProperties(
     vm: LemonViewModel,
     primary: TextLayer,
+    /** The size the box is drawn at when its own floor is 0 (auto). */
+    effectiveSize: Float = 0f,
     favorites: Set<String> = emptySet(),
 ) {
     val colors = LocalLemon.current
     val typography = primary.typography
+    val shownMinSize = if (typography.minSize > 0f) typography.minSize else effectiveSize
+    val minLabel = if (shownMinSize <= 0f) "Auto" else formatNumber(shownMinSize, 1)
 
     FieldLabel("Font")
     Spacer(Modifier.height(3.dp))
@@ -74,7 +79,7 @@ fun TextProperties(
     Spacer(Modifier.height(3.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         DropdownField(
-            value = if (typography.minSize <= 0f) "Auto" else typography.minSize.toInt().toString(),
+            value = minLabel,
             options = listOf(0f to "Auto") + SIZE_STEPS.map { it to it.toInt().toString() },
             modifier = Modifier.weight(1f),
             onSelect = { size ->
@@ -88,8 +93,10 @@ fun TextProperties(
         Box(Modifier.width(84.dp)) {
             NumberField(
                 value = typography.minSize,
+                displayValue = shownMinSize,
                 min = 0f,
                 max = 300f,
+                decimals = 1,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = "Auto",
                 onCommit = { size ->

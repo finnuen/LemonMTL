@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import lemon.mtl.domain.FontSteps
 import lemon.mtl.model.Typography
 import lemon.mtl.ui.components.ColorRow
 import lemon.mtl.ui.components.NumberField
@@ -247,12 +248,20 @@ fun BrushBar(
 /**
  * The bottom bar while Select has a textbox selected: it replaces the tool
  * row, keeping the zoom control on the right. Two step groups - outline width
- * (1 point a tap) then the box's minimum font size (4 px a tap, 0 follows
- * the global floor) - each `[<] [number] [>]`; the fields take typed values.
+ * (1 point a tap) then the box's font size (4 points a tap) - each
+ * `[<] [number] [>]`; the fields take typed values.
+ *
+ * The number shows the size the box is drawn at, not a 0 that hides it. A
+ * per-box floor of 0 means auto, so the field falls back to [effectiveSize];
+ * typing 0 clears the floor again, and the text returns to that size. The
+ * display keeps a decimal (a resized box may be drawn at 25.5) while a step
+ * lands on a whole number (see [FontSteps]).
  */
 @Composable
 fun TextSizeBar(
     typography: Typography,
+    /** The size the box is drawn at when [Typography.minSize] is 0 (auto). */
+    effectiveSize: Float,
     onStroke: (Float) -> Unit,
     onMinSize: (Float) -> Unit,
     viewport: CanvasViewport,
@@ -261,6 +270,7 @@ fun TextSizeBar(
     val colors = LocalLemon.current
     val outline = typography.strokeWidth
     val minSize = typography.minSize
+    val shownMinSize = if (minSize > 0f) minSize else effectiveSize
 
     Row(
         modifier
@@ -307,13 +317,15 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onMinSize((minSize - 4f).coerceIn(0f, 300f)) }
+            ) { onMinSize(FontSteps.down(shownMinSize)) }
             NumberField(
                 value = minSize,
+                displayValue = shownMinSize,
                 onCommit = { value -> onMinSize(value.coerceIn(0f, 300f)) },
                 modifier = Modifier.width(54.dp),
                 min = 0f,
                 max = 300f,
+                decimals = 1,
                 placeholder = "Auto",
             )
             StepButton(
@@ -321,7 +333,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onMinSize((minSize + 4f).coerceIn(0f, 300f)) }
+            ) { onMinSize(FontSteps.up(shownMinSize)) }
         }
 
         Spacer(Modifier.width(10.dp))

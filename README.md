@@ -60,7 +60,8 @@ per-layer font, colour, outline, alignment and writing direction.
   already-selected box to edit its translation on the page, while a double tap
   on an unselected box only zooms around the finger and leaves it unselected.
   Selecting a box also swaps the bottom tool row for a size bar — outline
-  width (1 point a tap) and minimum font size (2 px a tap, 0 = Auto) —
+  width (1 point a tap) and minimum font size (4 points a tap; the field shows
+  the size the box is drawn at, and 0 clears the floor back to Auto) —
   with the zoom control kept at the right. The
   canvas zooms the box above the chat-style input that sits on the keyboard;
   Done is at the right of the field, Enter starts a new row, and the view
@@ -71,9 +72,10 @@ per-layer font, colour, outline, alignment and writing direction.
   Rotation is free, with soft snap points at 0, 90, 180 and 270 degrees.
   Double-tap empty canvas to zoom in around the finger; long-press a box for
   Select / Hide / Delete (Select adds the box to the current selection, so two
-  long-presses can select several, and any drag cancels the hold); a swipe in
-  from the left edge opens the pages drawer,
-  and one from the right edge opens Properties. The toolbar is at the
+  long-presses can select several, and any drag cancels the hold); while
+  Select or Text is in hand, a swipe in from the left edge opens the pages
+  drawer and one from the right edge opens Properties — a brush, eraser,
+  remove or picker keeps the edge for the page instead. The toolbar is at the
   bottom, next to the zoom control; the paint tools add a size strip above it,
   and the brush and the eyedropper add the colour row — the eraser and the
   remove brush take no colour. Holding the eyedropper on the page shows a
@@ -123,7 +125,8 @@ per-layer font, colour, outline, alignment and writing direction.
   tick, and **Select all** / **Deselect all** handles the whole list in one tap.
   A live preview of the selected box — with the text box frame drawn around it —
   sits above *Source text*. The type block is
-  dense: font, colour, minimum font size (Auto, preset or typed), alignment
+  dense: font, colour, minimum font size (the size it is drawn at, Auto, a
+  preset or typed), alignment
   beside direction, rotation with Reset beside the border width, then the border
   colour, source and translation. The source and translation fields carry paste
   and copy icons inside their right edge. Both colour rows show the same recent

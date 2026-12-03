@@ -47,6 +47,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import lemon.mtl.domain.pluralize
 import lemon.mtl.domain.textBoxLabel
+import lemon.mtl.model.TextDefaults
+import lemon.mtl.render.PageRenderer
 import lemon.mtl.ui.components.CommitTextField
 import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.NoOverscroll
@@ -73,6 +75,7 @@ fun PropertiesSheet(
     vm: LemonViewModel,
     state: UiState,
     fontStack: List<String>,
+    textDefaults: TextDefaults = TextDefaults(),
     favorites: Set<String> = emptySet(),
     onDismiss: () -> Unit,
 ) {
@@ -89,6 +92,16 @@ fun PropertiesSheet(
     val selected = state.selectedLayers
     val primary = selected.firstOrNull()
     val layers = page?.text.orEmpty()
+    // What the box is drawn at when no per-box floor is set; the size fields
+    // show this instead of a 0 that tells the user nothing.
+    val context = LocalContext.current
+    val effectiveFontSize = remember(page, primary, fontStack, textDefaults) {
+        if (page != null && primary != null) {
+            PageRenderer.fittedFontSize(context, page, primary, fontStack, textDefaults)
+        } else {
+            0f
+        }
+    }
     var textExpanded by remember { mutableStateOf(true) }
     /** Which layers the header's trash is about to delete, or null when idle. */
     var deletingLayers by remember { mutableStateOf<Set<String>?>(null) }
@@ -152,6 +165,7 @@ fun PropertiesSheet(
                     TextProperties(
                         vm = vm,
                         primary = primary,
+                        effectiveSize = effectiveFontSize,
                         favorites = favorites,
                     )
                     Spacer(Modifier.height(8.dp))

@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -34,15 +35,26 @@ fun NumberField(
     max: Float = 1000f,
     decimals: Int = 0,
     placeholder: String = "",
+    /**
+     * What to show while the field is not being edited. Defaults to [value];
+     * a derived readout (a minimum size of 0 meaning "auto", whose real size
+     * is the auto-fit result) passes the number to show here, while [value]
+     * stays the stored one. Focusing shows [value], so a derived display can
+     * never be written back as a real setting by leaving the field.
+     */
+    displayValue: Float = value,
 ) {
-    var text by remember { mutableStateOf(formatNumber(value, decimals)) }
+    var text by remember { mutableStateOf(formatNumber(displayValue, decimals)) }
     var focused by remember { mutableStateOf(false) }
     /** Last value this field sent, so an outside change can win without a fight. */
     var lastSent by remember { mutableFloatStateOf(value) }
     val focusManager = LocalFocusManager.current
 
-    LaunchedEffect(value, focused) {
-        if (!focused || value != lastSent) {
+    LaunchedEffect(value, displayValue, focused) {
+        if (!focused) {
+            text = formatNumber(displayValue, decimals)
+            lastSent = value
+        } else if (value != lastSent) {
             text = formatNumber(value, decimals)
             lastSent = value
         }
@@ -90,6 +102,11 @@ fun NumberField(
         onFocusChanged = { isFocused ->
             if (isFocused) {
                 focused = true
+                // Editing starts from the stored value, not the derived
+                // readout: 0 (auto) must be visible so that leaving the field
+                // does not turn the shown auto-fit size into a real floor.
+                text = formatNumber(value, decimals)
+                lastSent = value
             } else if (focused) {
                 focused = false
                 commit()
@@ -167,9 +184,14 @@ fun HexColorField(
     )
 }
 
-internal fun formatNumber(value: Float, decimals: Int): String =
-    if (decimals == 0) value.roundToInt().toString()
-    else value.toString().trimEnd('0').trimEnd('.')
+internal fun formatNumber(value: Float, decimals: Int): String {
+    if (decimals == 0) return value.roundToInt().toString()
+    // Round to the shown precision; a fitted size is a binary-search result
+    // like 25.530273, and printing all of it in a 54 dp field is noise.
+    val factor = 10f.pow(decimals)
+    val rounded = (value * factor).roundToInt() / factor
+    return rounded.toString().trimEnd('0').trimEnd('.')
+}
 
 internal fun formatHex(color: Long): String =
     String.format(java.util.Locale.US, "#%06X", color and 0xFFFFFF)

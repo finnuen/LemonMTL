@@ -375,17 +375,19 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         Mode.STROKE -> {
                             val point = viewport.toPage(change.position)
                             interaction.brushAt = change.position
-                            // One circle per minimum step, not per move event: a
-                            // long stroke made thousands of overlapping boxes,
-                            // all drawn and written on release. A third of the
-                            // radius still overlaps enough to look solid.
+                            // Every move adds a dab, however small. The old
+                            // rule waited for a third of the brush radius,
+                            // which left a dead zone: a short drag painted
+                            // nothing until the finger had gone far enough.
+                            // The guard only drops an event that repeats the
+                            // last centre exactly, so a fast screen still
+                            // cannot add the same box twice in a frame.
                             val last = interaction.strokeBoxes.lastOrNull()?.first
-                            val radius = host.brushSize / 2f
                             val far = last == null ||
                                 kotlin.math.hypot(
                                     point.x - last.centerX,
                                     point.y - last.centerY,
-                                ) >= radius * 0.3f
+                                ) > 0.05f
                             if (far) {
                                 interaction.strokeBoxes = interaction.strokeBoxes + boxAt(point, host.brushSize)
                             }

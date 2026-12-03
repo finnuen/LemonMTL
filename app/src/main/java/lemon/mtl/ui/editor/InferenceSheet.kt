@@ -20,10 +20,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -37,7 +37,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import lemon.mtl.ai.ModelChoice
 import lemon.mtl.ai.StageModels
 import lemon.mtl.model.Languages
@@ -391,6 +398,26 @@ fun InferenceSheet(
     }
 }
 
+/**
+ * Pins a menu's bottom edge to the anchor's top edge, so it opens upward even
+ * when there is room below. The stage rows sit in a bottom sheet, where every
+ * model list belongs above its arrow.
+ */
+private object DropUpPosition : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+        val x = (anchorBounds.right - popupContentSize.width).coerceIn(0, maxX)
+        val maxY = (windowSize.height - popupContentSize.height).coerceAtLeast(0)
+        val y = (anchorBounds.top - popupContentSize.height).coerceIn(0, maxY)
+        return IntOffset(x, y)
+    }
+}
+
 @Composable
 private fun StageOption(
     number: Int,
@@ -432,7 +459,14 @@ private fun StageOption(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(label, style = LemonType.body, color = labelColor)
-            Text(detail, style = LemonType.tiny, color = colors.mutedForeground)
+            Text(
+                detail,
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+                // Leave a little air before the tick: a long description used
+                // to end hard against it and read as if it were underlined.
+                modifier = Modifier.padding(end = 8.dp),
+            )
         }
         if (selected && enabled) {
             Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
@@ -487,40 +521,54 @@ private fun StageRunControl(
             ) {
                 Text("\u25BC", style = LemonType.tiny, color = colors.foreground)
             }
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                modifier = Modifier
-                    .background(colors.popover)
-                    .widthIn(min = 190.dp),
-            ) {
-                models.forEach { choice ->
-                    val selected = choice.id == selectedId
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                choice.name,
-                                style = LemonType.body,
-                                color = if (selected) colors.primary else colors.foreground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailingIcon = {
-                            if (selected) {
-                                Icon(
-                                    Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(15.dp),
+            if (open) {
+                // A drop-up, always: the sheet sits at the bottom of the
+                // window, and Compose's DropdownMenu flipped per row — the
+                // second row had enough space below it and opened downward
+                // while the rest opened upward. The popup's bottom edge is
+                // pinned to the arrow's top edge instead.
+                Popup(
+                    popupPositionProvider = DropUpPosition,
+                    onDismissRequest = { open = false },
+                    properties = PopupProperties(focusable = true),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.popover,
+                        shadowElevation = 8.dp,
+                        modifier = Modifier.widthIn(min = 190.dp),
+                    ) {
+                        Column {
+                            models.forEach { choice ->
+                                val selected = choice.id == selectedId
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            choice.name,
+                                            style = LemonType.body,
+                                            color = if (selected) colors.primary else colors.foreground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        if (selected) {
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = colors.primary,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        open = false
+                                        onPick(choice)
+                                    },
                                 )
                             }
-                        },
-                        onClick = {
-                            open = false
-                            onPick(choice)
-                        },
-                    )
+                        }
+                    }
                 }
             }
         }

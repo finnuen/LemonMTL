@@ -63,6 +63,7 @@ import kotlinx.coroutines.withContext
 import lemon.mtl.domain.RunScope
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
+import lemon.mtl.render.PageRenderer
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.editor.canvas.CanvasViewport
@@ -361,7 +362,14 @@ fun EditorScreen(
 
                 // The drawer can be pulled in from the left edge and the
                 // Properties sheet from the right, as side bars are.
-                if (editingId == null) {
+                // A brush, eraser, remove or picker press takes the canvas
+                // wherever it lands - including the 16 dp edge strip - so the
+                // swipe is off for those tools: it used to eat the first
+                // stroke and open a sidebar instead. The title bar still has
+                // both entry points.
+                val dragTool = state.tool == Tool.BRUSH || state.tool == Tool.ERASER ||
+                    state.tool == Tool.REMOVE || state.tool == Tool.PICKER
+                if (editingId == null && !dragTool) {
                     EdgeSwipe(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
@@ -467,8 +475,27 @@ fun EditorScreen(
                 // A selected textbox swaps the tool row for a size bar; the
                 // zoom control stays on the right either way.
                 if (state.tool == Tool.SELECT && state.selectedLayers.isNotEmpty()) {
+                    val sizeLayer = state.selectedLayers.first()
+                    val sizePage = state.page
+                    // The size bar shows what the box is drawn at; with no
+                    // per-box floor that is the auto-fit result, which may be
+                    // fractional. Computed only when the selection changes.
+                    val effectiveFontSize = remember(sizePage, sizeLayer, settings.fontStack, textDefaults) {
+                        if (sizePage != null) {
+                            PageRenderer.fittedFontSize(
+                                context,
+                                sizePage,
+                                sizeLayer,
+                                settings.fontStack,
+                                textDefaults,
+                            )
+                        } else {
+                            sizeLayer.typography.size
+                        }
+                    }
                     TextSizeBar(
-                        typography = state.selectedLayers.first().typography,
+                        typography = sizeLayer.typography,
+                        effectiveSize = effectiveFontSize,
                         onStroke = { stroke ->
                             vm.updateTypography { it.copy(strokeWidth = stroke) }
                         },
@@ -493,6 +520,7 @@ fun EditorScreen(
             vm = vm,
             state = state,
             fontStack = settings.fontStack,
+            textDefaults = textDefaults,
             favorites = settings.favoriteFonts,
             onDismiss = { showProperties = false },
         )

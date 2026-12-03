@@ -30,6 +30,8 @@ and later removed is simply not here. The commit history has the detail.
   `[▼ | Run]` split lists the models already downloaded for that stage (the
   current one too), so switching between them no longer means a trip to
   Settings.
+- **Model lists open upward** - a stage's arrow lists its downloaded models
+  above the row; Masking used to be the one that opened downward.
 - **Download all models** - one button under Settings → Pipeline → Downloads
   fetches every size of every stage, with the remaining size on the label.
 - **The download button says what is there** - when the selected models are
@@ -83,6 +85,15 @@ and later removed is simply not here. The commit history has the detail.
   frame for Latin in a vertical box.
 - **Brush, eraser and remove** - a loupe above the finger shows the brush at
   magnification; only the release paints.
+- **The brush paints from the first pixel** - every move adds a dab; the old
+  radius-sized step left a short drag doing nothing until the finger had gone
+  far enough.
+- **Edge swipes leave painting tools alone** - the left and right edge strips
+  open the drawer and Properties only with Select or Text, so a brush stroke
+  near the margin cannot open a sidebar.
+- **The minimum font size shows the drawn size** - an auto-fit box reads its
+  actual size (`25.5` stays `25.5`) instead of `0`, typing `0` clears the floor
+  again, and a step lands on a whole number (`25.5` -> `30`).
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
