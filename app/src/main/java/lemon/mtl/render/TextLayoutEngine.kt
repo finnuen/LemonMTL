@@ -146,10 +146,9 @@ object TextLayoutEngine {
     /**
      * Chooses the largest size that fits [text] into [frame]. When even the
      * minimum does not fit the result is flagged rather than shrunk further,
-     * matching koharu's readability floor.
-     *
-     * [minFontSizeFloor] raises that floor (0 keeps [MIN_FONT_SIZE]); it only
-     * affects auto-fitting, so a deliberately fixed size is never changed.
+     * matching koharu's readability floor of [MIN_FONT_SIZE]. The global
+     * minimum font size is not applied here: it is a one-time action, so a
+     * box's own size is the only thing above the engine floor.
      */
     fun layout(
         text: String,
@@ -157,15 +156,10 @@ object TextLayoutEngine {
         typography: Typography,
         paint: Paint,
         vertical: Boolean,
-        minFontSizeFloor: Float = 0f,
     ): TextLayout {
         val availableWidth = frame.width.coerceAtLeast(1f)
         val availableHeight = frame.height.coerceAtLeast(1f)
-        val floor = if (minFontSizeFloor > 0f) {
-            minFontSizeFloor.coerceIn(MIN_FONT_SIZE, MAX_FONT_SIZE)
-        } else {
-            MIN_FONT_SIZE
-        }
+        val floor = MIN_FONT_SIZE
         val maxSize = if (typography.autoFit) {
             (if (vertical) availableHeight else availableWidth).coerceIn(floor, MAX_FONT_SIZE)
         } else {

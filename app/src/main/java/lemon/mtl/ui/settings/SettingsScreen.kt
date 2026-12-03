@@ -530,8 +530,9 @@ fun SettingsScreen(
                         FieldLabel("Minimum font size")
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "Auto-fit never shrinks below this. 0 uses the built-in 9 px floor; " +
-                                "raise it when auto-fit picks text that is too small to read.",
+                            "The size the Apply minimum font size action raises boxes to. It is " +
+                                "applied once, not a floor on every layout; 0 leaves the built-in " +
+                                "9 px engine floor.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )

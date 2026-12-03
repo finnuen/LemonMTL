@@ -6,9 +6,9 @@ package lemon.mtl.model
  * ink. It is a *default*, not a lock: every layer's colour, border colour and
  * width stay editable in Properties.
  *
- * [minFontSize] is separate: it is a readability floor for auto-fitting, applies
- * to every layer, and stays active whatever the toggle says. Zero means the
- * engine's built-in 9 px floor.
+ * [minFontSize] is separate: it is the value Settings → Fonts applies once to
+ * a project (the *Apply minimum font size* action). It is not a render-time
+ * floor, so a box's own size is never overridden by it.
  */
 data class TextDefaults(
     val enabled: Boolean = true,

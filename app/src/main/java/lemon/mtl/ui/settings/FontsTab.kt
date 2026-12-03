@@ -214,11 +214,11 @@ private fun describe(
     ApplyField.FONT -> "All ${pluralize(count, "text box", "text boxes")} in “$project” move to " +
         "${FontCatalog.label(settings.defaultFont)}. Colours, positions and sizes stay as they are."
 
-    // Not "every box becomes this size": auto-fit boxes are already floored when
-    // they lay out, so only a fixed size below the minimum is raised.
+    // The global minimum is a one-time action now, not a render floor: every
+    // box whose actual size is below it is raised, and its frame grows to fit.
     ApplyField.SIZE -> "Of the ${pluralize(count, "text box", "text boxes")} in “$project”, the " +
-        "fixed sizes below ${settings.minFontSize.toInt()} px are raised to it. Boxes on auto-fit " +
-        "already respect this minimum, and text that is large enough is untouched."
+        "boxes smaller than ${settings.minFontSize.toInt()} px are raised to it and their frames " +
+        "grow to fit. Text that is already large enough is untouched."
 
     ApplyField.BORDER -> "All ${pluralize(count, "text box", "text boxes")} in “$project” get a " +
         "${settings.defaultBorderWidth} px outline. Colours and sizes stay as they are."

@@ -19,8 +19,8 @@ import lemon.mtl.model.Typography
  * Draws a page the way koharu composes it: artwork, then the cleanup overlay,
  * then each text layer fitted into its balloon or its own frame.
  *
- * [TextDefaults] carries the readability floor for auto-fit; the colour and
- * border in it seed new layers and never override an existing one.
+ * [TextDefaults] seeds new layers and is passed down for compatibility; the
+ * renderer applies no global size floor, so a box keeps its own exact size.
  */
 object PageRenderer {
 
@@ -140,13 +140,19 @@ object PageRenderer {
             typeface = FontProvider.forLayer(context, typography.font, fontStack, text)
             color = typography.color.toInt()
         }
+        // An exact per-box size is drawn at that size; the size control has
+        // already resized the frame to fit it. 0 keeps auto-fit.
+        val layoutTypography = if (typography.autoFit && typography.sizeOverride > 0f) {
+            typography.copy(autoFit = false, size = typography.sizeOverride)
+        } else {
+            typography
+        }
         val layout = TextLayoutEngine.layout(
             text,
             layoutFrame,
-            typography,
+            layoutTypography,
             paint,
             vertical = vertical && !rotateLatin,
-            minFontSizeFloor = maxOf(defaults.minFontSize, typography.minSize),
         )
         // The fitting search leaves the paint at the last size it tried, which
         // may be one that did not fit; draw at the chosen size.
@@ -168,6 +174,9 @@ object PageRenderer {
         defaults: TextDefaults,
     ): Float {
         if (!layer.typography.autoFit) return layer.typography.size
+        // An exact per-box size is the answer whether or not the text is
+        // blank; only a box left on auto-fit needs the layout search.
+        if (layer.typography.sizeOverride > 0f) return layer.typography.sizeOverride
         val text = layer.translation.ifBlank { layer.source }
         if (text.isBlank()) return layer.typography.size
         return prepare(context, layer, frameFor(layer, page), text, fontStack, defaults)
@@ -192,8 +201,8 @@ object PageRenderer {
         val rotateLatin = prepared.rotateLatin
 
         // Colours are per layer; the app defaults only seed new text, so a
-        // layer edited in Properties keeps what the user chose. The readability
-        // floor is the one thing that applies to every layer.
+        // layer edited in Properties keeps what the user chose. There is no
+        // global size override here any more.
         val fillColor = typography.color
         val borderColor = typography.strokeColor
         val borderWidth = typography.strokeWidth

@@ -1758,13 +1758,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Raises every **fixed** size below the minimum to it.
+     * Applies the global minimum font size once to every box below it.
      *
-     * Not a size for all text: auto-fit boxes are already floored when they are
-     * laid out (`TextLayoutEngine`'s `minFontSizeFloor`), so the only boxes this
-     * can help are the ones whose size was set by hand and left too small. Text
-     * at or above the minimum is untouched, which is why it can be pressed on a
-     * finished page.
+     * The global minimum is no longer a floor in the renderer: every box keeps
+     * the exact size it was given. This action is the one place the setting is
+     * applied - it raises each box whose actual size is below the minimum and
+     * resizes its frame to the larger text, so the result does not overflow.
+     * One undo step, and it can be pressed on a finished page.
      */
     fun applyMinSizeToProject() {
         val project = _state.value.project ?: return
@@ -1780,20 +1780,40 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        val tooSmall = project.pages.sumOf { page ->
-            page.text.count { !it.typography.autoFit && it.typography.size < floor }
+        val app = getApplication<Application>()
+        val fonts = settings.fonts()
+        val defaults = settings.textDefaults()
+        val target = maxOf(floor, 9f)
+        var raised = 0
+        val pages = project.pages.map { page ->
+            page.copy(
+                text = page.text.map { layer ->
+                    if (layer.translation.ifBlank { layer.source }.isBlank()) return@map layer
+                    val actual = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
+                    if (actual >= target - 0.05f) return@map layer
+                    val box = boxForFontSize(app, page, layer, maxOf(target, 10f), fonts, defaults)
+                    raised++
+                    if (box == null) {
+                        layer.copy(typography = layer.typography.copy(autoFit = true, sizeOverride = target))
+                    } else {
+                        layer.copy(
+                            box = box,
+                            autoFrame = false,
+                            typography = layer.typography.copy(autoFit = true, sizeOverride = target),
+                        )
+                    }
+                },
+            )
         }
-        if (tooSmall == 0) {
+        if (raised == 0) {
             _state.value = _state.value.copy(
-                message = "No fixed size is below the ${floor.toInt()} px minimum.",
+                message = "No size is below the ${floor.toInt()} px minimum.",
             )
             return
         }
-        rewriteTypography {
-            if (!it.autoFit && it.size < floor) it.copy(size = floor) else it
-        }
+        mutateProject { it.copy(pages = pages) }
         _state.value = _state.value.copy(
-            message = "Raised ${pluralize(tooSmall, "text box", "text boxes")} to ${floor.toInt()} px",
+            message = "Raised ${pluralize(raised, "text box", "text boxes")} to ${target.toInt()} px",
         )
     }
 
@@ -1861,34 +1881,37 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Sets the selected boxes' minimum font size and resizes each box to the
-     * size that draws at that font size.
+     * Sets the selected boxes' actual font size and resizes each box to fit it.
      *
-     * A floor alone only raises: auto-fit still picks the largest size the old
-     * box allows, so raising the floor overflowed the text and lowering it did
-     * nothing until the box was resized by hand. Both directions now scale the
-     * frame - up or down - until its natural fit is at or under the target, so
-     * the lettering reaches the requested size and the box follows it. 0
-     * returns to auto and leaves the frame alone.
+     * 0 returns to auto-fit and leaves the frame alone. Above 0 the size is
+     * exact: the frame is scaled up or down until the text at that size fits
+     * it, so the box follows the font instead of the font overflowing the box.
+     * The global minimum is not applied here - Settings -> Fonts has a one-time
+     * action for that - and the engine's 9 px readability floor is the only
+     * absolute minimum.
      */
-    fun setMinFontSize(minSize: Float) {
+    fun setFontSize(size: Float) {
         val ids = _state.value.selectedTexts
         val page = _state.value.page ?: return
         if (ids.isEmpty()) return
-        val floor = minSize.coerceIn(0f, 300f)
+        val requested = size.coerceIn(0f, 300f)
+        // 1-8 cannot be drawn; the engine would clamp them to 9, so store the
+        // size that is actually drawn.
+        val exact = if (requested > 0f) maxOf(requested, 9f) else 0f
         val app = getApplication<Application>()
         val fonts = settings.fonts()
         val defaults = settings.textDefaults()
-        // Below the engine's 9 px the text cannot get smaller; the box must not
-        // chase a size the renderer will refuse.
-        val target = maxOf(floor, defaults.minFontSize, 9f)
         val boxes = HashMap<String, Box>()
-        if (floor > 0f) {
+        if (exact > 0f) {
+            // A 9 px box target would be met by the engine floor even in a box
+            // too small to draw it; aim a little higher so the box really fits.
+            val boxTarget = maxOf(exact, 10f)
             for (layer in page.text) {
                 if (layer.id !in ids) continue
                 val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
-                if (kotlin.math.abs(target - current) < 0.2f) continue
-                boxForFontSize(app, page, layer, target, fonts, defaults)?.let { boxes[layer.id] = it }
+                if (kotlin.math.abs(exact - current) < 0.2f) continue
+                boxForFontSize(app, page, layer, boxTarget, fonts, defaults)
+                    ?.let { boxes[layer.id] = it }
             }
         }
         val now = System.currentTimeMillis()
@@ -1900,7 +1923,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (layer.id !in ids) {
                         layer
                     } else {
-                        val typography = layer.typography.copy(autoFit = true, minSize = floor)
+                        val typography = layer.typography.copy(autoFit = true, sizeOverride = exact)
                         val box = boxes[layer.id]
                         if (box == null) {
                             layer.copy(typography = typography)
@@ -1915,16 +1938,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * The frame whose natural auto-fit is at or just under [target] for [layer].
+     * The smallest frame whose natural auto-fit reaches [target] for [layer].
      *
      * The frame is scaled about its centre, keeping its shape and a balloon's
-     * inner rectangle. The search covers shrinking and growing: the largest
-     * frame under the target is the last one whose natural fit is still small
-     * enough, and the new floor then draws at exactly the target. A binary
-     * search handles the line-break jumps a single ratio would overshoot, and
-     * the page bounds cap how far a box can grow. The probe clears the old
-     * floor so the natural fit can be measured on both sides of it. Returns
-     * null when there is no text, or when the box would barely change.
+     * inner rectangle, and the search covers shrinking and growing. "Smallest
+     * frame that fits the size" is the point: the exact per-box size can then
+     * be drawn without overflowing. A binary search handles the line-break
+     * jumps a single ratio would overshoot, and the page bounds cap how far a
+     * box can grow. The probe clears the exact size so the natural fit is
+     * measured. Returns null when there is no text, or the frame would barely
+     * change.
      */
     private fun boxForFontSize(
         context: android.content.Context,
@@ -1960,25 +1983,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val probe = layer.copy(
                 box = frameAt(scale),
                 autoFrame = false,
-                typography = layer.typography.copy(autoFit = true, minSize = 0f),
+                typography = layer.typography.copy(autoFit = true, sizeOverride = 0f),
             )
             return PageRenderer.fittedFontSize(context, page, probe, fonts, defaults)
         }
-        val result = if (naturalFit(maxScale) <= target + 0.05f) {
-            // The page cannot hold a box large enough for this size; give it
-            // the largest frame there is and let the floor be the last word.
+        val result = if (naturalFit(maxScale) < target) {
+            // The page cannot hold a box large enough for this size; the exact
+            // size is the last word and the text overflows the largest frame.
             frameAt(maxScale)
         } else {
             var low = 0.02f
             var high = maxScale
-            var best = low
+            var best = high
             repeat(12) {
                 val mid = (low + high) / 2f
-                if (naturalFit(mid) <= target + 0.05f) {
+                if (naturalFit(mid) >= target) {
                     best = mid
-                    low = mid
-                } else {
                     high = mid
+                } else {
+                    low = mid
                 }
             }
             frameAt(best)

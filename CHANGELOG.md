@@ -91,11 +91,11 @@ and later removed is simply not here. The commit history has the detail.
 - **Edge swipes leave painting tools alone** - the left and right edge strips
   open the drawer and Properties only with Select or Text, so a brush stroke
   near the margin cannot open a sidebar.
-- **Changing the minimum font size resizes the box** - the floor still raises
-  the text, but changing it now scales the frame up or down to the size that
-  draws at that font size, so the lettering reaches the requested size without
-  overflowing and a smaller value no longer needs a grip drag. The readout in
-  the selection bar follows the drawn size in real time, decimals included.
+- **Font size, and the box follows it** - the size control stores an actual
+  size; changing it grows or shrinks the box to fit the lettering, so a larger
+  value no longer overflows the frame and a smaller one no longer needs a grip
+  drag. 0 returns to auto-fit. The readout follows the drawn size in real time,
+  decimals included.
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
@@ -138,15 +138,14 @@ and later removed is simply not here. The commit history has the detail.
 - **Copy and paste inside both text fields** - source and translation each
   carry paste and copy at the field's right edge, so text moves in and out
   without selecting it first.
-- **Minimum font size, not a fixed size** - the text still auto-fits its box;
-  the control now sets the smallest size it may use. 0 follows the global
-  minimum, entering 30 keeps it reading at 30 or more, and legacy fixed sizes
-  stay as they are until edited.
-- **Outline width and minimum size from the canvas** - the bar shown with a
-  text box selected carries both: outline steps a point a tap, minimum font
-  size four points a tap, and the Properties Border width field has the same
-  `<` `>` pair. The *Fit to balloon* and *Sound effect* chips are gone; a box
-  keeps the frame it was drawn on.
+- **The global minimum font size is applied once** - Settings → Fonts →
+  *Apply minimum font size* raises boxes below it and grows their frames; it is
+  not a permanent floor, so every box keeps the exact size it was given.
+- **Outline width and font size from the canvas** - the bar shown with a
+  text box selected carries both: outline steps a point a tap, font size four
+  points a tap, and the Properties Border width field has the same `<` `>`
+  pair. The *Fit to balloon* and *Sound effect* chips are gone; a box keeps
+  the frame it was drawn on.
 - **The editor fits the box to 50 % of the canvas** - no 250 % ceiling, and the
   box is shown at a readable share even when it is tiny, with room around it.
 - **Gestures are written down** - the About tab lists them: double tap to edit,

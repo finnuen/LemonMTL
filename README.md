@@ -60,9 +60,9 @@ per-layer font, colour, outline, alignment and writing direction.
   already-selected box to edit its translation on the page, while a double tap
   on an unselected box only zooms around the finger and leaves it unselected.
   Selecting a box also swaps the bottom tool row for a size bar — outline
-  width (1 point a tap) and minimum font size (4 points a tap; the field shows
-  the size the box is drawn at, changing it resizes the box up or down to fit
-  that size, and 0 clears the floor back to Auto) —
+  width (1 point a tap) and font size (4 points a tap; the field shows the
+  actual size, changing it resizes the box up or down to fit that size, and 0
+  returns to Auto) —
   with the zoom control kept at the right. The
   canvas zooms the box above the chat-style input that sits on the keyboard;
   Done is at the right of the field, Enter starts a new row, and the view
@@ -126,7 +126,7 @@ per-layer font, colour, outline, alignment and writing direction.
   tick, and **Select all** / **Deselect all** handles the whole list in one tap.
   A live preview of the selected box — with the text box frame drawn around it —
   sits above *Source text*. The type block is
-  dense: font, colour, minimum font size (the size it is drawn at; changing it
+  dense: font, colour, font size (the actual size it is drawn at; changing it
   resizes the box to match, Auto, a preset or typed), alignment
   beside direction, rotation with Reset beside the border width, then the border
   colour, source and translation. The source and translation fields carry paste
@@ -148,8 +148,10 @@ per-layer font, colour, outline, alignment and writing direction.
   more cores, detection may briefly open four runners (eight threads) to run the
   page's passes in parallel; OCR and inpainting keep the chosen count.
 - **Settings → Fonts**: default colour, border and width for new text - including
-  layers detection creates - and a minimum font size for auto-fit (Auto, or
-  10-96 px). The defaults are a starting point; any layer can change them in
+  layers detection creates - and a minimum font size (Auto, or 10-96 px) that
+  *Apply minimum font size* raises smaller boxes to once, growing their frames.
+  It is not a permanent floor. The defaults are a starting point; any layer can
+  change them in
   Properties. The **Custom fonts** card at the bottom manages your imported
   `.ttf`/`.otf` faces and their stars; the full Hugging Face library is browsed
   from the font dropdown.
@@ -834,8 +836,8 @@ against the device state rather than a screenshot alone:
   are gone when the run finishes;
 - Quit leaves no process (`pidof` empty), no service and no notification;
 - the API key field shows dots plus a Show key toggle;
-- minimum font size: 96 changes the exported PNG (2,032,977 bytes), 0 restores
-  the byte-identical baseline (2,200,184);
+- font size 96 on a box changes the exported PNG (2,032,977 bytes), auto-fit
+  restores the byte-identical baseline (2,200,184);
 - the stage indicator follows Scope and Stages, and the Output page carries the
   persisted translator model.
 

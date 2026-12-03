@@ -264,14 +264,14 @@ fun TextSizeBar(
     /** The size the box is drawn at; follows the fit and the box in real time. */
     effectiveSize: Float,
     onStroke: (Float) -> Unit,
-    /** Step, Done or focus loss: set the floor and resize the box to it. */
-    onMinSizeCommit: (Float) -> Unit,
+    /** Step, Done or focus loss: set the exact size and resize the box to it. */
+    onFontSizeCommit: (Float) -> Unit,
     viewport: CanvasViewport,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
     val outline = typography.strokeWidth
-    val minSize = typography.minSize
+    val size = typography.sizeOverride
 
     Row(
         modifier
@@ -311,22 +311,21 @@ fun TextSizeBar(
                     .height(34.dp),
             ) { onStroke((outline + 1f).coerceIn(0f, 32f)) }
 
-            // The box's auto-fit floor. 0 clears it and follows the global
-            // minimum in Settings. A higher size grows the box to fit the
-            // larger text; a lower one shrinks it.
+            // The box's actual font size. 0 returns to auto-fit; any other
+            // value resizes the box so the text is drawn at that size.
             StepButton(
                 label = "<",
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onMinSizeCommit(FontSteps.down(effectiveSize)) }
+            ) { onFontSizeCommit(FontSteps.down(effectiveSize)) }
             NumberField(
-                value = minSize,
+                value = size,
                 displayValue = effectiveSize,
                 // Typing waits for Done or focus loss: applying a half-typed
                 // number live would resize the box once per digit.
                 onCommit = { },
-                onCommitFinished = { value -> onMinSizeCommit(value.coerceIn(0f, 300f)) },
+                onCommitFinished = { value -> onFontSizeCommit(value.coerceIn(0f, 300f)) },
                 modifier = Modifier.width(54.dp),
                 min = 0f,
                 max = 300f,
@@ -338,7 +337,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onMinSizeCommit(FontSteps.up(effectiveSize)) }
+            ) { onFontSizeCommit(FontSteps.up(effectiveSize)) }
         }
 
         Spacer(Modifier.width(10.dp))

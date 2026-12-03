@@ -388,8 +388,10 @@ object KoharuProjectWriter {
                 }
                 // The size written above is already the fitted one, so shrink
                 // keeps it and only steps in if koharu's metrics need; it also
-                // reads back as auto-fit. A fixed layer keeps its size with none.
-                put("fit", if (typography.autoFit) "shrink" else "none")
+                // reads back as auto-fit. A fixed layer or an exact per-box
+                // size keeps its size with none.
+                val exact = typography.sizeOverride > 0f
+                put("fit", if (typography.autoFit && !exact) "shrink" else "none")
                 put("anchor", anchor)
             }
         }

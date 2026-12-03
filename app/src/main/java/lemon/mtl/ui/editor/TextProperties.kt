@@ -75,7 +75,7 @@ fun TextProperties(
     )
     Spacer(Modifier.height(6.dp))
 
-    FieldLabel("Minimum font size")
+    FieldLabel("Font size")
     Spacer(Modifier.height(3.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         DropdownField(
@@ -83,14 +83,14 @@ fun TextProperties(
             options = listOf(0f to "Auto") + SIZE_STEPS.map { it to it.toInt().toString() },
             modifier = Modifier.weight(1f),
             onSelect = { size ->
-                // A floor, not a fixed size: the box is resized to the size
-                // that draws at this font size, up or down.
-                vm.setMinFontSize(size)
+                // An exact size: the box is resized to the size that draws at
+                // this font size. 0 returns to auto-fit.
+                vm.setFontSize(size)
             },
         )
         Box(Modifier.width(84.dp)) {
             NumberField(
-                value = typography.minSize,
+                value = typography.sizeOverride,
                 displayValue = shownSize,
                 min = 0f,
                 max = 300f,
@@ -100,7 +100,7 @@ fun TextProperties(
                 // Typing waits for Done or focus loss; a half-typed number
                 // would resize the box once per digit.
                 onCommit = { },
-                onCommitFinished = { size -> vm.setMinFontSize(size) },
+                onCommitFinished = { size -> vm.setFontSize(size) },
             )
         }
     }
