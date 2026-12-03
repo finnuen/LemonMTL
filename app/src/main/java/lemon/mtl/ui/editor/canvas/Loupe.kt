@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -163,7 +164,17 @@ fun DrawScope.drawBrushLoupe(
                         drawPath(path, stroke.highlight.copy(alpha = 0.9f), style = Stroke(1.5f))
                     }
 
-                    else -> drawPath(path, Color(stroke.brushColor))
+                    else -> {
+                        val ink = Color(stroke.brushColor)
+                        // White ink on white paper is invisible in the glass
+                        // too; a hairline under-stroke makes the first dabs read
+                        // as soon as the brush moves, not once they cross dark
+                        // artwork.
+                        if (ink.luminance() > 0.8f) {
+                            drawPath(path, Color.Black.copy(alpha = 0.35f), style = Stroke(3f))
+                        }
+                        drawPath(path, ink)
+                    }
                 }
             }
         }

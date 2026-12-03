@@ -1767,7 +1767,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   pending boxes, the tool, the brush colour, the highlighter red, the artwork)
   and draws it inside the clip at the disc's own pixels-per-page ratio: brush
   fills, remove paints the red highlighter, eraser draws the artwork back - the
-  same three cases as the canvas preview, so the two cannot disagree.
+  same three cases as the canvas preview, so the two cannot disagree. A light
+  ink (a white brush) gets the same dark hairline under-stroke in the glass as
+  on the canvas; without it the first dabs were white on white and the loupe
+  looked frozen until the stroke crossed dark artwork.
 - **Settings are mirrored to phone storage.** `data/SettingsMirror.kt` snapshots
   the whole preference map to `Lemon MTL/settings.json` — debounced after a change
   and once at startup — so an uninstall does not take the theme, favourites,
