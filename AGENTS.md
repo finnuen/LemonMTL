@@ -1753,12 +1753,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   white over-stroke, because a white-only ring vanished on paper and a
   colour-only one on black tone. The `+` at the end of the compact row opens the
   full colour box.
-  **A stroke starts on the first move.** The pointer loop is keyed by the page,
-  not the tool: keying it on `host.tool` restarted the detector when a brush was
-  picked and dropped the first touch and its early moves, which read as the
-  brush waking up only after a long drag. Every move still adds a dab (the only
-  guard drops a point identical to the last), so there is no radius-sized dead
-  zone either.
+  **A stroke follows the finger, not the event stream.** The pointer loop is
+  keyed by the page, not the tool: keying it on `host.tool` restarted the
+  detector when a brush was picked and dropped the first touch. Each move then
+  fills the **whole segment** from the last dab to the new point at half a brush
+  radius, and the UP position is added before the stroke is committed. Android
+  batches and sometimes drops MOVE events on a fast drag; one dab per event left
+  a stroke that looked late, stopped short, or only reached the last sample.
+  The only skipped point is one identical to the last.
   **The glass shows the stroke being made.** The disc samples `composite.image`,
   and the composite is repainted on release, so a line the eraser had already
   removed still showed in the loupe. `drawBrushLoupe` takes a `LiveStroke` (the

@@ -15,7 +15,7 @@ val localKeys = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-val appVersion = "1.108"
+val appVersion = "1.109"
 
 // One number to edit: the version drives the code too, so a release cannot be
 // cut with a stale versionCode. 1.0 -> 10000, 1.2.3 -> 10203.

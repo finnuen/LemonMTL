@@ -130,6 +130,38 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
 
             interaction.reset()
 
+            /**
+             * Adds the brush's dabs from the last one to [point], filling the
+             * gap. Android can batch or drop move events on a fast drag, and a
+             * single dab at the event positions left a stroke that only started
+             * after the finger had travelled; interpolating at half a radius
+             * draws the line the finger actually made.
+             */
+            fun dab(point: Offset) {
+                val current = interaction.strokeBoxes
+                val lastBox = current.lastOrNull()?.first
+                if (lastBox == null) {
+                    interaction.strokeBoxes = listOf(boxAt(point, host.brushSize))
+                    return
+                }
+                val dx = point.x - lastBox.centerX
+                val dy = point.y - lastBox.centerY
+                val distance = kotlin.math.hypot(dx, dy)
+                if (distance <= 0.05f) return
+                val step = (host.brushSize / 4f).coerceAtLeast(0.5f)
+                val count = kotlin.math.ceil(distance / step).toInt().coerceAtLeast(1)
+                val added = ArrayList<Pair<Box, Float>>(current.size + count)
+                added += current
+                for (index in 1..count) {
+                    val t = index.toFloat() / count
+                    added += boxAt(
+                        Offset(lastBox.centerX + dx * t, lastBox.centerY + dy * t),
+                        host.brushSize,
+                    )
+                }
+                interaction.strokeBoxes = added
+            }
+
             when (host.tool) {
                 Tool.SELECT -> {
                     val single = host.selectedTexts.singleOrNull()
@@ -283,7 +315,12 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             while (true) {
                 val event = awaitPointerEvent()
                 val pressed = event.changes.count { it.pressed }
-                if (pressed == 0) break
+                if (pressed == 0) {
+                    // The release can carry the last movement when a fast drag
+                    // sent no MOVE for it; use it for the final dab.
+                    event.changes.firstOrNull()?.let { last = it.position }
+                    break
+                }
                 if (pressed >= 2) {
                     if (!transformed) {
                         transformed = true
@@ -375,22 +412,10 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         Mode.STROKE -> {
                             val point = viewport.toPage(change.position)
                             interaction.brushAt = change.position
-                            // Every move adds a dab, however small. The old
-                            // rule waited for a third of the brush radius,
-                            // which left a dead zone: a short drag painted
-                            // nothing until the finger had gone far enough.
-                            // The guard only drops an event that repeats the
-                            // last centre exactly, so a fast screen still
-                            // cannot add the same box twice in a frame.
-                            val last = interaction.strokeBoxes.lastOrNull()?.first
-                            val far = last == null ||
-                                kotlin.math.hypot(
-                                    point.x - last.centerX,
-                                    point.y - last.centerY,
-                                ) > 0.05f
-                            if (far) {
-                                interaction.strokeBoxes = interaction.strokeBoxes + boxAt(point, host.brushSize)
-                            }
+                            // Fill the whole segment, not one dab per event: a
+                            // fast drag batches moves, and painting only where
+                            // they land left gaps and a late-looking stroke.
+                            dab(point)
                         }
                         // The loupe follows the finger; the release picks the
                         // colour under the crosshair, not under where it began.
@@ -436,6 +461,9 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         }
                     }
                     Mode.STROKE -> {
+                        // The finger's last position may only exist in the UP
+                        // event; paint to it before the stroke is committed.
+                        dab(viewport.toPage(last))
                         val boxes = interaction.strokeBoxes
                         if (boxes.isNotEmpty()) {
                             if (host.tool == Tool.REMOVE) host.onRemove(boxes) else host.onPaint(boxes, host.tool == Tool.ERASER)

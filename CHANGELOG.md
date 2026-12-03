@@ -99,10 +99,12 @@ and later removed is simply not here. The commit history has the detail.
   magnification follows the brush instead (a 160 px brush is shown below 100 %,
   a 16 px one enlarged). The brush ring sits where the brush really is even at a
   page edge, instead of staying fixed in the middle while the artwork shifts.
-- **The brush paints from the first pixel** - every move adds a dab; the old
-  radius-sized step left a short drag doing nothing until the finger had gone
-  far enough. The gesture detector no longer restarts when the tool changes, so
-  the first touch after picking a brush is not lost either.
+- **The brush paints from the first pixel** - a move fills the whole segment
+  from the last dab to the new point, and the release point is painted too, so
+  a fast drag cannot leave a gap or stop short when Android batches its moves.
+  The old radius-sized step left a short drag doing nothing until the finger had
+  gone far enough. The gesture detector no longer restarts when the tool changes,
+  so the first touch after picking a brush is not lost either.
 - **Edge swipes leave painting tools alone** - the left and right edge strips
   open the drawer and Properties only with Select or Text, so a brush stroke
   near the margin cannot open a sidebar.
