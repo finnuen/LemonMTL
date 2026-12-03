@@ -33,6 +33,8 @@ fun DeleteSelectedDialog(
     title: String,
     note: String,
     items: List<String>,
+    /** The action's own word: Delete, Move to Trash, … */
+    confirmLabel: String = "Delete",
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -62,7 +64,9 @@ fun DeleteSelectedDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text("Delete", color = colors.destructive) }
+            TextButton(onClick = onConfirm) {
+                Text(confirmLabel, color = colors.destructive)
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }

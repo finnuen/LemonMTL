@@ -41,6 +41,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -115,6 +116,11 @@ fun StartScreen(
     var showRunSheet by remember { mutableStateOf(false) }
     var confirmingDeleteSelected by remember { mutableStateOf(false) }
     var selectingProjects by remember { mutableStateOf(false) }
+    var showTrash by remember { mutableStateOf(false) }
+
+    // The Trash button appears only when there is something to restore, so the
+    // folder is read once when the list opens.
+    LaunchedEffect(Unit) { vm.refreshTrash() }
 
     // A batch pick imports everything and stays here; a single file opens.
     val importLauncher = rememberLauncherForActivityResult(
@@ -349,6 +355,21 @@ fun StartScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                     }
+                    if (state.trash.isNotEmpty()) {
+                        Text(
+                            "Trash",
+                            style = LemonType.tiny,
+                            color = colors.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    vm.refreshTrash()
+                                    showTrash = true
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
                     Text("Lemon MTL $version", style = LemonType.tiny, color = colors.mutedForeground)
                 }
 
@@ -482,12 +503,18 @@ fun StartScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Delete project?", style = LemonType.heading) },
-            text = { Text("“${project.name}” and its pages will be removed from this device.", style = LemonType.body) },
+            text = {
+                Text(
+                    "\u201c${project.name}\u201d and its pages move to Trash. You can restore it " +
+                        "from Trash in the project list.",
+                    style = LemonType.body,
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(project)
                     pendingDelete = null
-                }) { Text("Delete project", color = colors.destructive) }
+                }) { Text("Move to Trash", color = colors.destructive) }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
@@ -496,12 +523,26 @@ fun StartScreen(
         )
     }
 
+    if (showTrash) {
+        TrashDialog(
+            entries = state.trash,
+            onRestore = vm::restoreTrash,
+            onForget = vm::forgetTrash,
+            onEmpty = vm::emptyTrash,
+            onDismiss = {
+                showTrash = false
+                vm.refreshTrash()
+            },
+        )
+    }
+
     if (confirmingDeleteSelected) {
         val chosen = projects.filter { it.id in selected }
         DeleteSelectedDialog(
-            title = "Delete ${pluralize(chosen.size, "project", "projects")}?",
-            note = "These folders and every page in them are removed from this device. " +
-                "A project can only come back from a checkpoint or a backup.",
+            title = "Move ${pluralize(chosen.size, "project", "projects")} to Trash?",
+            note = "These folders and their pages move to Trash, so a wrong delete can " +
+                "be undone. Restore them from Trash, or delete them for good there.",
+            confirmLabel = "Move to Trash",
             items = chosen.map { it.name },
             onConfirm = {
                 confirmingDeleteSelected = false

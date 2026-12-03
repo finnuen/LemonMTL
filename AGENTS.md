@@ -384,11 +384,19 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   stand-in otherwise; the first public access copies legacy projects across
   (copy, never move), and `adoptStrays()` moves folders an earlier build left in
   `Lemon MTL/` itself into `Projects/` (only a folder holding a `project.json` is
-  a project — `Exports` and `Fonts` stay put). `storageRoot()` is the parent, the
-  app's own tree, and is what exports and the settings mirror hang off. A
-  project's folder name *is* its name, so `save()` renames it and `newFolder()`
-  dedupes with " (2)". Do not key folders by id: the point is a folder a person
-  can find and back up.
+  a project — `Exports`, `Fonts` and `Trash` stay put). `storageRoot()` is the
+  parent, the app's own tree, and is what exports and the settings mirror hang
+  off. A project's folder name *is* its name, so `save()` renames it and
+  `newFolder()` dedupes with " (2)". Do not key folders by id: the point is a
+  folder a person can find and back up.
+  **Deleting a project moves it to `Trash/`, it does not remove it** (1.86):
+  the folder is renamed to `<name> <yyMMdd-HHmmss>` beside `Projects/`, and the
+  Trash entry in the project list restores it or empties the bin. Android's own
+  recycle bin only covers media through MediaStore; no public API trashes an
+  arbitrary folder, so this is the app's own. `ProjectRepository.trash()` reads
+  the entries (the stamp in the folder name is the deletion time, because a
+  rename keeps the old mtime); `restore` puts one back under `Projects/` with a
+  unique name.
 - **Instructions are files, one per profile.** The translation guidance lives in
   `Lemon MTL/Instructions/<profile>.txt` beside the project folders (the private
   copy until file access is granted). `SettingsState.instructionProfile` names
@@ -1280,8 +1288,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   title, a note, and the entries in a `LazyColumn` capped at 260 dp, so a long
   selection scrolls instead of growing past the screen.
   - projects - the trash on a project row. `deleteProjects` stops each project's
-    session before removing its folder (a page in flight would recreate it) and
-    reports how many failed; a project is gone for good, so the note says so.
+    session before moving its folder to `Trash/` (a page in flight would
+    recreate it) and reports how many failed; the note says the folder can be
+    restored from Trash, and the confirm button reads *Move to Trash*.
     Do not add a "Delete selected" row under Export/Run: one was tried in 1.50
     and it was not what the delete button was supposed to mean. The one
     exception is the trash the RunBar carries beside Run (1.68): it acts on the

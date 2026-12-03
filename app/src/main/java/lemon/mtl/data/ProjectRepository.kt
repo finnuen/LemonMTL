@@ -16,6 +16,9 @@ import lemon.mtl.model.Stage
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.newId
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -191,7 +194,11 @@ class ProjectRepository(private val context: Context) {
         straysMoved = true
         public.listFiles()?.forEach { dir ->
             if (!dir.isDirectory) return@forEach
-            if (dir.name == PROJECTS || dir.name == "Exports" || dir.name == "Fonts") return@forEach
+            if (dir.name == PROJECTS || dir.name == TRASH || dir.name == "Exports" ||
+                dir.name == "Fonts"
+            ) {
+                return@forEach
+            }
             if (!File(dir, "project.json").isFile) return@forEach
             val target = uniqueFolder(projects, dir.name)
             runCatching {
@@ -454,12 +461,87 @@ class ProjectRepository(private val context: Context) {
         return dir
     }
 
+    /**
+     * A project moved out of Projects, with the name it had and when it went.
+     * [folder] is the folder inside [trashRoot]. 
+     */
+    data class Trashed(val folder: File, val name: String, val deletedAt: Long)
+
+    /** Where deleted projects wait, beside Projects in the app's tree. */
+    fun trashRoot(): File = File(storageRoot(), TRASH).apply { mkdirs() }
+
+    /**
+     * Removes a project from the list by moving its folder into `Trash/`, so
+     * a wrong delete is recoverable. Nothing is copied when both live on the
+     * same storage, which they do; the copy is only a fallback.
+     */
     fun delete(project: Project) {
         val dir = directory(project.id)
-        dir.deleteRecursively()
+        val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
+        var target = File(trashRoot(), "${dir.name} $stamp")
+        var index = 2
+        while (target.exists()) {
+            target = File(trashRoot(), "${dir.name} $stamp ($index)")
+            index++
+        }
+        if (!runCatching { dir.renameTo(target) }.getOrDefault(false)) {
+            if (!runCatching { dir.copyRecursively(target, overwrite = true) }.getOrDefault(false)) {
+                error("Could not move ${project.name} to Trash")
+            }
+            if (!dir.deleteRecursively()) error("Could not clear ${project.name} after moving it")
+        }
         folders.remove(project.id)
         imageCache.evictAll()
     }
+
+    /** The projects waiting in Trash, newest first. */
+    fun trash(): List<Trashed> = trashRoot().listFiles()
+        ?.filter { it.isDirectory }
+        ?.mapNotNull { dir ->
+            val project = read(dir) ?: return@mapNotNull null
+            Trashed(dir, project.name, deletedAtOf(dir))
+        }
+        ?.sortedByDescending { it.deletedAt }
+        ?: emptyList()
+
+    private fun deletedAtOf(dir: File): Long {
+        // The folder is named `<name> <yyMMdd-HHmmss>`; a rename keeps the
+        // old mtime, so the stamp in the name is the deletion time.
+        val stamp = dir.name.takeLast(13)
+        return runCatching {
+            SimpleDateFormat("yyMMdd-HHmmss", Locale.US).parse(stamp)?.time
+        }.getOrNull() ?: dir.lastModified()
+    }
+
+    /** Puts a trashed folder back under Projects, unique-named like a create. */
+    fun restore(trashed: Trashed): Boolean {
+        if (!trashed.folder.isDirectory) return false
+        val desired = safeName(trashed.name)
+        var target = File(root(), desired)
+        var index = 2
+        while (target.exists()) {
+            target = File(root(), "$desired ($index)")
+            index++
+        }
+        val moved = runCatching { trashed.folder.renameTo(target) }.getOrDefault(false)
+        if (!moved) {
+            if (!runCatching { trashed.folder.copyRecursively(target, overwrite = true) }
+                    .getOrDefault(false)
+            ) {
+                return false
+            }
+            trashed.folder.deleteRecursively()
+        }
+        imageCache.evictAll()
+        return true
+    }
+
+    /** Deletes one trashed folder for good. */
+    fun forget(trashed: Trashed): Boolean = trashed.folder.deleteRecursively()
+
+    /** Empties Trash for good. Returns how many folders could not be removed. */
+    fun emptyTrash(): Int =
+        trashRoot().listFiles()?.count { it.isDirectory && !it.deleteRecursively() } ?: 0
 
     fun pageFile(projectId: String, page: Page): File = File(directory(projectId), "pages/${page.imageFile}")
 
@@ -688,6 +770,7 @@ class ProjectRepository(private val context: Context) {
     companion object {
         private const val FONT_MANIFEST = "fonts.txt"
         private const val PROJECTS = "Projects"
+        private const val TRASH = "Trash"
         private const val INSTRUCTIONS_DIR = "Instructions"
 
         /** The profile a fresh install starts in, and the one the old file became. */

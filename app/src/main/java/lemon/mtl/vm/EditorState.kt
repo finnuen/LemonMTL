@@ -3,6 +3,7 @@ package lemon.mtl.vm
 import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.GeminiTranslator
 import lemon.mtl.ai.ThreadMode
+import lemon.mtl.data.ProjectRepository
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.Page
@@ -29,6 +30,8 @@ enum class RunStatus { IDLE, QUEUED, RUNNING, PAUSED }
 data class UiState(
     val loading: Boolean = true,
     val projects: List<Project> = emptyList(),
+    /** Projects waiting in Trash, newest first; see TrashDialog. */
+    val trash: List<ProjectRepository.Trashed> = emptyList(),
     val project: Project? = null,
     val activePageId: String? = null,
     val selectedPages: Set<String> = emptySet(),

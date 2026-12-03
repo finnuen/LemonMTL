@@ -581,19 +581,68 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteProject(project: Project) {
-        // Stop its run before the folder goes: a page in flight would otherwise
-        // save into the folder being deleted, recreating it.
+        // Stop its run before the folder moves: a page in flight would
+        // otherwise save into the folder being moved.
         sessionFor(project.id)?.let { stopRun(it.id) }
         viewModelScope.launch {
             val result = runCatching { withContext(Dispatchers.IO) { projects.delete(project) } }
             if (result.isFailure) {
                 _state.value = _state.value.copy(
-                    error = "Could not delete the project: ${result.exceptionOrNull()?.message}",
+                    error = "Could not move the project to Trash: ${result.exceptionOrNull()?.message}",
                 )
                 return@launch
             }
             if (_state.value.project?.id == project.id) closeProject()
             refreshProjects()
+            refreshTrash()
+            _state.value = _state.value.copy(message = "${project.name} moved to Trash")
+        }
+    }
+
+    /** Reads the Trash folder, for the project list's Trash window. */
+    fun refreshTrash() {
+        viewModelScope.launch {
+            val entries = withContext(Dispatchers.IO) { projects.trash() }
+            _state.update { it.copy(trash = entries) }
+        }
+    }
+
+    fun restoreTrash(entry: ProjectRepository.Trashed) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { projects.restore(entry) }
+            if (!ok) {
+                _state.value = _state.value.copy(
+                    error = "Could not restore ${entry.name}",
+                )
+                return@launch
+            }
+            refreshProjects()
+            refreshTrash()
+            _state.value = _state.value.copy(message = "Restored ${entry.name}")
+        }
+    }
+
+    fun forgetTrash(entry: ProjectRepository.Trashed) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { projects.forget(entry) }
+            refreshTrash()
+            _state.value = _state.value.copy(
+                message = if (ok) "${entry.name} deleted" else "Could not delete ${entry.name}",
+            )
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            val failed = withContext(Dispatchers.IO) { projects.emptyTrash() }
+            refreshTrash()
+            _state.value = _state.value.copy(
+                message = if (failed == 0) {
+                    "Trash emptied"
+                } else {
+                    "Trash emptied except ${pluralize(failed, "folder")}"
+                },
+            )
         }
     }
 
@@ -623,11 +672,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (_state.value.project?.id in ids) closeProject()
             refreshProjects()
+            refreshTrash()
             _state.value = _state.value.copy(
                 message = if (failed == 0) {
-                    "Deleted ${pluralize(chosen.size, "project", "projects")}"
+                    "Moved ${pluralize(chosen.size, "project", "projects")} to Trash"
                 } else {
-                    "Deleted ${chosen.size - failed} of ${chosen.size} projects; $failed could not be removed"
+                    "Moved ${chosen.size - failed} of ${chosen.size} to Trash; $failed could not be moved"
                 },
             )
         }
