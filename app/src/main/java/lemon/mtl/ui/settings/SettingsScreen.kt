@@ -40,7 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -692,46 +696,35 @@ fun SettingsScreen(
                     Card {
                         Text("Gestures", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Tap a text box to select it; double tap it to edit the text in place.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
+                        val gestures = listOf(
+                            "Double tap a text box" to "edit its text in place",
+                            "Tap and hold a text box" to "select, hide or delete it",
+                            "Tap and hold the page bar's eye" to "show the cleanup-opacity slider",
+                            "Hold « or » for one second" to "jump to the first or last page",
+                            "Double tap empty canvas" to "zoom around the finger",
+                            "Double tap with the eraser" to "delete that text box",
+                            "Drag a box or a corner grip" to "move or resize; the round grip turns it",
+                            "Pinch with two fingers" to "zoom; drag to pan",
                         )
-                        Text(
-                            "Tap and hold a text box to select, hide or delete it.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
-                        )
-                        Text(
-                            "Tap and hold the page bar's eye to show the cleanup-opacity slider.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
-                        )
-                        Text(
-                            "Hold « or » for one second to jump to the first or last page.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
-                        )
-                        Text(
-                            "Double tap empty canvas to zoom around the finger.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
-                        )
-                        Text(
-                            "With the eraser in hand, double tap a text box to delete it.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
-                        )
-                        Text(
-                            "Drag a selected box or a corner grip to move or resize it; the round grip rotates.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
-                        )
-                        Text(
-                            "Pinch with two fingers to zoom, and drag to pan.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
-                        )
+                        gestures.forEach { (gesture, action) ->
+                            Text(
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(color = colors.primary)) { append("\u2022  ") }
+                                    withStyle(
+                                        SpanStyle(
+                                            color = colors.foreground,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                    ) { append(gesture) }
+                                    withStyle(SpanStyle(color = colors.mutedForeground)) {
+                                        append(" \u2014 ")
+                                        append(action)
+                                    }
+                                },
+                                style = LemonType.small,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {
@@ -1172,32 +1165,37 @@ private fun PipelineSection(
                 )
                 Spacer(Modifier.height(8.dp))
             }
-            // The button stays when there is nothing to fetch: a disappeared
-            // control read as "the selected model must be somewhere else",
-            // and a dimmed one that says so is the answer to that question.
-            OutlineButton(
-                text = if (missingModels > 0) {
-                    "Download · " + ModelLibrary.sizeLabel(missingModelBytes)
-                } else {
-                    "Selected model is downloaded"
-                },
-                enabled = missingModels > 0,
-                onClick = onDownloadModels,
-            )
-        }
-        if (modelDownload == null) {
-            Spacer(Modifier.height(8.dp))
-            // Every size of every stage, not just the selected ones: the
-            // button a user presses once to be able to switch freely later.
-            OutlineButton(
-                text = if (missingAllModels > 0) {
-                    "Download all models · " + ModelLibrary.sizeLabel(missingAllBytes)
-                } else {
-                    "All models are downloaded"
-                },
-                enabled = missingAllModels > 0,
-                onClick = onDownloadAllModels,
-            )
+            // Two buttons in one row: what the selected models need, and
+            // the rest of the catalogue. The buttons stay when there is
+            // nothing to fetch, dimmed, so the state is readable rather
+            // than a control that vanished.
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlineButton(
+                    text = if (missingModels > 0) {
+                        "Download · " + ModelLibrary.sizeLabel(missingModelBytes)
+                    } else {
+                        "Selected model is downloaded"
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = missingModels > 0,
+                    compact = true,
+                    onClick = onDownloadModels,
+                )
+                OutlineButton(
+                    text = if (missingAllModels > 0) {
+                        "Download all models · " + ModelLibrary.sizeLabel(missingAllBytes)
+                    } else {
+                        "All models are downloaded"
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = missingAllModels > 0,
+                    compact = true,
+                    onClick = onDownloadAllModels,
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 "Every detection, masking, OCR and inpainting model in the catalogue.",

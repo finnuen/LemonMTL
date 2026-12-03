@@ -96,6 +96,8 @@ fun OutlineButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
+    /** Tighter text and padding, for two buttons sharing one row. */
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -105,7 +107,7 @@ fun OutlineButton(
             .clip(RoundedCornerShape(8.dp))
             .border(1.dp, colors.border, RoundedCornerShape(8.dp))
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = if (compact) 8.dp else 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
@@ -123,7 +125,7 @@ fun OutlineButton(
             }
             Text(
                 text,
-                style = LemonType.label,
+                style = if (compact) LemonType.small else LemonType.label,
                 color = if (enabled) colors.foreground else colors.mutedForeground,
                 maxLines = 1,
             )

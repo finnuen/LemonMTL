@@ -247,7 +247,7 @@ fun BrushBar(
 /**
  * The bottom bar while Select has a textbox selected: it replaces the tool
  * row, keeping the zoom control on the right. Two step groups - outline width
- * (1 point a tap) then the box's minimum font size (2 px a tap, 0 follows
+ * (1 point a tap) then the box's minimum font size (4 px a tap, 0 follows
  * the global floor) - each `[<] [number] [>]`; the fields take typed values.
  */
 @Composable
@@ -307,7 +307,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onMinSize((minSize - 2f).coerceIn(0f, 300f)) }
+            ) { onMinSize((minSize - 4f).coerceIn(0f, 300f)) }
             NumberField(
                 value = minSize,
                 onCommit = { value -> onMinSize(value.coerceIn(0f, 300f)) },
@@ -321,7 +321,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-            ) { onMinSize((minSize + 2f).coerceIn(0f, 300f)) }
+            ) { onMinSize((minSize + 4f).coerceIn(0f, 300f)) }
         }
 
         Spacer(Modifier.width(10.dp))

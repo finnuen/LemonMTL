@@ -287,7 +287,7 @@ fun PropertiesSheet(
                             size = 28,
                             tint = colors.mutedForeground,
                             // The tick decides the scope: ticked boxes when there
-                            // are any, everything when there are none â€” which is
+                            // are any, everything when there are none — which is
                             // what the trash meant before, so nothing is lost.
                             onClick = {
                                 deletingLayers = if (selected.isEmpty()) {
@@ -312,7 +312,7 @@ fun PropertiesSheet(
                                 onDelete = {
                                     // The row's trash means that row until
                                     // something is ticked, and the ticks after
-                                    // that â€” in which case it asks, listing them.
+                                    // that — in which case it asks, listing them.
                                     if (selected.isEmpty()) {
                                         vm.deleteLayers(setOf(layer.id))
                                     } else {

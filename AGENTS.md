@@ -1027,7 +1027,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Selection size bar.** When Select has a text box selected, `EditorScreen`
   shows `TextSizeBar` in place of `EditorToolbar`: two `[<] [number] [>]`
   groups — **outline width** (1 point a tap, 0–32, one decimal) then the box's
-  **minimum font size** (2 px a tap, 0 means Auto and follows the global floor)
+  **minimum font size** (4 px a tap, 0 means Auto and follows the global floor)
   — and the zoom control on the right. The four step buttons take the slack
   with `weight(1f)` and 34 dp height so they fill the row and match the number
   boxes; do not drop them back to the 22 dp `StepButton` default. The bar reads
