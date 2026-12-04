@@ -2265,7 +2265,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val defaults = settings.textDefaults()
         val candidates = pages.sumOf { page ->
             page.text.count { layer ->
-                layer.translation.ifBlank { layer.source }.isNotBlank() &&
+                layer.typography.autoFit &&
+                    layer.role == TextRole.DIALOGUE &&
+                    layer.translation.ifBlank { layer.source }.isNotBlank() &&
                     Frames.bubbleFrame(layer, page) != null
             }
         }

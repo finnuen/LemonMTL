@@ -46,9 +46,9 @@ data class ModelChoice(
     val scoreThreshold: Float = 0.40f,
     /**
      * What an install runs when it has no preference: the smallest of each
-     * family, so a fresh install fetches about 25 MB rather than the 237 MB the
-     * first (largest) entry would. Without this flag the first entry would be
-     * the default.
+     * family plus the default bubble model, so a fresh install fetches about
+     * 37 MB rather than the 237 MB the first (largest) detection entry would.
+     * Without this flag the first entry would be the default.
      */
     val isDefault: Boolean = false,
 )

@@ -679,10 +679,10 @@ fun SettingsScreen(
                         FieldLabel("Minimum font size")
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "The size new OCR and translated text below it is grown to once, and " +
-                                "the Apply minimum font size action does the same for the whole " +
-                                "project. Nothing is pinned: a box can still be reduced afterwards. " +
-                                "0 leaves the built-in 9 px engine floor.",
+                            "New OCR and translated text below this size gets a larger frame once, " +
+                                "and Apply minimum font size does the same for the whole project. " +
+                                "Nothing is pinned, so a box can still be reduced afterwards. 0 " +
+                                "leaves the built-in 9 px engine floor.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )

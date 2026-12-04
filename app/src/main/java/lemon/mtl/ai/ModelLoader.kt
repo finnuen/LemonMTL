@@ -9,13 +9,11 @@ import java.io.FileOutputStream
 import java.nio.channels.FileChannel
 
 /**
- * Opens a model from wherever this install keeps it.
+ * Opens the TFLite detection graph from the downloaded model folder.
  *
- * LaMa, the tokenizer and the patchifier are bundled and stored uncompressed
- * (`androidResources.noCompress`), so they are memory-mapped straight from the
- * APK — extracting them to filesDir would double the storage use and stall the
- * first run. Detection and OCR are downloaded instead, and are mapped from
- * `Lemon MTL/Models`.
+ * The APK carries no model: the layout graph is a download and is mapped from
+ * `Lemon MTL/Models`. The asset fallback is kept for a build that bundles a
+ * graph; this one has no `assets/models` file to find.
  *
  * [threads] comes from the Threading setting; the interpreter splits its large
  * kernels across that many cores. The count is chosen by `Threading`, not here,
@@ -30,8 +28,8 @@ object ModelLoader {
             .setNumThreads(count)
             .setUseXNNPACK(true)
 
-        // A model the app downloaded lives in Lemon MTL/Models and is mapped from
-        // there; the ones still bundled come out of the APK below.
+        // A downloaded model lives in Lemon MTL/Models and is mapped from
+        // there; a build that bundles one falls through to assets/models below.
         ModelLibrary.fileFor(name)?.let { file ->
             val mapped = FileInputStream(file).channel.use { channel ->
                 channel.map(FileChannel.MapMode.READ_ONLY, 0, channel.size())

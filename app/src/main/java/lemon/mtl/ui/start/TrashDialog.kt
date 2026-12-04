@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.domain.pluralize
@@ -84,9 +85,14 @@ internal fun TrashDialog(
                                 style = LemonType.body,
                                 color = colors.foreground,
                                 maxLines = 1,
+                                // The dialog is narrower than the project list;
+                                // keep the end of a long name visible rather
+                                // than clipping it under the Restore button.
+                                overflow = TextOverflow.MiddleEllipsis,
                             )
                             Text(
-                                "Deleted ${date.format(Date(entry.deletedAt))}",
+                                "${pluralize(entry.pages, "page")}, " +
+                                    "deleted ${date.format(Date(entry.deletedAt))}",
                                 style = LemonType.tiny,
                                 color = colors.mutedForeground,
                             )

@@ -29,11 +29,11 @@ Output: `app/build/outputs/apk/debug/LemonMTL_v<version>.apk`.
 private builds. Install with:
 
 ```powershell
-adb install -r -t app\build\outputs\apk\debug\LemonMTL_v1.13.apk
+adb install -r -t app\build\outputs\apk\debug\LemonMTL_v<version>.apk
 adb shell am start -n lemon.mtl/.MainActivity
 ```
 
-The APK is about 100 MB; the device adds whatever the chosen pipeline downloads
+The APK is about 105 MB; the device adds whatever the chosen pipeline downloads
 (about 37 MB for the default set, the 11 MB bubble model included). An emulator
 with a 6 GB data partition can still run out of space after a few reinstalls;
 `adb shell pm trim-caches 1G` is
@@ -264,17 +264,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `MaskTrim.keepInside`, so a mask cell no text box claims is dropped before
   any fill: deleting a box must not let its old lettering be painted. A brush
   stroke passes its own mask and a page with no boxes drops the mask entirely.
-  **Nothing is bundled:** every weight, LaMa included, is a download, so the APK
-  carries no model and a fresh install fetches only the stages it can run
-  (25 MB for the default set instead of a 160 MB APK). That is why
+  **Nothing is bundled:** every weight, LaMa included, is a download, so the
+  APK carries no model and a fresh install fetches only the stages it can run
+  (37 MB for the default set; the APK itself is about 105 MB). That is why
   `refreshModelState` counts only the **selected** models' files.
   **`isDefault` decides what an unset preference runs**, not "the first entry":
   the detection list is ordered largest first, so the first entry would fetch
   236 MB on a fresh install. The defaults are the smallest of each family -
-  AnimeText YOLO12N, the detector's own mask, CharSpot nano and Hayai Inpaint
-  Nano (1.66; 1.59-1.65 defaulted to YOLO12L and CharSpot small) - and
-  Threading starts at Off, one core. A stored choice always wins, so an install
-  that had picked LaMa keeps LaMa.
+  AnimeText YOLO12N, the comic text bubble detector, the detector's own mask,
+  CharSpot nano and Hayai Inpaint Nano (1.66; 1.59-1.65 defaulted to YOLO12L and
+  CharSpot small) - and Threading starts at Off, one core. A stored choice
+  always wins, so an install that had picked LaMa keeps LaMa.
   **The download lives in Settings, not on the banner.** The project list's
   "these are missing" banner opens Settings → Pipeline (which is the tab
   Settings opens on) and its button reads *Choose models*; the Pipeline tab has
@@ -466,8 +466,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   arbitrary folder, so this is the app's own. `ProjectRepository.trash()` reads
   the entries (the stamp in the folder name is the deletion time, because a
   rename keeps the old mtime); `restore` puts one back under `Projects/` with a
-  unique name. The UI says *Recycle bin*; `Trash` is only the folder and code
-  name.
+  unique name. `Trashed` also carries the project's page count, which the dialog
+  shows beside the deletion time, and its name uses `MiddleEllipsis` because the
+  dialog is narrower than the list. The UI says *Recycle bin*; `Trash` is only
+  the folder and code name.
   **A deleted project must not come back through a late save.** A run
   cancelled a moment before `delete()` may still deliver a page save; if
   `directory(id)` no longer finds the folder it would `mkdirs()` a new one and
@@ -2009,7 +2011,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   field must also be copied in `readSettings` and `updateSettings`.
 - **Models stay uncompressed.** `androidResources.noCompress` must list
   `tflite`, `onnx`, `otf`, `ttf`; the TFLite detection graph is memory-mapped
-  from the downloaded file, LaMa from the APK, and the fonts from the APK.
+  from the downloaded file, LaMa's ONNX is copied out of the download into
+  `filesDir` once because ORT takes a path, and a font is read from its
+  downloaded file. None of them is an APK asset.
 - **Rendering.** The canvas draws a page-sized bitmap; `CanvasComposite` renders
   into the back buffer and `publish` swaps it on the main thread. The canvas is
   `clipToBounds()` so zoomed artwork cannot paint over the title bar. The

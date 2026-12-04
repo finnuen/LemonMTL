@@ -22,9 +22,25 @@ and later removed is simply not here. The commit history has the detail.
 - **Long names keep their ending** - a project title is shortened in the middle
   instead of at the end, so `Backwater Dungeon: My Trusted Companions Tried to
   Kill Me chapter 10` reads `Backwater Du…Me chapter 10`.
+- **Recycle bin reads at a glance** - each deleted project shows its page count
+  beside the deletion time, and its name gets the same middle ellipsis, so a
+  long title no longer runs under the Restore button.
 - **On-device translation in About** - About → Translation service now points to
   Helldez/BigMoeOnEdge (serve on network → Local endpoint) and
   fumetodev/Hy-MT2-1.8B-JP-Manga-Finetune-v2-GGUF.
+
+## Audit 1.129
+
+- **The README describes the app that exists** - the current stages, models,
+  storage and build, a new overview screenshot, and the old 1.x verification log
+  gone. It is a page to read before downloading, not a development diary.
+- **The licence list matches the catalogue** - AnimeText, CharSpot, the two
+  bubble models, PaddleOCR, Hayai Inpaint, the downloaded LaMa and the fonts,
+  each with its own terms. No model ships in the APK.
+- **Recycle bin** - each entry now shows its page count beside the deletion time,
+  and long names use the same middle ellipsis as the project list.
+- **Text cleanup** - stale "25 MB", "LaMa in the APK" and old OCR references are
+  gone from the comments and docs.
 
 ## Pipeline
 
@@ -64,8 +80,9 @@ and later removed is simply not here. The commit history has the detail.
   and the paper inside a balloon stay, and a page without a mask is rebuilt from
   its boxes instead of painted over.
 - **A fresh install starts small and cool** - the defaults are AnimeText YOLO12N,
-  the detector's own mask, CharSpot nano and Threading at one core: a 25 MB
-  download and the quietest first run. The About tab's *Processing* card says
+  the comic text bubble detector, the detector's own mask, CharSpot nano and
+  Threading at one core: a 37 MB download and the quietest first run. The About
+  tab's *Processing* card says
   which way to turn each knob when a page comes out wrong or a run is slow, and
   that Android slows a background app: a floating window or split screen can
   keep the run at full speed because the app stays visible.

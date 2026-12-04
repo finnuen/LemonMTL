@@ -6,17 +6,26 @@ nothing in this project's licence changes those terms.
 
 ## Models
 
-Only LaMa is shipped inside the APK. The detection and OCR graphs are downloaded
-from [finnuen/lemon-mtl-models](https://huggingface.co/finnuen/lemon-mtl-models)
-the first time a run needs them; hosting them there is distribution too, so the
-terms below cover that copy as well.
+**No model ships inside the APK.** Every weight is downloaded from
+[finnuen/lemon-mtl-models](https://huggingface.co/finnuen/lemon-mtl-models) (or
+from the source named below) the first time a run needs it. Hosting a model
+there is distribution too, so the terms below cover that copy as well. The
+`assets/models_remote.json` index records each file's size and SHA-256.
 
-| Model | Where | Source | Licence |
-|---|---|---|---|
-| Koharu Layout RF-DETR Seg 2XL, 528 px TFLite | downloaded | `mayocream/koharu-layout-rfdetr-seg-2xl-1152` | Custom (`other`) — RF-DETR itself is Apache-2.0; the checkpoint was fine-tuned on Manga109, which is distributed separately under Manga109's academic-use terms. Manga109 images are not included. |
-| Hayai OCR v2 (patchifier, encoder, text decoder) | patchifier in the APK, encoder and decoder downloaded | `JustANormalTinkerer/hayai-ocr-v2` | Apache-2.0 |
-| LaMa Manga weights | in the APK | `mayocream/lama-manga` | MIT |
-| LaMa 512 ONNX export (`lama_512_int8.onnx`) | in the APK | `g-ronimo/lama` | Apache-2.0 — fixed 512×512 export of LaMa (Samsung Research, `advimman/lama`, Apache-2.0) |
+| Model | Source | Licence |
+|---|---|---|
+| Koharu Layout RF-DETR Seg 2XL, 528 px TFLite (`layout.tflite`) | `mayocream/koharu-layout-rfdetr-seg-2xl` | AGPL-3.0 (koharu); RF-DETR itself is Apache-2.0. The checkpoint was trained on Manga109, whose images are not included and keep their own academic-use terms. |
+| AnimeText YOLO12 X/L/M/S/N (`animetext_yolo12*.onnx`) | `deepghs/AnimeText_yolo` | GPL-3.0 |
+| Comic text bubble detector, int8 ONNX (`comic_text_bubble_detector_int8.onnx`) | `ogkalu/comic-text-and-bubble-detector`; int8 export by `Sundowner123` | Apache-2.0 |
+| Speech bubble YOLO11n (`speech_bubble_yolo11n.onnx`) | `huyvux3005/manga109-segmentation-bubble`; ONNX export by `NeuronCState` | Apache-2.0 |
+| Comic text mask, 384 px ONNX (`comic_text_mask_384.onnx`) | `TareHimself/comic-text-mask` | MIT |
+| Manga OCR CharSpot small/nano (`charspot_*.onnx` + vocabulary) | `muscgab/manga-ocr-charspot-small` / `-nano` | CC BY-NC-SA 4.0 |
+| PaddleOCR PP-OCRv6 small/medium (detection + recognition + dictionary) | `PaddlePaddle/PP-OCRv6` | Apache-2.0 |
+| LaMa Manga, 512 px int8 ONNX (`lama_512_int8.onnx`) | `mayocream/lama-manga` weights; ONNX export from `g-ronimo/lama` | MIT weights; Apache-2.0 export (Samsung Research, `advimman/lama`, Apache-2.0) |
+| Hayai Inpaint Nano, 512 px ONNX (`hayai_inpaint_nano_512.onnx`) | `JustANormalTinkerer/hayai-inpaint-nano` | Apache-2.0 |
+
+The app's own Apache-2.0 licence does not relicense GPL, AGPL, non-commercial
+or other third-party weights. They are downloaded on request and never bundled.
 
 ## Runtimes and libraries
 
@@ -50,13 +59,13 @@ project neither ships nor licenses them.
 
 * **Translation providers** — translation is an HTTPS call to the service the
   user picks (Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI, Together,
-  DeepL, or a custom endpoint), using the key they supply. Each provider's terms
-  govern that call, not this repository. A custom LAN endpoint may be plain
-  HTTP, at the user's choice.
+  OpenCode Go, DeepL, or a custom endpoint), using the key they supply. Each
+  provider's terms govern that call, not this repository. A custom or local
+  endpoint may be plain HTTP on the LAN, at the user's choice.
 * **Hugging Face** — the model and font downloads above, anonymously.
 * **GitHub** — the update check, one GET of the releases page.
 
 ## Datasets
 
-* **Manga109** — used to train the layout model. Not redistributed here; its
-  terms are the dataset's own.
+* **Manga109** — used to train the layout and speech-bubble models. Not
+  redistributed here; its terms are the dataset's own.
