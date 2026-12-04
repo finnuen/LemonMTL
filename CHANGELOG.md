@@ -46,6 +46,10 @@ and later removed is simply not here. The commit history has the detail.
   Settings.
 - **Model lists open upward** - a stage's arrow lists its downloaded models
   above the row; Masking used to be the one that opened downward.
+- **A model list shows sizes** - the `[▼ | Run]` drop-up is narrower and
+  right-aligned to its arrow, every downloaded model carries its size beside
+  the name with a tick on the current one, and a darker panel keeps it distinct
+  from the run sheet.
 - **Download all models** - one button under Settings → Pipeline → Downloads
   fetches every size of every stage, with the remaining size on the label.
 - **The download button says what is there** - when the selected models are

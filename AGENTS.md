@@ -2030,7 +2030,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `InferenceSheet`): the sheet sits at the bottom, and Compose's `DropdownMenu`
   flipped per row, so Masking — the second row, with room below it — opened
   downward while the rest opened upward. Do not go back to `DropdownMenu`
-  here.
+  here. The menu is 240 dp wide and right-aligned to its arrow, every row
+  shows the model's size before the tick, and its `background` colour plus a
+  border keeps it distinct from the popover sheet.
   Its content column
   is capped with `heightIn(max = 0.72 * window height)` because a modal sheet
   measures content unbounded; without the cap the Run button falls off the

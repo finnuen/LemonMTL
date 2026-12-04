@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -534,22 +533,40 @@ private fun StageRunControl(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = colors.popover,
+                        // One step darker than the sheet's popover, or the menu
+                        // reads as part of the run sheet instead of on top of it.
+                        color = colors.background,
                         shadowElevation = 8.dp,
-                        modifier = Modifier.widthIn(min = 190.dp),
+                        modifier = Modifier
+                            .width(240.dp)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
                     ) {
                         Column {
                             models.forEach { choice ->
                                 val selected = choice.id == selectedId
+                                val bytes = ModelLibrary.entriesNamed(choice.files)
+                                    .sumOf { it.bytes }
                                 DropdownMenuItem(
                                     text = {
-                                        Text(
-                                            choice.name,
-                                            style = LemonType.body,
-                                            color = if (selected) colors.primary else colors.foreground,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                choice.name,
+                                                style = LemonType.body,
+                                                color = if (selected) colors.primary else colors.foreground,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (bytes > 0) {
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    ModelLibrary.sizeLabel(bytes),
+                                                    style = LemonType.small,
+                                                    color = colors.mutedForeground,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
                                     },
                                     trailingIcon = {
                                         if (selected) {
@@ -559,6 +576,10 @@ private fun StageRunControl(
                                                 tint = colors.primary,
                                                 modifier = Modifier.size(15.dp),
                                             )
+                                        } else {
+                                            // Keep the name-and-size column the
+                                            // same width on every row.
+                                            Spacer(Modifier.size(15.dp))
                                         }
                                     },
                                     onClick = {
