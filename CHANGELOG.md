@@ -288,9 +288,9 @@ and later removed is simply not here. The commit history has the detail.
   takes all, none or a range, and the delete button deletes what is ticked after
   asking. Project rows carry their 1-based number at the left, so a range is
   read off the list instead of counted by eye.
-- **The range hint shows the real list** - *Select…*'s field reads `1-42` for a
-  42-page project or `1-13` for a 13-project list, instead of a fixed `10-20`,
-  so the last position never has to be guessed.
+- **The range hint shows the real list** - *Select…*'s field reads the real last
+  position, `1-15` for a 15-page project or `1-28` for a 28-project list,
+  instead of a fixed `10-20`, so the last position never has to be guessed.
 - **The page rail says what is in a page** - `n text layers`, then `Translated`
   when every layer has translation text or `Partially translated` when only some
   do, and `Cleanup layer` when the page has one. It used to say `n layers`, which
@@ -382,3 +382,9 @@ and later removed is simply not here. The commit history has the detail.
 
 - **Five palettes, ocean by default** - and the light canvas is a tint of the
   palette, not white.
+
+## Documentation
+
+- **The README describes the current app** - rewritten around the five-stage
+  pipeline, the model catalogue, storage and the build, with a new overview
+  screenshot, and the third-party licence list covers the current models.
