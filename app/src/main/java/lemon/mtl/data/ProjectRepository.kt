@@ -414,6 +414,22 @@ class ProjectRepository(private val context: Context) {
     }
 
     /**
+     * Sets the project-list "translated" mark.
+     *
+     * Re-reads the scene under the lock like [touch], so marking a project on
+     * the list cannot write a stale snapshot over a page a run is saving. The
+     * mark is manual: it stays until the user clears it.
+     */
+    fun setTranslated(projectId: String, translated: Boolean): Boolean = synchronized(this) {
+        if (projectId in deleting) return@synchronized false
+        val folder = folders[projectId] ?: return@synchronized false
+        val stored = read(folder) ?: return@synchronized false
+        if (stored.translated == translated) return@synchronized true
+        save(stored.copy(translated = translated))
+        true
+    }
+
+    /**
      * Saves one page into the project as it stands on disk.
      *
      * A run works on its own copy of the project; writing that whole copy back

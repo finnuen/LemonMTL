@@ -174,6 +174,12 @@ data class Project(
     val createdAt: Long,
     /** When the project was last opened or written by a run; 0 on an older scene. */
     val lastUsedAt: Long = 0,
+    /**
+     * Marked by hand from the project list. The app does not infer it: a
+     * project whose pages read "translated" everywhere can still be marked
+     * done, and one with a blank page can be marked translated on purpose.
+     */
+    val translated: Boolean = false,
     val pages: List<Page> = emptyList(),
     val sourceLanguage: String = "Japanese",
     val targetLanguage: String = "English",

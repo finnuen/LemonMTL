@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,8 +55,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Project
@@ -446,6 +450,9 @@ fun StartScreen(
                                     renameText = project.name
                                     pendingRename = project
                                 },
+                                onToggleTranslated = {
+                                    vm.setProjectTranslated(project.id, project.name, !project.translated)
+                                },
                             )
                         }
                     }
@@ -811,59 +818,108 @@ private fun ProjectRow(
     onTick: () -> Unit,
     onDelete: () -> Unit,
     onRename: () -> Unit,
+    onToggleTranslated: () -> Unit,
 ) {
     val colors = LocalLemon.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(if (ticked) colors.foreground.copy(alpha = 0.07f) else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable { onOpen() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // The same 1-based row number the Select… range counts with. A LazyRow
-        // list of projects has no page labels to read a position from, and
-        // counting rows by eye is what the range field asked of the user.
-        Text(
-            "$position",
-            style = LemonType.tiny,
-            color = colors.mutedForeground,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(22.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Box(
-            Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(colors.accent),
-            contentAlignment = Alignment.Center,
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(if (ticked) colors.foreground.copy(alpha = 0.07f) else androidx.compose.ui.graphics.Color.Transparent)
+                .combinedClickable(
+                    onClick = onOpen,
+                    // A hold is the only place a project-level mark lives: it
+                    // is not editing a page, so it stays off the row's buttons.
+                    onLongClick = { menuOpen = true },
+                )
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.Folder, contentDescription = null, tint = colors.accentForeground, modifier = Modifier.size(16.dp))
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(project.name, style = LemonType.label, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The same 1-based row number the Select… range counts with. A LazyRow
+            // list of projects has no page labels to read a position from, and
+            // counting rows by eye is what the range field asked of the user.
             Text(
-                "${pluralize(project.pages.size, "page")} · ${project.targetLanguage}" +
-                    when (runStatus) {
-                        RunStatus.RUNNING -> " · Running"
-                        RunStatus.PAUSED -> " · Paused"
-                        RunStatus.QUEUED -> " · Queued"
-                        else -> ""
-                    },
+                "$position",
                 style = LemonType.tiny,
-                color = if (runStatus != null && runStatus != RunStatus.IDLE) colors.primary else colors.mutedForeground,
+                color = colors.mutedForeground,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(22.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Filled.Folder, contentDescription = null, tint = colors.accentForeground, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                // The chapter number is the end of the name and the part worth
+                // keeping: Backwater Dungeon: … becomes "Backwater Du…Me chapter 10".
+                Text(
+                    project.name,
+                    style = LemonType.label,
+                    color = colors.foreground,
+                    maxLines = 1,
+                    overflow = TextOverflow.MiddleEllipsis,
+                )
+                val running = runStatus != null && runStatus != RunStatus.IDLE
+                val description = buildAnnotatedString {
+                    append(pluralize(project.pages.size, "page"))
+                    append(" · ")
+                    append(project.targetLanguage)
+                    if (project.translated) {
+                        withStyle(SpanStyle(color = colors.primary)) {
+                            append(" · Translated")
+                        }
+                    }
+                    when (runStatus) {
+                        RunStatus.RUNNING -> append(" · Running")
+                        RunStatus.PAUSED -> append(" · Paused")
+                        RunStatus.QUEUED -> append(" · Queued")
+                        else -> Unit
+                    }
+                }
+                Text(
+                    description,
+                    style = LemonType.tiny,
+                    color = if (running) colors.primary else colors.mutedForeground,
+                )
+            }
+            GhostIconButton(
+                if (ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                if (ticked) "Deselect project" else "Select project",
+                size = 32,
+                tint = if (ticked) colors.primary else colors.mutedForeground,
+                onClick = onTick,
+            )
+            GhostIconButton(Icons.Filled.Edit, "Rename project", size = 32, tint = colors.mutedForeground, onClick = onRename)
+            GhostIconButton(Icons.Filled.Delete, "Delete project", size = 32, tint = colors.mutedForeground, onClick = onDelete)
+        }
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            modifier = Modifier
+                .background(colors.popover)
+                .widthIn(min = 190.dp),
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        if (project.translated) "Set as not translated" else "Set as translated",
+                        style = LemonType.body,
+                        color = colors.foreground,
+                    )
+                },
+                onClick = {
+                    menuOpen = false
+                    onToggleTranslated()
+                },
             )
         }
-        GhostIconButton(
-            if (ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-            if (ticked) "Deselect project" else "Select project",
-            size = 32,
-            tint = if (ticked) colors.primary else colors.mutedForeground,
-            onClick = onTick,
-        )
-        GhostIconButton(Icons.Filled.Edit, "Rename project", size = 32, tint = colors.mutedForeground, onClick = onRename)
-        GhostIconButton(Icons.Filled.Delete, "Delete project", size = 32, tint = colors.mutedForeground, onClick = onDelete)
     }
 }

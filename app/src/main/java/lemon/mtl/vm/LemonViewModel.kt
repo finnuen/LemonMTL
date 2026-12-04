@@ -918,6 +918,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * The project list's "translated" mark. It is manual and only changes the
+     * row's indicator; the pages themselves are untouched, so a project can be
+     * marked done before or after its last edit.
+     */
+    fun setProjectTranslated(projectId: String, name: String, translated: Boolean) {
+        viewModelScope.launch {
+            val ok = runCatching {
+                withContext(Dispatchers.IO) { projects.setTranslated(projectId, translated) }
+            }.getOrDefault(false)
+            if (!ok) {
+                _state.value = _state.value.copy(error = "Could not update that project.")
+                return@launch
+            }
+            refreshProjects()
+            _state.value = _state.value.copy(
+                message = if (translated) {
+                    "Marked “$name” as translated"
+                } else {
+                    "Marked “$name” as not translated"
+                },
+            )
+        }
+    }
+
     // ---- pages -------------------------------------------------------------
 
     fun importUris(uris: List<Uri>) {

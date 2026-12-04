@@ -15,6 +15,11 @@ and later removed is simply not here. The commit history has the detail.
 - **Last used first** - the project list opens on the project you used last. The
   stamp is stored on the project, so it survives a restart; an older scene with
   no stamp falls back to its creation time.
+- **Translated marker** - hold a project row and choose *Set as translated*; the
+  row then reads `… · English · Translated`, and the same hold clears it.
+- **Long names keep their ending** - a project title is shortened in the middle
+  instead of at the end, so `Backwater Dungeon: My Trusted Companions Tried to
+  Kill Me chapter 10` reads `Backwater Du…Me chapter 10`.
 - **On-device translation in About** - About → Translation service now points to
   Helldez/BigMoeOnEdge (serve on network → Local endpoint) and
   fumetodev/Hy-MT2-1.8B-JP-Manga-Finetune-v2-GGUF.
