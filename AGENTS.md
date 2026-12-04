@@ -1231,10 +1231,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   actual size, not from the primary's next value; a typed value or a preset is
   still absolute. `domain/FontSteps` snaps the current size to the nearest point
   and adds or subtracts exactly 4; there is no fractional `+4 + n` correction.
-  **Changing the size scales the frame.** `vm.setFontSize` and `stepFontSize`
-  scale the resolved frame by `target / current` about its centre and set the
-  exact size. Scaling keeps the same line breaks, where a fresh fit search could
-  land on a different wrap. The exact size is then drawn without a second fit.
+  **Changing the size scales the frame in the text's inner space.**
+  `vm.setFontSize` and `stepFontSize` call `PageRenderer.scaledFrame`: it takes
+  the frame the renderer lays text out in (`innerFrame`, the outline plus 2 %
+  inset), scales that by `target / current` about the centre, and rebuilds the
+  drawn frame, adding a 1.5 % safe zone (minimum 0.5 px). Scaling the drawn
+  frame directly lost the constant inset's share of the line width at a tight
+  crop, so a stage-placed box wrapped or hyphenated a word at the next size and
+  did not reliably unwrap when the size came back. `insetFor` / `innerFrame` /
+  `scaledFrame` are the one inset formula shared with `prepare` and
+  `tightFrame`. The exact size is then drawn without a second fit.
   0 clears the exact size and leaves the frame alone. **A manual resize clears
   the exact size** and snaps the fitted size to a whole point by scaling the
   dragged frame slightly, so the number field stops showing decimals after a

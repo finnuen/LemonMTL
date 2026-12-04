@@ -101,6 +101,48 @@ object PageRenderer {
     fun frameFor(layer: TextLayer, page: Page): Box = Frames.resolve(layer, page)
 
     /**
+     * The inset the renderer takes off a frame before laying text out: the
+     * outline width plus 2% of the frame's short side. One formula, shared by
+     * the renderer, the crop and the size control; when they drifted, a font
+     * step could re-wrap a line while the box still looked big enough.
+     */
+    fun insetFor(frame: Box, strokeWidth: Float): Float =
+        strokeWidth.coerceAtLeast(0f) +
+            minOf(frame.width, frame.height).coerceAtLeast(0f) * 0.02f
+
+    /** [frame] with [insetFor] taken off it, exactly as [prepare] does. */
+    fun innerFrame(frame: Box, strokeWidth: Float): Box {
+        val edge = insetFor(frame, strokeWidth)
+        return if (frame.width > edge * 2f && frame.height > edge * 2f) {
+            Box(frame.left + edge, frame.top + edge, frame.right - edge, frame.bottom - edge)
+        } else {
+            frame
+        }
+    }
+
+    /**
+     * [frame] scaled about its centre for a font-size [ratio], keeping the
+     * space the text is laid out in proportional. The drawn frame and the
+     * layout frame differ by [insetFor], which does not scale with the font: a
+     * direct outer scale loses a fraction of the line width at a tight box and
+     * wraps a line. [slack] is a little extra inner room for sub-pixel glyph
+     * rounding.
+     */
+    fun scaledFrame(frame: Box, strokeWidth: Float, ratio: Float, slack: Float): Box {
+        val inner = innerFrame(frame, strokeWidth)
+        val wantWidth = inner.width * ratio + slack
+        val wantHeight = inner.height * ratio + slack
+        var width = wantWidth
+        var height = wantHeight
+        repeat(4) {
+            val edge = insetFor(Box(0f, 0f, width, height), strokeWidth)
+            width = wantWidth + edge * 2f
+            height = wantHeight + edge * 2f
+        }
+        return Box.fromCenter(frame.centerX, frame.centerY, width, height)
+    }
+
+    /**
      * One layer's layout, paint and frame: shared by drawing and by the fitted
      * size the .khr export writes for it.
      */
@@ -130,13 +172,7 @@ object PageRenderer {
         // last line looked outside its box. The layout gets the frame minus the
         // outline and a small breathing margin; the text still centres on the
         // frame itself.
-        val edge = typography.strokeWidth.coerceAtLeast(0f) +
-            minOf(frame.width, frame.height) * 0.02f
-        val textFrame = if (frame.width > edge * 2f && frame.height > edge * 2f) {
-            Box(frame.left + edge, frame.top + edge, frame.right - edge, frame.bottom - edge)
-        } else {
-            frame
-        }
+        val textFrame = innerFrame(frame, typography.strokeWidth)
         val layoutFrame = when {
             rotateLatin -> transposed(textFrame)
             // A turned layer is laid out in its own frame and then turned with
@@ -292,7 +328,7 @@ object PageRenderer {
         }
         var box = tight
         repeat(6) {
-            val edge = stroke + 0.02f * minOf(box.width, box.height).coerceAtLeast(0f)
+            val edge = insetFor(box, stroke)
             var next = Box(tight.left - edge, tight.top - edge, tight.right + edge, tight.bottom + edge)
             val minWidth = wantedWidth + 2f * edge
             if (wantedWidth > 0f && next.width < minWidth) {
