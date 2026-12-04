@@ -6,6 +6,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.math.min
 
 /** Screen-space corners of a selected box, in grip order. */
@@ -36,7 +38,7 @@ fun DrawScope.drawSelection(rect: Rect, color: Color, strokeWidth: Float, grips:
 
 fun DrawScope.drawDraft(rect: Rect, color: Color) {
     drawRect(color.copy(alpha = 0.12f), topLeft = rect.topLeft, size = rect.size)
-    drawDashedRect(rect, color, 1.5f)
+    drawDashedRect(rect, color, 1.5.dp)
 }
 
 fun DrawScope.drawBrushCursor(center: Offset, radius: Float, color: Color) {
@@ -51,20 +53,27 @@ fun DrawScope.drawBrushCursor(center: Offset, radius: Float, color: Color) {
     drawCircle(Color.White, dot, center)
 }
 
-fun DrawScope.drawDashedRect(rect: Rect, color: Color, width: Float) {
-    val dash = 8f
+/**
+ * A dashed outline in screen space. The dash and its stroke are in dp, not raw
+ * pixels: at 2.5 px the on-demand border was a hairline on a 2.75x display and
+ * read as a faint smudge over screentone.
+ */
+fun DrawScope.drawDashedRect(rect: Rect, color: Color, width: Dp) {
+    val thickness = width.toPx()
+    val dash = 5.dp.toPx()
+    val step = dash + 3.dp.toPx()
     var x = rect.left
     while (x < rect.right) {
         val end = min(x + dash, rect.right)
-        drawLine(color, Offset(x, rect.top), Offset(end, rect.top), strokeWidth = width)
-        drawLine(color, Offset(x, rect.bottom), Offset(end, rect.bottom), strokeWidth = width)
-        x += dash * 2
+        drawLine(color, Offset(x, rect.top), Offset(end, rect.top), strokeWidth = thickness)
+        drawLine(color, Offset(x, rect.bottom), Offset(end, rect.bottom), strokeWidth = thickness)
+        x += step
     }
     var y = rect.top
     while (y < rect.bottom) {
         val end = min(y + dash, rect.bottom)
-        drawLine(color, Offset(rect.left, y), Offset(rect.left, end), strokeWidth = width)
-        drawLine(color, Offset(rect.right, y), Offset(rect.right, end), strokeWidth = width)
-        y += dash * 2
+        drawLine(color, Offset(rect.left, y), Offset(rect.left, end), strokeWidth = thickness)
+        drawLine(color, Offset(rect.right, y), Offset(rect.right, end), strokeWidth = thickness)
+        y += step
     }
 }

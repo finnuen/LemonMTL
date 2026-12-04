@@ -401,7 +401,7 @@ fun EditorCanvas(
                         // The palette's primary, not a fixed red: a red
                         // outline read as the rose theme even in blue or
                         // green. Primary is strong on white and in dark mode.
-                        drawDashedRect(rect, colors.primary, 2.5f)
+                        drawDashedRect(rect, colors.primary, 2.dp)
                         return@rotate
                     }
                     // A wash inside the box: a solid outline on a busy page was

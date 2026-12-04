@@ -981,6 +981,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   trimmed to the lines or columns the renderer drew (`PageRenderer.tightFrame`,
   applied by `TextFit.tighten`). It is a crop only: the alignment edge and the
   block centre (the top for columns) stay put, so no glyph moves or re-wraps.
+  The box is padded by the same inset the renderer will take off it (the
+  outline width plus 2% of its short side) and widened just enough to hold the
+  widest line and reach the drawn size; the two are solved together, because
+  widening a tall narrow frame raises its own inset. They used to be solved
+  separately, and a two-line translation in a thin vertical balloon ended up
+  0.2 pt short of its size, so the crop was refused and the empty space stayed.
   The box carries the size it was drawn at (`sizeOverride`), because auto-fit in
   a frame this tight would land a hair below it; a manual resize still clears
   that and resizes the font, as always. A fixed-size layer (an imported koharu
@@ -1089,7 +1095,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the palette's `primary` around every
   visible text box; the selected layer keeps the solid chrome and grips. It used
   to be a fixed red, which looked like the rose theme in every palette; do not
-  hardcode it again. It is a view setting, persisted like the other preferences.
+  hardcode it again. **The dash is measured in dp** (2 dp thick, 5 dp on,
+  3 dp off, in `drawDashedRect`): as raw pixels it was a 2.5 px hairline on a
+  high-density screen and disappeared over screentone. It is a view setting,
+  persisted like the other preferences.
 - **The page bar's eye opens the cleanup opacity on a hold.** A tap is the
   old gesture - hide every layer, tap again to show - but while the opacity
   row is open a tap closes it instead, and a hold toggles the row itself

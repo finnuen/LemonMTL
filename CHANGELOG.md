@@ -127,7 +127,13 @@ and later removed is simply not here. The commit history has the detail.
   crop waits for the fill, because the fill reads the roomy frame to build its
   mask. An imported koharu block fixed with `fit = none` keeps its size and only
   loses the frame; a turned box that is not a centred horizontal block and a
-  blank box are left alone, and one undo brings the old frame back.
+  blank box are left alone, and one undo brings the old frame back. A tall
+  narrow box crops too: the frame gets exactly the room auto-fit needs to keep
+  the drawn size, so a two-line translation in a thin vertical balloon no longer
+  keeps its empty space above and below the text.
+- **The dashed borders are easy to see** - the dashed-square toggle at the right
+  of the page bar draws a 2 dp outline with longer dashes, measured in dp, so the
+  box edges stay readable over screentone and in dark mode.
 - **The font follows the box while it is dragged** - resizing with a corner grip
   re-fits the text on every frame, not only when the finger lifts.
 - **A box the translation pushed past the page stays there** - the page edge no

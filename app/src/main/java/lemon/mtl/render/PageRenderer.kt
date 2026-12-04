@@ -277,39 +277,39 @@ object PageRenderer {
             }
             Box(left, layoutFrame.centerY - half, right, layoutFrame.centerY + half)
         }
-        // The renderer insets the frame by the outline width and 2% of its
-        // short side before laying the text out, so the box is that much
-        // larger than the area the text occupies.
+        // The inset the renderer applies is the outline width plus 2% of the
+        // frame's short side, so the box is that much larger than the area the
+        // text occupies. Auto-fit also needs room to keep the size it was drawn
+        // at: a horizontal frame's width is its size cap, and its inner width
+        // must hold the widest line. Solve the padding and that minimum width
+        // together, because widening the frame changes the inset it gets.
         val stroke = typography.strokeWidth.coerceAtLeast(0f)
-        var box = tight
-        repeat(4) {
-            val edge = stroke + 0.02f * minOf(box.width, box.height).coerceAtLeast(0f)
-            box = Box(tight.left - edge, tight.top - edge, tight.right + edge, tight.bottom + edge)
-        }
-        // Auto-fit's maximum size is the frame's width (its height for
-        // columns). A narrow short line trimmed to itself could be shrunk by
-        // that cap, so the text keeps the room it was drawn with. A fixed size
-        // is not searched, so it needs no such room.
         val fitted = layout.fontSize
-        if (typography.autoFit) {
-            if (layout.vertical) {
-                if (box.height < fitted) return null
-            } else {
-                val want = fitted * 2f
-                if (box.width < want) {
-                    box = when (typography.alignment) {
-                        Align.START -> Box(box.left, box.top, box.left + want, box.bottom)
-                        Align.END -> Box(box.right - want, box.top, box.right, box.bottom)
-                        Align.CENTER -> Box(
-                            box.centerX - want / 2f,
-                            box.top,
-                            box.centerX + want / 2f,
-                            box.bottom,
-                        )
-                    }
+        val wantedWidth = if (typography.autoFit && !layout.vertical) {
+            maxOf(layout.maxLineWidth, fitted) + 1f
+        } else {
+            0f
+        }
+        var box = tight
+        repeat(6) {
+            val edge = stroke + 0.02f * minOf(box.width, box.height).coerceAtLeast(0f)
+            var next = Box(tight.left - edge, tight.top - edge, tight.right + edge, tight.bottom + edge)
+            val minWidth = wantedWidth + 2f * edge
+            if (wantedWidth > 0f && next.width < minWidth) {
+                next = when (typography.alignment) {
+                    Align.START -> Box(next.left, next.top, next.left + minWidth, next.bottom)
+                    Align.END -> Box(next.right - minWidth, next.top, next.right, next.bottom)
+                    Align.CENTER -> Box(
+                        next.centerX - minWidth / 2f,
+                        next.top,
+                        next.centerX + minWidth / 2f,
+                        next.bottom,
+                    )
                 }
             }
+            box = next
         }
+        if (typography.autoFit && layout.vertical && box.height < fitted) return null
         // AUTO sets CJK vertically in a tall box and horizontally otherwise; a
         // crop that changes which one it is would lay the text out again.
         if (TextLayoutEngine.vertical(typography, text, box) != vertical) return null
