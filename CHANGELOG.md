@@ -322,6 +322,18 @@ and later removed is simply not here. The commit history has the detail.
 - **Background processing and a log** - a foreground service and a wake lock
   keep a run alive through Home and screen-off, and every launch writes a log
   file, ten kept.
+- **A swipe from Recents no longer cancels the run** - the run and its log
+  writer live outside the activity, so the service stays up and the chapter
+  finishes while the app is gone. Reopening it while the run works shows a
+  *Still processing* dialog (Stop run, or Close Lemon MTL); the notification is
+  the progress. Close still pauses and closes: the log stays and the next launch
+  offers Resume.
+- **A background run is throttled less** - the pipeline's CPU pool runs at
+  display priority, a high-performance Wi-Fi lock keeps the radio awake with the
+  screen off, and Settings → About → Processing offers the battery-optimisation
+  allow-list so Doze and OEM freezers leave the run alone.
+- **The progress notification shows at once** - the foreground service asks the
+  system to show it immediately instead of after its usual delay.
 
 ## Look
 

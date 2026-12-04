@@ -135,6 +135,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The newest history-folder write, so a background stop can wait for it. */
     private var historyWriteJob: Job? = null
     private val sessions = mutableListOf<RunSession>()
+    /** Identifies this view model's entry in BackgroundRuns's watcher slot. */
+    private val runWatch = Any()
     /**
      * The latest run-log snapshot waiting for disk. Conflated on purpose: a run
      * checkpoints after every page, and only the newest state matters.
@@ -180,9 +182,30 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // the app's own tree, the ten newest kept.
         PipelineLog.attach(File(projects.storageRoot(), "logs"))
         // One writer for the run log; the conflated channel keeps only the
-        // newest snapshot, so checkpoints cannot land out of order.
-        runLogWriter = viewModelScope.launch(Dispatchers.IO) {
+        // newest snapshot, so checkpoints cannot land out of order. It lives on
+        // BackgroundRuns, not the view model: a run that outlives a swiped task keeps
+        // writing its checkpoints.
+        runLogWriter = BackgroundRuns.launch(Dispatchers.IO) {
             for (runs in runLogWrites) RunLog.write(projects.storageRoot(), runs)
+        }
+        // A run left behind by a swiped task is finishing in this process. The
+        // root shows the finishing screen until its watcher says it is done;
+        // nothing here may open that project and edit it underneath the run.
+        if (BackgroundRuns.keepAlive) {
+            _state.value = _state.value.copy(backgroundRun = true, backgroundRunLabel = BackgroundRuns.label)
+        }
+        BackgroundRuns.watch(runWatch) {
+            viewModelScope.launch {
+                _state.update { it.copy(backgroundRun = false, backgroundRunLabel = "") }
+                withContext(Dispatchers.IO) {
+                    // The last run-log write is queued behind the conflated
+                    // channel; give it a moment, or a finished run comes back
+                    // as a paused session.
+                    delay(600)
+                    restoreRuns()
+                }
+                refreshProjects()
+            }
         }
         refreshModelState()
         ColorHistory.attach(settings)
@@ -654,8 +677,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * so nothing new starts, and the notification does not outlive the process.
      */
     fun shutdown(onDone: () -> Unit) {
+        // A background run left behind by an earlier swipe has its own log and
+        // writer; this view model has no sessions, so writing its empty snapshot
+        // below would erase the pause record. Leave that log alone and let the
+        // process kill end the run.
+        val background = BackgroundRuns.keepAlive
         closing = true
         cancelled = true
+        BackgroundRuns.abandon()
         // A deliberate close is a pause, not a stop: cancel the jobs but leave
         // the session log alone, so the next launch offers to resume from the
         // first unfinished page. Only Stop removes a run from the log.
@@ -728,9 +757,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // record here, so the next launch resumes from the last page
                 // that really finished. Stop the channel writer first; a
                 // snapshot it had not written yet is older than this one.
-                runLogWriter?.cancel()
-                runLogWriter?.join()
-                RunLog.write(projects.storageRoot(), runsSnapshot())
+                // A detached run keeps its own writer and log (see `background`).
+                if (!background) {
+                    runLogWriter?.cancel()
+                    runLogWriter?.join()
+                    RunLog.write(projects.storageRoot(), runsSnapshot())
+                }
             }
             onDone()
         }
@@ -2694,6 +2726,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun launchRun(plans: List<RunPlan>, stages: Set<Stage>) {
+        if (BackgroundRuns.keepAlive) {
+            _state.value = _state.value.copy(
+                error = "A run is still finishing in the background; wait for it to stop.",
+            )
+            return
+        }
         val session = RunSession(newId("run"), plans, stages)
         synchronized(sessions) { sessions += session }
         persistRuns()
@@ -2707,7 +2745,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         )
         addActivity(entry)
         publishRuns()
-        session.job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+        session.job = BackgroundRuns.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 startWhenFree(session)
                 if (session.stopped) return@launch
@@ -2933,7 +2971,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             ActivityState.STOPPED -> finishActivity(session.id, ActivityState.STOPPED, "Stopped")
             else -> finishActivity(session.id, ActivityState.FAILED, detail)
         }
-        if (synchronized(sessions) { sessions.none { it.job?.isActive == true } }) {
+        if (synchronized(sessions) {
+                sessions.none { it.job?.isActive == true && !it.paused && !it.atGate }
+            } && synchronized(sessions) {
+                sessions.none { it.autoPaused && !it.stopped && it.id != session.id }
+            }
+        ) {
             stopServiceIfIdle()
         }
         publishRuns()
@@ -2947,6 +2990,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next != null) {
             next.autoPaused = false
             resumeRun(next.id)
+        } else {
+            // A detached run's last job is over: let the reopened app take the
+            // finishing screen down (and restore a failed run from the log).
+            if (exportJob?.isActive != true &&
+                synchronized(sessions) { sessions.none { it.job?.isActive == true && !it.paused && !it.atGate } }
+            ) {
+                val detached = BackgroundRuns.keepAlive
+                stopServiceIfIdle()
+                BackgroundRuns.workFinished()
+                // This view model is gone; its log writer is only holding it in
+                // memory. Give the queued final snapshot a moment to land.
+                if (detached) {
+                    val writer = runLogWriter
+                    BackgroundRuns.launch {
+                        delay(1000)
+                        writer?.cancel()
+                    }
+                }
+            }
         }
     }
 
@@ -2962,6 +3024,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The strip's Pause button when it reads Paused, and the run bar's. */
     fun resumeRun(entryId: String) {
+        if (BackgroundRuns.keepAlive) {
+            _state.value = _state.value.copy(
+                error = "A run is still finishing in the background; wait for it to stop.",
+            )
+            return
+        }
         val session = synchronized(sessions) { sessions.firstOrNull { it.id == entryId } } ?: return
         // A run and a page job/export share the pipeline and the repository;
         // resume must not slip past the gate runWith enforces.
@@ -2974,7 +3042,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // flight continues. Pause whoever runs now, then mark this running;
             // the gate releases on its own when it is reached.
             session.autoPaused = false
-            viewModelScope.launch {
+            BackgroundRuns.launch {
                 runGate.withLock {
                     pauseActive(session.id)
                     if (session.stopped) return@withLock
@@ -3002,7 +3070,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         session.stopped = false
         session.paused = false
         session.autoPaused = false
-        session.job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+        session.job = BackgroundRuns.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 startWhenFree(session)
                 if (session.stopped) return@launch
@@ -3026,6 +3094,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         session.paused = false
         session.job?.cancel()
         finishSession(session, ActivityState.STOPPED)
+    }
+
+    /**
+     * Stop from the finishing screen: the run belongs to the view model that
+     * started it, so BackgroundRuns holds the sessions. A false return means it had
+     * already ended; the screen can go.
+     */
+    fun stopBackgroundRun() {
+        if (!BackgroundRuns.stopAll()) {
+            _state.update { it.copy(backgroundRun = false, backgroundRunLabel = "") }
+            ProcessingService.stop(getApplication())
+        }
     }
 
     /** The band's Stop asks first: stopping loses the place, pausing does not. */
@@ -3085,7 +3165,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * and stopping the shared service would take their notification with it.
      */
     private fun stopServiceIfIdle() {
-        val runActive = synchronized(sessions) { sessions.any { it.job?.isActive == true } }
+        // A paused session's job is still active at its gate; that must not keep
+        // the notification up once the executing run is gone.
+        val runActive = synchronized(sessions) {
+            sessions.any { it.job?.isActive == true && !it.paused && !it.atGate }
+        }
         if (runActive || downloadJob?.isActive == true) return
         ProcessingService.stop(getApplication())
     }
@@ -3097,7 +3181,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * runs.
      */
     private fun pipelineBusy(): Boolean =
-        importing || activeSessionId != null || pageJob?.isActive == true || exportJob?.isActive == true
+        BackgroundRuns.keepAlive || importing || activeSessionId != null ||
+            pageJob?.isActive == true || exportJob?.isActive == true
 
     private fun updateEntryState(entryId: String, state: ActivityState) {
         updateActivity(entryId) { it.copy(state = state) }
@@ -3117,6 +3202,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 for (plan in session.plans) indicators[plan.projectId] = status
             }
         }
+        val running = synchronized(sessions) {
+            sessions.firstOrNull {
+                it.id == activeSessionId && it.job?.isActive == true && !it.paused && !it.atGate
+            }
+        }
+        BackgroundRuns.publish(
+            this,
+            running,
+            if (running != null) titleFor(running) else "",
+            synchronized(sessions) { sessions.toList() },
+        )
         val open = _state.value.project?.id
         _state.value = _state.value.copy(
             runIndicators = indicators,
@@ -3158,6 +3254,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * page that was not finished.
      */
     private fun restoreRuns() {
+        // A run left behind by a swiped task owns its log until it finishes;
+        // this view model is only watching.
+        if (BackgroundRuns.keepAlive) {
+            publishRuns()
+            return
+        }
         val saved = RunLog.read(projects.storageRoot())
         if (saved.isEmpty()) {
             publishRuns()
@@ -3166,6 +3268,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         synchronized(sessions) {
             val known = projects.list().map { it.id }.toSet()
             for (run in saved) {
+                // A failed run is already a live paused session in this view
+                // model; the watcher calls this again when the log still has it.
+                if (sessions.any { it.id == run.id }) continue
                 val stages = run.stages.mapNotNull { name -> Stage.entries.firstOrNull { it.name == name } }.toSet()
                 if (stages.isEmpty()) continue
                 val plans = run.plans
@@ -4127,13 +4232,32 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // while a native inference is still returning would crash, so they are
         // left to the process when a run was interrupted. The run log is left
         // as it is: the app went away, it did not stop the run.
+        val active = synchronized(sessions) {
+            sessions.firstOrNull {
+                it.id == activeSessionId && it.job?.isActive == true && !it.paused && !it.atGate
+            }
+        }
+        // A run left behind by a swiped task keeps executing in BackgroundRuns. This
+        // view model either owns it (active) or was only watching it after a
+        // relaunch (keepAlive). Either way the service must stay up.
+        val keep = active != null || BackgroundRuns.keepAlive
         val wasRunning = synchronized(sessions) { sessions.any { it.job?.isActive == true } }
-        closing = true
-        cancelled = true
-        synchronized(sessions) { for (session in sessions) session.job?.cancel() }
+        if (active != null) BackgroundRuns.detach(this)
+        if (!keep) {
+            closing = true
+            cancelled = true
+            synchronized(sessions) { for (session in sessions) session.job?.cancel() }
+        }
+        // A paused or queued session is not executing; it keeps its log entry
+        // for the next launch, and this view model is gone.
+        // The log writer is only kept when this view model owns the executing
+        // run; otherwise it would hold a cleared view model for the life of the
+        // process.
+        if (active == null) runLogWriter?.cancel()
         pageJob?.cancel()
         exportJob?.cancel()
-        ProcessingService.stop(getApplication())
+        BackgroundRuns.unwatch(runWatch)
+        if (!keep) ProcessingService.stop(getApplication())
         settings.close()
         _state.value.project?.let { runCatching { projects.save(it) } }
         runCatching { writeInstructionsNow() }
@@ -4155,7 +4279,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         sessionHistory.clear()
-        if (!wasRunning) pipeline.close()
+        if (!keep && !wasRunning) pipeline.close()
         super.onCleared()
     }
 }

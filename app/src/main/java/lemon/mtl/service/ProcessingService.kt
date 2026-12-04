@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import lemon.mtl.MainActivity
@@ -30,6 +32,12 @@ import lemon.mtl.R
 class ProcessingService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
+    /**
+     * Keeps Wi-Fi out of power save while the screen is off. Translation is a
+     * network stage, and a screen-off phone otherwise lets the radio nap
+     * between packets; a chapter of one page per request felt it.
+     */
+    private var wifiLock: WifiManager.WifiLock? = null
     /** The service has called startForeground and has not stopped yet. */
     private var foreground = false
 
@@ -61,6 +69,7 @@ class ProcessingService : Service() {
                 foreground = true
                 alive = true
                 acquireWakeLock()
+                acquireWifiLock()
             }
         }
         return START_NOT_STICKY
@@ -90,6 +99,12 @@ class ProcessingService : Service() {
             .setShowWhen(false)
             .apply {
                 if (progress in 0..100) setProgress(100, progress, false)
+                // Without this the system may hold a foreground-service
+                // notification back for several seconds; the user pressed Run
+                // and saw nothing until the first page had already started.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+                }
             }
             .build()
     }
@@ -108,11 +123,27 @@ class ProcessingService : Service() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun acquireWifiLock() {
+        if (wifiLock?.isHeld == true) return
+        val wifi = applicationContext.getSystemService(WifiManager::class.java) ?: return
+        // HIGH_PERF is deprecated but is the mode that keeps the radio at full
+        // power; LOW_LATENCY is for audio, not throughput. It is a no-op on
+        // mobile data.
+        wifiLock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "LemonMTL:wifi").apply {
+            setReferenceCounted(false)
+            runCatching { acquire() }
+                .onFailure { PipelineLog.line("wifi lock failed: ${it.message}") }
+        }
+    }
+
     private fun stopEverything() {
         foreground = false
         alive = false
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
+        wifiLock?.let { if (it.isHeld) it.release() }
+        wifiLock = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -122,18 +153,25 @@ class ProcessingService : Service() {
         alive = false
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
+        wifiLock?.let { if (it.isHeld) it.release() }
+        wifiLock = null
         super.onDestroy()
     }
 
     /**
-     * The task was swiped from Recents. The run lives in the view model, which
-     * dies with the task, so this service is the only thing left: stop it
-     * instead of leaving a foreground notification that outlives the work.
-     * (The manifest sets `stopWithTask=false` so a run survives Home; swiping
-     * the task away is the deliberate cancel.)
+     * The task was swiped from Recents. A run left behind used to stop here
+     * because it lived in the view model, which dies with the task; that run
+     * now lives on BackgroundRuns, so the service stays up and the run finishes (its
+     * notification is the only UI). A paused run has nothing executing, so the
+     * old behaviour - stop the service and let the next launch offer Resume -
+     * is still right for it.
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        stopEverything()
+        if (lemon.mtl.vm.BackgroundRuns.executing) {
+            lemon.mtl.vm.BackgroundRuns.markDetached()
+        } else {
+            stopEverything()
+        }
         super.onTaskRemoved(rootIntent)
     }
 

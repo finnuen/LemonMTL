@@ -144,7 +144,10 @@ class LayoutDetector(
         // Opening four interpreters one after another costs a few seconds the
         // page did not need; they are independent, so they load together.
         val created = java.util.Collections.synchronizedList(ArrayList<Runner>(count))
-        val setup = java.util.concurrent.Executors.newFixedThreadPool(count)
+        val setup = java.util.concurrent.Executors.newFixedThreadPool(
+            count,
+            Threading.priorityFactory("lemon-detect-open"),
+        )
         val tasks = (0 until count).map {
             setup.submit {
                 try {
@@ -196,7 +199,10 @@ class LayoutDetector(
             addAll(pool)
         }
         val completed = java.util.concurrent.atomic.AtomicInteger(0)
-        val executor = java.util.concurrent.Executors.newFixedThreadPool(pool.size)
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(
+            pool.size,
+            Threading.priorityFactory("lemon-detect-pass"),
+        )
         try {
             val futures = passes.mapIndexed { index, pass ->
                 executor.submit {

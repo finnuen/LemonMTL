@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import lemon.mtl.data.ProjectRepository
@@ -305,7 +304,7 @@ class Pipeline(
          * engines are never held across it.
          */
         onPausePoint: suspend () -> Unit = {},
-    ): Project = withContext(Dispatchers.Default) {
+    ): Project = withContext(Threading.cpu) {
         applyThreading()
         var current = project
         val ordered = pages.sortedBy { page -> project.pages.indexOfFirst { it.id == page.id } }

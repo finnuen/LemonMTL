@@ -4,7 +4,6 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.graphics.Bitmap
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -93,7 +92,7 @@ class CharSpotOcr(
         source: Bitmap,
         boxes: List<Box>,
         onProgress: (Float) -> Unit,
-    ): List<OcrResult> = withContext(Dispatchers.Default) {
+    ): List<OcrResult> = withContext(Threading.cpu) {
         if (boxes.isEmpty()) return@withContext emptyList()
         val graph = session()
         val vocab = vocabulary()

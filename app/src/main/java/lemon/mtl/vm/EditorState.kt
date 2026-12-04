@@ -58,6 +58,13 @@ data class UiState(
     val runIndicators: Map<String, RunStatus> = emptyMap(),
     /** A run waiting for the "Stop processing?" confirmation. */
     val stopPrompt: String? = null,
+    /**
+     * A run left behind by a swiped task is still executing: the root shows the
+     * finishing screen instead of the editor until it ends. [backgroundRunLabel]
+     * is its notification title.
+     */
+    val backgroundRun: Boolean = false,
+    val backgroundRunLabel: String = "",
     val undoDepth: Int = 0,
     val redoDepth: Int = 0,
     val message: String? = null,

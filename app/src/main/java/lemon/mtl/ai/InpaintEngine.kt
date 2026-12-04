@@ -7,7 +7,6 @@ import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import lemon.mtl.domain.MaskTrim
 import lemon.mtl.model.Box
@@ -93,7 +92,7 @@ class InpaintEngine(
     )
 
     suspend fun inpaint(request: Request, onProgress: (Float) -> Unit = {}): Bitmap? =
-        withContext(Dispatchers.Default) {
+        withContext(Threading.cpu) {
             val started = System.currentTimeMillis()
             val width = request.source.width
             val height = request.source.height

@@ -8,7 +8,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -98,7 +97,7 @@ class PaddleOcr(
         source: Bitmap,
         boxes: List<Box>,
         onProgress: (Float) -> Unit,
-    ): List<OcrResult> = withContext(Dispatchers.Default) {
+    ): List<OcrResult> = withContext(Threading.cpu) {
         if (boxes.isEmpty()) return@withContext emptyList()
         val lines = runCatching { detectLines(source) }.getOrElse { error ->
             PipelineLog.line("$name: line detection failed (${error.message}); reading blocks whole")

@@ -244,6 +244,34 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                 }
             }
         }
+        if (state.backgroundRun) {
+            AlertDialog(
+                // Not dismissible: a run is writing this project's pages, so
+                // the editor must not open underneath it.
+                onDismissRequest = {},
+                title = { Text("Still processing", style = LemonType.heading) },
+                text = {
+                    Text(
+                        (state.backgroundRunLabel.ifBlank { "The run you started" }) +
+                            " is still going after the app was closed. It keeps working until it " +
+                            "finishes; the notification shows its progress. Stop it here only if you " +
+                            "do not need the pages it has not reached yet.",
+                        style = LemonType.body,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = vm::stopBackgroundRun) {
+                        Text("Stop run", color = colors.destructive)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { vm.shutdown(onQuit) }) {
+                        Text("Close Lemon MTL", color = colors.mutedForeground)
+                    }
+                },
+                containerColor = colors.popover,
+            )
+        }
         if (state.stopPrompt != null) {
             AlertDialog(
                 onDismissRequest = vm::dismissStopPrompt,

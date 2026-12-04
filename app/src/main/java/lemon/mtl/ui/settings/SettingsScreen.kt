@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -63,6 +64,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import lemon.mtl.BuildConfig
 import lemon.mtl.data.UpdateState
@@ -79,6 +83,7 @@ import lemon.mtl.ai.Threading
 import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Languages
 import lemon.mtl.model.ModelLibrary
+import lemon.mtl.service.BackgroundPerformance
 import lemon.mtl.service.CompletionSound
 import lemon.mtl.ui.components.ColorRow
 import lemon.mtl.ui.components.Divider
@@ -847,6 +852,8 @@ fun SettingsScreen(
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
+                        Spacer(Modifier.height(10.dp))
+                        BackgroundPerformanceRow()
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {
@@ -1078,6 +1085,50 @@ private class NoCopyToolbar(private val delegate: TextToolbar) : TextToolbar {
     }
 
     override fun hide() = delegate.hide()
+}
+
+/**
+ * The battery-optimisation switch, in the Processing card.
+ *
+ * A foreground service is not a blank cheque: Doze and an OEM freezer can still
+ * park its threads or stop its network. The allow-list is the only switch a
+ * user can give, so its state is read again whenever the screen resumes from
+ * the system dialog.
+ */
+@Composable
+private fun BackgroundPerformanceRow() {
+    val colors = LocalLemon.current
+    val context = LocalContext.current
+    var unrestricted by remember { mutableStateOf(BackgroundPerformance.isUnrestricted(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                unrestricted = BackgroundPerformance.isUnrestricted(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    if (unrestricted) {
+        Text(
+            "Unrestricted background use is allowed: Android will not stop this app's " +
+                "network or park its threads while a run continues with the screen off.",
+            style = LemonType.small,
+            color = colors.mutedForeground,
+        )
+    } else {
+        Text(
+            "Android can slow or stop a background run with the screen off. Allow " +
+                "unrestricted background use so a chapter keeps going after you leave the app.",
+            style = LemonType.small,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlineButton(text = "Allow background use") {
+            BackgroundPerformance.requestUnrestricted(context)
+        }
+    }
 }
 
 /**

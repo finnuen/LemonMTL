@@ -111,6 +111,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `model/TextDefaults.kt` | forced colours and border; the global minimum size is a one-time Settings action, not a render floor |
 | `domain/` | pure Kotlin: `BoxMath`, `Frames`, `FontSteps` (the font-size 4-point step), `LayerEdits`, `Selection`, `History`, `StageMerge` (what a stage may overwrite), `Untitled` (the import counter) |
 | `vm/RunSession.kt` | a run's plans, stage flags and per-stage finished keys |
+| `vm/BackgroundRuns.kt` | the app-scoped run job/log writer, the swipe hand-off, and Stop for a detached run |
 | `render/PageRenderer.kt` | artwork + cleanup + text into one bitmap |
 | `render/TextFit.kt` | exact-size box fitting, the one-time minimum application and the grow-to-fit rule |
 | `render/TextLayoutEngine.kt` | wrap and binary-search the font size; the engine's 9 px readability floor |
@@ -145,9 +146,27 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   partial wake lock) and stops it on success, failure, Stop and close-project.
   The process must survive Home, screen-off and Doze. Do not move the work back
   into the activity without replacing that service, or Android will kill a
-  two-minute OCR pass. `onTaskRemoved` stops the service when the task is
-  swiped away: the run lives in the view model and dies with the task, so a
-  foreground notification must not outlive it.
+  two-minute OCR pass. **A swiped task no longer cancels a run**: the run job
+  and the run-log writer live on `BackgroundRuns` (an app-scoped coroutine
+  scope), so `onTaskRemoved` keeps the service while a run is executing. A
+  reopened app shows a non-dismissible *Still processing* dialog over the list;
+  its *Stop run* cancels the run, and *Close Lemon MTL* kills the process and
+  leaves the log as a paused run (the next launch offers Resume). Only runs are
+  kept: a paused/queued run, an export, a page job and an import still stop with
+  the task. The service's `onTaskRemoved` keeps the service only while
+  `BackgroundRuns.executing`, and `stopServiceIfIdle` ignores a paused session's
+  waiting job so a user-paused run cannot keep the notification forever.
+  **The notification is immediate.** `setForegroundServiceBehavior(
+  FOREGROUND_SERVICE_IMMEDIATE)` on API 31+ stops the system holding the FGS
+  notification back for several seconds. **Wi-Fi stays awake too**: a
+  `WIFI_MODE_FULL_HIGH_PERF` lock is held beside the wake lock, because the
+  screen-off radio otherwise naps between translation requests.
+  **Battery optimisation** is the user's switch: Settings → About → Processing
+  has *Allow background use* (`BackgroundPerformance`), which opens the system
+  allow-list dialog (or the list itself on a ROM without it). The About card
+  re-reads the state on resume; the manifest declares
+  `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. OEM battery managers still have the
+  last word.
 - **A late progress update must not resurrect the service.** `update()` checks
   the companion's `alive` flag and `onStartCommand` refuses an `ACTION_UPDATE`
   when the instance never reached `startForeground` (it calls `stopSelf`). A
@@ -505,10 +524,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Threading.** `ai/Threading.kt` maps High/Medium/Low/Off to a core count
   (capped at six); the LiteRT interpreter and the ONNX sessions take it, and
   the pipeline reopens its engines when the setting changes, at the start of a
-  run. The default is Off - one core - since 1.66: the coolest first run, with
+  run. **The pipeline's own CPU work runs on `Threading.cpu`**, a fixed pool
+  (two to four threads) created at `THREAD_PRIORITY_DISPLAY`; `Pipeline.run`,
+  CharSpot, PaddleOCR, `InpaintEngine` and the detection pools all use it. A
+  backgrounded app is scheduled behind the screen, and the default pool's
+  threads keep the default nice value; the native runtimes own their own worker
+  threads, which this does not change. The default is Off - one core - since
+  1.66: the coolest first run, with
   the About tab's *Processing* card telling the user to raise it when a run is
   slow. That card also says Android throttles a background app, so a floating
-  window or split screen can keep a long run at full speed. Every other
+  window or split screen can keep a long run at full speed, and offers the
+  battery-optimisation allow-list. Every other
   mode is an explicit choice, so an install that saved High
   stays on High. CharSpot is one ONNX call per crop; the decode inside the graph is
   serial, so the thread count buys less there than on detection.
@@ -663,8 +689,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   missing, because one answer belongs to one page. The log is removed when a
   run finishes, when its Stop is pressed, or when a failed run is stopped; a
   failure otherwise stays as a paused session so its saved pages do not cost a
-  second round. *Close Lemon MTL*, a swipe from Recents and an OS kill all
-  leave it in place. A restored run gets
+  second round. *Close Lemon MTL* and an OS kill leave it in place; a swipe
+  from Recents now keeps the run executing instead (see *Background
+  processing*), and only its process death brings the log back. A restored run gets
   a Paused row in the strip too, and `resumeRun` reuses that row instead of
   adding a second one. **A resumed row must not be removed by the old failure
   timer.** `finishActivity` schedules a 6 s removal; `resumeRun` calls
@@ -2173,10 +2200,14 @@ composited over it, so two runs are a diff.
   blank, where a flat fill would have hidden it. The mask is the thing to look
   at first: a box shifted a few pixels leaves a rim of lettering behind, and
   the tile fills the rim with the paper around it rather than with the glyph.
-- Swiping the app from Recents cancels the run by design and `onTaskRemoved`
-  stops the service; Home and screen-off keep it running. Moving the pipeline
-  into the service would let it survive a swipe, but the UI would then have to
-  reconnect to a run it no longer owns.
+- **A swiped task keeps a run, but the reopened app cannot watch it live.**
+  The run job and log writer live on `BackgroundRuns`, so a swipe no longer
+  cancels them; a reopened app shows the finishing dialog and blocks editing
+  until the run ends, rather than attaching to its progress. That is deliberate:
+  attaching would need the editor and the run to share one project snapshot, and
+  the finishing screen is what keeps the two from writing the same pages. An
+  export or import still cancels with the task; only runs are kept. A process
+  kill or *Close Lemon MTL* during the run leaves the log as a paused run.
 - A face download has no retry button: the activity entry says what failed, and
   picking the face again retries, which is enough until someone needs more.
 - **A local endpoint has been tested against a socket, not a model.** The SSE

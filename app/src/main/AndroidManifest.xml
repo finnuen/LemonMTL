@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Long chapter runs finish with the screen off. The user grants this from
+         Settings > About > Processing; without it Doze and OEM freezers may
+         stop the run's network and park its threads. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Projects live in phone storage under Lemon MTL/<name> so they survive a
          reinstall. Android 11+ needs "All files access" for that; older
          versions use the storage permission. -->
