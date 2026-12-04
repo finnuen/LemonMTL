@@ -2,8 +2,6 @@ Direct download latest
 
 Android        :  https://github.com/finnuen/LemonMTL/releases/latest/download/LemonMTL.apk
 
-What changed: [CHANGELOG.md](CHANGELOG.md).
-
 # Lemon MTL for Android
 
 Lemon MTL is a native Android fork of [Koharu](https://koharu.rs), the desktop
@@ -81,6 +79,9 @@ or a merged pair can still leave some space. A project can also be marked
   `.khr`, or a translated `.csv`. The project list can import a whole batch;
   plain images in one batch become one project, and a returned `.csv` is matched
   to its project by name.
+- **Chatbot without a `.csv` download** — if the translated table comes back as
+  text, [QuickCSV](https://github.com/finnuen/QuickCSV) turns it into the file
+  this app imports.
 
 ## Models
 
