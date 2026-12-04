@@ -19,6 +19,10 @@ and later removed is simply not here. The commit history has the detail.
 - **A dozen chapters in one run** - tick any number of projects and run the same
   stages on all of them, in order and in the background: start it, lock the
   phone, go to sleep.
+- **A failed run resumes instead of starting over** - a process kill or a
+  translation that dies leaves the project as a paused run with the stage and
+  page it reached. Resume sends only the pages whose stage is still missing, so
+  the chapter does not pay twice for the work it already finished.
 - **On-device translation in About** - About → Translation service now points to
   Helldez/BigMoeOnEdge (serve on network → Local endpoint) and
   fumetodev/Hy-MT2-1.8B-JP-Manga-Finetune-v2-GGUF.
