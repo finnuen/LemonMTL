@@ -360,8 +360,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Imports from the project list, one file or a whole batch.
      *
-     * A CSV is not a project: its file name (`<project>_translated.csv`, or
-     * `<project>.csv`) picks the project it belongs to, and its guidance rows
+     * A CSV is not a project: its file name (`<project> translated.csv`, the
+     * older `<project>_translated.csv`, or `<project>.csv`) picks the project
+     * it belongs to, and its guidance rows
      * are adopted as the active instructions profile. A single image or archive
      * opens as before; a batch imports everything and stays on the list, which
      * is what makes “import ch1, ch2, ch3, then select them” work.

@@ -1,6 +1,7 @@
 package lemon.mtl.export
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import lemon.mtl.model.Box
@@ -190,10 +191,20 @@ class TranslationCsvTest {
 
     @Test
     fun `a returned file name names its project`() {
+        assertEquals("Chapter 1", TranslationCsv.projectNameOf("Chapter 1 translated.csv"))
         assertEquals("Chapter 1", TranslationCsv.projectNameOf("Chapter 1_translated.csv"))
         assertEquals("Chapter 1", TranslationCsv.projectNameOf("Chapter 1.csv"))
+        assertEquals("Chapter 1", TranslationCsv.projectNameOf("Chapter 1 translated.CSV"))
         assertEquals("Chapter 1", TranslationCsv.projectNameOf("Chapter 1_translated.CSV"))
         assertEquals("translated", TranslationCsv.projectNameOf("translated.csv"))
+    }
+
+    @Test
+    fun `the prompt asks for a name with a space, not an underscore`() {
+        val base = project().copy(name = "maid 6")
+        val csv = TranslationCsv.write(base, base.pages)
+        assertTrue(csv.contains("named `maid 6 translated.csv`"))
+        assertFalse(csv.contains("maid 6_translated.csv"))
     }
 
     @Test

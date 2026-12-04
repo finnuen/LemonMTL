@@ -54,7 +54,7 @@ object TranslationCsv {
                 "# Lemon MTL translation sheet: fill `translation` from `source` " +
                     "(${project.sourceLanguage} -> ${project.targetLanguage}). " +
                     "Keep `key` unchanged; leave a row blank when you cannot read it. " +
-                    "Then give the user the file back, named `${project.name}_translated.csv`.",
+                    "Then give the user the file back, named `${project.name} translated.csv`.",
             ),
         ).append("\r\n")
         for (line in instructions.lines()) {
@@ -121,14 +121,16 @@ object TranslationCsv {
 
     /**
      * The project a returned sheet belongs to, from its file name. The sheet
-     * asks the chatbot for `<project>_translated.csv`; a plain `<project>.csv`
-     * names the same project. A file named for nothing else is its own name.
+     * asks the chatbot for `<project> translated.csv`; the older
+     * `<project>_translated.csv` and a plain `<project>.csv` name the same
+     * project. A file named for nothing else is its own name.
      */
     fun projectNameOf(fileName: String): String {
         val base = fileName.substringAfterLast('/').substringAfterLast('\\')
             .substringBeforeLast('.').trim()
-        val suffix = "_translated"
-        val withoutSuffix = if (base.endsWith(suffix, ignoreCase = true)) {
+        val suffix = listOf("_translated", " translated")
+            .firstOrNull { base.endsWith(it, ignoreCase = true) }
+        val withoutSuffix = if (suffix != null) {
             base.dropLast(suffix.length).trim()
         } else {
             base

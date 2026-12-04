@@ -566,12 +566,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   archives are. The empty-project guard still runs: a batch nothing could be read
   from is deleted again and counted as skipped.
   A `.csv` there is not a project: `TranslationCsv.projectNameOf` strips
-  `_translated`, the name is compared in exporter-safe form, and the sheet is
-  applied to the matching project. The rows carry the same tick as the pages
-  rail; the header has Select all / Deselect all; the Export button sits beside
-  Create and Import, dims with nothing ticked, and opens
-  `ui/start/ProjectExportSheet.kt`, which exports every ticked project in full
-  with one activity (`vm.exportProjects`).
+  ` translated` (or the older `_translated`), the name is compared in
+  exporter-safe form, and the sheet is applied to the matching project. The
+  rows carry the same tick as the pages rail; the header has Select all /
+  Deselect all; the Export button sits beside Create and Import, dims with
+  nothing ticked, and opens `ui/start/ProjectExportSheet.kt`, which exports
+  every ticked project in full with one activity (`vm.exportProjects`).
 - **A page moves by number.** The row's menu has Rename, Move up, Move down and
   Delete, and `Move…` for any distance: a dialog takes the position (1-based,
   clamped) and `vm.movePageTo` makes the move one undo step, a no-op when the
@@ -622,7 +622,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   The parser is RFC 4180 (quoted commas, doubled quotes, embedded newlines) and
   reads columns by header name, so a chatbot may reorder them. Above the header
   the writer puts quoted `#` rows: a generated one-line prompt naming the
-  language pair and asking for `<project>_translated.csv`, then the active
+  language pair and asking for `<project> translated.csv`, then the active
   instructions line by line. The parser finds the header by a whole cell named
   `source`/`translation`, so those rows are skipped; keep that rule when
   changing the format. `instructionsOf` reads those rows back (see above), so

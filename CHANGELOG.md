@@ -334,6 +334,9 @@ and later removed is simply not here. The commit history has the detail.
   beside the deletion time, and the same middle ellipsis keeps a long name clear
   of Restore. Android's recycle bin handles media only, so a project folder
   needs its own.
+- **A returned sheet is named plainly** - the export asks for
+  `<project> translated.csv`, with a space instead of the underscore, and a
+  returned file in either form still finds its project.
 - **A translation CSV round trip** - the export carries the instructions, and a
   returned sheet is matched by key, page and index, or a unique source; a blank
   translation never overwrites.
