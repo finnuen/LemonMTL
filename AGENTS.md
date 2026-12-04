@@ -1752,34 +1752,20 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   white over-stroke, because a white-only ring vanished on paper and a
   colour-only one on black tone. The `+` at the end of the compact row opens the
   full colour box.
-  **A stroke follows the finger, not the event stream.** The pointer loop is
-  keyed by the page, not the tool: keying it on `host.tool` restarted the
-  detector when a brush was picked and dropped the first touch. Each move then
-  fills the **whole segment** from the last dab to the new point at half a brush
-  radius, and the UP position is added before the stroke is committed. Android
-  batches and sometimes drops MOVE events on a fast drag; one dab per event left
-  a stroke that looked late, stopped short, or only reached the last sample.
-  The only skipped point is one identical to the last.
-  **A painting tool holds the fastest display mode.** `EditorScreen` turns on
-  `Window.frameRateBoostOnTouchEnabled` on Android 15+ (and sets
-  `preferredRefreshRate` on older versions) while Brush, Eraser, Remove or Picker
-  is in hand, restoring the window's own setting on the way out. A phone drops
-  to a low refresh rate while the screen is static, and a held brush *is*
-  static; the first movement then waits for the panel to ramp, which reads as a
-  late stroke on the phone but not through screen mirroring.
-  **Touch samples are not batched.** `MainActivity.dispatchTouchEvent` calls
-  `requestUnbufferedDispatch` on ACTION_DOWN, so the view receives a held
-  brush's moves as the touch panel produces them instead of on the next frame.
+  **A stroke starts on the first move.** The pointer loop is keyed by the page,
+  not the tool: keying it on `host.tool` restarted the detector when a brush was
+  picked and dropped the first touch. Every move adds a dab (the only guard
+  drops a point identical to the last), so there is no radius-sized dead zone.
+  A paint stroke also commits to one finger after `TWO_FINGER_GRACE_MS` (300 ms):
+  a second finger within that window is a pinch, and one after it is ignored, so
+  an accidental second touch cannot cancel a stroke already under way.
   **The glass shows the stroke being made.** The disc samples `composite.image`,
   and the composite is repainted on release, so a line the eraser had already
   removed still showed in the loupe. `drawBrushLoupe` takes a `LiveStroke` (the
   pending boxes, the tool, the brush colour, the highlighter red, the artwork)
   and draws it inside the clip at the disc's own pixels-per-page ratio: brush
   fills, remove paints the red highlighter, eraser draws the artwork back - the
-  same three cases as the canvas preview, so the two cannot disagree. The side
-  of the glass (above or below the finger) is chosen once at the start of the
-  stroke and latched: deciding every frame made it jump across when the finger
-  crossed the threshold.
+  same three cases as the canvas preview, so the two cannot disagree.
 - **Settings are mirrored to phone storage.** `data/SettingsMirror.kt` snapshots
   the whole preference map to `Lemon MTL/settings.json` — debounced after a change
   and once at startup — so an uninstall does not take the theme, favourites,

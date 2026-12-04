@@ -95,22 +95,20 @@ and later removed is simply not here. The commit history has the detail.
 - **Vertical CJK, rotated Latin** - upright columns for Japanese, a transposed
   frame for Latin in a vertical box.
 - **Brush, eraser and remove** - a loupe above the finger shows the brush at
-  magnification; only the release paints. The loupe keeps the side it chose at
-  the start of the stroke, so it cannot jump above/below while the finger moves.
+  magnification; only the release paints. The loupe sits below the finger when
+  there is no room above it.
 - **The brush loupe keeps one size** - the glass no longer grows with the brush:
   it stays a standard disc, the brush is always a quarter of it, and the
   magnification follows the brush instead (a 160 px brush is shown below 100 %,
   a 16 px one enlarged). The brush ring sits where the brush really is even at a
   page edge, instead of staying fixed in the middle while the artwork shifts.
-- **The brush paints from the first pixel** - a move fills the whole segment
-  from the last dab to the new point, and the release point is painted too, so
-  a fast drag cannot leave a gap or stop short when Android batches its moves.
-  A painting tool also asks the window for its fastest display mode, so a held
-  brush does not wait for the panel to ramp back from a low refresh rate, and
-  touch samples are requested unbuffered so the view does not wait for a frame.
-  The old radius-sized step left a short drag doing nothing until the finger had
-  gone far enough. The gesture detector no longer restarts when the tool changes,
-  so the first touch after picking a brush is not lost either.
+- **The brush paints from the first pixel** - every move adds a dab; the old
+  radius-sized step left a short drag doing nothing until the finger had gone
+  far enough. The gesture detector no longer restarts when the tool changes, so
+  the first touch after picking a brush is not lost either.
+- **A paint stroke locks to one finger** - a second finger within 300 ms starts
+  a pinch; after that the stroke is already under way and a later finger is
+  ignored, so an accidental second touch cannot cancel it.
 - **Edge swipes leave painting tools alone** - the left and right edge strips
   open the drawer and Properties only with Select or Text, so a brush stroke
   near the margin cannot open a sidebar.
@@ -186,6 +184,8 @@ and later removed is simply not here. The commit history has the detail.
 - **A trash beside Run deletes the selected box** - the Run button's shorter red
   neighbour, dimmed with nothing selected; tap it and undo brings the box back.
   The long-press menu's Delete is the other route.
+- **The eraser is only an eraser** - double-tapping a text box no longer deletes
+  it; use the long-press menu or the RunBar trash.
 - **The scope pill fits its content** - its right inset now matches its left
   instead of stretching to the bar and leaving a gap; the trash button takes
   the freed room on its left, so the row stays even.

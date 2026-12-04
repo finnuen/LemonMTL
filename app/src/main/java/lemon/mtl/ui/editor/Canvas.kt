@@ -54,7 +54,6 @@ import lemon.mtl.ui.editor.canvas.drawBrushCursor
 import lemon.mtl.ui.editor.canvas.drawDashedRect
 import lemon.mtl.ui.editor.canvas.drawDraft
 import lemon.mtl.ui.editor.canvas.LiveStroke
-import lemon.mtl.ui.editor.canvas.brushLoupeBelow
 import lemon.mtl.ui.editor.canvas.drawBrushLoupe
 import lemon.mtl.ui.editor.canvas.drawLoupe
 import lemon.mtl.ui.editor.canvas.LayerMenuOverlay
@@ -458,19 +457,13 @@ fun EditorCanvas(
                 (state.tool == Tool.BRUSH || state.tool == Tool.ERASER || state.tool == Tool.REMOVE)
             ) {
                 val pagePoint = viewport.toPage(brushAt)
-                val brushRadius = brushSize * scale / 2f
-                val below = interaction.brushLoupeBelow
-                    ?: brushLoupeBelow(brushAt, brushRadius).also {
-                        interaction.brushLoupeBelow = it
-                    }
                 drawBrushLoupe(
                     image = composite.image,
                     at = brushAt,
                     pagePoint = pagePoint,
                     pageScale = viewport.scale,
-                    brushRadius = brushRadius,
+                    brushRadius = brushSize * scale / 2f,
                     colors = colors,
-                    below = below,
                     live = interaction.strokeBoxes.takeIf { it.isNotEmpty() }?.let { boxes ->
                         LiveStroke(boxes, state.tool, brushColor, HIGHLIGHT_RED, sourceImage)
                     },
