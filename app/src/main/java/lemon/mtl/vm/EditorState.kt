@@ -172,6 +172,8 @@ data class SettingsState(
      * as one long line and translated as one, which is never what the page says.
      */
     val removeCombinedBoxes: Boolean = true,
+    /** Hold the display awake while a run or export is working. Off by default. */
+    val keepScreenOn: Boolean = false,
     /** How strongly the cleanup overlay is drawn on the canvas; 0.8 by default. */
     val cleanupOpacity: Float = 0.8f,
 

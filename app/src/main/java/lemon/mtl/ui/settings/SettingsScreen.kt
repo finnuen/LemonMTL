@@ -1329,6 +1329,17 @@ private fun PipelineSection(
 
         Divider()
         Spacer(Modifier.height(10.dp))
+        ToggleRow(
+            title = "Keep screen on while processing",
+            description = "Turn this on when you expect a long job: a bulk project run, a " +
+                "chapter with many pages, or a run left overnight. The display stays awake " +
+                "only while a run or export is working, and sleeps as usual once it ends.",
+            checked = settings.keepScreenOn,
+            onCheckedChange = { checked -> update { it.copy(keepScreenOn = checked) } },
+        )
+
+        Divider()
+        Spacer(Modifier.height(10.dp))
         Text("Models", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(

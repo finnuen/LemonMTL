@@ -167,6 +167,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   re-reads the state on resume; the manifest declares
   `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. OEM battery managers still have the
   last word.
+- **Keep screen on while processing.** `settings.keepScreenOn`
+  (`keep_screen_on`, off by default) is the Settings → Pipeline toggle.
+  `LemonApp` adds `FLAG_KEEP_SCREEN_ON` only while `UiState.activity` holds a
+  RUNNING or QUEUED entry and the toggle is on, and clears it when the work
+  ends; `onDispose` clears it on leaving the composition. It is a window flag,
+  not a wake lock: it does nothing while the app is not visible, and a paused
+  run does not hold the display awake.
 - **A late progress update must not resurrect the service.** `update()` checks
   the companion's `alive` flag and `onStartCommand` refuses an `ACTION_UPDATE`
   when the instance never reached `startForeground` (it calls `stopSelf`). A

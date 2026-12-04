@@ -342,6 +342,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean("persist_history", false)
         set(value) = prefs.edit().putBoolean("persist_history", value).apply()
 
+    /** Hold the display awake while a run or export is working; off by default. */
+    var keepScreenOn: Boolean
+        get() = prefs.getBoolean("keep_screen_on", false)
+        set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()
+
     /** The project archive's "include undo history", so the sheet reopens as it was left. */
     var exportHistory: Boolean
         get() = prefs.getBoolean("export_history", false)

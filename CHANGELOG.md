@@ -334,6 +334,10 @@ and later removed is simply not here. The commit history has the detail.
   allow-list so Doze and OEM freezers leave the run alone.
 - **The progress notification shows at once** - the foreground service asks the
   system to show it immediately instead of after its usual delay.
+- **The screen can stay on during a long run** - Settings → Pipeline → *Keep
+  screen on while processing* holds the display awake only while a run or export
+  is working, and lets it sleep once the work ends. Off by default; turn it on
+  for a bulk project, a long chapter, or a run left overnight.
 
 ## Look
 

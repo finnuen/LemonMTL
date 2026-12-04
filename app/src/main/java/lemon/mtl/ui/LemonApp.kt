@@ -1,10 +1,12 @@
 package lemon.mtl.ui
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +38,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import lemon.mtl.BuildConfig
+import lemon.mtl.model.ActivityState
 import lemon.mtl.ui.editor.EditorScreen
 import lemon.mtl.ui.settings.SettingsScreen
 import lemon.mtl.ui.start.StartScreen
@@ -61,6 +64,23 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var storageGranted by remember { mutableStateOf(vm.hasStorageAccess()) }
+
+    // The display stays on only while work is actually running, and only when
+    // the user asked for it under Settings -> Pipeline. The window flag is
+    // released with the work, so the phone sleeps normally afterwards.
+    val processActive = state.activity.any {
+        it.state == ActivityState.RUNNING || it.state == ActivityState.QUEUED
+    }
+    val keepScreenOn = settings.keepScreenOn && processActive
+    DisposableEffect(keepScreenOn) {
+        val window = (context as? Activity)?.window
+        if (keepScreenOn) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
 
     // "All files access" is granted in system settings; re-check on return and
     // reload the list, which also triggers the one-time migration.
