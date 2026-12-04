@@ -838,6 +838,15 @@ fun SettingsScreen(
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Android gives a background app less CPU, so a run left in the background " +
+                                "can be slower than the same run while Lemon MTL is on screen. A floating " +
+                                "window or split screen can avoid that, because the app stays visible " +
+                                "and is not treated as a background process.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {

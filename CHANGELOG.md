@@ -44,7 +44,9 @@ and later removed is simply not here. The commit history has the detail.
 - **A fresh install starts small and cool** - the defaults are AnimeText YOLO12N,
   the detector's own mask, CharSpot nano and Threading at one core: a 25 MB
   download and the quietest first run. The About tab's *Processing* card says
-  which way to turn each knob when a page comes out wrong or a run is slow.
+  which way to turn each knob when a page comes out wrong or a run is slow, and
+  that Android slows a background app: a floating window or split screen can
+  keep the run at full speed because the app stays visible.
 - **About reads in the order it is needed** - updates and the processing tips
   first, then the translation service and the workflow, project storage,
   privacy, and the logs last.
@@ -93,9 +95,8 @@ and later removed is simply not here. The commit history has the detail.
 - **Vertical CJK, rotated Latin** - upright columns for Japanese, a transposed
   frame for Latin in a vertical box.
 - **Brush, eraser and remove** - a loupe above the finger shows the brush at
-  magnification; only the release paints. A white brush gets the same dark
-  hairline in the glass as on the canvas, so the first dabs are not white on
-  white and the loupe reads from the very first movement.
+  magnification; only the release paints. The loupe keeps the side it chose at
+  the start of the stroke, so it cannot jump above/below while the finger moves.
 - **The brush loupe keeps one size** - the glass no longer grows with the brush:
   it stays a standard disc, the brush is always a quarter of it, and the
   magnification follows the brush instead (a 160 px brush is shown below 100 %,

@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -54,6 +53,19 @@ data class LiveStroke(
 )
 
 /**
+ * Whether the glass belongs below the finger for this stroke. Chosen once on
+ * the first frame and latched for the whole stroke: deciding every frame made
+ * the disc jump from one side to the other when the finger crossed the
+ * threshold, which is the small snap a held brush could show.
+ */
+fun DrawScope.brushLoupeBelow(at: Offset, brushRadius: Float): Boolean {
+    val maxRadius = min(size.width, size.height) * 0.45f
+    val outer = BRUSH_LOUPE_RADIUS.toPx().coerceAtMost(maxRadius)
+    val lift = brushRadius + outer + BRUSH_LOUPE_GAP
+    return at.y - lift - outer <= 0f
+}
+
+/**
  * The brush-side loupe, built like the eyedropper's: a magnified disc **above**
  * the finger, so the finger does not cover the very place being aimed at. What
  * replaces the eyedropper's crosshair is the brush itself — a circle at the
@@ -73,6 +85,7 @@ fun DrawScope.drawBrushLoupe(
     pageScale: Float,
     brushRadius: Float,
     colors: LemonColors,
+    below: Boolean,
     live: LiveStroke? = null,
 ) {
     if (pageScale <= 0f) return
@@ -81,11 +94,12 @@ fun DrawScope.drawBrushLoupe(
     if (outer <= 1f) return
     val inner = outer * BRUSH_LOUPE_INNER
 
-    // Above the finger, unless there is no room there, then below it.
+    // Above the finger, unless there is no room there, then below it. The side
+    // is latched by the caller so a held stroke cannot flip the glass.
     val margin = outer + 8f
     val lift = brushRadius + outer + BRUSH_LOUPE_GAP
     val cx = at.x.coerceIn(margin, (size.width - margin).coerceAtLeast(margin))
-    val cy = if (at.y - lift - outer > 0f) at.y - lift else at.y + lift
+    val cy = if (below) at.y + lift else at.y - lift
     val center = Offset(cx, cy.coerceIn(margin, (size.height - margin).coerceAtLeast(margin)))
 
     val disc = Path().apply {
@@ -164,17 +178,7 @@ fun DrawScope.drawBrushLoupe(
                         drawPath(path, stroke.highlight.copy(alpha = 0.9f), style = Stroke(1.5f))
                     }
 
-                    else -> {
-                        val ink = Color(stroke.brushColor)
-                        // White ink on white paper is invisible in the glass
-                        // too; a hairline under-stroke makes the first dabs read
-                        // as soon as the brush moves, not once they cross dark
-                        // artwork.
-                        if (ink.luminance() > 0.8f) {
-                            drawPath(path, Color.Black.copy(alpha = 0.35f), style = Stroke(3f))
-                        }
-                        drawPath(path, ink)
-                    }
+                    else -> drawPath(path, Color(stroke.brushColor))
                 }
             }
         }

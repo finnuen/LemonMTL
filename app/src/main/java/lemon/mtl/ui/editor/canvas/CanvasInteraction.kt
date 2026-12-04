@@ -31,6 +31,8 @@ class CanvasInteraction {
     var draft by mutableStateOf<Rect?>(null)
     var strokeBoxes by mutableStateOf<List<Pair<Box, Float>>>(emptyList())
     var brushAt by mutableStateOf<Offset?>(null)
+    /** Which side the brush loupe took at the start of the stroke; latched. */
+    var brushLoupeBelow: Boolean? = null
     /** Screen point under the eyedropper; the loupe follows it while held. */
     var pickAt by mutableStateOf<Offset?>(null)
 
@@ -50,6 +52,7 @@ class CanvasInteraction {
         draft = null
         strokeBoxes = emptyList()
         brushAt = null
+        brushLoupeBelow = null
         pickAt = null
     }
 

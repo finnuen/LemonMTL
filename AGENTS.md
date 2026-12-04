@@ -507,7 +507,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the pipeline reopens its engines when the setting changes, at the start of a
   run. The default is Off - one core - since 1.66: the coolest first run, with
   the About tab's *Processing* card telling the user to raise it when a run is
-  slow. Every other mode is an explicit choice, so an install that saved High
+  slow. That card also says Android throttles a background app, so a floating
+  window or split screen can keep a long run at full speed. Every other
+  mode is an explicit choice, so an install that saved High
   stays on High. CharSpot is one ONNX call per crop; the decode inside the graph is
   serial, so the thread count buys less there than on detection.
   Detection is the
@@ -1767,10 +1769,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   pending boxes, the tool, the brush colour, the highlighter red, the artwork)
   and draws it inside the clip at the disc's own pixels-per-page ratio: brush
   fills, remove paints the red highlighter, eraser draws the artwork back - the
-  same three cases as the canvas preview, so the two cannot disagree. A light
-  ink (a white brush) gets the same dark hairline under-stroke in the glass as
-  on the canvas; without it the first dabs were white on white and the loupe
-  looked frozen until the stroke crossed dark artwork.
+  same three cases as the canvas preview, so the two cannot disagree. The side
+  of the glass (above or below the finger) is chosen once at the start of the
+  stroke and latched: deciding every frame made it jump across when the finger
+  crossed the threshold.
 - **Settings are mirrored to phone storage.** `data/SettingsMirror.kt` snapshots
   the whole preference map to `Lemon MTL/settings.json` — debounced after a change
   and once at startup — so an uninstall does not take the theme, favourites,
