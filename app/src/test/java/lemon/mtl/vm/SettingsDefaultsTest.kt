@@ -23,6 +23,6 @@ class SettingsDefaultsTest {
         assertEquals("", settings.bubbleModel)
         assertEquals(true, settings.autoFitToBubble)
         assertEquals(90f, settings.bubbleFitPercent, 0.001f)
-        assertEquals(lemon.mtl.model.ProjectSort.LAST_USED, settings.projectSort)
+        assertEquals(lemon.mtl.model.ProjectSort.NEWEST, settings.projectSort)
     }
 }

@@ -1,14 +1,15 @@
 package lemon.mtl.model
 
 /**
- * How the project list is ordered. Last used first is what a fresh install
- * shows, because the project just opened or run is the one being worked on;
- * the rest are a deliberate choice and persist in `project_sort`.
+ * How the project list is ordered. Newest first is what a fresh install shows,
+ * because the last project is usually the one being worked on; the rest are a
+ * deliberate choice and persist in `project_sort`. Last used is an option, not
+ * the default: opening a project reorders the list under the user's finger.
  */
 enum class ProjectSort(val label: String) {
-    LAST_USED("Last used first"),
     NEWEST("Newest first"),
     OLDEST("Oldest first"),
+    LAST_USED("Last used first"),
     NAME_ASC("A \u2192 Z"),
     NAME_DESC("Z \u2192 A"),
     PAGES_DESC("Most pages"),

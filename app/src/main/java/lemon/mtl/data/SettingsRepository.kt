@@ -63,12 +63,12 @@ class SettingsRepository(context: Context) {
      * entry falls back to newest first instead of failing to open the list.
      */
     var projectSortName: String
-        get() = prefs.getString("project_sort", ProjectSort.LAST_USED.name)
-            ?: ProjectSort.LAST_USED.name
+        get() = prefs.getString("project_sort", ProjectSort.NEWEST.name)
+            ?: ProjectSort.NEWEST.name
         set(value) = prefs.edit().putString("project_sort", value).apply()
 
     fun projectSort(): ProjectSort =
-        runCatching { ProjectSort.valueOf(projectSortName) }.getOrDefault(ProjectSort.LAST_USED)
+        runCatching { ProjectSort.valueOf(projectSortName) }.getOrDefault(ProjectSort.NEWEST)
 
     /** The AI service selected for translation. */
     var providerId: String

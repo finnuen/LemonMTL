@@ -12,9 +12,11 @@ and later removed is simply not here. The commit history has the detail.
 - **A dozen chapters in one run** - tick any number of projects and run the same
   stages on all of them, in order and in the background: start it, lock the
   phone, go to sleep.
-- **Last used first** - the project list opens on the project you used last. The
-  stamp is stored on the project, so it survives a restart; an older scene with
-  no stamp falls back to its creation time.
+- **Last used is an option** - choose Last used first from the project list's
+  Sort menu; the list still opens on Newest first by default, because opening a
+  project moved it under your finger. The stamp is stored on the project, so it
+  survives a restart; an older scene with no stamp falls back to its creation
+  time.
 - **Translated marker** - hold a project row and choose *Set as translated*; the
   row then reads `… · English · Translated`, and the same hold clears it.
 - **Long names keep their ending** - a project title is shortened in the middle

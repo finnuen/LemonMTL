@@ -103,7 +103,7 @@ data class SettingsState(
     val theme: String = "system",
     val palette: String = "ocean",
     /** How the project list is ordered; see [ProjectSort]. */
-    val projectSort: ProjectSort = ProjectSort.LAST_USED,
+    val projectSort: ProjectSort = ProjectSort.NEWEST,
     val sourceLanguage: String = "Japanese",
     val targetLanguage: String = "English",
     val instructions: String = "",

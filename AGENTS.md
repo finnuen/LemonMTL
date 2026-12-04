@@ -476,17 +476,19 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `restore()` clears it. `deleteProjects` calls `stopRun` on the main thread,
   before its IO block, because that mutates the session list and UI state.
   **The project list's order is a setting** (1.87): `model/ProjectSort.kt` is the
-  one list of orders (last used, newest/oldest, name A-Z/Z-A, most/fewest pages),
+  one list of orders (newest/oldest, last used, name A-Z/Z-A, most/fewest pages),
   stored in `project_sort` and read through `SettingsRepository.projectSort()`.
   `refreshProjects` sorts what it reads and `updateSettings` re-sorts the list
   in hand when the choice changes, so the order applies without a disk reload.
-  **Last used** is the default since 1.126: `Project.lastUsedAt` is stamped by
-  `ProjectRepository.touch()` when a project is opened (and by `create`, an
-  import, a restored trash entry and every `savePage`, so a background run
-  counts too). A scene written before the field existed has `lastUsedAt = 0`
-  and falls back to `createdAt`, so an old project is not dumped at the bottom.
-  `touch` re-reads the stored scene under the repository lock and replaces only
-  the timestamp, never a stale list snapshot over a page a run is saving.
+  **Newest first is the default**, including after 1.127. **Last used** remains
+  an option (1.126): `Project.lastUsedAt` is stamped by `ProjectRepository.touch()`
+  when a project is opened (and by `create`, an import, a restored trash entry
+  and every `savePage`, so a background run counts too). A scene written before
+  the field existed has `lastUsedAt = 0` and falls back to `createdAt`, so an
+  old project is not dumped at the bottom. `touch` re-reads the stored scene
+  under the repository lock and replaces only the timestamp, never a stale list
+  snapshot over a page a run is saving. It is deliberately not the default:
+  opening a project reorders the list under the user's finger.
   Names compare case-insensitively with embedded numbers by value, so
   "Chapter 2" precedes "Chapter 10"; ties keep the incoming newest-first order.
   **A project can be marked translated.** `Project.translated` is a manual
