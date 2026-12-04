@@ -135,6 +135,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `ui/editor/canvas/` | viewport, gestures, live interaction state, double-buffered composite, selection chrome |
 | `ui/editor/ToolRail.kt` | the bottom bar (tools + zoom) and the brush strip |
 | `ui/editor/ExportSheet.kt` | pages, format, save location, export |
+| `ui/editor/PageRail.kt` | the pages drawer: thumbnails, ticks, page menu; its row summary (`n text layers · Translated/Partially translated · Cleanup layer`) comes from `domain/PageSummary.kt` |
 | `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export, sort |
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
 | `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |

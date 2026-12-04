@@ -67,6 +67,7 @@ import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.SelectRangeDialog
+import lemon.mtl.domain.pageLayerSummary
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -428,7 +429,16 @@ private fun PageRow(
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(page.label, style = LemonType.label, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${page.layerCount} layers", style = LemonType.tiny, color = colors.mutedForeground)
+            // A count of text layers, then what has been done to them, then the
+            // cleanup overlay when the page has one. "4 layers" counted the
+            // cleanup and mask too, which told the reader nothing useful.
+            Text(
+                pageLayerSummary(page),
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             Text("${page.width} × ${page.height}", style = LemonType.tiny, color = colors.mutedForeground)
         }
         GhostIconButton(

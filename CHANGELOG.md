@@ -291,6 +291,10 @@ and later removed is simply not here. The commit history has the detail.
 - **The range hint shows the real list** - *Select…*'s field reads `1-42` for a
   42-page project or `1-13` for a 13-project list, instead of a fixed `10-20`,
   so the last position never has to be guessed.
+- **The page rail says what is in a page** - `n text layers`, then `Translated`
+  when every layer has translation text or `Partially translated` when only some
+  do, and `Cleanup layer` when the page has one. It used to say `n layers`, which
+  counted the cleanup and mask as layers too.
 
 ## Files
 

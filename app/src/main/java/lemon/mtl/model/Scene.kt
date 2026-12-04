@@ -164,7 +164,6 @@ data class Page(
     val status: PageStatus = PageStatus.PENDING,
 ) {
     val hasText: Boolean get() = text.isNotEmpty()
-    val layerCount: Int get() = text.size + if (cleanupFile != null) 2 else 1
 }
 
 @Serializable
