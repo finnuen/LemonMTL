@@ -94,13 +94,19 @@ fun TextProperties(
                 displayValue = shownSize,
                 min = 0f,
                 max = 300f,
-                decimals = 1,
+                decimals = 0,
+                // A legacy size can be 25.5; focusing it must not round it just
+                // by leaving the field.
+                focusDecimals = 1,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = "Auto",
                 // Typing waits for Done or focus loss; a half-typed number
                 // would resize the box once per digit.
                 onCommit = { },
                 onCommitFinished = { size -> vm.setFontSize(size) },
+                onEditingChanged = { focused ->
+                    if (focused) vm.beginSizeEdit() else vm.endSizeEdit()
+                },
             )
         }
     }
@@ -190,6 +196,9 @@ fun TextProperties(
                     modifier = Modifier.weight(1f),
                     placeholder = "0",
                     onCommit = { stroke -> vm.updateTypography { it.copy(strokeWidth = stroke) } },
+                    onEditingChanged = { focused ->
+                        if (focused) vm.beginSizeEdit() else vm.endSizeEdit()
+                    },
                 )
                 StepButton(">", Modifier.width(30.dp).height(34.dp)) {
                     vm.updateTypography {

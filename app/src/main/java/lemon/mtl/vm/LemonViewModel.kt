@@ -3,6 +3,7 @@ package lemon.mtl.vm
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
+import kotlin.math.roundToInt
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -514,6 +515,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             activePageId = project.pages.firstOrNull()?.id,
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
+            sizeEditing = false,
             error = null,
         )
         // A run for another project keeps going; starting a run pauses it and
@@ -638,7 +640,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (_settings.value.persistHistory) {
             saveHistory()
         }
-        _state.value = _state.value.copy(project = null, activePageId = null, selectedPages = emptySet(), selectedTexts = emptySet())
+        _state.value = _state.value.copy(project = null, activePageId = null, selectedPages = emptySet(), selectedTexts = emptySet(), sizeEditing = false)
         publishRuns()
         history.clear()
         syncHistory()
@@ -2050,8 +2052,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // frame, so drop any exact size and let auto-fit choose again.
                 // This is the one thing a resize keeps: the font changes with
                 // the box, whatever size the box had before.
-                LayerEdits.typography(resized, setOf(layerId)) {
+                val auto = LayerEdits.typography(resized, setOf(layerId)) {
                     it.copy(autoFit = true, sizeOverride = 0f, minApplied = true)
+                }
+                val layer = auto.text.firstOrNull { it.id == layerId }
+                if (layer == null) {
+                    auto
+                } else {
+                    // Snap the fitted size to a whole point by scaling the box a
+                    // little about its centre. Scaling keeps the line breaks,
+                    // unlike a fresh fit search, and the size field stops
+                    // showing decimals after a resize.
+                    val app = getApplication<Application>()
+                    val fonts = settings.fonts()
+                    val defaults = settings.textDefaults()
+                    val natural = PageRenderer.fittedFontSize(app, auto, layer, fonts, defaults)
+                    val target = natural.roundToInt().coerceAtLeast(9)
+                    val snapped = fontBox(app, auto, layer, target.toFloat(), fonts, defaults)
+                    if (snapped == null) auto else LayerEdits.resize(auto, layerId, snapped)
                 }
             } else {
                 resized
@@ -2238,11 +2256,50 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * action for that - and the engine's 9 px readability floor is the only
      * absolute minimum.
      */
-    fun setFontSize(size: Float) {
-        val ids = _state.value.selectedTexts
+    /** A size field took the keyboard: keep the selected box above it. */
+    fun beginSizeEdit() {
+        if (!_state.value.sizeEditing) _state.update { it.copy(sizeEditing = true) }
+    }
+
+    fun endSizeEdit() {
+        if (_state.value.sizeEditing) _state.update { it.copy(sizeEditing = false) }
+    }
+
+    /**
+     * The frame scaled so its auto-fit size becomes [target], without changing
+     * the aspect the user drew. Scaling keeps the same line breaks; a fresh
+     * fit search could land on a different wrap and change the text.
+     */
+    private fun fontBox(
+        app: Application,
+        page: Page,
+        layer: TextLayer,
+        target: Float,
+        fonts: List<String>,
+        defaults: TextDefaults,
+    ): Box? {
+        if (target <= 0f) return null
+        val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
+        if (current <= 0f) return null
+        val frame = PageRenderer.frameFor(layer, page)
+        val ratio = target / current
+        return Box.fromCenter(
+            frame.centerX,
+            frame.centerY,
+            frame.width * ratio,
+            frame.height * ratio,
+        )
+    }
+
+    fun setFontSize(size: Float) {        val ids = _state.value.selectedTexts
         val page = _state.value.page ?: return
         if (ids.isEmpty()) return
-        val requested = size.coerceIn(0f, 300f)
+        // A typed size is a whole point; 0 still means auto-fit.
+        val requested = if (size > 0f) {
+            kotlin.math.ceil(size).coerceIn(1f, 300f)
+        } else {
+            0f
+        }
         // 1-8 cannot be drawn; the engine would clamp them to 9, so store the
         // size that is actually drawn.
         val exact = if (requested > 0f) maxOf(requested, 9f) else 0f
@@ -2251,14 +2308,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val defaults = settings.textDefaults()
         val boxes = HashMap<String, Box>()
         if (exact > 0f) {
-            // A 9 px box target would be met by the engine floor even in a box
-            // too small to draw it; aim a little higher so the box really fits.
-            val boxTarget = maxOf(exact, 10f)
             for (layer in page.text) {
                 if (layer.id !in ids) continue
                 val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
                 if (kotlin.math.abs(exact - current) < 0.2f) continue
-                TextFit.boxForSize(app, page, layer, boxTarget, fonts, defaults)
+                fontBox(app, page, layer, exact, fonts, defaults)
                     ?.let { boxes[layer.id] = it }
             }
         }
@@ -2311,14 +2365,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val exact = if (next > 0f) maxOf(next, 9f) else 0f
             sizes[layer.id] = exact
             if (exact > 0f && kotlin.math.abs(exact - current) >= 0.2f) {
-                TextFit.boxForSize(
-                    app,
-                    page,
-                    layer,
-                    maxOf(exact, 10f),
-                    fonts,
-                    defaults,
-                )?.let { boxes[layer.id] = it }
+                fontBox(app, page, layer, exact, fonts, defaults)
+                    ?.let { boxes[layer.id] = it }
             }
         }
         if (sizes.isEmpty()) return

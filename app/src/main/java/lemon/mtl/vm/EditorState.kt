@@ -37,6 +37,8 @@ data class UiState(
     val activePageId: String? = null,
     val selectedPages: Set<String> = emptySet(),
     val selectedTexts: Set<String> = emptySet(),
+    /** A font/border number field has the keyboard; keep the box in view. */
+    val sizeEditing: Boolean = false,
     /** Peek at the artwork: text and cleanup overlays are not drawn. */
     val hideAllLayers: Boolean = false,
     val tool: Tool = Tool.SELECT,

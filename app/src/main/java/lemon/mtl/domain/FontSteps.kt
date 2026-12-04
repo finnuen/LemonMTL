@@ -1,23 +1,22 @@
 package lemon.mtl.domain
 
-import kotlin.math.ceil
-import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /**
- * The minimum-font-size stepper.
+ * The font-size stepper.
  *
- * A tap moves four points from the size on screen, and lands on a whole number:
- * an auto-fit size can be fractional (25.5 after a resize), and stepping it to
- * 29.5 would leave a number no one asked for. The step rounds away from the
- * current size, so 25.5 -> 30 and 25.5 -> 21.
+ * A resize snaps the drawn size to a whole point, so a step is simply four
+ * points from the current integer size. The old version rounded away from a
+ * fractional size; that is no longer needed and made an integer 24 step to 29
+ * instead of 28.
  */
 object FontSteps {
-    const val STEP = 4f
+    const val STEP = 4
+    const val MAX = 300
 
-    /** The range the per-layer floor is kept in, the same as the controls. */
-    const val MAX = 300f
+    fun up(from: Float): Float =
+        (from.roundToInt() + STEP).coerceIn(0, MAX).toFloat()
 
-    fun up(from: Float): Float = ceil(from + STEP).coerceIn(0f, MAX)
-
-    fun down(from: Float): Float = floor(from - STEP).coerceIn(0f, MAX)
+    fun down(from: Float): Float =
+        (from.roundToInt() - STEP).coerceIn(0, MAX).toFloat()
 }

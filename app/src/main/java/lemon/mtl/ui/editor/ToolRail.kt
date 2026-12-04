@@ -267,6 +267,8 @@ fun TextSizeBar(
     onFontSizeStep: (Int) -> Unit,
     /** A typed value, Done or focus loss: set this exact size on the selection. */
     onFontSizeCommit: (Float) -> Unit,
+    /** A size number field took the keyboard, or released it. */
+    onSizeFocus: (Boolean) -> Unit = {},
     viewport: CanvasViewport,
     modifier: Modifier = Modifier,
 ) {
@@ -304,6 +306,7 @@ fun TextSizeBar(
                 min = 0f,
                 max = 32f,
                 decimals = 1,
+                onEditingChanged = onSizeFocus,
             )
             StepButton(
                 label = ">",
@@ -330,8 +333,12 @@ fun TextSizeBar(
                 modifier = Modifier.width(54.dp),
                 min = 0f,
                 max = 300f,
-                decimals = 1,
+                decimals = 0,
+                // A legacy size can be 25.5; focusing it must not turn that into
+                // 26 just by leaving the field untouched.
+                focusDecimals = 1,
                 placeholder = "Auto",
+                onEditingChanged = onSizeFocus,
             )
             StepButton(
                 label = ">",

@@ -65,6 +65,8 @@ import lemon.mtl.vm.UiState
 
 /** The red used for the remove-brush highlighter. */
 private val HIGHLIGHT_RED = Color(0xFFE53935)
+/** The cleanup overlay is shown bright red while the eraser is in hand. */
+private const val ERASER_CLEANUP_TINT = 0xFFFF2020.toInt()
 
 /**
  * The canvas: composited page, selection chrome, and tool gestures.
@@ -92,6 +94,8 @@ fun EditorCanvas(
     textDefaults: TextDefaults,
     viewport: CanvasViewport,
     editingId: String?,
+    /** The box to keep above the keyboard: an inline edit or a size field. */
+    focusId: String?,
     onSelect: (String?, Boolean) -> Unit,
     onStartEdit: (String) -> Unit,
     /** Commit the open editor but keep the canvas zoomed: another box takes over. */
@@ -139,6 +143,7 @@ fun EditorCanvas(
         1f
     }
 
+    val eraserCleanup = state.tool == Tool.ERASER
     LaunchedEffect(
         page,
         source,
@@ -149,6 +154,7 @@ fun EditorCanvas(
         state.hideAllLayers,
         page.cleanupVisible,
         cleanupAlpha,
+        eraserCleanup,
         fontRevision,
     ) {
         // Hide-all is a peek at the artwork: the composite is built without
@@ -167,6 +173,7 @@ fun EditorCanvas(
                     interaction.hiddenLayerId,
                     textDefaults,
                     cleanupAlpha,
+                    if (eraserCleanup) ERASER_CLEANUP_TINT else null,
                 )
             }
         }
@@ -245,8 +252,8 @@ fun EditorCanvas(
         // under it, and the IME shrinks the window). Re-aim at the box whenever
         // that height changes, so the box ends up in the middle of whatever is
         // left rather than under the keyboard.
-        LaunchedEffect(viewWidth, viewHeight, editingId, page.id) {
-            val id = editingId ?: return@LaunchedEffect
+        LaunchedEffect(viewWidth, viewHeight, focusId, page.id) {
+            val id = focusId ?: return@LaunchedEffect
             if (viewWidth <= 0f || viewHeight <= 0f) return@LaunchedEffect
             val layer = page.text.firstOrNull { it.id == id } ?: return@LaunchedEffect
             val frame = Frames.resolve(layer, page)

@@ -45,6 +45,10 @@ fun NumberField(
     displayValue: Float = value,
     /** Fires when editing ends (Done or focus loss), not on every keystroke. */
     onCommitFinished: ((Float) -> Unit)? = null,
+    /** Decimals while focused; lets a legacy 25.5 stay exact under a whole display. */
+    focusDecimals: Int = decimals,
+    /** Reports a focus change, so a caller can keep the canvas aimed at the box. */
+    onEditingChanged: ((Boolean) -> Unit)? = null,
 ) {
     var text by remember { mutableStateOf(formatNumber(displayValue, decimals)) }
     var focused by remember { mutableStateOf(false) }
@@ -117,13 +121,14 @@ fun NumberField(
             },
         ),
         onFocusChanged = { isFocused ->
+            onEditingChanged?.invoke(isFocused)
             if (isFocused) {
                 focused = true
                 // Editing starts from the stored value, not the derived
                 // readout: 0 (auto) must be visible so that leaving the field
                 // does not turn the shown auto-fit size into a real floor.
                 startValue = value
-                text = formatNumber(value, decimals)
+                text = formatNumber(value, focusDecimals)
                 lastSent = value
                 dirty = false
             } else if (focused) {

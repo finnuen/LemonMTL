@@ -6,20 +6,19 @@ import org.junit.Test
 class FontStepsTest {
 
     @Test
-    fun `an up step lands on a whole number at least four away`() {
+    fun `an up step is four points from the whole size`() {
         assertEquals(34f, FontSteps.up(30f))
-        // The auto-fit size can be fractional after a resize; the step resolves
-        // it to the next solid number instead of carrying the fraction along.
+        // A legacy fractional size is snapped to the nearest point, then stepped.
         assertEquals(30f, FontSteps.up(25.5f))
-        assertEquals(30f, FontSteps.up(25.1f))
+        assertEquals(29f, FontSteps.up(25.1f))
         assertEquals(30f, FontSteps.up(26f))
     }
 
     @Test
-    fun `a down step also lands on a whole number`() {
+    fun `a down step is four points from the whole size`() {
         assertEquals(26f, FontSteps.down(30f))
-        assertEquals(21f, FontSteps.down(25.5f))
-        assertEquals(21f, FontSteps.down(25.9f))
+        assertEquals(22f, FontSteps.down(25.5f))
+        assertEquals(22f, FontSteps.down(25.9f))
     }
 
     @Test

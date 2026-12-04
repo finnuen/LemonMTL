@@ -338,6 +338,11 @@ fun EditorScreen(
                         textDefaults = textDefaults,
                         viewport = viewport,
                         editingId = editingId,
+                        focusId = editingId ?: if (state.sizeEditing) {
+                            state.selectedTexts.singleOrNull()
+                        } else {
+                            null
+                        },
                         cleanupOpacity = settings.cleanupOpacity,
                         cleanupPreview = showCleanupOpacity,
                         onSelect = { id, additive ->
@@ -538,6 +543,9 @@ fun EditorScreen(
                         },
                         onFontSizeStep = vm::stepFontSize,
                         onFontSizeCommit = vm::setFontSize,
+                        onSizeFocus = { focused ->
+                            if (focused) vm.beginSizeEdit() else vm.endSizeEdit()
+                        },
                         viewport = viewport,
                     )
                 } else {

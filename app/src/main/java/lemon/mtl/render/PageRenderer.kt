@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
 import lemon.mtl.domain.Frames
 import lemon.mtl.model.Align
@@ -58,13 +60,20 @@ object PageRenderer {
         hits: MutableMap<String, TextHit>? = null,
         /** Opacity of the cleanup overlay on screen; 1 for an export. */
         cleanupAlpha: Float = 1f,
+        /** Tint the cleanup overlay, e.g. red while the eraser is in hand. */
+        cleanupTint: Int? = null,
     ) {
         if (source != null) {
             canvas.drawBitmap(source, null, RectF(0f, 0f, page.width.toFloat(), page.height.toFloat()), null)
         }
         if (cleanup != null) {
             val alpha = (cleanupAlpha.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
-            val paint = Paint().apply { this.alpha = alpha }
+            val paint = Paint().apply {
+                this.alpha = alpha
+                if (cleanupTint != null) {
+                    colorFilter = PorterDuffColorFilter(cleanupTint, PorterDuff.Mode.SRC_IN)
+                }
+            }
             canvas.drawBitmap(cleanup, null, RectF(0f, 0f, page.width.toFloat(), page.height.toFloat()), paint)
         }
         for (layer in page.text) {

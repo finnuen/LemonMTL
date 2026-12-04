@@ -1104,10 +1104,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   number that changes nothing on screen is a slider that looks broken.
 - **Cleanup opacity.** `settings.cleanupOpacity` (default 0.8) is how strongly
   the cleanup overlay is drawn over the artwork, **while the eraser or the
-  remove brush is in hand, or the eye's opacity row is open** — every other
+  remove brush is in hand, or the eye's opacity row is open** - every other
   tool draws the overlay at full
   strength, the way an export does, because a half-transparent cleanup under the
-  text tool looked like a rendering fault. `BrushBar` shows a divider after the
+  text tool looked like a rendering fault. **The eraser tints the cleanup bright
+  red** (`PageRenderer.draw(cleanupTint = …)`, never on an export), so the area
+  it will erase is obvious. `BrushBar` shows a divider after the
   size, then a **Cleanup** slider that takes the rest of the row (weight 1) with
   its percentage at the end, for those two tools; it writes the setting on
   release. `EditorCanvas` picks the alpha from the tool and passes it to
@@ -1178,25 +1180,25 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `effectiveSize` from `PageRenderer.fittedFontSize`. That readout is recomputed
   on every composition (do not remember it: a remembered value went stale after
   a box resize), and `EditorScreen`/`PropertiesSheet` read
-  `FontProvider.revision`, so a font download recomposes them too. Focusing
-  shows the stored value, where 0 means auto; that is what
-  `NumberField.displayValue` is for. The steps go through `domain/FontSteps`,
-  rounding away from the current size to a whole number: 25.5 -> 30, 30 -> 34.
+  `FontProvider.revision`, so a font download recomposes them too. The field
+  shows a whole number; focusing a legacy decimal size shows its one-decimal
+  value (`NumberField.focusDecimals`) so leaving an untouched field does not
+  round it. A typed value is rounded **up** to a whole point.
   **The steps are per box:** with several selected, each steps from its own
-  actual size (20 -> 24, 24 -> 28), not from the primary's next value; a typed
-  value or a preset is still absolute.
-  **Changing the size resizes the box.** `vm.setFontSize` binary-searches a
-  scaled frame from 0.02x to the page's limit, takes the **smallest** frame
-  whose natural fit reaches the target, and pins `autoFrame = false`; the exact
-  size is then drawn without overflowing. It grows for a larger size and
-  shrinks for a smaller one, so the box follows the font either way. If the
-  page cannot hold a large enough frame, the exact size is the last word and the
-  text overflows. The search handles line-break jumps a single ratio would
-  overshoot. 0 clears the exact size and leaves the frame alone. **A manual
-  resize clears the exact size**: dragging a grip is the user asking the font
-  to follow the box again, so `resizeLayerBox` sets `autoFit = true` and
-  `sizeOverride = 0`; without that, an exact size pinned the text and resizing
-  the box did nothing. Typing waits for Done/focus loss
+  actual size, not from the primary's next value; a typed value or a preset is
+  still absolute. `domain/FontSteps` snaps the current size to the nearest point
+  and adds or subtracts exactly 4; there is no fractional `+4 + n` correction.
+  **Changing the size scales the frame.** `vm.setFontSize` and `stepFontSize`
+  scale the resolved frame by `target / current` about its centre and set the
+  exact size. Scaling keeps the same line breaks, where a fresh fit search could
+  land on a different wrap. The exact size is then drawn without a second fit.
+  0 clears the exact size and leaves the frame alone. **A manual resize clears
+  the exact size** and snaps the fitted size to a whole point by scaling the
+  dragged frame slightly, so the number field stops showing decimals after a
+  resize; the box stays on auto-fit and later text changes still re-fit.
+  **A size field keeps the box above the keyboard.** `NumberField` reports focus
+  changes; `UiState.sizeEditing` makes `EditorCanvas` call `viewport.focusOn` for the
+  selected box exactly as the inline editor does. Typing waits for Done/focus loss
   (`NumberField.onCommitFinished`), so "20" is not resized as "2" then "20"; the
   step buttons and the Properties dropdown commit immediately.
   The Properties sheet's Border width field has the same `<` `>`

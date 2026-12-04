@@ -112,13 +112,14 @@ and later removed is simply not here. The commit history has the detail.
   open the drawer and Properties only with Select or Text, so a brush stroke
   near the margin cannot open a sidebar.
 - **Font size, and the box follows it** - the size control stores an actual
-  size; changing it grows or shrinks the box to fit the lettering, so a larger
-  value no longer overflows the frame and a smaller one no longer needs a grip
-  drag. With several boxes selected, +4 steps each from its own size (20 -> 24,
-  24 -> 28). An exact size also grows its box after a longer translation or a
-  wider face, so it cannot overflow. Dragging a box grip still resizes the font:
-  a manual resize clears the exact size and auto-fits the new box. 0 returns to
-  auto-fit; the readout follows the drawn size in real time, decimals included.
+  whole-point size; changing it scales the box to fit the lettering without
+  re-wrapping the text, so a larger value no longer overflows the frame and a
+  smaller one no longer needs a grip drag. With several boxes selected, +4 steps
+  each from its own size (20 -> 24, 24 -> 28); a typed decimal is rounded up.
+  Dragging a box grip still resizes the font and snaps the fitted size to a
+  whole point, so the number field stops showing decimals after a resize.
+  Focusing the size field also brings the selected box above the keyboard.
+  0 returns to auto-fit; a legacy decimal size is kept until the box is resized.
 - **A box is cut to its text when it is left** - deselecting it, closing the
   editor after typing a translation, or the end of a translation run trims the
   frame to the lettering the renderer drew, at the size on screen: the text does
@@ -167,6 +168,9 @@ and later removed is simply not here. The commit history has the detail.
   over the bottom of the canvas, showing the same 80 % the brush strip edits and
   previewing it on the page without moving it; a tap closes the row, and with
   it closed a tap still hides and shows the page.
+- **The eraser paints the cleanup red** - while the eraser is in hand the cleanup
+  overlay is tinted bright red, so the area it will remove is obvious; exports
+  keep the real colours.
 - **A translation that dies no longer costs the chapter** - a page whose
   request fails on the network is retried twice, and the pages that landed are
   saved; a run that still fails says which page stopped it and how many are
