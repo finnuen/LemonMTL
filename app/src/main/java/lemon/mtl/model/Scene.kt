@@ -172,6 +172,8 @@ data class Project(
     val id: String,
     val name: String,
     val createdAt: Long,
+    /** When the project was last opened or written by a run; 0 on an older scene. */
+    val lastUsedAt: Long = 0,
     val pages: List<Page> = emptyList(),
     val sourceLanguage: String = "Japanese",
     val targetLanguage: String = "English",

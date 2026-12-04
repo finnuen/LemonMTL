@@ -745,12 +745,12 @@ fun SettingsScreen(
                         Text("Manga translation tools. Version $version.", style = LemonType.small, color = colors.mutedForeground)
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Detection, OCR and inpainting run on this device. No model ships in the " +
-                                "APK: the ones the chosen pipeline needs download from Hugging Face " +
-                                "the first time a stage runs, and only those count as missing. The " +
-                                "defaults come to about 25 MB: 10 for detection, 7 for reading the " +
-                                "text, 9 for inpainting. Translation uses the provider chosen under " +
-                                "Settings → Provider.",
+                            "Detection, bubble detection, OCR and inpainting run on this device. No " +
+                                "model ships in the APK: the ones the chosen pipeline needs download " +
+                                "from Hugging Face the first time a stage runs, and only those count " +
+                                "as missing. The defaults come to about 37 MB: 10 for detection, 11 " +
+                                "for the bubble model, 7 for reading the text, 9 for inpainting. " +
+                                "Translation uses the provider chosen under Settings → Provider.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -876,6 +876,15 @@ fun SettingsScreen(
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "On-device translation is also possible. Run a model on the phone with " +
+                                "Helldez/BigMoeOnEdge (plug-and-play): turn on “Serve on network” there, " +
+                                "then add it as a Local endpoint in Lemon MTL. For Japanese manga, the " +
+                                "fumetodev/Hy-MT2-1.8B-JP-Manga-Finetune-v2-GGUF model is a good place to start.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {
@@ -967,7 +976,7 @@ fun SettingsScreen(
                             "Pages and projects never leave the device. Translation sends the extracted " +
                                 "text — and the page image, only if you turn that on — to the provider you " +
                                 "pick. Two things are fetched after install: the models the pipeline " +
-                                "needs (about 25 MB for the defaults) and font previews and faces, " +
+                                "needs (about 37 MB for the defaults) and font previews and faces, " +
                                 "all from Hugging Face, plus " +
                                 "the release check on GitHub. None of those requests carries an identifier. " +
                                 "Exports go to the folder chosen in the export sheet, or Lemon MTL/Exports.",
@@ -1647,7 +1656,9 @@ private fun AutoFitBubbleCard(
         Spacer(Modifier.height(2.dp))
         Text(
             "An alternative to resizing every balloon by hand: the translated text is fitted " +
-                "to the balloon it sits in, once, then left as an ordinary auto-fit box.",
+                "to the balloon it sits in, once, then left as an ordinary auto-fit box. It may " +
+                "not sit perfectly in every balloon — a curved outline, a long word or a merged " +
+                "pair can still leave some space — but it fixes most of them.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )

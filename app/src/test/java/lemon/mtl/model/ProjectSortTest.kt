@@ -5,10 +5,17 @@ import org.junit.Test
 
 class ProjectSortTest {
 
-    private fun project(id: String, name: String, createdAt: Long, pages: Int = 0) = Project(
+    private fun project(
+        id: String,
+        name: String,
+        createdAt: Long,
+        pages: Int = 0,
+        lastUsedAt: Long = 0,
+    ) = Project(
         id = id,
         name = name,
         createdAt = createdAt,
+        lastUsedAt = lastUsedAt,
         pages = (1..pages).map { Page("$id-$it", "$it", "$it.png", 100, 200) },
     )
 
@@ -48,9 +55,22 @@ class ProjectSortTest {
     }
 
     @Test
-    fun `an unknown stored order falls back to newest`() {
+    fun `last used prefers the stamp and falls back to creation`() {
+        val usedOld = project("u", "used", 100, lastUsedAt = 500)
+        val newButNeverOpened = project("n", "new", 300)
+        val usedNewer = project("v", "newer", 200, lastUsedAt = 600)
+        val list = listOf(newButNeverOpened, usedOld, usedNewer)
+        assertEquals(
+            listOf(usedNewer, usedOld, newButNeverOpened),
+            ProjectSort.LAST_USED.sorted(list),
+        )
+    }
+
+    @Test
+    fun `a stored order name still resolves`() {
         // SettingsRepository keeps the name; the enum is the contract.
         assertEquals(ProjectSort.NEWEST, ProjectSort.valueOf(ProjectSort.NEWEST.name))
-        assertEquals(ProjectSort.entries.size, 6)
+        assertEquals(ProjectSort.LAST_USED, ProjectSort.valueOf(ProjectSort.LAST_USED.name))
+        assertEquals(ProjectSort.entries.size, 7)
     }
 }

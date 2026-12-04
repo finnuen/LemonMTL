@@ -103,7 +103,7 @@ data class SettingsState(
     val theme: String = "system",
     val palette: String = "ocean",
     /** How the project list is ordered; see [ProjectSort]. */
-    val projectSort: ProjectSort = ProjectSort.NEWEST,
+    val projectSort: ProjectSort = ProjectSort.LAST_USED,
     val sourceLanguage: String = "Japanese",
     val targetLanguage: String = "English",
     val instructions: String = "",
@@ -140,12 +140,12 @@ data class SettingsState(
     val inpaintModel: String = "",
     /** Empty means the detector draws its own mask. */
     val maskModel: String = "",
-    /** Which balloon model the auto-fit pass uses; empty is "From the detector". */
+    /** Which balloon model the auto-fit pass uses; empty is the default model. */
     val bubbleModel: String = "",
     /** One-time auto-fit of a translated box to its balloon. */
-    val autoFitToBubble: Boolean = false,
+    val autoFitToBubble: Boolean = true,
     /** The text box's size as a percentage of the balloon, 50..150. */
-    val bubbleFitPercent: Float = 100f,
+    val bubbleFitPercent: Float = 90f,
     val threadMode: ThreadMode = ThreadMode.OFF,
     /**
      * Keep the undo stack in the project folder, so undo and redo survive

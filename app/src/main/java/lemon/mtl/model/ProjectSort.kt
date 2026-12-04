@@ -1,11 +1,12 @@
 package lemon.mtl.model
 
 /**
- * How the project list is ordered. Newest first is what a fresh install shows,
- * because the last project is usually the one being worked on; the rest are a
- * deliberate choice and persist in `project_sort`.
+ * How the project list is ordered. Last used first is what a fresh install
+ * shows, because the project just opened or run is the one being worked on;
+ * the rest are a deliberate choice and persist in `project_sort`.
  */
 enum class ProjectSort(val label: String) {
+    LAST_USED("Last used first"),
     NEWEST("Newest first"),
     OLDEST("Oldest first"),
     NAME_ASC("A \u2192 Z"),
@@ -16,6 +17,12 @@ enum class ProjectSort(val label: String) {
 
     /** [projects] in this order; ties keep their incoming (newest) order. */
     fun sorted(projects: List<Project>): List<Project> = when (this) {
+        // A scene written before the timestamp existed falls back to its
+        // creation time, so an old project is not dumped at the bottom.
+        LAST_USED -> projects.sortedByDescending {
+            if (it.lastUsedAt > 0) it.lastUsedAt else it.createdAt
+        }
+
         NEWEST -> projects.sortedByDescending { it.createdAt }
         OLDEST -> projects.sortedBy { it.createdAt }
         NAME_ASC -> projects.sortedBy { naturalKey(it.name) }

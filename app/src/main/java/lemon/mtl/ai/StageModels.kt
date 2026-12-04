@@ -159,7 +159,6 @@ object StageModels {
             note = "The bubbles the detection model found, if it finds any. Free — no second " +
                 "pass and no download. AnimeText finds text only, so it has no bubbles to fit.",
             files = emptyList(),
-            isDefault = true,
         ),
         ModelChoice(
             id = "comic-text-bubble",
@@ -173,6 +172,7 @@ object StageModels {
             licence = "ogkalu/comic-text-and-bubble-detector · Apache-2.0 " +
                 "(int8 ONNX export: Sundowner123)",
             scoreThreshold = 0.30f,
+            isDefault = true,
         ),
         ModelChoice(
             id = "speech-bubble-yolo11n",

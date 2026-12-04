@@ -120,6 +120,10 @@ class ImportRepository(
         val scene = parsed.copy(
             id = lemon.mtl.model.newId("p"),
             name = if (dir.name != parsed.name) dir.name else parsed.name,
+            // An imported project was used now, whatever stamp the archive
+            // carried; otherwise "last used" would put a fresh import below
+            // projects the archive's author touched months ago.
+            lastUsedAt = System.currentTimeMillis(),
             // A scene claims its page size and the canvas allocates that much:
             // a hand-made archive asking for 60,000 px would take gigabytes on
             // open. Read() clamps the same way; an import must not skip it.

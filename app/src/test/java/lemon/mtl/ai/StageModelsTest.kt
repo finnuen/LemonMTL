@@ -155,11 +155,13 @@ class StageModelsTest {
         assertEquals("detector", StageModels.masker("").id)
         assertEquals("charspot-nano", StageModels.ocr("").id)
         assertEquals("hayai_inpaint", StageModels.inpaint("").id)
+        assertEquals("comic-text-bubble", StageModels.bubble("").id)
         // One default per stage, and only one.
         assertTrue(StageModels.DETECTORS.count { it.isDefault } == 1)
         assertTrue(StageModels.OCRS.count { it.isDefault } == 1)
         assertTrue(StageModels.INPAINTERS.count { it.isDefault } == 1)
         assertTrue(StageModels.MASKERS.count { it.isDefault } == 1)
+        assertTrue(StageModels.BUBBLE_DETECTORS.count { it.isDefault } == 1)
     }
 
     @Test
@@ -195,7 +197,9 @@ class StageModelsTest {
     /** The balloon model is detection-adjacent, and only costs a download when used. */
     @Test
     fun `bubble models are only fetched when auto-fit is on`() {
-        assertEquals("detector", StageModels.bubble("").id)
+        // The comic model is the default: AnimeText is the default detector and
+        // has no bubbles of its own.
+        assertEquals("comic-text-bubble", StageModels.bubble("").id)
         assertEquals(listOf("detector", "comic-text-bubble", "speech-bubble-yolo11n"), StageModels.BUBBLE_DETECTORS.map { it.id })
         assertTrue(StageModels.BUBBLE_DETECTORS.all { it.stage == Stage.DETECTION })
         assertTrue(StageModels.BUBBLE_DETECTORS.count { it.isDefault } == 1)

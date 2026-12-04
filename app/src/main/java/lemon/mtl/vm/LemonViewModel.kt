@@ -529,6 +529,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (open.id == project.id) return
             keepSessionHistory(open)
         }
+        // The list row was built before this open; stamp the stored scene
+        // first, then hold the stamped copy so a quick return to the list sorts
+        // it to the top. touch() only replaces the timestamp, never the pages.
+        val openedAt = System.currentTimeMillis()
+        val opened = project.copy(lastUsedAt = openedAt)
+        runCatching { projects.touch(project.id, openedAt) }
+            .onFailure { PipelineLog.line("project: could not record last use of ${project.name}: ${it.message}") }
         history.clear()
         historyDirty = false
         // A run for this project may still be writing pages and overlays. The
@@ -536,12 +543,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // do not sweep with it (that deleted the live run's new overlays).
         val liveSession = synchronized(sessions) {
             sessions.any { session ->
-                !session.stopped && session.plans.any { it.projectId == project.id }
+                !session.stopped && session.plans.any { it.projectId == opened.id }
             }
         }
         _state.value = _state.value.copy(
-            project = project,
-            activePageId = project.pages.firstOrNull()?.id,
+            project = opened,
+            activePageId = opened.pages.firstOrNull()?.id,
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
             sizeEditing = false,
@@ -555,7 +562,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A project left earlier in this session comes back with its undo and
         // redo. Leaving a project is not closing the app, and the session's
         // stack is newer than the folder, so the folder is not read for it.
-        val kept = sessionHistory.remove(project.id)
+        val kept = sessionHistory.remove(opened.id)
         if (kept != null) {
             history.restore(kept.snapshot.undo, kept.snapshot.redo)
             // If persistence is on, the folder may be a write behind (the
@@ -565,12 +572,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val refs = historyStore.references(kept.snapshot)
             if (!liveSession) {
                 viewModelScope.launch(Dispatchers.IO) {
-                    val current = projects.read(project.id) ?: project
+                    val current = projects.read(opened.id) ?: opened
                     projects.sweep(current, refs.cleanup, refs.masks)
                 }
             }
             PipelineLog.line(
-                "history: ${project.name} restored ${kept.snapshot.undo.size} undo and " +
+                "history: ${opened.name} restored ${kept.snapshot.undo.size} undo and " +
                     "${kept.snapshot.redo.size} redo step(s) from this session",
             )
         } else {
@@ -581,23 +588,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // the setting was on - gets its arrows, and nothing is deleted on the
             // way in.
             viewModelScope.launch(Dispatchers.IO) {
-                val stored = historyStore.read(project)
+                val stored = historyStore.read(opened)
                 if (!liveSession) {
                     // Read the scene as it is on disk, not the stale list object:
                     // a run may have saved pages since the list was built.
-                    val current = projects.read(project.id) ?: project
+                    val current = projects.read(opened.id) ?: opened
                     projects.sweep(current, stored?.cleanup.orEmpty(), stored?.masks.orEmpty())
                 }
                 val snapshot = stored?.snapshot
                 if (snapshot != null && !snapshot.isEmpty) {
                     withContext(Dispatchers.Main) {
                         // Only if nothing was edited while the folder was read.
-                        val stillOpen = _state.value.project?.id == project.id
+                        val stillOpen = _state.value.project?.id == opened.id
                         if (stillOpen && history.undoDepth == 0 && !historyDirty) {
                             history.restore(snapshot.undo, snapshot.redo)
                             syncHistory()
                             PipelineLog.line(
-                                "history: ${project.name} restored " +
+                                "history: ${opened.name} restored " +
                                     "${snapshot.undo.size} undo and ${snapshot.redo.size} redo step(s)",
                             )
                         }
@@ -610,10 +617,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // the meantime (the state still points at the object just opened).
         if (liveSession) {
             viewModelScope.launch(Dispatchers.IO) {
-                val current = projects.read(project.id) ?: return@launch
+                val current = projects.read(opened.id) ?: return@launch
                 withContext(Dispatchers.Main) {
                     val state = _state.value
-                    if (state.project === project) {
+                    if (state.project === opened) {
                         val active = state.activePageId
                             ?.takeIf { id -> current.pages.any { it.id == id } }
                             ?: current.pages.firstOrNull()?.id
@@ -624,7 +631,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         // Faces the project uses but this install has not fetched yet.
-        ensurePageFonts(project)
+        ensurePageFonts(opened)
     }
 
     /**

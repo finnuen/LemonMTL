@@ -34,8 +34,9 @@ adb shell am start -n lemon.mtl/.MainActivity
 ```
 
 The APK is about 100 MB; the device adds whatever the chosen pipeline downloads
-(about 25 MB for the default set). An emulator with a 6 GB data partition can
-still run out of space after a few reinstalls; `adb shell pm trim-caches 1G` is
+(about 37 MB for the default set, the 11 MB bubble model included). An emulator
+with a 6 GB data partition can still run out of space after a few reinstalls;
+`adb shell pm trim-caches 1G` is
 usually enough to get one more install.
 
 ### Models are not in the repository
@@ -413,9 +414,11 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Bubble detection is attached to detection, and auto-fit is a one-time
   text pass.** Settings → Pipeline carries a *Bubble detection* row
   (`StageModels.BUBBLE_DETECTORS`, preference `bubble_model`): *From the
-  detector* (default, free), *Comic text bubble detector* (`ogkalu`'s RT-DETR
-  int8 export, 640 px, 11 MB) or *Speech bubble YOLO11n* (`huyvux3005`'s
-  Manga109 segmenter, 1600 px, 12 MB). It is not a stage: `Pipeline.detect`
+  detector* (free), *Comic text bubble detector* (`ogkalu`'s RT-DETR int8
+  export, 640 px, 11 MB, the default since 1.126) or *Speech bubble YOLO11n*
+  (`huyvux3005`'s Manga109 segmenter, 1600 px, 12 MB). The comic model is the
+  default because the default detector is AnimeText, which has no bubbles. It
+  is not a stage: `Pipeline.detect`
   runs it once after the text detector, only while *Auto-fit to bubble* is on,
   and only then is its file counted as missing. A dedicated model **replaces**
   the detector's `BUBBLE` regions and `linkBubbles` re-points every text box at
@@ -426,7 +429,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   prototypes are unused), square-letterboxes with grey 114, and inverts the
   padding. The toggle, the 50-150 % *Text box size* slider and *Apply to this
   project* live in Settings → Fonts above Custom fonts, so the setting is next
-  to the minimum size it has to defer to.
+  to the minimum size it has to defer to. The toggle starts **on at 90 %** since
+  1.126; `auto_fit_to_bubble` and `bubble_fit_percent` store it, and a saved
+  value wins. The card says the fit fixes most balloons, not every one: a curved
+  outline, a long word or a merged pair can still leave some space.
   **`TextFit.applyBubbleFit` is the one implementation.** It runs after
   translation (the translation is what is drawn), not after detection; a run
   leaves a box marked `bubbleApplied` alone next time, while the Settings
@@ -470,10 +476,17 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `restore()` clears it. `deleteProjects` calls `stopRun` on the main thread,
   before its IO block, because that mutates the session list and UI state.
   **The project list's order is a setting** (1.87): `model/ProjectSort.kt` is the
-  one list of orders (newest/oldest, name A-Z/Z-A, most/fewest pages), stored in
-  `project_sort` and read through `SettingsRepository.projectSort()`.
+  one list of orders (last used, newest/oldest, name A-Z/Z-A, most/fewest pages),
+  stored in `project_sort` and read through `SettingsRepository.projectSort()`.
   `refreshProjects` sorts what it reads and `updateSettings` re-sorts the list
   in hand when the choice changes, so the order applies without a disk reload.
+  **Last used** is the default since 1.126: `Project.lastUsedAt` is stamped by
+  `ProjectRepository.touch()` when a project is opened (and by `create`, an
+  import, a restored trash entry and every `savePage`, so a background run
+  counts too). A scene written before the field existed has `lastUsedAt = 0`
+  and falls back to `createdAt`, so an old project is not dumped at the bottom.
+  `touch` re-reads the stored scene under the repository lock and replaces only
+  the timestamp, never a stale list snapshot over a page a run is saving.
   Names compare case-insensitively with embedded numbers by value, so
   "Chapter 2" precedes "Chapter 10"; ties keep the incoming newest-first order.
 - **Instructions are files, one per profile.** The translation guidance lives in

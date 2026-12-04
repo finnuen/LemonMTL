@@ -5,13 +5,19 @@ and later removed is simply not here. The commit history has the detail.
 
 ## Highlights
 
-- **About 5-10 seconds a page** - the default four stages (AnimeText YOLO12, the
-  detector's own mask, CharSpot, Hayai Inpaint Nano) finish a page in five to ten
-  seconds on a phone, where the earlier pipeline could spend two minutes on one
-  page and leave you watching it.
+- **About 5-10 seconds a page** - the default stages (AnimeText YOLO12N, the
+  comic bubble detector, the detector's own mask, CharSpot nano, Hayai Inpaint
+  Nano) finish a page in five to ten seconds on a phone, where the earlier
+  pipeline could spend two minutes on one page and leave you watching it.
 - **A dozen chapters in one run** - tick any number of projects and run the same
   stages on all of them, in order and in the background: start it, lock the
   phone, go to sleep.
+- **Last used first** - the project list opens on the project you used last. The
+  stamp is stored on the project, so it survives a restart; an older scene with
+  no stamp falls back to its creation time.
+- **On-device translation in About** - About → Translation service now points to
+  Helldez/BigMoeOnEdge (serve on network → Local endpoint) and
+  fumetodev/Hy-MT2-1.8B-JP-Manga-Finetune-v2-GGUF.
 
 ## Pipeline
 
@@ -21,8 +27,10 @@ and later removed is simply not here. The commit history has the detail.
   of it. The minimum font size still wins when it is larger, and Auto leaves
   the fit alone; a fitted box keeps the percentage instead of being cropped back
   to its glyphs. The two controls live under Settings → Fonts, above custom
-  fonts, and *Apply to this project* re-fits on demand.
-- **Detection is a choice** - AnimeText YOLO12 in five sizes, L by default, or
+  fonts, and *Apply to this project* re-fits on demand. It starts on at **90 %**
+  with the comic text bubble detector, and says what it cannot promise: a
+  curved outline, a long word or a merged pair can still leave some space.
+- **Detection is a choice** - AnimeText YOLO12 in five sizes, N by default, or
   the koharu layout model that also finds balloons, panels and sound effects.
 - **Thresholds are set where they belong** - each AnimeText size uses the score
   its model card recommends; the layout model gets three sliders under

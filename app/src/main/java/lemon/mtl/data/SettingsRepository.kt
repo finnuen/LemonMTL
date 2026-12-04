@@ -63,11 +63,12 @@ class SettingsRepository(context: Context) {
      * entry falls back to newest first instead of failing to open the list.
      */
     var projectSortName: String
-        get() = prefs.getString("project_sort", ProjectSort.NEWEST.name) ?: ProjectSort.NEWEST.name
+        get() = prefs.getString("project_sort", ProjectSort.LAST_USED.name)
+            ?: ProjectSort.LAST_USED.name
         set(value) = prefs.edit().putString("project_sort", value).apply()
 
     fun projectSort(): ProjectSort =
-        runCatching { ProjectSort.valueOf(projectSortName) }.getOrDefault(ProjectSort.NEWEST)
+        runCatching { ProjectSort.valueOf(projectSortName) }.getOrDefault(ProjectSort.LAST_USED)
 
     /** The AI service selected for translation. */
     var providerId: String
@@ -321,12 +322,12 @@ class SettingsRepository(context: Context) {
 
     /** One-time auto-fit of translated text to the balloon it sits in. */
     var autoFitToBubble: Boolean
-        get() = prefs.getBoolean("auto_fit_to_bubble", false)
+        get() = prefs.getBoolean("auto_fit_to_bubble", true)
         set(value) = prefs.edit().putBoolean("auto_fit_to_bubble", value).apply()
 
     /** The text box's size as a percentage of the balloon, 50..150. */
     var bubbleFitPercent: Float
-        get() = prefs.getFloat("bubble_fit_percent", 100f)
+        get() = prefs.getFloat("bubble_fit_percent", 90f)
         set(value) = prefs.edit().putFloat("bubble_fit_percent", value).apply()
 
     var bubbleThreshold: Float

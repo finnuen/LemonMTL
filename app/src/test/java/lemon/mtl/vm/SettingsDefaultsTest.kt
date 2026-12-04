@@ -18,5 +18,11 @@ class SettingsDefaultsTest {
         assertEquals("", settings.ocrModel)
         assertEquals("", settings.maskModel)
         assertEquals("", settings.inpaintModel)
+        // The default detector is text-only, so the default bubble model fills
+        // the balloon, and the fit is already on at 90 %.
+        assertEquals("", settings.bubbleModel)
+        assertEquals(true, settings.autoFitToBubble)
+        assertEquals(90f, settings.bubbleFitPercent, 0.001f)
+        assertEquals(lemon.mtl.model.ProjectSort.LAST_USED, settings.projectSort)
     }
 }

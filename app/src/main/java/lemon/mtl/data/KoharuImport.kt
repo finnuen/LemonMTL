@@ -78,7 +78,8 @@ class KoharuImport(
                 val pageIds = readPageOrder(db)
                 if (pageIds.isEmpty()) return null
                 val pageRows = readPages(db)
-                val project = Project(id = newId("p"), name = name, createdAt = System.currentTimeMillis())
+                val now = System.currentTimeMillis()
+                val project = Project(id = newId("p"), name = name, createdAt = now, lastUsedAt = now)
                 val dir = projects.newFolder(name)
                 projects.register(project, dir)
                 createdDir = dir

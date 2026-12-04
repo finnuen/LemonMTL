@@ -398,6 +398,22 @@ class ProjectRepository(private val context: Context) {
     fun read(projectId: String): Project? = read(directory(projectId))
 
     /**
+     * Records that [projectId] was opened, without touching anything else.
+     *
+     * The project is re-read under the repository lock and only its timestamp
+     * is replaced, so this cannot write a stale list snapshot over a page a run
+     * is saving at the same moment. A project that is gone, or whose stored
+     * stamp is already newer, is left alone.
+     */
+    fun touch(projectId: String, at: Long = System.currentTimeMillis()) = synchronized(this) {
+        if (projectId in deleting) return@synchronized
+        val folder = folders[projectId] ?: return@synchronized
+        val stored = read(folder) ?: return@synchronized
+        if (stored.lastUsedAt >= at) return@synchronized
+        save(stored.copy(lastUsedAt = at))
+    }
+
+    /**
      * Saves one page into the project as it stands on disk.
      *
      * A run works on its own copy of the project; writing that whole copy back
@@ -425,7 +441,14 @@ class ProjectRepository(private val context: Context) {
             return@synchronized null
         }
         val merged = mergeStage(current, incoming, previous, stage)
-        save(stored.copy(pages = stored.pages.map { if (it.id == incoming.id) merged else it }))
+        save(
+            stored.copy(
+                // A run on a project that is not on screen is still using it,
+                // and must move it to the top of a "last used" list.
+                lastUsedAt = System.currentTimeMillis(),
+                pages = stored.pages.map { if (it.id == incoming.id) merged else it },
+            ),
+        )
         merged
     }
 
@@ -465,7 +488,13 @@ class ProjectRepository(private val context: Context) {
         // places; two projects with the same display name were otherwise
         // indistinguishable in the list.
         val dir = uniqueFolder(root(), safeName(name.ifBlank { "Untitled" }))
-        val project = Project(id = newId("p"), name = dir.name, createdAt = System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val project = Project(
+            id = newId("p"),
+            name = dir.name,
+            createdAt = now,
+            lastUsedAt = now,
+        )
         folders[project.id] = dir
         save(project)
         return project
@@ -610,6 +639,9 @@ class ProjectRepository(private val context: Context) {
         }
         imageCache.evictAll()
         deleting.remove(restored.id)
+        folders[restored.id] = target
+        // Restoring is using it: put it back at the top of a last-used list.
+        touch(restored.id)
         return true
     }
 
