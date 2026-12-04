@@ -63,10 +63,8 @@ class CanvasGestureHost(
     var onSelectMany: (Set<String>) -> Unit = {}
     /** Put a selection back without recording an edit (double-tap zoom). */
     var onRestoreSelection: (Set<String>) -> Unit = {}
-    /** Remove a text box; the eraser's double tap, and the long-press menu. */
+    /** Remove a text box; the long-press menu and the run bar's trash. */
     var onDeleteLayer: (String) -> Unit = {}
-    var lastEraseTapAt: Long = 0L
-    var lastEraseTapLayer: String? = null
     /** Double tap on empty canvas: zoom in around a screen point. */
     var onZoomAt: (Offset) -> Unit = {}
     var lastTapAt: Long = 0L
@@ -121,8 +119,6 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             var grabAngle = 0f
             var moved = 0f
             var draftDragged = false
-        /** The box an eraser press landed on, for the double-tap delete. */
-        var eraserTap: String? = null
             /** Whether the box was already selected before this press. */
             var hitWasSelected = false
             /** Selection in force before this press, for the menu's Select. */
@@ -258,22 +254,6 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     mode = Mode.STROKE
                     interaction.brushAt = down.position
                     interaction.strokeBoxes = listOf(boxAt(startPage, host.brushSize))
-                    if (host.tool == Tool.ERASER) {
-                        // The eraser doubles as the delete gesture: a double
-                        // tap on a box removes it, which is much quicker than
-                        // the 500 ms hold and its menu. The box is read here,
-                        // where the finger landed, not on release.
-                        eraserTap = host.textAt(
-                            startPage.x,
-                            startPage.y,
-                            TEXT_HIT_SLOP_DP.dp.toPx() / viewport.scale,
-                        ) ?: Selection.hitTest(
-                            host.page,
-                            startPage.x,
-                            startPage.y,
-                            HIT_SLOP_DP.dp.toPx() / viewport.scale,
-                        )?.id
-                    }
                 }
 
                 Tool.PICKER -> {
@@ -467,25 +447,6 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         val boxes = interaction.strokeBoxes
                         if (boxes.isNotEmpty()) {
                             if (host.tool == Tool.REMOVE) host.onRemove(boxes) else host.onPaint(boxes, host.tool == Tool.ERASER)
-                        }
-                        // The eraser's delete: two taps on the same box. The
-                        // first tap's dab of eraser is left behind - it is
-                        // under the box that the second tap removes.
-                        val target = eraserTap
-                        if (host.tool == Tool.ERASER && target != null &&
-                            moved < TAP_SLOP_DP.dp.toPx()
-                        ) {
-                            val now = SystemClock.uptimeMillis()
-                            val paired = host.lastEraseTapLayer == target &&
-                                now - host.lastEraseTapAt in 1..DOUBLE_TAP_MS
-                            if (paired) {
-                                host.lastEraseTapAt = 0L
-                                host.lastEraseTapLayer = null
-                                host.onDeleteLayer(target)
-                            } else {
-                                host.lastEraseTapAt = now
-                                host.lastEraseTapLayer = target
-                            }
                         }
                     }
                     Mode.PICK -> host.sample(viewport.toPage(last))?.let(host.onPickColor)

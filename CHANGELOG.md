@@ -105,6 +105,9 @@ and later removed is simply not here. The commit history has the detail.
 - **The brush paints from the first pixel** - a move fills the whole segment
   from the last dab to the new point, and the release point is painted too, so
   a fast drag cannot leave a gap or stop short when Android batches its moves.
+  A painting tool also asks the window for its fastest display mode, so a held
+  brush does not wait for the panel to ramp back from a low refresh rate, and
+  touch samples are requested unbuffered so the view does not wait for a frame.
   The old radius-sized step left a short drag doing nothing until the finger had
   gone far enough. The gesture detector no longer restarts when the tool changes,
   so the first touch after picking a brush is not lost either.
@@ -181,13 +184,11 @@ and later removed is simply not here. The commit history has the detail.
   used to commit the draft and snap the view back, which made it impossible to
   inspect the box while typing.
 - **A trash beside Run deletes the selected box** - the Run button's shorter red
-  neighbour, dimmed with nothing selected; tap it and undo brings the box back,
-  and the eraser's double tap stays as the shortcut.
+  neighbour, dimmed with nothing selected; tap it and undo brings the box back.
+  The long-press menu's Delete is the other route.
 - **The scope pill fits its content** - its right inset now matches its left
   instead of stretching to the bar and leaving a gap; the trash button takes
   the freed room on its left, so the row stays even.
-- **The eraser deletes a text box** - double tap it with the eraser in hand,
-  which is quicker than holding for the menu.
 - **A white brush leaves a visible trail** - the live stroke gets a hairline
   dark edge, so covering lettering on white paper shows where the brush is, and
   the brush loupe draws the stroke as it is made instead of the page as it was.

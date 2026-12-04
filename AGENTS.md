@@ -1061,12 +1061,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the strips on the tool; the title bar keeps both entry points. After a pinch,
   the remaining finger must be ignored (`else if (!transformed)`) or the view
   jumps when the first finger lifts.
-  **The eraser deletes on a double tap.** With the eraser in hand, two taps
-  on the same box within 320 ms remove it (`onDeleteLayer`, the long-press
-  menu's Delete): reaching for a 500 ms hold for every stray box was slow.
-  The box is read where the press landed; a dab of eraser from the first tap
-  is left under it and goes with the box. The RunBar's trash is the
-  discoverable route (below); this is the shortcut.
+  **Deleting a box is a long press or the RunBar trash.** The eraser's
+  double-tap delete was removed while diagnosing a delayed first stroke on the
+  phone; it is not needed, and the long-press menu's Delete remains.
 - **Rotation.** `TextLayer.angle` is free, with `domain/Rotation` snapping to
   within 6 degrees of 0/90/180/270. The box stays axis-aligned; `PageRenderer`
   turns the text around the frame centre, and the chrome, the rotate grip and
@@ -1763,6 +1760,16 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   batches and sometimes drops MOVE events on a fast drag; one dab per event left
   a stroke that looked late, stopped short, or only reached the last sample.
   The only skipped point is one identical to the last.
+  **A painting tool holds the fastest display mode.** `EditorScreen` turns on
+  `Window.frameRateBoostOnTouchEnabled` on Android 15+ (and sets
+  `preferredRefreshRate` on older versions) while Brush, Eraser, Remove or Picker
+  is in hand, restoring the window's own setting on the way out. A phone drops
+  to a low refresh rate while the screen is static, and a held brush *is*
+  static; the first movement then waits for the panel to ramp, which reads as a
+  late stroke on the phone but not through screen mirroring.
+  **Touch samples are not batched.** `MainActivity.dispatchTouchEvent` calls
+  `requestUnbufferedDispatch` on ACTION_DOWN, so the view receives a held
+  brush's moves as the touch panel produces them instead of on the next frame.
   **The glass shows the stroke being made.** The disc samples `composite.image`,
   and the composite is repainted on release, so a line the eraser had already
   removed still showed in the loupe. `drawBrushLoupe` takes a `LiveStroke` (the

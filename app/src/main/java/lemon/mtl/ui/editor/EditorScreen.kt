@@ -1,7 +1,9 @@
 package lemon.mtl.ui.editor
 
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,6 +57,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -127,6 +130,48 @@ fun EditorScreen(
         selectedPages = state.selectedPages,
         selectedTexts = state.selectedTexts,
     ) > 0 && RunScope.stages(state.scope, state.stages).isNotEmpty()
+
+    // A phone drops to a low refresh rate when the screen is static, and a
+    // held brush is static until the finger moves. The first movement then
+    // waits for the panel to ramp back up, which reads as a late stroke on the
+    // phone but not through screen mirroring. Ask for the fastest mode while a
+    // painting tool is in hand so the frame clock is already running.
+    val view = LocalView.current
+    val painting = state.tool == Tool.BRUSH || state.tool == Tool.ERASER ||
+        state.tool == Tool.REMOVE || state.tool == Tool.PICKER
+    DisposableEffect(painting, view) {
+        val window = (view.context as? Activity)?.window
+        if (!painting || window == null) return@DisposableEffect onDispose { }
+        // Android 15+ can boost the display's frame rate on a touch. That is
+        // exactly the held-brush case: the screen is static, the panel drops to
+        // a low rate, and the first movement waits for it to ramp. Restore the
+        // window's own setting on the way out.
+        var previousBoost = false
+        var previousRate = 0f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            previousBoost = runCatching { window.frameRateBoostOnTouchEnabled }.getOrDefault(false)
+            runCatching { window.frameRateBoostOnTouchEnabled = true }
+        } else {
+            val rate = view.display?.supportedModes?.maxOfOrNull { it.refreshRate }
+                ?: view.display?.refreshRate
+                ?: 0f
+            if (rate > 0f) {
+                val attrs = window.attributes
+                previousRate = attrs.preferredRefreshRate
+                attrs.preferredRefreshRate = rate
+                window.attributes = attrs
+            }
+        }
+        onDispose {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                runCatching { window.frameRateBoostOnTouchEnabled = previousBoost }
+            } else if (previousRate != 0f) {
+                val attrs = window.attributes
+                attrs.preferredRefreshRate = previousRate
+                window.attributes = attrs
+            }
+        }
+    }
 
     // The inline editor's state lives here, not in the canvas: the card is a
     // row under the canvas (so the keyboard cannot cover the zoomed box), and
