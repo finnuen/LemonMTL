@@ -288,6 +288,9 @@ and later removed is simply not here. The commit history has the detail.
   takes all, none or a range, and the delete button deletes what is ticked after
   asking. Project rows carry their 1-based number at the left, so a range is
   read off the list instead of counted by eye.
+- **The range hint shows the real list** - *Select…*'s field reads `1-42` for a
+  42-page project or `1-13` for a 13-project list, instead of a fixed `10-20`,
+  so the last position never has to be guessed.
 
 ## Files
 

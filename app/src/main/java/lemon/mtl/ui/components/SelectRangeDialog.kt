@@ -49,6 +49,9 @@ fun SelectRangeDialog(
     val colors = LocalLemon.current
     var field by remember { mutableStateOf("") }
     val positions = remember(field, total) { parsePositions(field, total) }
+    // The hint is the actual last position, so a caller with 42 pages does not
+    // have to guess whether the list is 20, 38 or 42 long. A range starts at 1.
+    val rangeHint = if (total > 0) "1-$total" else "No positions"
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -97,7 +100,7 @@ fun SelectRangeDialog(
                         value = field,
                         onValueChange = { field = it },
                         modifier = Modifier.weight(1f),
-                        placeholder = "10-20",
+                        placeholder = rangeHint,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
                     Spacer(Modifier.width(8.dp))
