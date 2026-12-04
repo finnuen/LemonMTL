@@ -102,13 +102,14 @@ and later removed is simply not here. The commit history has the detail.
   magnification follows the brush instead (a 160 px brush is shown below 100 %,
   a 16 px one enlarged). The brush ring sits where the brush really is even at a
   page edge, instead of staying fixed in the middle while the artwork shifts.
-- **The brush paints from the first pixel** - every move adds a dab; the old
-  radius-sized step left a short drag doing nothing until the finger had gone
-  far enough. The gesture detector no longer restarts when the tool changes, so
-  the first touch after picking a brush is not lost either.
-- **A paint stroke locks to one finger** - a second finger within 300 ms starts
-  a pinch; after that the stroke is already under way and a later finger is
-  ignored, so an accidental second touch cannot cancel it.
+- **The brush paints from the first pixel** - on down the canvas consumes the
+  touch and refuses parent interception; every move paints its historical
+  samples and the current point, filling the segment from the previous dab and
+  requesting a draw at once. There is no distance gate and no wait for a frame
+  batch. The gesture detector no longer restarts when the tool changes, so the
+  first touch after picking a brush is not lost either.
+- **The eraser is only an eraser** - double-tapping a text box no longer deletes
+  it; use the long-press menu or the RunBar trash.
 - **Edge swipes leave painting tools alone** - the left and right edge strips
   open the drawer and Properties only with Select or Text, so a brush stroke
   near the margin cannot open a sidebar.

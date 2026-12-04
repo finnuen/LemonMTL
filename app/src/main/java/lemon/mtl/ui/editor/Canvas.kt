@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.luminance
@@ -176,6 +177,7 @@ fun EditorCanvas(
         composite.publish(rendered)
     }
 
+    val view = LocalView.current
     val host = remember(page.id) {
         CanvasGestureHost(
             page = page,
@@ -201,6 +203,10 @@ fun EditorCanvas(
             menu = LayerMenuState(id, at, before)
         }
         host.onZoomAt = { at -> viewport.zoomAt(1.75f, at) }
+        host.onClaimTouch = { claim ->
+            view.parent?.requestDisallowInterceptTouchEvent(claim)
+        }
+        host.onRedraw = { view.invalidate() }
         host.editingId = editingId
         host.onMove = { id, dx, dy -> onMoveLayer(id, dx, dy) }
         host.onResize = onResizeLayer
