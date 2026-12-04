@@ -2,6 +2,8 @@ Direct download latest
 
 Android        :  https://github.com/finnuen/LemonMTL/releases/latest/download/LemonMTL.apk
 
+you may need my [QuickCSV](https://github.com/finnuen/QuickCSV) if you are translating using .csv import/export and the chatbot doesn't provide download button.
+
 # Lemon MTL for Android
 
 Lemon MTL is a native Android fork of [Koharu](https://koharu.rs), the desktop
