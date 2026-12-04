@@ -891,7 +891,6 @@ fun SettingsScreen(
                             "Tap and hold the page bar's eye" to "show the cleanup-opacity slider",
                             "Hold « or » for one second" to "jump to the first or last page",
                             "Double tap empty canvas" to "zoom around the finger",
-                            "Double tap with the eraser" to "delete that text box",
                             "Drag a box or a corner grip" to "move or resize; the round grip turns it",
                             "Pinch with two fingers" to "zoom; drag to pan",
                         )

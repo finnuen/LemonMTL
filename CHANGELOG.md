@@ -106,8 +106,6 @@ and later removed is simply not here. The commit history has the detail.
   radius-sized step left a short drag doing nothing until the finger had gone
   far enough. The gesture detector no longer restarts when the tool changes, so
   the first touch after picking a brush is not lost either.
-- **The eraser is only an eraser** - double-tapping a text box no longer deletes
-  it; use the long-press menu or the RunBar trash.
 - **Edge swipes leave painting tools alone** - the left and right edge strips
   open the drawer and Properties only with Select or Text, so a brush stroke
   near the margin cannot open a sidebar.

@@ -1198,7 +1198,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   resize; the box stays on auto-fit and later text changes still re-fit.
   **A size field keeps the box above the keyboard.** `NumberField` reports focus
   changes; `UiState.sizeEditing` makes `EditorCanvas` call `viewport.focusOn` for the
-  selected box exactly as the inline editor does. Typing waits for Done/focus loss
+  selected box exactly as the inline editor does. `EditorScreen` snapshots the
+  viewport when that starts and restores it when the field loses focus or Done
+  is pressed, so the zoom does not stay. Typing waits for Done/focus loss
   (`NumberField.onCommitFinished`), so "20" is not resized as "2" then "20"; the
   step buttons and the Properties dropdown commit immediately.
   The Properties sheet's Border width field has the same `<` `>`

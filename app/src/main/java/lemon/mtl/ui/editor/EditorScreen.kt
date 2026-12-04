@@ -108,6 +108,18 @@ fun EditorScreen(
     // One viewport per project, not per page: turning the page must keep the
     // zoom the user set (it used to re-fit at 49 % on every page change).
     val viewport = remember(state.project?.id) { CanvasViewport() }
+    // A size field's keyboard makes the canvas focus the box, which zooms in.
+    // Keep the view the user had and put it back when the field is done, just
+    // like the inline editor does; do not leave the page magnified.
+    var sizeEditSnapshot by remember { mutableStateOf<CanvasViewport.Snapshot?>(null) }
+    LaunchedEffect(state.sizeEditing) {
+        if (state.sizeEditing) {
+            if (sizeEditSnapshot == null) sizeEditSnapshot = viewport.snapshot()
+        } else {
+            sizeEditSnapshot?.let { viewport.restore(it) }
+            sizeEditSnapshot = null
+        }
+    }
     val textDefaults = settings.textDefaults
     // The fallback chain the canvas draws with and the crop measures with are
     // the same list; the crop lives in the view model, so ask it rather than
