@@ -28,7 +28,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -64,9 +66,24 @@ fun LemonTextField(
 ) {
     val colors = LocalLemon.current
     val textColor = if (enabled) colors.foreground else colors.foreground.copy(alpha = 0.45f)
+    // A String-valued BasicTextField starts with the caret before the first
+    // character when something focuses it - a rename dialog or the inline
+    // editor - so typing prepends instead of appends. Hold the text as a
+    // TextFieldValue instead and start the selection after the last character.
+    // A tap or a drag still places the caret where the user aims, and an edit
+    // in the middle keeps its place: only a new outside value moves it.
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    LaunchedEffect(value) {
+        if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    }
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = field,
+        onValueChange = { next ->
+            field = next
+            // A selection-only change is not a new value; carrying the same
+            // text to the caller would count as an edit in some fields.
+            if (next.text != value) onValueChange(next.text)
+        },
         singleLine = singleLine,
         enabled = enabled,
         textStyle = style.copy(color = textColor),
@@ -91,7 +108,7 @@ fun LemonTextField(
         decorationBox = { inner ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (value.isEmpty() && placeholder.isNotEmpty()) {
+                    if (field.text.isEmpty() && placeholder.isNotEmpty()) {
                         Text(placeholder, style = style, color = colors.mutedForeground, maxLines = 1)
                     }
                     inner()

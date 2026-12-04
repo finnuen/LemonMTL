@@ -118,6 +118,11 @@ and later removed is simply not here. The commit history has the detail.
   whole point, so the number field stops showing decimals after a resize.
   Focusing the size field also brings the selected box above the keyboard.
   0 returns to auto-fit; a legacy decimal size is kept until the box is resized.
+- **Text fields start at the end** - a rename dialog, the inline editor or a
+  settings field that takes focus puts the caret after the last character
+  instead of before the first, so typing continues the name rather than
+  reversing it. A tap still places the caret, and an edit in the middle keeps
+  its place.
 - **A box is cut to its text when it is left** - deselecting it, closing the
   editor after typing a translation, or the end of a translation run trims the
   frame to the lettering the renderer drew, at the size on screen: the text does

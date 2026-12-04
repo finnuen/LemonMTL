@@ -1318,6 +1318,13 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   an uninstall. Downloaded library faces sit in the same folder but are not in
   that list — a file's presence is what makes an `hf:` id usable. Removing an
   entry deletes the file; layers using it fall back to the default face.
+- **A text field starts at the end.** `LemonTextField` holds a
+  `TextFieldValue` whose selection starts after the last character, so a rename
+  dialog, the inline editor or a settings field that takes focus does not put
+  the caret before the first character (typing used to prepend). A tap or drag
+  still places it, an edit in the middle keeps its place, and only a new
+  outside value moves it to the end. A selection-only change does not call
+  `onValueChange`, so moving the caret is not an edit.
 - **Typed numbers.** `NumberField` / `HexColorField` keep the text while
   focused and apply valid values live; an outside change wins via `lastSent`,
   but never over a draft the user has touched while the field is focused
