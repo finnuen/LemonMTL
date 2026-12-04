@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/",
-  "total": 957645525,
+  "total": 981275604,
   "models": [
     {
       "file": "layout.tflite",
@@ -56,6 +56,24 @@
       ],
       "bytes": 10502045,
       "sha256": "1964b71a8ff4f12920ac4fba9abde57ed7b0ef5c41bd50a78df85b7dc19c2e14"
+    },
+    {
+      "file": "comic_text_bubble_detector_int8.onnx",
+      "label": "Bubble detection",
+      "stages": [
+        "detection"
+      ],
+      "bytes": 11120765,
+      "sha256": "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79"
+    },
+    {
+      "file": "speech_bubble_yolo11n.onnx",
+      "label": "Bubble detection",
+      "stages": [
+        "detection"
+      ],
+      "bytes": 12509314,
+      "sha256": "760146a01c3e9f547bc271751bedacd30ae973bfa043dd7761069be7ae0b1336"
     },
     {
       "file": "charspot_small.onnx",

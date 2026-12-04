@@ -15,6 +15,7 @@ import lemon.mtl.model.Page
 import lemon.mtl.model.PageStatus
 import lemon.mtl.domain.pluralize
 import lemon.mtl.model.Project
+import lemon.mtl.model.Region
 import lemon.mtl.model.RegionKind
 import lemon.mtl.model.Stage
 import lemon.mtl.model.TextLayer
@@ -52,6 +53,9 @@ class Pipeline(
     private var detector: PageDetector? = null
     /** The detector's model id and thresholds the cached instance was built with. */
     private var detectorKey: String? = null
+    /** The dedicated bubble model, when auto-fit to bubble asks for one. */
+    private var bubbleDetector: BubbleDetector? = null
+    private var bubbleKey: String? = null
     /** The per-box text masker, when that is the masking choice. */
     private var textMasker: TextMaskModel? = null
     private var textMaskerKey: String? = null
@@ -73,11 +77,14 @@ class Pipeline(
         if (threads == engineThreads) return
         PipelineLog.line("threading: ${settings.threadMode()} -> $threads thread(s)")
         detector?.close()
+        bubbleDetector?.close()
         textMasker?.close()
         ocr?.close()
         inpaint?.close()
         detector = null
         detectorKey = null
+        bubbleDetector = null
+        bubbleKey = null
         textMasker = null
         textMaskerKey = null
         ocr = null
@@ -118,6 +125,41 @@ class Pipeline(
         PipelineLog.line("detector: ${choice.name}")
         detector = created
         detectorKey = key
+        return created
+    }
+
+    /**
+     * The dedicated balloon model, or null for "From the detector".
+     *
+     * Like the text masker it is not a [PageDetector]: it answers only bubbles,
+     * and only the auto-fit pass asks for it. It is cached for the same reason
+     * as every other graph, and closed when the threading changes.
+     */
+    private fun bubbleDetector(): BubbleDetector? {
+        val choice = StageModels.bubble(settings.bubbleModel)
+        if (choice.kind == ModelKind.NONE) return null
+        val key = "${choice.id}/${engineThreads}"
+        val current = bubbleDetector
+        if (current != null && bubbleKey == key) return current
+        current?.close()
+        val created: BubbleDetector = when (choice.kind) {
+            ModelKind.BUBBLE_RTDETR -> ComicTextBubbleDetector(
+                file = choice.files.first(),
+                scoreThreshold = choice.scoreThreshold,
+                threads = engineThreads,
+            )
+
+            ModelKind.BUBBLE_YOLO11 -> SpeechBubbleYoloDetector(
+                file = choice.files.first(),
+                scoreThreshold = choice.scoreThreshold,
+                threads = engineThreads,
+            )
+
+            else -> return null
+        }
+        PipelineLog.line("bubble detection: ${choice.name}")
+        bubbleDetector = created
+        bubbleKey = key
         return created
     }
 
@@ -571,16 +613,40 @@ class Pipeline(
                     )
             }
         })
+        var regions = result.regions
+        var texts = result.texts
+        // The balloon model is attached to detection, not a stage of its own:
+        // it runs once here, after the boxes exist, and only when the auto-fit
+        // pass will use the answer. A model failure must not lose the boxes the
+        // text detector just found, so it falls back to the detector's own
+        // bubbles and lets detection finish.
+        if (settings.autoFitToBubble) {
+            onProgress(1f, "Detecting bubbles")
+            val bubbles = try {
+                bubbleDetector()?.detect(source, isCancelled) { done, total ->
+                    onProgress(1f, "Detecting bubbles ($done/$total)")
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                PipelineLog.line("bubble detection failed: ${error.message}")
+                null
+            }
+            if (!bubbles.isNullOrEmpty()) {
+                regions = regions.filterNot { it.kind == RegionKind.BUBBLE } + bubbles
+                texts = linkBubbles(texts, regions)
+            }
+        }
         val maskName = saveMask(projectId, page.id, result.mask)
         // Sampled ink can be grey or half-tone; the app defaults replace it for
         // new text unless the user turned them off. The global minimum is not
         // applied here: the text is still blank, so it is applied once OCR or
         // translation fills it (see applyMinimumOnce).
         val defaults = settings.textDefaults()
-        val texts = result.texts.map { it.copy(typography = it.typography.withDefaults(defaults)) }
+        val linked = texts.map { it.copy(typography = it.typography.withDefaults(defaults)) }
         return page.copy(
-            regions = result.regions,
-            text = texts,
+            regions = regions,
+            text = linked,
             maskFile = maskName,
             // The new analysis invalidates the old overlay. The file stays on
             // disk because undo may point at it; ProjectRepository.sweep()
@@ -588,6 +654,23 @@ class Pipeline(
             cleanupFile = null,
             status = PageStatus.DETECTED,
         )
+    }
+
+    /**
+     * Links every text box to the smallest balloon that contains its centre.
+     *
+     * The dedicated bubble model replaces the detector's bubbles, so the old
+     * `bubbleId` may point at a region that no longer exists. A box outside
+     * every balloon gets null and frames itself, exactly as it did before.
+     */
+    private fun linkBubbles(texts: List<TextLayer>, regions: List<Region>): List<TextLayer> {
+        val bubbles = regions.filter { it.kind == RegionKind.BUBBLE }
+        if (bubbles.isEmpty()) return texts
+        return texts.map { layer ->
+            val containing = bubbles.filter { it.box.contains(layer.box.centerX, layer.box.centerY) }
+            val bubble = containing.minByOrNull { it.box.width * it.box.height }
+            layer.copy(bubbleId = bubble?.id)
+        }
     }
 
     /** One mask bitmap as the page's mask file; the bitmap is recycled. */
@@ -977,6 +1060,24 @@ class Pipeline(
                         settings.textDefaults(),
                         ids,
                     )
+                    // Auto-fit to bubble is a text-size pass, so it waits for
+                    // the translation: fitting the frame to the source text and
+                    // then replacing that text would size the wrong thing. It
+                    // is one-time per box, like the minimum; the explicit
+                    // Settings action applies the current percentage again.
+                    val settled = if (settings.autoFitToBubble) {
+                        TextFit.applyBubbleFit(
+                            context,
+                            fitted,
+                            settings.bubbleFitPercent,
+                            settings.minFontSize,
+                            settings.fonts(),
+                            settings.textDefaults(),
+                            ids,
+                        )
+                    } else {
+                        fitted
+                    }
                     // The translation is what the page will show, so the box now
                     // takes its size: a roomy detection frame or a balloon
                     // becomes the text's own box, as it does when a box is
@@ -985,12 +1086,12 @@ class Pipeline(
                     // still needs the original frame for its mask, so it is
                     // cropped after the fill instead.
                     if (!tight(page)) {
-                        fitted.copy(status = PageStatus.TRANSLATED)
+                        settled.copy(status = PageStatus.TRANSLATED)
                     } else {
                         val cropped = TextFit.tighten(
                             context,
-                            fitted,
-                            ids ?: fitted.text.mapTo(HashSet()) { it.id },
+                            settled,
+                            ids ?: settled.text.mapTo(HashSet()) { it.id },
                             settings.fonts(),
                             settings.textDefaults(),
                         )

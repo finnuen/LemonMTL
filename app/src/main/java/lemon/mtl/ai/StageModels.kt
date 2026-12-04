@@ -54,7 +54,18 @@ data class ModelChoice(
 )
 
 /** Which engine runs a [ModelChoice]. */
-enum class ModelKind { LAYOUT, ANIMETEXT, CHARSPOT, PADDLE, LAMA, HAYAI_INPAINT, TEXT_MASK, NONE }
+enum class ModelKind {
+    LAYOUT,
+    ANIMETEXT,
+    CHARSPOT,
+    PADDLE,
+    LAMA,
+    HAYAI_INPAINT,
+    TEXT_MASK,
+    BUBBLE_RTDETR,
+    BUBBLE_YOLO11,
+    NONE,
+}
 
 object StageModels {
 
@@ -126,6 +137,56 @@ object StageModels {
             licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.251f,
             isDefault = true,
+        ),
+    )
+
+    /**
+     * Who finds speech balloons for the auto-fit pass.
+     *
+     * This is not a stage of its own: it runs right after detection when
+     * "Auto-fit to bubble" is on. "From the detector" costs nothing and keeps
+     * whatever the detection model found (the layout model has bubbles,
+     * AnimeText has none). The two dedicated models fill the gap for a
+     * text-only detector, or find a rounder outline than the detector's own
+     * bubble box.
+     */
+    val BUBBLE_DETECTORS: List<ModelChoice> = listOf(
+        ModelChoice(
+            id = "detector",
+            kind = ModelKind.NONE,
+            stage = Stage.DETECTION,
+            name = "From the detector",
+            note = "The bubbles the detection model found, if it finds any. Free — no second " +
+                "pass and no download. AnimeText finds text only, so it has no bubbles to fit.",
+            files = emptyList(),
+            isDefault = true,
+        ),
+        ModelChoice(
+            id = "comic-text-bubble",
+            kind = ModelKind.BUBBLE_RTDETR,
+            stage = Stage.DETECTION,
+            name = "Comic text bubble detector",
+            note = "Finds speech balloons and text blocks with a small RT-DETR model. Best " +
+                "with AnimeText, which finds text only; the layout model already supplies " +
+                "balloons and their outlines. 11 MB and one pass per page.",
+            files = listOf("comic_text_bubble_detector_int8.onnx"),
+            licence = "ogkalu/comic-text-and-bubble-detector · Apache-2.0 " +
+                "(int8 ONNX export: Sundowner123)",
+            scoreThreshold = 0.30f,
+        ),
+        ModelChoice(
+            id = "speech-bubble-yolo11n",
+            kind = ModelKind.BUBBLE_YOLO11,
+            stage = Stage.DETECTION,
+            name = "Speech bubble YOLO11n",
+            note = "A YOLO11n segmenter trained on manga bubbles. Best with AnimeText, which " +
+                "finds text only; the layout model already supplies balloons and their " +
+                "outlines. It also returns a mask, which this app does not need. 12 MB and " +
+                "one 1600 px pass per page.",
+            files = listOf("speech_bubble_yolo11n.onnx"),
+            licence = "huyvux3005/manga109-segmentation-bubble · Apache-2.0 " +
+                "(ONNX export: NeuronCState)",
+            scoreThreshold = 0.25f,
         ),
     )
 
@@ -260,6 +321,10 @@ object StageModels {
         ?: MASKERS.firstOrNull { it.isDefault }
         ?: MASKERS.first()
 
+    fun bubble(id: String): ModelChoice = BUBBLE_DETECTORS.firstOrNull { it.id == id }
+        ?: BUBBLE_DETECTORS.firstOrNull { it.isDefault }
+        ?: BUBBLE_DETECTORS.first()
+
     fun inpaint(id: String): ModelChoice = INPAINTERS.firstOrNull { it.id == id }
         ?: INPAINTERS.firstOrNull { it.isDefault }
         ?: INPAINTERS.first()
@@ -271,9 +336,16 @@ object StageModels {
         ocrId: String,
         inpaintId: String = "",
         maskId: String = "",
+        bubbleId: String = "",
+        bubbleFit: Boolean = false,
     ): List<String> {
         val wanted = ArrayList<String>()
-        if (Stage.DETECTION in stages) wanted += detector(detectorId).files
+        if (Stage.DETECTION in stages) {
+            wanted += detector(detectorId).files
+            // The bubble model is part of detection, not a stage of its own;
+            // it is only fetched when the auto-fit pass will actually run.
+            if (bubbleFit) wanted += bubble(bubbleId).files
+        }
         if (Stage.OCR in stages) wanted += ocr(ocrId).files
         if (Stage.INPAINTING in stages) wanted += inpaint(inpaintId).files
         // The masking model belongs to its own stage: a run that only reads
@@ -288,7 +360,10 @@ object StageModels {
         ocrId: String,
         inpaintId: String = "",
         maskId: String = "",
+        bubbleId: String = "",
+        bubbleFit: Boolean = false,
     ): List<String> =
         (detector(detectorId).files + ocr(ocrId).files + inpaint(inpaintId).files +
-            masker(maskId).files).distinct()
+            masker(maskId).files + (if (bubbleFit) bubble(bubbleId).files else emptyList()))
+            .distinct()
 }

@@ -7,7 +7,9 @@ import lemon.mtl.model.RegionKind
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.TextRole
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -94,6 +96,23 @@ class FramesTest {
         val frame = Frames.resolve(layer(), page)
         assertEquals(99.2f, frame.left, 0.01f)
         assertEquals(300.8f, frame.right, 0.01f)
+    }
+
+    @Test
+    fun `bubbleFrame exposes the same frame used for a lone dialogue`() {
+        val frame = Frames.bubbleFrame(layer(), page(listOf(layer())))
+        assertNotNull(frame)
+        assertEquals(99.2f, frame!!.left, 0.01f)
+        assertEquals(300.8f, frame.right, 0.01f)
+    }
+
+    @Test
+    fun `bubbleFrame returns null for a shared balloon`() {
+        // Two boxes in one balloon must not both be fitted to the whole balloon:
+        // the auto-fit pass treats a shared balloon as no balloon.
+        val first = layer("a")
+        val second = layer("b")
+        assertNull(Frames.bubbleFrame(first, page(listOf(first, second))))
     }
 
     @Test

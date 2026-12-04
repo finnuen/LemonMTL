@@ -62,6 +62,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -83,6 +84,7 @@ import lemon.mtl.ai.Threading
 import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Languages
 import lemon.mtl.model.ModelLibrary
+import lemon.mtl.render.TextFit
 import lemon.mtl.service.BackgroundPerformance
 import lemon.mtl.service.CompletionSound
 import lemon.mtl.ui.components.ColorRow
@@ -714,6 +716,14 @@ fun SettingsScreen(
                         onApplyDefaultFont = vm::applyDefaultFontToProject,
                         onApplyMinSize = vm::applyMinSizeToProject,
                         onApplyDefaultBorder = vm::applyDefaultBorderToProject,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    AutoFitBubbleCard(
+                        settings = settings,
+                        projectName = projectName,
+                        textCount = textCount,
+                        onUpdate = { change -> vm.updateSettings(change) },
+                        onApply = vm::applyBubbleFitToProject,
                     )
                     Spacer(Modifier.height(12.dp))
                     // Custom fonts are managed at the bottom; the Hugging Face
@@ -1408,6 +1418,26 @@ private fun PipelineSection(
             }
         }
         Spacer(Modifier.height(10.dp))
+        Text("Bubble detection", style = LemonType.small, color = colors.foreground)
+        Spacer(Modifier.height(4.dp))
+        val bubble = StageModels.bubble(settings.bubbleModel)
+        StageModelPicker(
+            choice = bubble,
+            choices = StageModels.BUBBLE_DETECTORS,
+            modifier = Modifier.fillMaxWidth(),
+            onSelect = { picked -> update { it.copy(bubbleModel = picked.id) } },
+            onDelete = onDeleteModel,
+        )
+        Spacer(Modifier.height(4.dp))
+        ModelNote(bubble)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "Runs after detection, only while Auto-fit to bubble is on (Settings → Fonts). " +
+                "It finds the balloons; the auto-fit pass sizes each translated box to them.",
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(10.dp))
         Text("Masking", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
         val masker = StageModels.masker(settings.maskModel)
@@ -1533,7 +1563,7 @@ private fun PipelineSection(
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                "Every detection, masking, OCR and inpainting model in the catalogue.",
+                "Every detection, bubble, masking, OCR and inpainting model in the catalogue.",
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
             )
@@ -1589,6 +1619,98 @@ private fun ThresholdRow(
             style = LemonType.tiny,
             color = colors.mutedForeground,
             modifier = Modifier.width(38.dp),
+        )
+    }
+}
+
+/**
+ * The one-time balloon fit: the switch, the percentage and the project action.
+ *
+ * It lives in Fonts, next to the minimum size, because both decide how large a
+ * translation is drawn. The balloon model itself is chosen in Pipeline →
+ * Bubble detection; this card only says what to do with the balloons.
+ */
+@Composable
+private fun AutoFitBubbleCard(
+    settings: SettingsState,
+    projectName: String?,
+    textCount: Int,
+    onUpdate: ((SettingsState) -> SettingsState) -> Unit,
+    onApply: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    // The thumb follows the finger and the setting is written on release; a
+    // touch that slides off leaves the percentage alone.
+    var draft by remember(settings.bubbleFitPercent) { mutableFloatStateOf(settings.bubbleFitPercent) }
+    Card {
+        Text("Auto-fit to bubble", style = LemonType.label, color = colors.foreground)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            "An alternative to resizing every balloon by hand: the translated text is fitted " +
+                "to the balloon it sits in, once, then left as an ordinary auto-fit box.",
+            style = LemonType.small,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(6.dp))
+        ToggleRow(
+            title = "Auto-fit to bubble",
+            description = "A run fits each translated box inside a balloon to the percentage " +
+                "below. It is a one-time pass, not a render rule: a box is marked once and " +
+                "skipped afterwards, and a size you change after the fit stays yours.",
+            checked = settings.autoFitToBubble,
+            onCheckedChange = { checked -> onUpdate { it.copy(autoFitToBubble = checked) } },
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Text box size",
+                style = LemonType.small,
+                color = colors.foreground,
+                modifier = Modifier.width(104.dp),
+            )
+            androidx.compose.material3.Slider(
+                value = draft,
+                onValueChange = { draft = it },
+                onValueChangeFinished = {
+                    onUpdate { state -> state.copy(bubbleFitPercent = draft) }
+                },
+                valueRange = TextFit.MIN_PERCENT..TextFit.MAX_PERCENT,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${draft.toInt()}%",
+                style = LemonType.small,
+                color = colors.mutedForeground,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(44.dp),
+            )
+        }
+        Text(
+            "100% is the balloon's inner frame; 50% is half of it, 150% reaches past the " +
+                "outline. The minimum font size still wins when it is larger than the fit, and " +
+                "Auto leaves the fit alone.",
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(8.dp))
+        OutlineButton(
+            text = "Apply to this project",
+            enabled = projectName != null && textCount > 0,
+            onClick = onApply,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            if (projectName == null) {
+                "Open a project to apply the fit to all of its balloons."
+            } else {
+                "Re-fits every box inside a balloon in “$projectName”, one undo step. A run " +
+                    "does the same for the boxes it translates, once each."
+            },
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
         )
     }
 }

@@ -140,6 +140,12 @@ data class SettingsState(
     val inpaintModel: String = "",
     /** Empty means the detector draws its own mask. */
     val maskModel: String = "",
+    /** Which balloon model the auto-fit pass uses; empty is "From the detector". */
+    val bubbleModel: String = "",
+    /** One-time auto-fit of a translated box to its balloon. */
+    val autoFitToBubble: Boolean = false,
+    /** The text box's size as a percentage of the balloon, 50..150. */
+    val bubbleFitPercent: Float = 100f,
     val threadMode: ThreadMode = ThreadMode.OFF,
     /**
      * Keep the undo stack in the project folder, so undo and redo survive

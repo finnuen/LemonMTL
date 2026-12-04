@@ -85,6 +85,12 @@ data class Typography(
      * by hand is not undone by the next minimum pass.
      */
     val minApplied: Boolean = false,
+    /**
+     * The one-time auto-fit to a bubble has considered this box. A later run
+     * skips it, so a size the user chose afterwards is not overwritten; the
+     * Settings action applies the fit again on request.
+     */
+    val bubbleApplied: Boolean = false,
     val color: Long = 0xFF000000,
     val strokeColor: Long = 0xFFFFFFFF,
     val strokeWidth: Float = 0f,

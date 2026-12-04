@@ -43,6 +43,7 @@ import lemon.mtl.data.UpdateChecker
 import lemon.mtl.data.UpdateResult
 import lemon.mtl.data.UpdateState
 import lemon.mtl.domain.FontSteps
+import lemon.mtl.domain.Frames
 import lemon.mtl.domain.History
 import lemon.mtl.domain.HistoryEntry
 import lemon.mtl.domain.HistorySnapshot
@@ -67,6 +68,7 @@ import lemon.mtl.model.LocalFont
 import lemon.mtl.model.Page
 import lemon.mtl.model.PageStatus
 import lemon.mtl.model.Project
+import lemon.mtl.model.RegionKind
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
 import lemon.mtl.model.TextDefaults
@@ -291,6 +293,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             ocrModel = settings.ocrModel,
             inpaintModel = settings.inpaintModel,
             maskModel = settings.maskModel,
+            bubbleModel = settings.bubbleModel,
+            autoFitToBubble = settings.autoFitToBubble,
+            bubbleFitPercent = settings.bubbleFitPercent,
             threadMode = settings.threadMode(),
             fontStack = settings.fonts(),
             brushSize = settings.brushSize,
@@ -1686,6 +1691,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _settings.value.ocrModel,
             _settings.value.inpaintModel,
             _settings.value.maskModel,
+            _settings.value.bubbleModel,
+            _settings.value.autoFitToBubble,
         )
 
     private fun refreshModelState() {
@@ -1701,7 +1708,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Every file any stage can run, for the download-all button. */
     private fun allModelFiles(): List<String> =
-        (StageModels.DETECTORS + StageModels.OCRS + StageModels.INPAINTERS + StageModels.MASKERS)
+        (StageModels.DETECTORS + StageModels.BUBBLE_DETECTORS + StageModels.OCRS +
+            StageModels.INPAINTERS + StageModels.MASKERS)
             .flatMap { it.files }
             .distinct()
 
@@ -1863,6 +1871,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _settings.value.ocrModel,
             _settings.value.inpaintModel,
             _settings.value.maskModel,
+            _settings.value.bubbleModel,
+            _settings.value.autoFitToBubble,
         )
         val needed = ModelLibrary.entriesNamed(wanted).filter { ModelLibrary.fileFor(it.file) == null }
         if (needed.isEmpty()) return true
@@ -2195,6 +2205,70 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         mutateProject { it.copy(pages = pages) }
         _state.value = _state.value.copy(
             message = "Raised ${pluralize(raised, "text box", "text boxes")} to at least ${target.toInt()} px",
+        )
+    }
+
+    /**
+     * Applies the current bubble percentage to every box inside a balloon.
+     *
+     * This is the explicit version of the run's one-time pass: the run skips a
+     * box it already fitted (`bubbleApplied`), while this action re-fits all of
+     * them, so changing the percentage and pressing it once is enough. The
+     * minimum font size still wins inside each box, exactly as it does in a run.
+     * One undo step.
+     */
+    fun applyBubbleFitToProject() {
+        val project = _state.value.project ?: return
+        val percent = settings.bubbleFitPercent
+        val pages = project.pages
+        val bubbles = pages.count { page -> page.regions.any { it.kind == RegionKind.BUBBLE } }
+        if (bubbles == 0) {
+            _state.value = _state.value.copy(
+                message = "No bubbles in this project yet; run detection with a bubble model first.",
+            )
+            return
+        }
+        val app = getApplication<Application>()
+        val fonts = settings.fonts()
+        val defaults = settings.textDefaults()
+        val candidates = pages.sumOf { page ->
+            page.text.count { layer ->
+                layer.translation.ifBlank { layer.source }.isNotBlank() &&
+                    Frames.bubbleFrame(layer, page) != null
+            }
+        }
+        if (candidates == 0) {
+            _state.value = _state.value.copy(
+                message = "No translated text box is inside a bubble on this project.",
+            )
+            return
+        }
+        var fitted = 0
+        val updated = pages.map { page ->
+            val result = TextFit.applyBubbleFit(
+                app,
+                page,
+                percent,
+                settings.minFontSize,
+                fonts,
+                defaults,
+                includeApplied = true,
+            )
+            if (result != page) {
+                fitted += result.text.zip(page.text).count { (after, before) -> after != before }
+            }
+            result
+        }
+        if (fitted == 0) {
+            _state.value = _state.value.copy(
+                message = "Every text box in a bubble is already at ${percent.toInt()}%.",
+            )
+            return
+        }
+        mutateProject { it.copy(pages = updated) }
+        _state.value = _state.value.copy(
+            message = "Fitted ${pluralize(fitted, "text box", "text boxes")} to " +
+                "${percent.toInt()}% of its bubble",
         )
     }
 
@@ -3749,6 +3823,19 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.maskModel != previous.maskModel) {
             settings.maskModel = next.maskModel
             refreshModelState()
+        }
+        if (next.bubbleModel != previous.bubbleModel) {
+            settings.bubbleModel = next.bubbleModel
+            refreshModelState()
+        }
+        if (next.autoFitToBubble != previous.autoFitToBubble) {
+            settings.autoFitToBubble = next.autoFitToBubble
+            // The bubble model is only needed when the pass is on, so the
+            // missing-model count changes with the toggle.
+            refreshModelState()
+        }
+        if (next.bubbleFitPercent != previous.bubbleFitPercent) {
+            settings.bubbleFitPercent = next.bubbleFitPercent
         }
         if (next.threadMode != previous.threadMode) settings.threadModeName = next.threadMode.name
         if (next.persistHistory != previous.persistHistory) {

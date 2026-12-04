@@ -15,6 +15,13 @@ and later removed is simply not here. The commit history has the detail.
 
 ## Pipeline
 
+- **Auto-fit to bubble** - a balloon model of its own runs after detection
+  (the detector's own bubbles, the comic text bubble detector, or speech bubble
+  YOLO11n), and the translated box inside a balloon is fitted once to 50-150 %
+  of it. The minimum font size still wins when it is larger, and Auto leaves
+  the fit alone; a fitted box keeps the percentage instead of being cropped back
+  to its glyphs. The two controls live under Settings → Fonts, above custom
+  fonts, and *Apply to this project* re-fits on demand.
 - **Detection is a choice** - AnimeText YOLO12 in five sizes, L by default, or
   the koharu layout model that also finds balloons, panels and sound effects.
 - **Thresholds are set where they belong** - each AnimeText size uses the score

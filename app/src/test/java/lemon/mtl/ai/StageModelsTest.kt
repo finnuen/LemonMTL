@@ -192,6 +192,39 @@ class StageModelsTest {
         )
     }
 
+    /** The balloon model is detection-adjacent, and only costs a download when used. */
+    @Test
+    fun `bubble models are only fetched when auto-fit is on`() {
+        assertEquals("detector", StageModels.bubble("").id)
+        assertEquals(listOf("detector", "comic-text-bubble", "speech-bubble-yolo11n"), StageModels.BUBBLE_DETECTORS.map { it.id })
+        assertTrue(StageModels.BUBBLE_DETECTORS.all { it.stage == Stage.DETECTION })
+        assertTrue(StageModels.BUBBLE_DETECTORS.count { it.isDefault } == 1)
+        val comic = StageModels.bubble("comic-text-bubble")
+        assertEquals(ModelKind.BUBBLE_RTDETR, comic.kind)
+        assertEquals(listOf("comic_text_bubble_detector_int8.onnx"), comic.files)
+        val yolo = StageModels.bubble("speech-bubble-yolo11n")
+        assertEquals(ModelKind.BUBBLE_YOLO11, yolo.kind)
+        assertEquals(listOf("speech_bubble_yolo11n.onnx"), yolo.files)
+        // No bubble model is fetched for a detection-only run with the pass off.
+        assertTrue(
+            StageModels.filesFor(
+                setOf(Stage.DETECTION), "", "", bubbleId = "comic-text-bubble", bubbleFit = false,
+            ).none { it.endsWith("bubble_detector_int8.onnx") },
+        )
+        assertTrue(
+            StageModels.filesFor(
+                setOf(Stage.DETECTION), "", "", bubbleId = "comic-text-bubble", bubbleFit = true,
+            ).contains("comic_text_bubble_detector_int8.onnx"),
+        )
+        // And a run without detection never asks for it: there are no boxes to
+        // fit, so the model would have nothing to do.
+        assertFalse(
+            StageModels.filesFor(
+                setOf(Stage.OCR), "", "charspot-nano", bubbleId = "comic-text-bubble", bubbleFit = true,
+            ).contains("comic_text_bubble_detector_int8.onnx"),
+        )
+    }
+
     @Test
     fun `a character-spotting reader knows its vocabulary padding`() {
         // The id the graph returns indexes a list padded to n_cls and followed

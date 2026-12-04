@@ -22,10 +22,19 @@ object Frames {
         // A box the user drew is never a balloon's frame, even if it sits in
         // one: selecting it used to jump from the drawn box to the whole bubble.
         if (layer.role != TextRole.DIALOGUE) return layer.box
-        return balloon(layer, page) ?: layer.box
+        return bubbleFrame(layer, page) ?: layer.box
     }
 
-    private fun balloon(layer: TextLayer, page: Page): Box? {
+    /**
+     * The balloon's inner rectangle for [layer], or null when the layer is not
+     * alone in a balloon.
+     *
+     * This is the frame a lone dialogue box is fitted into. The auto-fit pass
+     * reads it too, so "100 % of the bubble" means the same rectangle the
+     * renderer would otherwise choose, and the percentage is a smaller or
+     * larger version of that one.
+     */
+    fun bubbleFrame(layer: TextLayer, page: Page): Box? {
         val bubble = page.regions.firstOrNull { it.id == layer.bubbleId }
             ?: page.regions
                 .filter { it.kind == RegionKind.BUBBLE && it.box.contains(layer.box.centerX, layer.box.centerY) }

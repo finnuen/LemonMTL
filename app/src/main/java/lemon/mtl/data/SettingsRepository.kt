@@ -314,6 +314,21 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString("mask_model", "") ?: ""
         set(value) = prefs.edit().putString("mask_model", value).apply()
 
+    /** Which balloon model runs after detection; "" is "From the detector". */
+    var bubbleModel: String
+        get() = prefs.getString("bubble_model", "") ?: ""
+        set(value) = prefs.edit().putString("bubble_model", value).apply()
+
+    /** One-time auto-fit of translated text to the balloon it sits in. */
+    var autoFitToBubble: Boolean
+        get() = prefs.getBoolean("auto_fit_to_bubble", false)
+        set(value) = prefs.edit().putBoolean("auto_fit_to_bubble", value).apply()
+
+    /** The text box's size as a percentage of the balloon, 50..150. */
+    var bubbleFitPercent: Float
+        get() = prefs.getFloat("bubble_fit_percent", 100f)
+        set(value) = prefs.edit().putFloat("bubble_fit_percent", value).apply()
+
     var bubbleThreshold: Float
         get() = prefs.getFloat("threshold_bubble", 0.5f)
         set(value) = prefs.edit().putFloat("threshold_bubble", value).apply()
