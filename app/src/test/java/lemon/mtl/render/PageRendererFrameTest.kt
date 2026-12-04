@@ -2,7 +2,6 @@ package lemon.mtl.render
 
 import lemon.mtl.model.Box
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -28,12 +27,11 @@ class PageRendererFrameTest {
         // The box from the screen recording, at its 21 pt crop.
         val outer = Box(403.75f, 500.28f, 538.31f, 586.13f)
         val ratio = 17f / 21f
-        val slack = 0.5f
-        val next = PageRenderer.scaledFrame(outer, 4f, ratio, slack)
+        val next = PageRenderer.scaledFrame(outer, 4f, ratio)
         val before = PageRenderer.innerFrame(outer, 4f)
         val after = PageRenderer.innerFrame(next, 4f)
-        assertEquals(before.width * ratio + slack, after.width, 0.05f)
-        assertEquals(before.height * ratio + slack, after.height, 0.05f)
+        assertEquals(before.width * ratio, after.width, 0.05f)
+        assertEquals(before.height * ratio, after.height, 0.05f)
         assertEquals(outer.centerX, next.centerX, 0.001f)
         assertEquals(outer.centerY, next.centerY, 0.001f)
     }
@@ -41,11 +39,11 @@ class PageRendererFrameTest {
     @Test
     fun shrinkingAndGrowingBackKeepsTheInnerSpace() {
         val outer = Box(403.75f, 500.28f, 538.31f, 586.13f)
-        val down = PageRenderer.scaledFrame(outer, 4f, 17f / 21f, 0.5f)
-        val back = PageRenderer.scaledFrame(down, 4f, 21f / 17f, 0.5f)
+        val down = PageRenderer.scaledFrame(outer, 4f, 17f / 21f)
+        val back = PageRenderer.scaledFrame(down, 4f, 21f / 17f)
         val before = PageRenderer.innerFrame(outer, 4f)
         val after = PageRenderer.innerFrame(back, 4f)
-        assertTrue(after.width >= before.width - 0.01f)
-        assertTrue(after.height >= before.height - 0.01f)
+        assertEquals(before.width, after.width, 0.05f)
+        assertEquals(before.height, after.height, 0.05f)
     }
 }

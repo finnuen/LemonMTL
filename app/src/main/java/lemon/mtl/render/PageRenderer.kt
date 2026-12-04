@@ -26,6 +26,13 @@ import lemon.mtl.model.Typography
  */
 object PageRenderer {
 
+    /**
+     * Extra layout room per side for a pinned font size, as a fraction of the
+     * box's inner width. It is not part of the stored frame, so size steps do
+     * not compound it.
+     */
+    private const val EXACT_LAYOUT_SLACK = 0.02f
+
     data class Result(val bitmap: Bitmap, val overflow: Set<String>)
 
     fun render(
@@ -125,13 +132,15 @@ object PageRenderer {
      * space the text is laid out in proportional. The drawn frame and the
      * layout frame differ by [insetFor], which does not scale with the font: a
      * direct outer scale loses a fraction of the line width at a tight box and
-     * wraps a line. [slack] is a little extra inner room for sub-pixel glyph
-     * rounding.
+     * wraps a line. The safe zone for glyph rounding is applied where the text
+     * is laid out (see [prepare]), not here: adding it to the stored frame made
+     * it accumulate at every step, so a 70 -> 30 round trip left a wide, short
+     * box with the text in the middle.
      */
-    fun scaledFrame(frame: Box, strokeWidth: Float, ratio: Float, slack: Float): Box {
+    fun scaledFrame(frame: Box, strokeWidth: Float, ratio: Float): Box {
         val inner = innerFrame(frame, strokeWidth)
-        val wantWidth = inner.width * ratio + slack
-        val wantHeight = inner.height * ratio + slack
+        val wantWidth = inner.width * ratio
+        val wantHeight = inner.height * ratio
         var width = wantWidth
         var height = wantHeight
         repeat(4) {
@@ -172,7 +181,28 @@ object PageRenderer {
         // last line looked outside its box. The layout gets the frame minus the
         // outline and a small breathing margin; the text still centres on the
         // frame itself.
-        val textFrame = innerFrame(frame, typography.strokeWidth)
+        val baseFrame = innerFrame(frame, typography.strokeWidth)
+        // A pinned size (the size control) is laid out with a hair more room
+        // than the box's inner frame. The glyph advances round at the new size,
+        // and a line that exactly filled the old frame can otherwise wrap or
+        // hyphenate. This margin lives only in the layout, not in the stored
+        // box, so repeated size steps cannot accumulate it - which is what made
+        // a 70 -> 30 round trip leave a wide, short box.
+        val exactSlack = if (typography.autoFit && typography.sizeOverride > 0f) {
+            maxOf(0.5f, baseFrame.width * EXACT_LAYOUT_SLACK)
+        } else {
+            0f
+        }
+        val textFrame = if (exactSlack > 0f) {
+            Box(
+                maxOf(frame.left, baseFrame.left - exactSlack),
+                maxOf(frame.top, baseFrame.top - exactSlack),
+                minOf(frame.right, baseFrame.right + exactSlack),
+                minOf(frame.bottom, baseFrame.bottom + exactSlack),
+            )
+        } else {
+            baseFrame
+        }
         val layoutFrame = when {
             rotateLatin -> transposed(textFrame)
             // A turned layer is laid out in its own frame and then turned with

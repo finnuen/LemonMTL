@@ -118,11 +118,13 @@ and later removed is simply not here. The commit history has the detail.
   whole point, so the number field stops showing decimals after a resize.
   Focusing the size field also brings the selected box above the keyboard.
   0 returns to auto-fit; a legacy decimal size is kept until the box is resized.
-- **Font-size steps keep the line breaks** - `<` and `>` scale the box in the
-  text's own inner space and leave a 1.5 % safe zone, so a tight stage-placed
-  box no longer wraps or hyphenates a word at the next size, and stepping back
-  returns to the same lines. Tested on the 21 pt "Do you…" box and the
-  "I'm talking to you." box from 28 to 48 pt.
+- **Font-size steps keep the line breaks** - `<` and `>` scale the box purely in
+  the text's own inner space. The renderer gives a pinned size a 2 % per-side
+  layout margin instead of putting it in the box, so a tight stage-placed box no
+  longer wraps or hyphenates at the next size, and the margin cannot pile up on
+  repeated steps: 28 -> 68 -> 28 returns to the same tall box instead of a wide
+  one with the text in the middle. Tested on the 21 pt "Do you…" box and the
+  "I'm talking to you." box from 28 to 68 pt.
 - **Text fields start at the end** - a rename dialog, the inline editor or a
   settings field that takes focus puts the caret after the last character
   instead of before the first, so typing continues the name rather than

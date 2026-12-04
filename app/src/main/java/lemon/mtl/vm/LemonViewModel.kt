@@ -2316,22 +2316,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (current <= 0f) return null
         val frame = PageRenderer.frameFor(layer, page)
         val ratio = target / current
-        // Scale the frame in the space the text is laid out in, not the drawn
-        // frame: the renderer takes an outline width and 2% of the short side
-        // off first, and that constant inset does not scale with the font. A
-        // tight cropped box scaled directly therefore lost a fraction of its
-        // line width and wrapped, even though the font shrank by the same
-        // ratio. Rebuild the outer frame from the scaled inner one, plus a
-        // safe zone so sub-pixel glyph rounding cannot land a word on the next
-        // line (or hyphenate one that only just fitted): 1.5% of the inner
-        // width, the "24.3 box for 24 text" margin, with a floor for tiny boxes.
-        val inner = PageRenderer.innerFrame(frame, layer.typography.strokeWidth)
-        val slack = maxOf(FONT_BOX_SLACK, inner.width * FONT_BOX_SLACK_FRACTION)
+        // Rebuild the outer frame from the scaled inner one. The safe zone for
+        // glyph rounding lives in the renderer's layout (so it cannot
+        // accumulate); the stored box is a pure proportional scale and a
+        // 70 -> 30 round trip returns to the same shape.
         return PageRenderer.scaledFrame(
             frame,
             layer.typography.strokeWidth,
             ratio,
-            slack,
         )
     }
 
@@ -4301,14 +4293,3 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
 /** Steps kept in the project folder: 20 is about 300 KB gzipped for a 24-page chapter. */
 private const val PERSISTED_STEPS = 20
-
-/**
- * A minimum safe zone in a size step's new inner frame, in page pixels.
- *
- * The text is measured in sub-pixel units and rounded per line; without a
- * little extra room a line that exactly filled the old frame can wrap (or a
- * word hyphenate) at the new size even though the scale was right. The
- * fraction is the main margin; this is its floor for tiny boxes.
- */
-private const val FONT_BOX_SLACK = 0.5f
-private const val FONT_BOX_SLACK_FRACTION = 0.015f

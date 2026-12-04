@@ -1234,13 +1234,15 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   **Changing the size scales the frame in the text's inner space.**
   `vm.setFontSize` and `stepFontSize` call `PageRenderer.scaledFrame`: it takes
   the frame the renderer lays text out in (`innerFrame`, the outline plus 2 %
-  inset), scales that by `target / current` about the centre, and rebuilds the
-  drawn frame, adding a 1.5 % safe zone (minimum 0.5 px). Scaling the drawn
-  frame directly lost the constant inset's share of the line width at a tight
-  crop, so a stage-placed box wrapped or hyphenated a word at the next size and
-  did not reliably unwrap when the size came back. `insetFor` / `innerFrame` /
-  `scaledFrame` are the one inset formula shared with `prepare` and
-  `tightFrame`. The exact size is then drawn without a second fit.
+  inset) and scales that by `target / current` about the centre to rebuild the
+  drawn frame. The stored box carries no extra margin: adding one at every step
+  accumulated, which is why a 70 -> 30 round trip left a wide, short box with the
+  text in the middle. The renderer's layout instead gives a pinned size a 2 %
+  per-side margin (`EXACT_LAYOUT_SLACK`, `prepare`), which is not in the box and
+  cannot accumulate; the drawn frame stays a pure proportional scale. It is
+  enough for per-glyph rounding that previously hyphenated `talking` at 68 pt.
+  `insetFor` / `innerFrame` / `scaledFrame` are the one inset formula shared with
+  `prepare` and `tightFrame`. The exact size is drawn without a second fit.
   0 clears the exact size and leaves the frame alone. **A manual resize clears
   the exact size** and snaps the fitted size to a whole point by scaling the
   dragged frame slightly, so the number field stops showing decimals after a
