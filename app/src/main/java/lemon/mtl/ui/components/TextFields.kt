@@ -63,6 +63,12 @@ fun LemonTextField(
     focusRequester: FocusRequester? = null,
     /** An action drawn inside the field's right edge, e.g. copy or paste. */
     trailing: (@Composable () -> Unit)? = null,
+    /**
+     * Put the caret after the last character when the field takes focus. The
+     * instructions fields use this: tapping a tall textarea otherwise lands at
+     * the tapped line's start, and typing prepends to a profile.
+     */
+    caretToEndOnFocus: Boolean = false,
 ) {
     val colors = LocalLemon.current
     val textColor = if (enabled) colors.foreground else colors.foreground.copy(alpha = 0.45f)
@@ -73,8 +79,21 @@ fun LemonTextField(
     // A tap or a drag still places the caret where the user aims, and an edit
     // in the middle keeps its place: only a new outside value moves it.
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    var focused by remember { mutableStateOf(false) }
     LaunchedEffect(value) {
         if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    }
+    LaunchedEffect(focused) {
+        if (focused && caretToEndOnFocus && field.text.isNotEmpty()) {
+            // Let the tap place its selection first, then move to the end: a
+            // textarea's tap can land at the start of the touched line.
+            delay(16)
+            if (field.selection.start != field.text.length ||
+                field.selection.end != field.text.length
+            ) {
+                field = field.copy(selection = TextRange(field.text.length))
+            }
+        }
     }
     BasicTextField(
         value = field,
@@ -97,13 +116,10 @@ fun LemonTextField(
             .background(colors.background)
             .border(1.dp, colors.input, RoundedCornerShape(8.dp))
             .heightIn(min = minHeight.dp)
-            .then(
-                if (onFocusChanged != null) {
-                    Modifier.onFocusChanged { onFocusChanged(it.isFocused) }
-                } else {
-                    Modifier
-                },
-            )
+            .onFocusChanged {
+                focused = it.isFocused
+                onFocusChanged?.invoke(it.isFocused)
+            }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         decorationBox = { inner ->
             Row(verticalAlignment = Alignment.CenterVertically) {

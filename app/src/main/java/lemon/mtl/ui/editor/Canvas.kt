@@ -144,6 +144,9 @@ fun EditorCanvas(
     }
 
     val eraserCleanup = state.tool == Tool.ERASER
+    // The last page this canvas fitted. Every page switch fits; a height change
+    // (the inline editor's keyboard, a sheet) does not.
+    var lastFittedPage by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(
         page,
         source,
@@ -229,21 +232,18 @@ fun EditorCanvas(
         LaunchedEffect(viewWidth, viewHeight, page.id) {
             if (viewWidth > 0f && viewHeight > 0f && page.width > 0) {
                 viewport.attachView(Size(viewWidth, viewHeight), page.width, page.height)
-                // Fit once per project, not once per page: turning the page
-                // keeps the zoom the user set instead of snapping back to 49 %.
-                // A page picked in *Go to page* is the exception and fits.
-                if (!viewport.hasFitted || viewport.fitRequested) {
-                    // Go to page comes from a dialog with a text field, and the
-                    // keyboard is still closing when the page changes: a fit
-                    // measured then is measured against a short canvas, which
-                    // put a 1125x1600 page at 62 % instead of the 96 % width
-                    // fit. The closing keyboard changes this effect's height
-                    // key, which restarts it, so the delay lands on the settled
-                    // canvas instead of the shrinking one.
-                    if (viewport.fitRequested) delay(350)
+                // Every page switch fits the new page to the screen: the next
+                // page need not share the previous page's dimensions, and a
+                // kept zoom leaves it cropped or tiny. The first fit is
+                // immediate; later ones wait for the canvas to settle (the
+                // inline editor's keyboard, a go-to dialog), because a fit
+                // measured against a short canvas lands at the wrong zoom.
+                if (lastFittedPage != page.id || viewport.fitRequested) {
+                    if (lastFittedPage != null || viewport.fitRequested) delay(350)
                     viewport.fit()
                     viewport.hasFitted = true
                     viewport.fitRequested = false
+                    lastFittedPage = page.id
                 }
             }
         }
@@ -357,9 +357,25 @@ fun EditorCanvas(
             }
 
             // The layer under the finger is drawn live, in page space, so the
-            // new frame is exactly what the release will store.
+            // new frame is exactly what the release will store. A resize snaps
+            // to the whole point the release will use, so the text does not
+            // shift when the finger lifts.
             val preview = interaction.preview(page, scale)
-            preview?.let { (layer, frame) ->
+            val snapped = preview?.let { (layer, frame) ->
+                if (interaction.resizingId == layer.id) {
+                    val snap = PageRenderer.snapFrame(context, page, layer, frame, fontStack, textDefaults)
+                    if (snap != null) {
+                        layer.copy(
+                            typography = layer.typography.copy(sizeOverride = snap.first),
+                        ) to snap.second
+                    } else {
+                        layer to frame
+                    }
+                } else {
+                    layer to frame
+                }
+            }
+            snapped?.let { (layer, frame) ->
                 val canvas = drawContext.canvas.nativeCanvas
                 canvas.save()
                 canvas.scale(scale, scale)
@@ -378,7 +394,7 @@ fun EditorCanvas(
                 // hidden box leaves grips floating over a blank page.
                 if (!layer.visible) continue
                 val selected = layer.id in state.selectedTexts
-                val live = preview?.takeIf { it.first.id == layer.id }
+                val live = snapped?.takeIf { it.first.id == layer.id }
                 if (!selected && !(showBorders && layer.visible)) continue
                 // The chrome follows the finger: the same live frame and angle
                 // the text is previewed in, not what is still stored. Otherwise

@@ -49,14 +49,14 @@ class ProjectRepository(private val context: Context) {
     private val folders = ConcurrentHashMap<String, File>()
 
     /**
-     * Projects whose folder is being (or has been) moved to Trash. A run that
-     * was cancelled a moment ago may still deliver a page save; that save must
-     * not resolve a fresh folder and recreate the project after the move.
-     * [restore] removes the id again.
+     * Projects whose folder is being (or has been) moved to Trash or Archived.
+     * A run that was cancelled a moment ago may still deliver a page save; that
+     * save must not resolve a fresh folder and recreate the project after the
+     * move. [restore] and [restoreArchived] remove the id again.
      */
     private val deleting = ConcurrentHashMap.newKeySet<String>()
 
-    /** True while a project's folder is moving to Trash, or after it has moved. */
+    /** True while a project's folder is moving out of Projects, or after it has. */
     fun isDeleting(projectId: String): Boolean = projectId in deleting
 
     @Volatile
@@ -205,8 +205,8 @@ class ProjectRepository(private val context: Context) {
         straysMoved = true
         public.listFiles()?.forEach { dir ->
             if (!dir.isDirectory) return@forEach
-            if (dir.name == PROJECTS || dir.name == TRASH || dir.name == "Exports" ||
-                dir.name == "Fonts"
+            if (dir.name == PROJECTS || dir.name == TRASH || dir.name == ARCHIVED ||
+                dir.name == "Exports" || dir.name == "Fonts"
             ) {
                 return@forEach
             }
@@ -288,22 +288,37 @@ class ProjectRepository(private val context: Context) {
                     if (moved) PipelineLog.line("storage: moved ${dir.name} into the recycle bin")
                 }
             }
-            // A copied backup must not resurrect a project the user deleted
-            // after the grant: the public folder is gone, but the private copy
-            // would come back as a new row on every start.
-            val trashedIds = trashRoot().listFiles()
-                ?.filter { it.isDirectory }
-                ?.mapNotNull { dir ->
+            // Archived folders made before the grant need the same move; a
+            // finished project must not vanish when the public tree takes over.
+            val privateArchived = File(context.filesDir, ARCHIVED)
+            if (privateArchived.isDirectory) {
+                privateArchived.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+                    val destination = File(archivedRoot(), dir.name)
+                    if (destination.exists()) return@forEach
+                    val moved = runCatching { dir.renameTo(destination) }.getOrDefault(false) ||
+                        runCatching {
+                            dir.copyRecursively(destination, overwrite = false) &&
+                                dir.deleteRecursively()
+                        }.getOrDefault(false)
+                    if (moved) PipelineLog.line("storage: moved ${dir.name} into the archive")
+                }
+            }
+            // A copied backup must not resurrect a project the user deleted or
+            // archived after the grant: the Projects folder is gone, but the
+            // private copy would come back as a new row on every start.
+            val hiddenIds = (trashRoot().listFiles()?.toList().orEmpty() +
+                archivedRoot().listFiles()?.toList().orEmpty())
+                .filter { it.isDirectory }
+                .mapNotNull { dir ->
                     File(dir, "project.json").takeIf { it.isFile }?.let { decodeScene(it)?.id }
                 }
-                ?.toHashSet()
-                ?: HashSet()
+                .toHashSet()
             val targetPath = target.absolutePath + File.separator
             if (legacy.isDirectory) {
                 legacy.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
                     val source = File(dir, "project.json").takeIf { it.isFile } ?: return@forEach
                     val project = decodeScene(source) ?: return@forEach
-                    if (project.id in trashedIds) return@forEach
+                    if (project.id in hiddenIds) return@forEach
                     // "Already migrated" means the id resolves to a folder
                     // inside the public root. A project that was created or
                     // opened before the grant is still mapped to its private
@@ -336,8 +351,8 @@ class ProjectRepository(private val context: Context) {
 
     fun directory(projectId: String): File {
         folders[projectId]?.let { if (it.isDirectory) return it }
-        // A project in Trash must not be given a fresh folder in Projects by a
-        // late read or save; callers that need it back go through restore().
+        // A project in Trash or Archived must not be given a fresh folder in
+        // Projects by a late read or save; restore() puts it back.
         if (projectId in deleting) return File(root(), projectId)
         scan()
         folders[projectId]?.let { return it }
@@ -668,6 +683,92 @@ class ProjectRepository(private val context: Context) {
     fun emptyTrash(): Int =
         trashRoot().listFiles()?.count { it.isDirectory && !it.deleteRecursively() } ?: 0
 
+    /**
+     * A finished project moved out of Projects, with its name and when it went.
+     * [folder] is the folder inside `Archived/`.
+     */
+    data class Archived(val folder: File, val name: String, val archivedAt: Long, val pages: Int)
+
+    /** Where finished projects wait, beside Projects in the app's tree. */
+    fun archivedRoot(): File = File(storageRoot(), ARCHIVED).apply { mkdirs() }
+
+    /**
+     * Moves a project into `Archived/` so it leaves the list without being
+     * deleted. The `deleting` mark keeps a page in flight from recreating the
+     * folder after the move, exactly as the trash does.
+     */
+    fun archive(project: Project) {
+        if (project.id in deleting) return
+        val dir = directory(project.id)
+        if (!deleting.add(project.id)) return
+        try {
+            synchronized(this) {
+                val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
+                var target = File(archivedRoot(), "${dir.name} $stamp")
+                var index = 2
+                while (target.exists()) {
+                    target = File(archivedRoot(), "${dir.name} $stamp ($index)")
+                    index++
+                }
+                if (!runCatching { dir.renameTo(target) }.getOrDefault(false)) {
+                    if (!runCatching { dir.copyRecursively(target, overwrite = true) }
+                            .getOrDefault(false)
+                    ) {
+                        error("Could not move ${project.name} to the archive")
+                    }
+                    if (!dir.deleteRecursively()) error("Could not clear ${project.name} after archiving it")
+                }
+                folders.remove(project.id)
+                imageCache.evictAll()
+            }
+        } catch (error: Throwable) {
+            // The move failed; the original folder may still be usable.
+            deleting.remove(project.id)
+            throw error
+        }
+    }
+
+    /** The finished projects waiting in Archived, newest first. */
+    fun archived(): List<Archived> = archivedRoot().listFiles()
+        ?.filter { it.isDirectory }
+        ?.mapNotNull { dir ->
+            val project = read(dir) ?: return@mapNotNull null
+            Archived(dir, project.name, deletedAtOf(dir), project.pages.size)
+        }
+        ?.sortedByDescending { it.archivedAt }
+        ?: emptyList()
+
+    /** Puts an archived folder back under Projects, unique-named like a create. */
+    fun restoreArchived(entry: Archived): Boolean {
+        if (!entry.folder.isDirectory) return false
+        val restored = read(entry.folder) ?: return false
+        val desired = safeName(entry.name)
+        var target = File(root(), desired)
+        var index = 2
+        while (target.exists()) {
+            target = File(root(), "$desired ($index)")
+            index++
+        }
+        val moved = runCatching { entry.folder.renameTo(target) }.getOrDefault(false)
+        if (!moved) {
+            if (!runCatching { entry.folder.copyRecursively(target, overwrite = true) }
+                    .getOrDefault(false)
+            ) {
+                return false
+            }
+            entry.folder.deleteRecursively()
+        }
+        imageCache.evictAll()
+        deleting.remove(restored.id)
+        folders[restored.id] = target
+        // Restoring is using it: put it back at the top of a last-used list.
+        touch(restored.id)
+        return true
+    }
+
+    /** Deletes one archived folder for good. */
+    fun forgetArchived(entry: Archived): Boolean = entry.folder.deleteRecursively()
+
     fun pageFile(projectId: String, page: Page): File = File(directory(projectId), "pages/${page.imageFile}")
 
     /**
@@ -922,6 +1023,7 @@ class ProjectRepository(private val context: Context) {
         private const val FONT_MANIFEST = "fonts.txt"
         private const val PROJECTS = "Projects"
         private const val TRASH = "Trash"
+        private const val ARCHIVED = "Archived"
         private const val INSTRUCTIONS_DIR = "Instructions"
 
         /** A scene bigger than this is corrupt or hostile; do not read it. */

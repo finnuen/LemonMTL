@@ -33,6 +33,8 @@ data class UiState(
     val projects: List<Project> = emptyList(),
     /** Projects waiting in Trash, newest first; see TrashDialog. */
     val trash: List<ProjectRepository.Trashed> = emptyList(),
+    /** Finished projects kept in Archived, newest first; see ArchivedDialog. */
+    val archived: List<ProjectRepository.Archived> = emptyList(),
     val project: Project? = null,
     val activePageId: String? = null,
     val selectedPages: Set<String> = emptySet(),

@@ -302,6 +302,17 @@ and later removed is simply not here. The commit history has the detail.
   when every layer has translation text or `Partially translated` when only some
   do, and `Cleanup layer` when the page has one. It used to say `n layers`, which
   counted the cleanup and mask as layers too.
+- **A page switch fits the new page** - the next page is fitted to the screen
+  automatically, so a different page size no longer lands cropped or tiny; the
+  zoom percentage still fits on demand.
+- **A resize previews the snapped size** - the drag draws the whole-point size
+  the release stores, so the text no longer shifts when the finger lifts.
+- **The Text tool edits without switching** - create a box (it is selected),
+  then double tap it to type; a second tap on the just-created box opens the
+  editor.
+- **Instructions take the caret at the end** - focusing the guidance field in
+  Settings or the run sheet puts the caret after the last character, ready to
+  append.
 
 ## Files
 
@@ -347,6 +358,12 @@ and later removed is simply not here. The commit history has the detail.
 - **A translation CSV round trip** - the export carries the instructions, and a
   returned sheet is matched by key, page and index, or a unique source; a blank
   translation never overwrites.
+- **Finished projects move to Archived** - long-press a project and choose
+  *Archive*; its folder moves to `Lemon MTL/Archived` and leaves the working
+  list. *Archived…* beside *New project* restores it or deletes it for good.
+- **The .khr note warns about flattening** - the export sheet now says
+  `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED WHEN EXPORTED AS .KHR, DON'T USE
+  IT AS BACKUP`.
 - **Projects survive a reinstall** - with all-files access, and so do fonts,
   models, instructions and settings.
 
@@ -366,6 +383,9 @@ and later removed is simply not here. The commit history has the detail.
 - **Run saves the instructions first** - a guidance draft typed in the run sheet
   is written before the first request, so the page cannot go out with the
   previous text.
+- **A run is not a backup** - the run sheet warns in capitals that a run
+  started in the project window (or from the project list) cannot be undone;
+  create a backup if you are not sure.
 - **A stage writes only what it owns** - an edit typed while a run works
   survives.
 - **Background processing and a log** - a foreground service and a wake lock

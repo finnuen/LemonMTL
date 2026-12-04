@@ -11,7 +11,8 @@ enum class ExportFormat(val label: String, val detail: String, val folder: Strin
     ),
     KOHARU(
         "Koharu desktop",
-        "A .khr project for koharu desktop 0.84.0 or newer. Text box placement may differ slightly.",
+        "A .khr project for koharu desktop 0.84.0 or newer. Text box placement may differ slightly. " +
+            "PAGE LAYER AND CLEANUP LAYER WILL BE MERGED WHEN EXPORTED AS .KHR, DON'T USE IT AS BACKUP",
         "Koharu desktop",
     ),
     ZIP(

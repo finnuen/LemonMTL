@@ -74,6 +74,8 @@ class CanvasGestureHost(
     var lastTapWasSelected: Boolean = false
     /** Selection before the first tap of a pair, restored when it zooms. */
     var lastTapBeforeSelection: Set<String> = emptySet()
+    /** When the Text tool last created a box: a second tap edits it. */
+    var lastTextTapAt: Long = 0L
     var lastEmptyTapAt: Long = 0L
 }
 
@@ -411,7 +413,37 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                             // Tap: the default box. Drag: the drawn one, unless
                             // the finger barely moved and it would be a sliver.
                             if (!draftDragged || bigEnough) {
-                                host.onCreateText(Box(rect.left, rect.top, rect.right, rect.bottom))
+                                // The first tap creates and selects a box; a
+                                // second tap on that box opens its editor, so
+                                // the Text tool can type without switching to
+                                // Select first.
+                                val now = SystemClock.uptimeMillis()
+                                val selected = host.selectedTexts.singleOrNull()
+                                val hit = if (selected != null) {
+                                    host.textAt(
+                                        startPage.x,
+                                        startPage.y,
+                                        TEXT_HIT_SLOP_DP.dp.toPx() / viewport.scale,
+                                    ) ?: Selection.hitTest(
+                                        host.page,
+                                        startPage.x,
+                                        startPage.y,
+                                        HIT_SLOP_DP.dp.toPx() / viewport.scale,
+                                    )?.id
+                                } else {
+                                    null
+                                }
+                                if (!draftDragged &&
+                                    selected != null &&
+                                    now - host.lastTextTapAt in 1..DOUBLE_TAP_MS &&
+                                    hit == selected
+                                ) {
+                                    host.lastTextTapAt = 0L
+                                    host.onEditText(selected)
+                                } else {
+                                    host.lastTextTapAt = now
+                                    host.onCreateText(Box(rect.left, rect.top, rect.right, rect.bottom))
+                                }
                             }
                         }
                     }

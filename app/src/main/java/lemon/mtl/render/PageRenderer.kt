@@ -16,6 +16,7 @@ import lemon.mtl.model.Project
 import lemon.mtl.model.TextDefaults
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.Typography
+import kotlin.math.roundToInt
 
 /**
  * Draws a page the way koharu composes it: artwork, then the cleanup overlay,
@@ -255,6 +256,26 @@ object PageRenderer {
         if (text.isBlank()) return layer.typography.size
         return prepare(context, layer, frameFor(layer, page), text, fontStack, defaults)
             .layout.fontSize
+    }
+
+    /**
+     * The natural fitted size rounded to a whole point, with the frame scaled
+     * to that size about its centre. The resize release and the live drag
+     * preview both use this, so the text does not move when the finger lifts.
+     * [frame] is the frame the layer is being fitted to (the dragged box).
+     */
+    fun snapFrame(
+        context: Context,
+        page: Page,
+        layer: TextLayer,
+        frame: Box,
+        fontStack: List<String>,
+        defaults: TextDefaults,
+    ): Pair<Float, Box>? {
+        val natural = fittedFontSize(context, page, layer, fontStack, defaults)
+        if (natural <= 0f) return null
+        val target = natural.roundToInt().coerceAtLeast(9).toFloat()
+        return target to scaledFrame(frame, layer.typography.strokeWidth, target / natural)
     }
 
     /**

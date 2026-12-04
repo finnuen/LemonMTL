@@ -849,6 +849,57 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Moves a finished project out of the list into Archived. */
+    fun archiveProject(project: Project) {
+        // Stop its run first: a page in flight would otherwise write into the
+        // folder while it moves.
+        sessionFor(project.id)?.let { stopRun(it.id) }
+        viewModelScope.launch {
+            val result = runCatching { withContext(Dispatchers.IO) { projects.archive(project) } }
+            if (result.isFailure) {
+                _state.value = _state.value.copy(
+                    error = "Could not archive the project: ${result.exceptionOrNull()?.message}",
+                )
+                return@launch
+            }
+            if (_state.value.project?.id == project.id) closeProject()
+            refreshProjects()
+            refreshArchived()
+            _state.value = _state.value.copy(message = "Archived ${project.name}")
+        }
+    }
+
+    /** Reads the Archived folder, for the project list's Archived window. */
+    fun refreshArchived() {
+        viewModelScope.launch {
+            val entries = withContext(Dispatchers.IO) { projects.archived() }
+            _state.update { it.copy(archived = entries) }
+        }
+    }
+
+    fun restoreArchived(entry: ProjectRepository.Archived) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { projects.restoreArchived(entry) }
+            if (!ok) {
+                _state.value = _state.value.copy(error = "Could not restore ${entry.name}")
+                return@launch
+            }
+            refreshProjects()
+            refreshArchived()
+            _state.value = _state.value.copy(message = "Restored ${entry.name}")
+        }
+    }
+
+    fun forgetArchived(entry: ProjectRepository.Archived) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { projects.forgetArchived(entry) }
+            refreshArchived()
+            _state.value = _state.value.copy(
+                message = if (ok) "${entry.name} deleted" else "Could not delete ${entry.name}",
+            )
+        }
+    }
+
     /**
      * Deletes every project in [ids]. One refresh for the lot, and the open
      * project is closed if it is one of them.
@@ -2143,9 +2194,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     val app = getApplication<Application>()
                     val fonts = settings.fonts()
                     val defaults = settings.textDefaults()
-                    val natural = PageRenderer.fittedFontSize(app, auto, layer, fonts, defaults)
-                    val target = natural.roundToInt().coerceAtLeast(9)
-                    val snapped = fontBox(app, auto, layer, target.toFloat(), fonts, defaults)
+                    val snapped = PageRenderer.snapFrame(
+                        app,
+                        auto,
+                        layer,
+                        PageRenderer.frameFor(layer, auto),
+                        fonts,
+                        defaults,
+                    )?.second
                     if (snapped == null) auto else LayerEdits.resize(auto, layerId, snapped)
                 }
             } else {

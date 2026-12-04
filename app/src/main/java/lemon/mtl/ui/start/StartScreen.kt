@@ -128,6 +128,7 @@ fun StartScreen(
     var confirmingDeleteSelected by remember { mutableStateOf(false) }
     var selectingProjects by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
+    var showArchived by remember { mutableStateOf(false) }
 
     // The Trash button appears only when there is something to restore, so the
     // folder is read once when the list opens.
@@ -267,6 +268,21 @@ fun StartScreen(
                         }
                         Spacer(Modifier.width(10.dp))
                         Text("New project", style = LemonType.heading, color = colors.foreground)
+                        Spacer(Modifier.weight(1f))
+                        // Finished projects leave the working list for Archived,
+                        // which sits where the old empty space was.
+                        Text(
+                            "Archived\u2026",
+                            style = LemonType.tiny,
+                            color = colors.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    vm.refreshArchived()
+                                    showArchived = true
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -453,6 +469,7 @@ fun StartScreen(
                                 onToggleTranslated = {
                                     vm.setProjectTranslated(project.id, project.name, !project.translated)
                                 },
+                                onArchive = { vm.archiveProject(project) },
                             )
                         }
                     }
@@ -558,6 +575,18 @@ fun StartScreen(
             onDismiss = {
                 showTrash = false
                 vm.refreshTrash()
+            },
+        )
+    }
+
+    if (showArchived) {
+        ArchivedDialog(
+            entries = state.archived,
+            onRestore = vm::restoreArchived,
+            onForget = vm::forgetArchived,
+            onDismiss = {
+                showArchived = false
+                vm.refreshArchived()
             },
         )
     }
@@ -819,6 +848,7 @@ private fun ProjectRow(
     onDelete: () -> Unit,
     onRename: () -> Unit,
     onToggleTranslated: () -> Unit,
+    onArchive: () -> Unit,
 ) {
     val colors = LocalLemon.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -907,6 +937,15 @@ private fun ProjectRow(
                 .background(colors.popover)
                 .widthIn(min = 190.dp),
         ) {
+            DropdownMenuItem(
+                text = {
+                    Text("Archive", style = LemonType.body, color = colors.foreground)
+                },
+                onClick = {
+                    menuOpen = false
+                    onArchive()
+                },
+            )
             DropdownMenuItem(
                 text = {
                     Text(

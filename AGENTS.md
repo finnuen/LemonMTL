@@ -458,8 +458,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   stand-in otherwise; the first public access copies legacy projects across
   (copy, never move), and `adoptStrays()` moves folders an earlier build left in
   `Lemon MTL/` itself into `Projects/` (only a folder holding a `project.json` is
-  a project — `Exports`, `Fonts` and `Trash` stay put). `storageRoot()` is the
-  parent, the app's own tree, and is what exports and the settings mirror hang
+  a project — `Exports`, `Fonts`, `Trash` and `Archived` stay put).
+  `storageRoot()` is the parent, the app's own tree, and is what exports and the
+  settings mirror hang
   off. A project's folder name *is* its name, so `save()` renames it and
   `newFolder()` dedupes with " (2)". Do not key folders by id: the point is a
   folder a person can find and back up.
@@ -474,6 +475,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   shows beside the deletion time, and its name uses `MiddleEllipsis` because the
   dialog is narrower than the list. The UI says *Recycle bin*; `Trash` is only
   the folder and code name.
+  **Finished projects move to `Archived/`** (1.135): the project-row long press
+  has *Archive* above *Translated*; the folder moves to `Lemon MTL/Archived`
+  without being deleted, and *Archived…* beside *New project* restores it or
+  deletes it for good. `archive()` shares the `deleting` late-save guard with
+  trash; `archived()` reads the entries and their page counts, and
+  `restoreArchived()` puts one back under `Projects/` with a unique name.
   **A deleted project must not come back through a late save.** A run
   cancelled a moment before `delete()` may still deliver a page save; if
   `directory(id)` no longer finds the folder it would `mkdirs()` a new one and
@@ -660,7 +667,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   `deny_unknown_fields` would reject one. The export background is the *clean*
   page (source + cleanup, no text) and every text layer becomes a block, so
   koharu shows the translation over cleaned artwork; inpainting is flattened
-  rather than re-cut into 64 px tiles, so the parts are written empty. Blob keys
+  rather than re-cut into 64 px tiles, so the parts are written empty. The
+  export sheet says so in capitals: `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED
+  WHEN EXPORTED AS .KHR, DON'T USE IT AS BACKUP`. Blob keys
   are SHA-256 here and BLAKE3 in koharu, which is harmless: koharu opens a blob
   by the string in the page JSON and never recomputes the hash. On import,
   `SELECT bytes` fails with "Row too big to fit into CursorWindow" for a
@@ -961,17 +970,14 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   axes (the smaller fit wins), zooming in or out as the box needs, and there
   is no 250 % ceiling: a tiny box is shown at half the canvas, bounded only by
   the viewport's own 8x limit.
-  **One viewport per project.** `EditorScreen` keeps it with
-  `remember(state.project?.id)`, not per page, and `CanvasViewport.hasFitted`
-  lives on the viewport: turning the page keeps the zoom instead of re-fitting
-  at 49 %. `attachView` re-reads the page size and constrains the existing
-  offset. **Go to page is the exception**: it sets `fitRequested` (even when the
-  chosen page is the one on screen), and the canvas fits once, because choosing
-  a page by number is a jump. The fit waits 350 ms after `fitRequested`: the
-  dialog's keyboard is still closing, and a fit measured then used the
-  keyboard-short canvas and put a 1125x1600 page at 62 % instead of the 96 %
-  width fit. The closing keyboard changes the effect's height key, so the delay
-  lands on the settled canvas.
+  **One viewport per project, fitted per page.** `EditorScreen` keeps it with
+  `remember(state.project?.id)`, not per page. Every page switch fits the new
+  page to the screen: `Canvas` remembers `lastFittedPage`, and a page of a
+  different size must not inherit the old zoom. The first fit is immediate;
+  later ones wait 350 ms so the inline editor's keyboard or the go-to dialog has
+  settled before measuring. A height change alone (a sheet, the keyboard) does
+  not re-fit. *Go to page* still sets `fitRequested`, so choosing the page
+  already on screen fits it too.
 - **Tap selects the drawn text.** The canvas asks `host.textAt` before
   `Selection.hitTest`: `hitText` tests the finger against the line/column
   rectangles in `CanvasComposite.textHits`, which `PageRenderer.draw` records
@@ -1311,7 +1317,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   0 clears the exact size and leaves the frame alone. **A manual resize clears
   the exact size** and snaps the fitted size to a whole point by scaling the
   dragged frame slightly, so the number field stops showing decimals after a
-  resize; the box stays on auto-fit and later text changes still re-fit.
+  resize; the box stays on auto-fit and later text changes still re-fit. The
+  live drag preview uses the same `PageRenderer.snapFrame` and forces the
+  snapped `sizeOverride`, so the text does not shift when the finger lifts.
   **A size field keeps the box above the keyboard.** `NumberField` reports focus
   changes; `UiState.sizeEditing` makes `EditorCanvas` call `viewport.focusOn` for the
   selected box exactly as the inline editor does. `EditorScreen` snapshots the
@@ -1431,7 +1439,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   the caret before the first character (typing used to prepend). A tap or drag
   still places it, an edit in the middle keeps its place, and only a new
   outside value moves it to the end. A selection-only change does not call
-  `onValueChange`, so moving the caret is not an edit.
+  `onValueChange`, so moving the caret is not an edit. The instructions fields
+  opt into `caretToEndOnFocus`, which moves the caret to the end once focus
+  settles: a tall textarea otherwise leaves it at the tapped line's start.
 - **Typed numbers.** `NumberField` / `HexColorField` keep the text while
   focused and apply valid values live; an outside change wins via `lastSent`,
   but never over a draft the user has touched while the field is focused
@@ -2035,7 +2045,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   downward while the rest opened upward. Do not go back to `DropdownMenu`
   here. The menu is 240 dp wide and right-aligned to its arrow, every row
   shows the model's size before the tick, and its `background` colour plus a
-  border keeps it distinct from the popover sheet.
+  border keeps it distinct from the popover sheet. Above the primary button it
+  warns in capitals that a run started in the project window (or from the
+  project list) cannot be undone; create a backup if unsure.
   Its content column
   is capped with `heightIn(max = 0.72 * window height)` because a modal sheet
   measures content unbounded; without the cap the Run button falls off the
@@ -2071,7 +2083,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 - **Text tool.** A tap creates `defaultTextBox`: a rectangle about a quarter of
   the page's short side wide and half as tall (2:1), centred on the tap. It used
   to be a square, which was too large; a drag over the tap slop creates the drawn
-  rectangle instead.
+  rectangle instead. A second tap on the box the tool just created opens its
+  editor (`lastTextTapAt`), so typing needs no tool switch; a drag still creates
+  a new box, never an edit.
 
 ## Recipes
 
