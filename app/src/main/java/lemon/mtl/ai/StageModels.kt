@@ -329,6 +329,27 @@ object StageModels {
         ?: INPAINTERS.firstOrNull { it.isDefault }
         ?: INPAINTERS.first()
 
+    /** Every choice, across the stage lists. */
+    fun all(): List<ModelChoice> =
+        DETECTORS + BUBBLE_DETECTORS + OCRS + INPAINTERS + MASKERS
+
+    /**
+     * The files of [choice] that no other installed choice still needs.
+     *
+     * The PaddleOCR small and medium tiers share one dictionary
+     * (`paddle_v6_dict_18708.json`): deleting one tier must not take the copy
+     * the other still uses. The last installed tier removes it; a choice that
+     * is only partly downloaded is not installed, so its missing files are
+     * fetched with the rest of it anyway.
+     */
+    fun filesToDelete(choice: ModelChoice, installed: (ModelChoice) -> Boolean): List<String> {
+        val keep = all()
+            .filter { it != choice && it.files.isNotEmpty() && installed(it) }
+            .flatMap { it.files }
+            .toSet()
+        return choice.files.filterNot { it in keep }
+    }
+
     /** The files the given stages need under the given selection. */
     fun filesFor(
         stages: Collection<Stage>,

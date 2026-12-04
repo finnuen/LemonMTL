@@ -145,6 +145,47 @@ class StageModelsTest {
         // The default reader stays CharSpot; PaddleOCR is the multilingual option.
         assertEquals("charspot-nano", StageModels.ocr("").id)
     }
+
+    /**
+     * The two Paddle tiers share one dictionary. Deleting one must leave the
+     * other working, and the last installed tier takes the dictionary with it.
+     */
+    @Test
+    fun `deleting a Paddle tier keeps the dictionary the other one needs`() {
+        val small = StageModels.ocr("paddle-small")
+        val medium = StageModels.ocr("paddle-medium")
+        val dict = "paddle_v6_dict_18708.json"
+        val both = { choice: ModelChoice ->
+            choice.id in setOf("paddle-small", "paddle-medium")
+        }
+
+        assertFalse("small removed the shared dictionary", dict in StageModels.filesToDelete(small, both))
+        assertFalse("medium removed the shared dictionary", dict in StageModels.filesToDelete(medium, both))
+        assertEquals(
+            listOf("paddle_v6_small_det.onnx", "paddle_v6_small_rec.onnx"),
+            StageModels.filesToDelete(small, both),
+        )
+    }
+
+    @Test
+    fun `the last Paddle tier deletes the shared dictionary`() {
+        val medium = StageModels.ocr("paddle-medium")
+        val dict = "paddle_v6_dict_18708.json"
+
+        // Small is gone, so medium is the last installed tier.
+        assertTrue(dict in StageModels.filesToDelete(medium) { it.id == "paddle-medium" })
+        // A partly downloaded other tier does not count as installed.
+        assertTrue(dict in StageModels.filesToDelete(medium) { false })
+        // A choice never keeps its own files through its own id.
+        assertTrue(dict in StageModels.filesToDelete(medium) { it.id == medium.id })
+    }
+
+    @Test
+    fun `a model nothing else shares deletes every file it names`() {
+        val nano = StageModels.ocr("charspot-nano")
+        val paddleInstalled = { choice: ModelChoice -> choice.id == "paddle-medium" }
+        assertEquals(nano.files, StageModels.filesToDelete(nano, paddleInstalled))
+    }
     /**
      * What a fresh install runs, which is a product decision worth pinning: the
      * smallest of each family, so the first run is a 25 MB download on one core.

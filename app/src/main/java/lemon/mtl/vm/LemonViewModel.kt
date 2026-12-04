@@ -25,6 +25,7 @@ import lemon.mtl.ai.Pipeline
 import lemon.mtl.ai.Provider
 import lemon.mtl.ai.Providers
 import lemon.mtl.ai.CustomEndpoint
+import lemon.mtl.ai.ModelChoice
 import lemon.mtl.ai.StageModels
 import lemon.mtl.ai.Translation
 import lemon.mtl.ai.Translator
@@ -2343,8 +2344,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Every file of [choice] that this install has, removed from the phone. */
-    fun deleteModel(choice: lemon.mtl.ai.ModelChoice) {
+    /**
+     * Every file of [choice] that this install has, removed from the phone.
+     *
+     * A file another fully downloaded choice still names is kept: the PaddleOCR
+     * tiers share a dictionary, and deleting one must not cost the other a
+     * re-download.
+     */
+    fun deleteModel(choice: ModelChoice) {
         if (choice.files.isEmpty()) return
         if (pipelineBusy()) {
             // A session holds the graph open; deleting the file under it is
@@ -2353,7 +2360,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(message = "Stop the run before deleting a model.")
             return
         }
-        val freed = ModelLibrary.deleteFiles(choice.files)
+        val installed = { other: ModelChoice ->
+            other.files.isNotEmpty() && other.files.all { ModelLibrary.fileFor(it) != null }
+        }
+        val freed = ModelLibrary.deleteFiles(StageModels.filesToDelete(choice, installed))
         refreshModelState()
         _state.value = _state.value.copy(
             message = if (freed <= 0L) {

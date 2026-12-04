@@ -288,7 +288,10 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   button — 226 MB on a phone is worth being able to reclaim. Deleting is refused
   while a run is active (`pipelineBusy`), because the next session open would
   fail on a missing file, and `ModelLibrary.deleteFiles` also removes a `.part`
-  of the same model, so a cancelled download does not survive as litter.
+  of the same model, so a cancelled download does not survive as litter. A file
+  another fully downloaded choice still names is kept: the PaddleOCR small and
+  medium tiers share `paddle_v6_dict_18708.json`, and deleting one tier must
+  not make the other re-download it. The last installed tier removes it.
   - **AnimeText YOLO12X / L / M / S / N** (`AnimeTextDetector`,
     `deepghs/AnimeText_yolo`) are the five sizes of one model, listed largest
     first. All are text-block only: no bubbles, panels, sound effects or

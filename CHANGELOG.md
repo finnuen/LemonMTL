@@ -50,6 +50,9 @@ and later removed is simply not here. The commit history has the detail.
   right-aligned to its arrow, every downloaded model carries its size beside
   the name with a tick on the current one, and a darker panel keeps it distinct
   from the run sheet.
+- **Deleting one PaddleOCR tier keeps the shared dictionary** - the small and
+  medium readers share `paddle_v6_dict_18708.json`; deleting either leaves the
+  dictionary for the other, and the last installed tier removes it.
 - **Download all models** - one button under Settings → Pipeline → Downloads
   fetches every size of every stage, with the remaining size on the label.
 - **The download button says what is there** - when the selected models are
