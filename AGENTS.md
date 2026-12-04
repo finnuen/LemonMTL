@@ -1754,11 +1754,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   full colour box.
   **A stroke starts on the first move.** The pointer loop is keyed by the page,
   not the tool: keying it on `host.tool` restarted the detector when a brush was
-  picked and dropped the first touch. On down the canvas consumes the pointer and
-  calls `requestDisallowInterceptTouchEvent(true)`, so no scrollable or paged
-  parent holds the gesture while it decides. Each move paints the historical
-  samples and the current point, filling from the previous dab, and requests a
-  draw immediately; there is no distance gate and no wait for a frame batch.
+  picked and dropped the first touch. Every move adds a dab (the only guard
+  drops a point identical to the last), so there is no radius-sized dead zone.
   **The glass shows the stroke being made.** The disc samples `composite.image`,
   and the composite is repainted on release, so a line the eraser had already
   removed still showed in the loupe. `drawBrushLoupe` takes a `LiveStroke` (the
