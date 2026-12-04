@@ -1,10 +1,17 @@
-# Changes
+# What is new since 1.0
 
 The end result, not the road that got there: anything that was added
 and later removed is simply not here. The commit history has the detail.
 
 ## Highlights
 
+- **Auto-fit to bubble** - a balloon model of its own runs after detection, and
+  the translated text is fitted once to 50-150 % of the balloon. At the default
+  90 % with the comic text bubble detector, a chapter needs far less box-by-box
+  resizing after the run. The minimum font size still wins, and a fitted box
+  keeps the percentage instead of being cropped back to its glyphs. A curved
+  outline, a long word or a merged pair can still leave some space, but most
+  balloons are handled.
 - **About 5-10 seconds a page** - the default stages (AnimeText YOLO12N, the
   comic bubble detector, the detector's own mask, CharSpot nano, Hayai Inpaint
   Nano) finish a page in five to ten seconds on a phone, where the earlier
@@ -12,47 +19,12 @@ and later removed is simply not here. The commit history has the detail.
 - **A dozen chapters in one run** - tick any number of projects and run the same
   stages on all of them, in order and in the background: start it, lock the
   phone, go to sleep.
-- **Last used is an option** - choose Last used first from the project list's
-  Sort menu; the list still opens on Newest first by default, because opening a
-  project moved it under your finger. The stamp is stored on the project, so it
-  survives a restart; an older scene with no stamp falls back to its creation
-  time.
-- **Translated marker** - hold a project row and choose *Set as translated*; the
-  row then reads `… · English · Translated`, and the same hold clears it.
-- **Long names keep their ending** - a project title is shortened in the middle
-  instead of at the end, so `Backwater Dungeon: My Trusted Companions Tried to
-  Kill Me chapter 10` reads `Backwater Du…Me chapter 10`.
-- **Recycle bin reads at a glance** - each deleted project shows its page count
-  beside the deletion time, and its name gets the same middle ellipsis, so a
-  long title no longer runs under the Restore button.
 - **On-device translation in About** - About → Translation service now points to
   Helldez/BigMoeOnEdge (serve on network → Local endpoint) and
   fumetodev/Hy-MT2-1.8B-JP-Manga-Finetune-v2-GGUF.
 
-## Audit 1.129
-
-- **The README describes the app that exists** - the current stages, models,
-  storage and build, a new overview screenshot, and the old 1.x verification log
-  gone. It is a page to read before downloading, not a development diary.
-- **The licence list matches the catalogue** - AnimeText, CharSpot, the two
-  bubble models, PaddleOCR, Hayai Inpaint, the downloaded LaMa and the fonts,
-  each with its own terms. No model ships in the APK.
-- **Recycle bin** - each entry now shows its page count beside the deletion time,
-  and long names use the same middle ellipsis as the project list.
-- **Text cleanup** - stale "25 MB", "LaMa in the APK" and old OCR references are
-  gone from the comments and docs.
-
 ## Pipeline
 
-- **Auto-fit to bubble** - a balloon model of its own runs after detection
-  (the detector's own bubbles, the comic text bubble detector, or speech bubble
-  YOLO11n), and the translated box inside a balloon is fitted once to 50-150 %
-  of it. The minimum font size still wins when it is larger, and Auto leaves
-  the fit alone; a fitted box keeps the percentage instead of being cropped back
-  to its glyphs. The two controls live under Settings → Fonts, above custom
-  fonts, and *Apply to this project* re-fits on demand. It starts on at **90 %**
-  with the comic text bubble detector, and says what it cannot promise: a
-  curved outline, a long word or a merged pair can still leave some space.
 - **Detection is a choice** - AnimeText YOLO12 in five sizes, N by default, or
   the koharu layout model that also finds balloons, panels and sound effects.
 - **Thresholds are set where they belong** - each AnimeText size uses the score
@@ -334,13 +306,23 @@ and later removed is simply not here. The commit history has the detail.
   a stream that stopped early cannot become a half-black page.
 - **Projects are folders** - plain files in phone storage you can copy or back
   up, kept out of the gallery.
-- **The project list sorts** - newest or oldest first, A to Z or Z to A, most or
-  fewest pages. Numbers in a name sort by value ("Chapter 2" before
-  "Chapter 10"), the choice is remembered, and the list re-orders at once.
-- **Deleted projects wait in the recycle bin** - the project trash moves the folder to
-  `Lemon MTL/Trash` instead of removing it, and a Recycle bin entry above the
-  list restores it or empties the bin. Android's recycle bin handles media only,
-  so a project folder needs its own.
+- **The project list sorts** - newest first (the default), oldest first, last
+  used, A to Z or Z to A, most or fewest pages. Last used is stored on the
+  project, so it survives a restart; an older scene falls back to its creation
+  time. Numbers in a name sort by value ("Chapter 2" before "Chapter 10"), the
+  choice is remembered, and the list re-orders at once.
+- **A project can be marked translated** - long-press its row and choose *Set as
+  translated*; the row then reads `… · English · Translated`, and the same hold
+  clears it.
+- **Long project names keep their ending** - the title is shortened in the
+  middle, so `Backwater Dungeon: My Trusted Companions Tried to Kill Me chapter
+  10` reads `Backwater Du…Me chapter 10`.
+- **Deleted projects wait in the recycle bin** - the project trash moves the
+  folder to `Lemon MTL/Trash` instead of removing it, and a Recycle bin entry
+  above the list restores it or empties the bin. Each entry shows its page count
+  beside the deletion time, and the same middle ellipsis keeps a long name clear
+  of Restore. Android's recycle bin handles media only, so a project folder
+  needs its own.
 - **A translation CSV round trip** - the export carries the instructions, and a
   returned sheet is matched by key, page and index, or a unique source; a blank
   translation never overwrites.
