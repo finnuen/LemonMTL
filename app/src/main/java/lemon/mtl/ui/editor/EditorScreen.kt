@@ -182,10 +182,10 @@ fun EditorScreen(
         val id = editingId
         val pageId = editingPageId
         if (id != null && pageId != null) vm.tightenTextOnPage(pageId, setOf(id))
-        editingId = null
-        editingPageId = null
-        // The keyboard stays up: the next box's editor opens in the same
-        // frame, and hiding it here folded it away on every switch.
+        // Do not clear [editingId] here. The next box's editor replaces it in
+        // the same gesture; clearing it in between removes the text field for a
+        // frame, which folds the keyboard and reopens it. The keyboard stays up
+        // and focus moves with InlineTextEditor's box id.
     }
 
     BackHandler(enabled = editingId != null) { finishEdit() }
@@ -342,13 +342,14 @@ fun EditorScreen(
                         cleanupPreview = showCleanupOpacity,
                         onSelect = { id, additive ->
                             // Commit a typed font size before the selection it
-                            // belongs to changes; otherwise the field is re-keyed
-                            // from the new box and the number is lost.
-                            focusManager.clearFocus()
+                            // belongs to changes. While an inline editor is
+                            // open there is no size field, and clearing focus
+                            // would fold the keyboard during a box switch.
+                            if (editingId == null) focusManager.clearFocus()
                             vm.selectText(id, additive)
                         },
                         onStartEdit = { id ->
-                            focusManager.clearFocus()
+                            if (editingId == null) focusManager.clearFocus()
                             val current = state.page
                             val layer = current?.text?.firstOrNull { it.id == id }
                             if (current != null && layer != null) {
@@ -365,7 +366,7 @@ fun EditorScreen(
                         },
                         onHandOffEdit = { handOffEdit() },
                         onSelectMany = { ids ->
-                            focusManager.clearFocus()
+                            if (editingId == null) focusManager.clearFocus()
                             vm.selectTexts(ids)
                         },
                         onRestoreSelection = vm::restoreSelection,

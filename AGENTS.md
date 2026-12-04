@@ -962,11 +962,12 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   zoom. Any other release - artwork, a pan, a pinch, a double-tap zoom - leaves
   the editor open. It was decided on the press until 1.73, and a tap that missed
   the neighbouring box by a few pixels closed the editor instead of moving to it.
-  **The keyboard stays up across a switch.** `handOffEdit` no longer hides it,
-  and `InlineTextEditor` takes the box id and re-requests focus when it
-  changes (`LaunchedEffect(boxId)`): the card is the same composable with new
-  text, so a `LaunchedEffect(Unit)` focus request ran once and the IME folded
-  away on every hand-off.
+  **The keyboard stays up across a switch.** `handOffEdit` commits and
+  tightens the box it leaves but does **not** clear `editingId`: the next box's
+  `onStartEdit` replaces it in the same gesture, so `InlineTextEditor` remains
+  the same composable and its `LaunchedEffect(boxId)` re-requests focus. None of
+  the canvas selection callbacks clear focus while an editor is open, because
+  that folded the keyboard for a frame before the next box reopened it.
   **Closing the project commits the draft first** (`EditorScreen` wraps
   `onRequestCloseProject` in `finishEdit`), because the editor's dispose effect
   runs after the project is gone and the view model then has no page to write
