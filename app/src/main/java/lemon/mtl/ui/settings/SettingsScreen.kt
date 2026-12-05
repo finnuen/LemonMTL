@@ -70,6 +70,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import lemon.mtl.BuildConfig
+import lemon.mtl.data.LogFiles
 import lemon.mtl.data.UpdateState
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.FontCatalog
@@ -995,6 +996,8 @@ fun SettingsScreen(
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
+                        Spacer(Modifier.height(8.dp))
+                        LogActions(hasStorageAccess = vm.hasStorageAccess())
                     }
                 }
             }
@@ -1104,6 +1107,50 @@ private class NoCopyToolbar(private val delegate: TextToolbar) : TextToolbar {
     }
 
     override fun hide() = delegate.hide()
+}
+
+/**
+ * The two actions under About → Logs. Android has no folder intent that every
+ * device answers, so a folder no file manager opens says so in place rather
+ * than doing nothing. Before file access is granted the logs are in the app's
+ * private storage, which no file manager can browse, so the folder button is
+ * left out and the card says why.
+ */
+@Composable
+private fun LogActions(hasStorageAccess: Boolean) {
+    val colors = LocalLemon.current
+    val context = LocalContext.current
+    var notice by remember { mutableStateOf<String?>(null) }
+    val logFolder = remember { LogFiles.folder() }
+    val browsable = remember { LogFiles.browsableFolder() }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlineButton(text = "Open current log", compact = true) {
+            notice = if (LogFiles.openCurrent(context)) null else "No text viewer opened the log."
+        }
+        if (browsable != null) {
+            OutlineButton(text = "Open log folder", compact = true) {
+                notice = if (LogFiles.openFolder(context)) null else "No file manager opened the folder."
+            }
+        }
+    }
+    val note = when {
+        browsable != null -> null
+        logFolder == null -> "The log folder is not available this launch."
+        hasStorageAccess ->
+            "This launch is still writing the app's private log folder; the public one starts " +
+                "with the next launch."
+        else ->
+            "Logs are in the app's private storage until file access is granted, so no file " +
+                "manager can open the folder."
+    }
+    note?.let {
+        Spacer(Modifier.height(6.dp))
+        Text(it, style = LemonType.tiny, color = colors.mutedForeground)
+    }
+    notice?.let {
+        Spacer(Modifier.height(6.dp))
+        Text(it, style = LemonType.tiny, color = colors.destructive)
+    }
 }
 
 /**

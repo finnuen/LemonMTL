@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the FileProvider may serve. Only the logs are ever shared, and only
+     with the viewer the user picks from About; see LogActions.kt.
+
+     Public: Lemon MTL/logs under shared storage, the folder the app writes
+     once file access is granted.
+     Private: filesDir/logs, the stand-in used before that grant. -->
+<paths>
+    <external-path name="public_logs" path="Lemon MTL/logs/" />
+    <files-path name="private_logs" path="logs/" />
+</paths>

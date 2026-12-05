@@ -391,6 +391,10 @@ and later removed is simply not here. The commit history has the detail.
 - **Background processing and a log** - a foreground service and a wake lock
   keep a run alive through Home and screen-off, and every launch writes a log
   file, ten kept.
+- **The log opens from About** - Logs → *Open current log* hands this launch's
+  file to a text viewer, and *Open log folder* opens `Lemon MTL/logs` in the
+  Files app. Before file access is granted the logs are private, so only the
+  file action is offered and the card says where they are.
 - **A swipe from Recents no longer cancels the run** - the run and its log
   writer live outside the activity, so the service stays up and the chapter
   finishes while the app is gone. Reopening it keeps the list usable: the

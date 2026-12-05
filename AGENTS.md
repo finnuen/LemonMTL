@@ -89,8 +89,9 @@ Toolchain: Gradle 8.14.8, AGP 8.13.2, Kotlin 2.2.21, `compileSdk`/`targetSdk`
 36. The APK ships `arm64-v8a` and `x86_64` only (`ndk.abiFilters`), which keeps
 the native libraries from LiteRT and ONNX Runtime to two copies.
 
-Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
-`PipelineLog`; there is no log file.
+Runtime log: `adb logcat -s LemonMTL`, and a file per launch —
+`Lemon MTL/logs/run-YYMMDD-HHMMSS.log`, the ten newest kept. About → Logs opens
+the current one and its folder (`data/LogFiles.kt`).
 
 ## Where things live
 
@@ -123,6 +124,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
 | `data/` | `SettingsRepository` (all saved preferences), `SettingsMirror` (their phone-storage copy), `UpdateChecker` (GitHub releases), `ProjectRepository`, `ImportRepository`, `KoharuImport` (`.khr` reader), `StrokePainter` |
 | `data/HistoryStore.kt` | a project's undo history on disk: `history/index.json` and `s-<hash>.json.gz`, written on close and read on open |
 | `data/HistoryCodec.kt` | one entry as gzipped JSON, its content-addressed name, and the index that orders both stacks |
+| `data/LogFiles.kt` | About → Logs: the current run log through the `FileProvider`, and its folder in the Files app |
 | `domain/HistoryEntry.kt` | a snapshot: the whole scene plus the text boxes that were selected |
 | `export/` | `ExportManager`, `ExportTypes` (format/scope/image format), `ExportSelection`, `ExportLocation`, `KoharuProjectWriter` (`.khr` writer) |
 | `assets/koharu_meta.json` | koharu's `meta` block (per-kernel, per-script faces), copied from a real project and written verbatim into an export |
@@ -2339,11 +2341,17 @@ composited over it, so two runs are a diff.
 - **The pipeline log is a file now, and that is where a morning run is read.**
   `PipelineLog.attach(storageRoot/logs)` at startup opens
   `run-YYMMDD-HHMMSS.log`, one per launch, flushed per line, with the ten newest
-  kept (`prune`); Settings → About names the folder. Every stage and the
-  `run failed: …` line go through it, so a batch left overnight says why it
-  stopped. Do not call `Log.d` directly in a stage. The in-memory ring stays for
-  the UI; there is still no log a user can attach to a report from inside the
-  app, which is the half of the old debt that remains.
+  kept (`prune`). Every stage and the `run failed: …` line go through it, so a
+  batch left overnight says why it stopped. Do not call `Log.d` directly in a
+  stage. About → Logs has two actions (`data/LogFiles.kt`): *Open current log*
+  hands this launch's file to a text viewer through the `FileProvider` declared
+  in the manifest (`res/xml/file_paths.xml`, public `Lemon MTL/logs` and private
+  `filesDir/logs` only), falling back to the share sheet when nothing views
+  text; *Open log folder* opens `Lemon MTL/logs` in the Files app through the
+  external-storage document provider. That second one has no intent every
+  device answers, and a private log folder cannot be browsed at all, so the
+  button is left out and the card says why. The in-memory ring stays for the UI;
+  a report is still written by hand from the opened file.
 - `LemonViewModel.kt`, `SettingsScreen.kt` and `Canvas.kt` are long enough that
   an edit can land in the wrong section; split them by job when a change
   already goes into one.
