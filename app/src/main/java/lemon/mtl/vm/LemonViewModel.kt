@@ -329,6 +329,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             exportQuality = settings.exportQuality,
             exportArchiveAsZip = settings.exportArchiveAsZip,
             removeOriginalName = settings.removeOriginalName,
+            exportNameDigits = settings.exportNameDigits,
             forceTextStyle = settings.forceTextStyle,
             defaultFont = settings.defaultFont,
             defaultTextColor = settings.defaultTextColor,
@@ -4109,6 +4110,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.removeOriginalName != previous.removeOriginalName) {
             settings.removeOriginalName = next.removeOriginalName
+        }
+        if (next.exportNameDigits != previous.exportNameDigits) {
+            settings.exportNameDigits = next.exportNameDigits
         }
         if (next.forceTextStyle != previous.forceTextStyle) settings.forceTextStyle = next.forceTextStyle
         if (next.defaultFont != previous.defaultFont) settings.defaultFont = next.defaultFont

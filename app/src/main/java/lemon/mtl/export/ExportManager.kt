@@ -29,7 +29,7 @@ import java.util.zip.ZipOutputStream
  * Everything lands under `Lemon MTL/Exports/`, one folder per format:
  *
  * ```
- * Exports/Images/<project>/0001_01.png
+ * Exports/Images/<project>/001_01.png
  * Exports/Comic Archive/<project>.cbz
  * Exports/Koharu desktop/<project>.khr
  * Exports/Lemon MTL project/<project>.zip
@@ -371,6 +371,7 @@ class ExportManager(
             label = page.label,
             extension = extension,
             keepOriginalName = !settings.removeOriginalName,
+            digits = exportDigits(settings.removeOriginalName, settings.exportNameDigits),
         )
 
     private fun compressFormat(format: ExportImageFormat): Bitmap.CompressFormat = when (format) {

@@ -72,6 +72,9 @@ import kotlinx.coroutines.launch
 import lemon.mtl.BuildConfig
 import lemon.mtl.data.LogFiles
 import lemon.mtl.data.UpdateState
+import lemon.mtl.export.DEFAULT_EXPORT_DIGITS
+import lemon.mtl.export.MAX_EXPORT_DIGITS
+import lemon.mtl.export.MIN_EXPORT_DIGITS
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.FontCatalog
 import lemon.mtl.ai.ThreadMode
@@ -99,6 +102,7 @@ import lemon.mtl.ui.components.ModelPicker
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.StageModelPicker
+import lemon.mtl.ui.components.StepButton
 import lemon.mtl.ui.components.ToggleRow
 import lemon.mtl.ui.theme.LemonThemes
 import lemon.mtl.ui.theme.LemonType
@@ -1640,6 +1644,15 @@ private fun PipelineSection(
         Spacer(Modifier.height(10.dp))
         Text("Exports", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
+        // The examples follow the width actually in use: the chosen one when
+        // the original name is dropped, three digits while it is kept.
+        val nameDigits = if (settings.removeOriginalName) {
+            settings.exportNameDigits.coerceIn(MIN_EXPORT_DIGITS, MAX_EXPORT_DIGITS)
+        } else {
+            DEFAULT_EXPORT_DIGITS
+        }
+        val example1 = "1".padStart(nameDigits, '0')
+        val example2 = "2".padStart(nameDigits, '0')
         ToggleRow(
             title = "Export archive as ZIP",
             description = "Write a Comic archive as a .zip instead of a .cbz. The pages and " +
@@ -1649,11 +1662,66 @@ private fun PipelineSection(
         )
         ToggleRow(
             title = "Remove original name",
-            description = "Name exported images and archive entries by page order (0001, " +
-                "0002) instead of 0001_<original name>.",
+            description = "Name exported images and archive entries by page order " +
+                "($example1, $example2) instead of ${example1}_<original name>.",
             checked = settings.removeOriginalName,
             onCheckedChange = { checked -> update { it.copy(removeOriginalName = checked) } },
         )
+        if (settings.removeOriginalName) {
+            Spacer(Modifier.height(2.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Page number digits", style = LemonType.small, color = colors.foreground)
+                    Text(
+                        "Zero-padded, so $example1 sorts before $example2.",
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                    )
+                }
+                // The digits box appears with the option that uses it, and steps
+                // one at a time like the Properties border width.
+                Row(
+                    Modifier.width(148.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StepButton("<", Modifier.width(30.dp).height(34.dp)) {
+                        update {
+                            it.copy(
+                                exportNameDigits = (it.exportNameDigits - 1)
+                                    .coerceIn(MIN_EXPORT_DIGITS, MAX_EXPORT_DIGITS),
+                            )
+                        }
+                    }
+                    NumberField(
+                        value = settings.exportNameDigits.toFloat(),
+                        min = MIN_EXPORT_DIGITS.toFloat(),
+                        max = MAX_EXPORT_DIGITS.toFloat(),
+                        decimals = 0,
+                        modifier = Modifier.weight(1f),
+                        onCommit = { value ->
+                            update {
+                                it.copy(
+                                    exportNameDigits = value.toInt()
+                                        .coerceIn(MIN_EXPORT_DIGITS, MAX_EXPORT_DIGITS),
+                                )
+                            }
+                        },
+                    )
+                    StepButton(">", Modifier.width(30.dp).height(34.dp)) {
+                        update {
+                            it.copy(
+                                exportNameDigits = (it.exportNameDigits + 1)
+                                    .coerceIn(MIN_EXPORT_DIGITS, MAX_EXPORT_DIGITS),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

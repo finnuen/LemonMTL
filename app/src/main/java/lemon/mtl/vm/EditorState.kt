@@ -175,8 +175,10 @@ data class SettingsState(
     val exportQuality: Int = 90,
     /** Write a Comic archive as a .zip; the contents are unchanged. */
     val exportArchiveAsZip: Boolean = false,
-    /** Name exported images 0001, 0002 — no original page name after the number. */
+    /** Name exported images by page order — no original page name after the number. */
     val removeOriginalName: Boolean = false,
+    /** Digits in the page number: 1–4, three by default. */
+    val exportNameDigits: Int = 3,
     val forceTextStyle: Boolean = true,
     /** The face new text starts in; `Fonts.CCWILDWORDS_LOWER` until changed. */
     val defaultFont: String = Fonts.CCWILDWORDS_LOWER,

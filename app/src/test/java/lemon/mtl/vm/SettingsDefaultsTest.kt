@@ -30,5 +30,6 @@ class SettingsDefaultsTest {
         assertEquals(false, settings.showSourceIfEmpty)
         assertEquals(false, settings.exportArchiveAsZip)
         assertEquals(false, settings.removeOriginalName)
+        assertEquals(3, settings.exportNameDigits)
     }
 }

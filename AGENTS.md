@@ -720,7 +720,7 @@ the current one and its folder (`data/LogFiles.kt`).
 - **Exports live in the app's own tree.** Every format writes under
   `ProjectRepository.storageRoot()/Exports/<ExportFormat.folder>/`, which makes
   the address the same for every project: images get a folder per project
-  (`Exports/Images/<project>/0001_01.png`), and the single-file formats are
+  (`Exports/Images/<project>/001_01.png`), and the single-file formats are
   `<project>.<ext>` in their own folder (`Comic Archive`, `Koharu desktop`,
   `Lemon MTL project`, `OCR texts`). A folder chosen in the sheet receives the
   same shape — `treeFolder()` walks and creates that path inside the tree — so
@@ -736,12 +736,16 @@ the current one and its folder (`data/LogFiles.kt`).
   instead of being skipped and reporting success. The chosen SAF tree still
   writes directly (a document provider has no rename guarantee).
 - **Export names are the page's order, or its order and its name.**
-  `export/ExportNaming.kt` builds an image's name: `0001_<page name>.<ext>`, or
-  `0001.<ext>` when Settings → Pipeline → *Remove original name*
+  `export/ExportNaming.kt` builds an image's name: `001_<page name>.<ext>`, or
+  `001.<ext>` when Settings → Pipeline → *Remove original name*
   (`remove_original_name`) is on. The index is the page's place in the export,
   so a selection renumbers from 1, and the same name is used for an Images
-  export and for the entry inside a Comic archive. The name is cleaned of the
-  characters Windows and Android refuse, and a blank one becomes `page`.
+  export and for the entry inside a Comic archive. With the original name
+  dropped, *Page number digits* (`export_name_digits`, 1–4, default 3) sets the
+  prefix width; with the name kept it stays three digits, so a width chosen for
+  the plain names cannot silently change the named ones. `exportDigits()` holds
+  that rule and is unit-tested. The name is cleaned of the characters Windows
+  and Android refuse, and a blank one becomes `page`.
 - **The Comic archive can be a ZIP.** Settings → Pipeline → *Export archive as
   ZIP* (`export_archive_as_zip`, off by default) writes `<project>.zip` instead
   of `<project>.cbz`; the bytes are the same archive and only the name and MIME

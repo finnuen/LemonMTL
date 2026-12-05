@@ -8,7 +8,7 @@ package lemon.mtl.export
  * what came out of them:
  *
  * ```
- * Lemon MTL/Exports/Images/<project>/0001_01.png
+ * Lemon MTL/Exports/Images/<project>/001_01.png
  * Lemon MTL/Exports/Comic Archive/<project>.cbz
  * Lemon MTL/Exports/Koharu desktop/<project>.khr
  * Lemon MTL/Exports/Lemon MTL project/<project>.zip

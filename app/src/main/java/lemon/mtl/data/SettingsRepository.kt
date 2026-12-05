@@ -418,6 +418,17 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean("remove_original_name", false)
         set(value) = prefs.edit().putBoolean("remove_original_name", value).apply()
 
+    /** Digits in the page number of an export: 1-4, three by default. */
+    var exportNameDigits: Int
+        get() = prefs.getInt("export_name_digits", lemon.mtl.export.DEFAULT_EXPORT_DIGITS)
+            .coerceIn(lemon.mtl.export.MIN_EXPORT_DIGITS, lemon.mtl.export.MAX_EXPORT_DIGITS)
+        set(value) = prefs.edit()
+            .putInt(
+                "export_name_digits",
+                value.coerceIn(lemon.mtl.export.MIN_EXPORT_DIGITS, lemon.mtl.export.MAX_EXPORT_DIGITS),
+            )
+            .apply()
+
     var forceTextStyle: Boolean
         get() = prefs.getBoolean("force_text_style", true)
         set(value) = prefs.edit().putBoolean("force_text_style", value).apply()
