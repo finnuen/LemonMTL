@@ -1,13 +1,11 @@
 package lemon.mtl.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +15,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -46,6 +46,10 @@ fun UpdatePrompt(
     val available = update.available ?: return
     val colors = LocalLemon.current
     val progress = update.downloadProgress
+    // The window fits its content; the old fixed height is now the cap.
+    val maxHeight = with(LocalDensity.current) {
+        (LocalWindowInfo.current.containerSize.height * 0.88f).toDp()
+    }
     Dialog(
         onDismissRequest = onLater,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -53,11 +57,11 @@ fun UpdatePrompt(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .fillMaxHeight(0.88f),
+                .heightIn(max = maxHeight),
             shape = RoundedCornerShape(16.dp),
             color = colors.popover,
         ) {
-            Column(Modifier.fillMaxSize().padding(20.dp)) {
+            Column(Modifier.padding(20.dp)) {
                 Text(
                     "Update ${available.latest}",
                     style = LemonType.heading,
@@ -70,23 +74,22 @@ fun UpdatePrompt(
                     color = colors.mutedForeground,
                 )
                 Spacer(Modifier.height(12.dp))
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    Column(
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        if (available.notes.isBlank()) {
-                            Text(
-                                "The release notes could not be loaded. Open the release page to read them.",
-                                style = LemonType.small,
-                                color = colors.mutedForeground,
-                            )
-                        } else {
-                            MarkdownText(available.notes, titlesOnly = true)
-                        }
-                        Spacer(Modifier.height(8.dp))
+                Column(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (available.notes.isBlank()) {
+                        Text(
+                            "The release notes could not be loaded. Open the release page to read them.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    } else {
+                        MarkdownText(available.notes, bulletsOnly = true)
                     }
+                    Spacer(Modifier.height(8.dp))
                 }
                 if (progress != null) {
                     Spacer(Modifier.height(10.dp))

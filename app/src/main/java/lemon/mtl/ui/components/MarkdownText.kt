@@ -88,14 +88,14 @@ internal fun markdownBlocks(markdown: String): List<MarkdownBlock> {
 fun MarkdownText(
     markdown: String,
     modifier: Modifier = Modifier,
-    /** Only the bullet headlines, for the update window's change list. */
-    titlesOnly: Boolean = false,
+    /** Only the bullet list, skipping the checksum and the footer paragraphs. */
+    bulletsOnly: Boolean = false,
 ) {
     val colors = LocalLemon.current
     val blocks = remember(markdown) { markdownBlocks(markdown) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (block in blocks) {
-            if (titlesOnly && block !is MarkdownBlock.Bullet) continue
+            if (bulletsOnly && block !is MarkdownBlock.Bullet) continue
             when (block) {
                 is MarkdownBlock.Heading -> Text(
                     inline(block.text),
@@ -116,14 +116,12 @@ fun MarkdownText(
                             style = LemonType.small,
                             color = colors.foreground,
                         )
-                        if (!titlesOnly) {
-                            block.body?.let {
-                                Text(
-                                    inline(it),
-                                    style = LemonType.small,
-                                    color = colors.mutedForeground,
-                                )
-                            }
+                        block.body?.let {
+                            Text(
+                                inline(it),
+                                style = LemonType.small,
+                                color = colors.mutedForeground,
+                            )
                         }
                     }
                 }

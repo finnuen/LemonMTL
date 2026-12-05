@@ -2040,8 +2040,9 @@ the current one and its folder (`data/LogFiles.kt`).
   `LemonMTL.apk` asset; if that second request fails, the update is still shown
   with the release page and the latest-download URL. `LemonViewModel` runs the
   check once at startup; *Settings → About → Check for update* runs it on
-  demand. The answer is `ui/UpdatePrompt.kt`: the release note's bullet
-  headlines only, in a tall scroll, then four full-width actions. **Ignore this
+  demand. The answer is `ui/UpdatePrompt.kt`: each release-note bullet's
+  headline and explanation, in a tall window that fits its content up to 88 %
+  of the screen and scrolls past that, then four full-width actions. **Ignore this
   update** stores `ignored_update` (`SettingsRepository`) with that tag, so the
   next launch stays quiet until a newer release exists; a manual check still
   shows it. **Remind me later** closes the window for this launch only.
