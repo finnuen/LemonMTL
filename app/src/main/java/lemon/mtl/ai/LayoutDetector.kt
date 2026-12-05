@@ -914,6 +914,26 @@ object TextMask {
     }
 
     /**
+     * Grows an existing page mask by [cells] at mask scale, for Settings →
+     * Pipeline → Mask dilation. The mask is white on black, so only the red
+     * channel is read, as everywhere else in the app.
+     */
+    fun dilate(mask: Bitmap, cells: Int): Bitmap {
+        if (cells <= 0) return mask
+        val width = mask.width
+        val height = mask.height
+        val pixels = IntArray(width * height)
+        mask.getPixels(pixels, 0, width, 0, 0, width, height)
+        val bits = BooleanArray(pixels.size) { Color.red(pixels[it]) >= 127 }
+        val grown = morph(bits, width, height, cells, dilate = true)
+        val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val outPixels = IntArray(grown.size)
+        for (index in grown.indices) outPixels[index] = if (grown[index]) Color.WHITE else Color.BLACK
+        out.setPixels(outPixels, 0, width, 0, 0, width, height)
+        return out
+    }
+
+    /**
      * Cells that belong to a drawn line, cleared from the mask.
      *
      * A line is dark, long along one axis and thin across it. The mask is

@@ -151,6 +151,8 @@ data class SettingsState(
     val inpaintModel: String = "",
     /** Empty means the detector draws its own mask. */
     val maskModel: String = "",
+    /** Extra mask growth, in page pixels; 0 keeps the lettering-tight mask. */
+    val maskDilation: Int = 0,
     /** Which balloon model the auto-fit pass uses; empty is the default model. */
     val bubbleModel: String = "",
     /** One-time auto-fit of a translated box to its balloon. */

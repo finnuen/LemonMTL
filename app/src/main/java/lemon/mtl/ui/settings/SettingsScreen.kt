@@ -1451,43 +1451,51 @@ private fun PipelineSection(
         ModelNote(detector)
         Spacer(Modifier.height(10.dp))
         // The layout model's thresholds. AnimeText carries its own inside each
-        // model size, so the sliders stay in place but dim and ignore touches.
+        // model size, so the whole block is hidden for a detector without them.
         val tuned = detector.kind == ModelKind.LAYOUT
-        Text(
-            "Detection thresholds",
-            style = LemonType.small,
-            color = if (tuned) colors.foreground else colors.mutedForeground,
+        if (tuned) {
+            Text("Detection thresholds", style = LemonType.small, color = colors.foreground)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Lower values find more regions; higher values are stricter.",
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+            )
+            Spacer(Modifier.height(4.dp))
+            ThresholdRow("Text", settings.textThreshold) {
+                update { s -> s.copy(textThreshold = it) }
+            }
+            ThresholdRow("Bubble", settings.bubbleThreshold) {
+                update { s -> s.copy(bubbleThreshold = it) }
+            }
+            ThresholdRow("Panel", settings.panelThreshold) {
+                update { s -> s.copy(panelThreshold = it) }
+            }
+            Spacer(Modifier.height(6.dp))
+            OutlineButton("Reset to default") {
+                update {
+                    it.copy(
+                        textThreshold = 0.25f,
+                        bubbleThreshold = 0.5f,
+                        panelThreshold = 0.4f,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        // A detector's own post-filter, so it sits with detection rather than
+        // with the masking stage below.
+        ToggleRow(
+            title = "Remove combined text boxes",
+            checked = settings.removeCombinedBoxes,
+            onCheckedChange = { checked -> update { it.copy(removeCombinedBoxes = checked) } },
         )
-        Spacer(Modifier.height(2.dp))
         Text(
-            if (tuned) {
-                "Lower values find more regions; higher values are stricter."
-            } else {
-                "Only the layout model uses these. AnimeText carries its own threshold, set by the size you pick."
-            },
+            "Sometimes the detector draws one box around two neighbouring lines. This " +
+                "drops that box and keeps the two, so each line gets its own translation.",
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
-        Spacer(Modifier.height(4.dp))
-        ThresholdRow("Text", settings.textThreshold, enabled = tuned) {
-            update { s -> s.copy(textThreshold = it) }
-        }
-        ThresholdRow("Bubble", settings.bubbleThreshold, enabled = tuned) {
-            update { s -> s.copy(bubbleThreshold = it) }
-        }
-        ThresholdRow("Panel", settings.panelThreshold, enabled = tuned) {
-            update { s -> s.copy(panelThreshold = it) }
-        }
-        Spacer(Modifier.height(6.dp))
-        OutlineButton("Reset to default", enabled = tuned) {
-            update {
-                it.copy(
-                    textThreshold = 0.25f,
-                    bubbleThreshold = 0.5f,
-                    panelThreshold = 0.4f,
-                )
-            }
-        }
         Spacer(Modifier.height(10.dp))
         Text("Bubble detection", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
@@ -1522,17 +1530,9 @@ private fun PipelineSection(
         Spacer(Modifier.height(4.dp))
         ModelNote(masker)
         Spacer(Modifier.height(4.dp))
-        ToggleRow(
-            title = "Remove combined text boxes",
-            checked = settings.removeCombinedBoxes,
-            onCheckedChange = { checked -> update { it.copy(removeCombinedBoxes = checked) } },
-        )
-        Text(
-            "Sometimes the detector draws one box around two neighbouring lines. This " +
-                "drops that box and keeps the two, so each line gets its own translation.",
-            style = LemonType.tiny,
-            color = colors.mutedForeground,
-        )
+        MaskDilationRow(settings.maskDilation) { px ->
+            update { it.copy(maskDilation = px) }
+        }
         Spacer(Modifier.height(10.dp))
         Text("OCR", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
@@ -1735,6 +1735,40 @@ private fun ModelNote(choice: ModelChoice) {
         Spacer(Modifier.height(2.dp))
         Text(
             "Source: ${choice.licence}",
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+        )
+    }
+}
+
+@Composable
+private fun MaskDilationRow(value: Int, onChange: (Int) -> Unit) {
+    val colors = LocalLemon.current
+    // The thumb follows the finger; the setting is written when it lifts, like
+    // the thresholds above.
+    var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Mask dilation", style = LemonType.small, color = colors.foreground)
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (draft <= 0f) "off" else "${draft.toInt()} px",
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+            )
+        }
+        androidx.compose.material3.Slider(
+            value = draft,
+            onValueChange = { draft = it },
+            onValueChangeFinished = { onChange(draft.toInt()) },
+            valueRange = 0f..12f,
+            // One mask cell is two page pixels, so the steps are two pixels.
+            steps = 5,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            "Grows every mask by this many page pixels on every side. 0 keeps the " +
+                "lettering-tight mask; larger values may reach balloon outlines and panel rules.",
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )

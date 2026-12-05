@@ -316,6 +316,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             ocrModel = settings.ocrModel,
             inpaintModel = settings.inpaintModel,
             maskModel = settings.maskModel,
+            maskDilation = settings.maskDilation,
             bubbleModel = settings.bubbleModel,
             autoFitToBubble = settings.autoFitToBubble,
             bubbleFitPercent = settings.bubbleFitPercent,
@@ -4060,6 +4061,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.maskModel != previous.maskModel) {
             settings.maskModel = next.maskModel
             refreshModelState()
+        }
+        if (next.maskDilation != previous.maskDilation) {
+            settings.maskDilation = next.maskDilation
         }
         if (next.bubbleModel != previous.bubbleModel) {
             settings.bubbleModel = next.bubbleModel

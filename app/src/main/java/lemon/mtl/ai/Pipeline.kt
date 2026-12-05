@@ -275,6 +275,8 @@ class Pipeline(
         if (current != null && ocrKey == choice.id) return current
         current?.close()
         val created: PageOcr = when (choice.kind) {
+            ModelKind.HAYAI -> OcrEngine(context, engineThreads)
+
             ModelKind.CHARSPOT -> CharSpotOcr(
                 file = choice.files.first { it.endsWith(".onnx") },
                 vocabFile = choice.files.first { it.endsWith(".json") },
@@ -1207,6 +1209,11 @@ class Pipeline(
             PipelineLog.line("inpaint: nothing masked on ${page.label}, page left alone")
             return page
         }
+        // Mask dilation belongs to the fill, not to the stored mask: a page
+        // re-filled twice must not grow twice. One mask cell is two page pixels,
+        // and the slider steps in twos.
+        val extraCells = settings.maskDilation / 2
+        val effective = if (extraCells > 0) TextMask.dilate(mask, extraCells) else mask
         val bubbles = page.regions.filter { it.kind == RegionKind.BUBBLE }.map { it.polygon }
         val panels = page.regions.filter { it.kind == RegionKind.PANEL }.map { it.box }
         val boxes = page.text.map { it.box }
@@ -1214,7 +1221,7 @@ class Pipeline(
         val overlay = inpaint().inpaint(
             InpaintEngine.Request(
                 source = source,
-                mask = mask,
+                mask = effective,
                 maskScale = TextMask.SCALE,
                 boxes = boxes,
                 panels = panels,
@@ -1222,7 +1229,8 @@ class Pipeline(
             ),
             onProgress,
         )
-        mask?.recycle()
+        if (effective !== mask) effective.recycle()
+        mask.recycle()
         if (overlay == null) {
             // Every mask cell was outside the boxes (or gone): leave the page
             // as it is. Replacing a good overlay with a transparent one is not

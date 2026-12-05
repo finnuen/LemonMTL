@@ -57,6 +57,7 @@ data class ModelChoice(
 enum class ModelKind {
     LAYOUT,
     ANIMETEXT,
+    HAYAI,
     CHARSPOT,
     PADDLE,
     LAMA,
@@ -245,6 +246,17 @@ object StageModels {
                 "paddle_v6_dict_18708.json",
             ),
             licence = "PaddlePaddle/PP-OCRv6 · Apache-2.0",
+        ),
+        ModelChoice(
+            id = "hayai-v27",
+            kind = ModelKind.HAYAI,
+            stage = Stage.OCR,
+            name = "Hayai OCR v2.7 Supernova",
+            note = "A token-by-token reader with the model's own tokenizer. Batches a page's " +
+                "boxes whose crops are alike, follows vertical and turned text, and reads " +
+                "about a second a box. The biggest reader, 191 MB.",
+            files = listOf("hayai_prefill_int4.onnx", "hayai_decode_int8.onnx"),
+            licence = "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx · Apache-2.0",
         ),
 
     )

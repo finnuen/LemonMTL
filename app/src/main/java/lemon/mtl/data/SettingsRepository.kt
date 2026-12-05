@@ -320,6 +320,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString("mask_model", "") ?: ""
         set(value) = prefs.edit().putString("mask_model", value).apply()
 
+    /** Extra mask growth in page pixels; 0 keeps the lettering-tight mask. */
+    var maskDilation: Int
+        get() = prefs.getInt("mask_dilation", 0).coerceIn(0, 12)
+        set(value) = prefs.edit().putInt("mask_dilation", value.coerceIn(0, 12)).apply()
+
     /** Which balloon model runs after detection; "" is "From the detector". */
     var bubbleModel: String
         get() = prefs.getString("bubble_model", "") ?: ""

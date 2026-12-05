@@ -33,7 +33,13 @@ and later removed is simply not here. The commit history has the detail.
   the koharu layout model that also finds balloons, panels and sound effects.
 - **Thresholds are set where they belong** - each AnimeText size uses the score
   its model card recommends; the layout model gets three sliders under
-  Detection, live when it is picked and dimmed when it is not.
+  Detection, live when it is picked and hidden when it is not.
+- **Mask dilation** - a slider under Masking grows the hole the inpainter
+  fills, 0 to 12 page pixels. It is applied when the page is filled, not
+  written into the stored mask, so filling a page twice does not compound it.
+- **Hayai OCR is back** - the v2.7 INT4 prefill + INT8 decode reader is
+  selectable again at 191 MB, about a second a text box: it batches boxes
+  whose crops are alike and decodes with its own tokenizer.
 - **Masking is its own stage** - detection always builds the detector's own
   mask; the run sheet's stage 2 rebuilds it with the comic text mask, which
   marks just the letters at about a second a box, or keeps the detector's

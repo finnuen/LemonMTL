@@ -31,5 +31,6 @@ class SettingsDefaultsTest {
         assertEquals(false, settings.exportArchiveAsZip)
         assertEquals(false, settings.removeOriginalName)
         assertEquals(3, settings.exportNameDigits)
+        assertEquals(0, settings.maskDilation)
     }
 }

@@ -234,6 +234,17 @@ the current one and its folder (`data/LogFiles.kt`).
   keeps the mask detection wrote (a re-run is a no-op); with the comic model
   it reads each box and falls back to ink for a box the model answered as
   empty. The 55 MB masker is downloaded only when *Masking* is selected.
+  **Mask dilation is a fill-time choice.** Settings → Pipeline carries a
+  *Mask dilation* slider under *Masking* (`mask_dilation`, 0–12 page pixels,
+  default 0). It grows the mask the inpainter receives in
+  `Pipeline.inpaintPage`, after the mask is loaded and before the engine's
+  trim, so it applies to both maskers and to the detector's stored mask; it is
+  not written into the stored mask, so filling a page twice does not compound
+  the growth. One mask cell is two page pixels, which is why the slider steps
+  in twos. The trim still clips to the boxes (4 px pad), so most of what the
+  slider adds is inside a box; above 0 it can also reach balloon outlines and
+  panel rules, which is the trade. A brush stroke's own mask and the box-scope
+  fill are untouched.
   **The layout model used to be a masker and was removed in 1.59.** `maskOnly`
   skipped only the region and typography assembly, so it ran the same nine
   passes and cost within a few seconds of detecting with it (65–77 s on the
@@ -377,6 +388,20 @@ the current one and its folder (`data/LogFiles.kt`).
     readable if the padding length is known. Japanese only, and
     **CC BY-NC-SA 4.0**, so it is downloaded, not bundled. The two variants
     differ in size and cell budget (256 small, 196 nano), nothing else.
+  - **Hayai OCR v2.7 Supernova is selectable again** (`OcrEngine`, `OcrText`,
+    `hayai-v27`, 191 MB): the INT4 prefill + INT8 decode pair from
+    `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`, one SigLIP2 NaFlex
+    prefill per bubble and a token-by-token decode with a KV cache, about
+    **1 s a box** on the emulator. Up to eight crops with the same patch grid
+    run as one batch, so the decode is one call per token rather than one per
+    crop; mixed grids stay sequential. The tokenizer and position table are
+    the bundled `assets/models/hayai_tokenizer.json` and `pos_embedding.npy`
+    (the upstream `tokenizer.json` answers EntryNotFound); the two graphs are
+    index entries with their own `repo`. `OcrText` holds the first-token rule:
+    the prefill's logits are the first text token, and appending only the
+    decode output dropped one or two characters from every line. Dropped from
+    the choices in 1.44 and removed from the code in 1.60; restored as a
+    choice in 1.146. Apache-2.0.
   - **Hayai Inpaint Nano is the default inpainter; LaMa is the slow, clean one.**
     `lama_512_int8.onnx` is INT8 weight-only (see the LaMa bullet under *What must
     keep working*); `hayai_inpaint_nano_512.onnx` is 1.78 M parameters and 8.8 MB,
@@ -2406,4 +2431,11 @@ composited over it, so two runs are a diff.
   need all nine passes. The model is float32, so a quantized 528 export is the
   next large lever; a 1152 single pass is a GPU-class shape, not a CPU win.
 - Vertical CJK is a simple column layout, not full HarfBuzz shaping.
-- The Hayai OCR engine was removed in 1.60 with its tokenizer and position
+- The Hayai OCR engine is back as a choice, and it is the slow one. It was
+  dropped from the choices in 1.44 and its code removed in 1.60; 1.146 restored
+  `OcrEngine`/`OcrText` and the two graphs (191 MB, plus 2 MB of bundled
+  tokenizer and position assets) as `hayai-v27`. About 1 s a text box on the
+  emulator,
+  and the decode is serial, so it is the slowest reader; CharSpot stays the
+  default. The graphs live in `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`
+  rather than our mirror, so an upstream change is a change in the app's index.
