@@ -26,11 +26,9 @@ import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.ProjectMeta
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * The projects waiting in `Lemon MTL/Trash`, with a way back.
@@ -51,7 +49,6 @@ internal fun TrashDialog(
     val colors = LocalLemon.current
     var confirmEmpty by remember { mutableStateOf(false) }
     var confirmForget by remember { mutableStateOf<ProjectRepository.Trashed?>(null) }
-    val date = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -90,11 +87,11 @@ internal fun TrashDialog(
                                 // than clipping it under the Restore button.
                                 overflow = TextOverflow.MiddleEllipsis,
                             )
-                            Text(
-                                "${pluralize(entry.pages, "page")}, " +
-                                    "deleted ${date.format(Date(entry.deletedAt))}",
-                                style = LemonType.tiny,
-                                color = colors.mutedForeground,
+                            ProjectMeta(
+                                pages = entry.pages,
+                                verb = "deleted",
+                                at = entry.deletedAt,
+                                translated = entry.translated,
                             )
                         }
                         TextButton(onClick = { onRestore(entry) }) {

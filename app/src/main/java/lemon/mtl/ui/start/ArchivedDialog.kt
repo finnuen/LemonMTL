@@ -21,19 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
-import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.ProjectMeta
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * The finished projects kept in `Lemon MTL/Archived`, out of the working list.
@@ -50,7 +44,6 @@ internal fun ArchivedDialog(
 ) {
     val colors = LocalLemon.current
     var confirmForget by remember { mutableStateOf<ProjectRepository.Archived?>(null) }
-    val date = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -89,24 +82,11 @@ internal fun ArchivedDialog(
                                 // than clipping it under the Restore button.
                                 overflow = TextOverflow.MiddleEllipsis,
                             )
-                            Text(
-                                buildAnnotatedString {
-                                    append(
-                                        "${pluralize(entry.pages, "page")}, " +
-                                            "archived ${date.format(Date(entry.archivedAt))}",
-                                    )
-                                    // The project list writes the mark this way
-                                    // in the palette's primary; one paragraph
-                                    // keeps it wrapping with the rest of the
-                                    // line instead of being pushed off the edge.
-                                    if (entry.translated) {
-                                        withStyle(SpanStyle(color = colors.primary)) {
-                                            append(" · Translated")
-                                        }
-                                    }
-                                },
-                                style = LemonType.tiny,
-                                color = colors.mutedForeground,
+                            ProjectMeta(
+                                pages = entry.pages,
+                                verb = "archived",
+                                at = entry.archivedAt,
+                                translated = entry.translated,
                             )
                         }
                         TextButton(onClick = { onRestore(entry) }) {

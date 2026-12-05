@@ -580,7 +580,13 @@ class ProjectRepository(private val context: Context) {
      * A project moved out of Projects, with the name it had and when it went.
      * [folder] is the folder inside [trashRoot]. 
      */
-    data class Trashed(val folder: File, val name: String, val deletedAt: Long, val pages: Int)
+    data class Trashed(
+        val folder: File,
+        val name: String,
+        val deletedAt: Long,
+        val pages: Int,
+        val translated: Boolean = false,
+    )
 
     /** Where deleted projects wait, beside Projects in the app's tree. */
     fun trashRoot(): File = File(storageRoot(), TRASH).apply { mkdirs() }
@@ -627,7 +633,7 @@ class ProjectRepository(private val context: Context) {
         ?.filter { it.isDirectory }
         ?.mapNotNull { dir ->
             val project = read(dir) ?: return@mapNotNull null
-            Trashed(dir, project.name, deletedAtOf(dir), project.pages.size)
+            Trashed(dir, project.name, deletedAtOf(dir), project.pages.size, project.translated)
         }
         ?.sortedByDescending { it.deletedAt }
         ?: emptyList()

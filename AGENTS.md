@@ -542,8 +542,9 @@ the current one and its folder (`data/LogFiles.kt`).
   arbitrary folder, so this is the app's own. `ProjectRepository.trash()` reads
   the entries (the stamp in the folder name is the deletion time, because a
   rename keeps the old mtime); `restore` puts one back under `Projects/` with a
-  unique name. `Trashed` also carries the project's page count, which the dialog
-  shows beside the deletion time, and its name uses `MiddleEllipsis` because the
+  unique name. `Trashed` also carries the project's page count and its
+  `translated` mark, which the dialog shows beside the deletion time, and its
+  name uses `MiddleEllipsis` because the
   dialog is narrower than the list. The UI says *Recycle bin*; `Trash` is only
   the folder and code name.
   **Finished projects move to `Archived/`** (1.136): the project-row long press
@@ -581,9 +582,11 @@ the current one and its folder (`data/LogFiles.kt`).
   *Set as not translated*. `ProjectRepository.setTranslated` re-reads the scene
   under the same lock as `touch`, so the mark cannot overwrite a page a run is
   saving; it changes no page. The row appends ` · Translated` after the target
-  language, in the palette's primary colour. The Archived window shows the same
-  mark after its page count and date, as one annotated string so it wraps with
-  the line instead of being clipped by the Restore button. The project name
+  language, in the palette's primary colour. Both the Archived and Recycle bin
+  windows show the same mark in one shared line, `ui/components/ProjectMeta.kt`
+  — `<n> pages · Translated · archived <date>` — as a single annotated string
+  so it wraps instead of being clipped by the Restore button; Trash uses
+  `deleted` where Archived uses `archived`. The project name
   uses
   `TextOverflow.MiddleEllipsis` (Compose 1.9) so the end of a long title stays
   visible: `Backwater Du…Me chapter 10`.
