@@ -24,5 +24,11 @@ class SettingsDefaultsTest {
         assertEquals(true, settings.autoFitToBubble)
         assertEquals(90f, settings.bubbleFitPercent, 0.001f)
         assertEquals(lemon.mtl.model.ProjectSort.NEWEST, settings.projectSort)
+        // Display and export stay as they were unless the user opts in: the
+        // source is not drawn for an untranslated box, a Comic archive stays a
+        // .cbz, and an image keeps its original page name after the number.
+        assertEquals(false, settings.showSourceIfEmpty)
+        assertEquals(false, settings.exportArchiveAsZip)
+        assertEquals(false, settings.removeOriginalName)
     }
 }
