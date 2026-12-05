@@ -308,6 +308,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             notificationSound = settings.notificationSound,
             notificationVolume = settings.notificationVolume,
             sendPageImage = settings.sendPageImage,
+            showSourceIfEmpty = settings.showSourceIfEmpty,
             textThreshold = settings.textThreshold,
             bubbleThreshold = settings.bubbleThreshold,
             panelThreshold = settings.panelThreshold,
@@ -326,6 +327,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             exportFormat = settings.exportFormat,
             exportImageFormat = settings.exportImageFormat,
             exportQuality = settings.exportQuality,
+            exportArchiveAsZip = settings.exportArchiveAsZip,
+            removeOriginalName = settings.removeOriginalName,
             forceTextStyle = settings.forceTextStyle,
             defaultFont = settings.defaultFont,
             defaultTextColor = settings.defaultTextColor,
@@ -4033,6 +4036,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             settings.notificationVolume = next.notificationVolume
         }
         if (next.sendPageImage != previous.sendPageImage) settings.sendPageImage = next.sendPageImage
+        if (next.showSourceIfEmpty != previous.showSourceIfEmpty) {
+            settings.showSourceIfEmpty = next.showSourceIfEmpty
+        }
         if (next.textThreshold != previous.textThreshold) settings.textThreshold = next.textThreshold
         if (next.bubbleThreshold != previous.bubbleThreshold) settings.bubbleThreshold = next.bubbleThreshold
         if (next.panelThreshold != previous.panelThreshold) settings.panelThreshold = next.panelThreshold
@@ -4098,6 +4104,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             settings.exportImageFormat = next.exportImageFormat
         }
         if (next.exportQuality != previous.exportQuality) settings.exportQuality = next.exportQuality
+        if (next.exportArchiveAsZip != previous.exportArchiveAsZip) {
+            settings.exportArchiveAsZip = next.exportArchiveAsZip
+        }
+        if (next.removeOriginalName != previous.removeOriginalName) {
+            settings.removeOriginalName = next.removeOriginalName
+        }
         if (next.forceTextStyle != previous.forceTextStyle) settings.forceTextStyle = next.forceTextStyle
         if (next.defaultFont != previous.defaultFont) settings.defaultFont = next.defaultFont
         if (next.defaultTextColor != previous.defaultTextColor) {

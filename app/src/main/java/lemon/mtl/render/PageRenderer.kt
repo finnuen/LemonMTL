@@ -86,7 +86,7 @@ object PageRenderer {
         }
         for (layer in page.text) {
             if (!layer.visible || layer.id == hiddenTextId) continue
-            val text = layer.text
+            val text = displayText(layer, defaults)
             if (text.isBlank()) continue
             val frame = frameFor(layer, page)
             if (frame.width <= 2f || frame.height <= 2f) continue
@@ -305,6 +305,9 @@ object PageRenderer {
         fontStack: List<String>,
         defaults: TextDefaults,
     ): Box? {
+        // The translation only: the source fallback is a rendering aid, and a
+        // crop to it would pin the box to the source's size and font before the
+        // translation arrives.
         val text = layer.text
         if (text.isBlank()) return null
         val frame = frameFor(layer, page)
@@ -410,6 +413,14 @@ object PageRenderer {
         return box
     }
 
+    /**
+     * What a layer draws: its translation, or its source when it has none yet
+     * and Settings → Translation asks for the source. The stored scene is not
+     * touched either way.
+     */
+    private fun displayText(layer: TextLayer, defaults: TextDefaults): String =
+        layer.text.ifBlank { if (defaults.showSourceIfEmpty) layer.source else "" }
+
     /** Draws one layer; returns true when the text had to overflow its frame. */
     fun drawTextLayer(
         canvas: Canvas,
@@ -421,7 +432,7 @@ object PageRenderer {
         hitSink: ((TextHit) -> Unit)? = null,
     ): Boolean {
         val typography = layer.typography
-        val prepared = prepare(context, layer, frame, layer.text, fontStack, defaults)
+        val prepared = prepare(context, layer, frame, displayText(layer, defaults), fontStack, defaults)
         val layout = prepared.layout
         val layoutFrame = prepared.layoutFrame
         val paint = prepared.paint

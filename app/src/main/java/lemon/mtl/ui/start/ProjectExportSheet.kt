@@ -103,8 +103,8 @@ fun ProjectExportSheet(
             Spacer(Modifier.height(4.dp))
             ExportFormat.values().forEach { option ->
                 RadioRow(
-                    label = option.label,
-                    detail = option.detail,
+                    label = option.title(archiveAsZip = settings.exportArchiveAsZip),
+                    detail = option.description(archiveAsZip = settings.exportArchiveAsZip),
                     selected = format == option,
                     onClick = { format = option },
                 )

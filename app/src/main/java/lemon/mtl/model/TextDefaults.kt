@@ -17,6 +17,12 @@ data class TextDefaults(
     val borderColor: Long = 0xFFFFFFFF,
     val borderWidth: Float = 4f,
     val minFontSize: Float = 0f,
+    /**
+     * Draw an untranslated layer's source text, so a page that is read but not
+     * translated shows the lettering it was read from. A rendering choice: the
+     * stored translation stays empty and a crop is still based on it.
+     */
+    val showSourceIfEmpty: Boolean = false,
 ) {
     companion object {
         /** "Do not apply defaults": new layers keep the pipeline's own style. */

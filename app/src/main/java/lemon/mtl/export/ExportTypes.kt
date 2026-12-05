@@ -5,8 +5,8 @@ enum class ExportFormat(val label: String, val detail: String, val folder: Strin
     IMAGES("Images", "One image per page, numbered like koharu's.", "Images"),
     CBZ(
         "Comic archive",
-        "A single .cbz holding the rendered pages in order. You can simply rename the file to .zip " +
-            "if you need it to be .zip.",
+        "A single .cbz holding the rendered pages in order. Settings → Pipeline can write " +
+            "it as a .zip instead.",
         "Comic Archive",
     ),
     KOHARU(
@@ -25,6 +25,21 @@ enum class ExportFormat(val label: String, val detail: String, val folder: Strin
         "Source and translation per bubble as UTF-8 .csv, with the translation instructions above the header.",
         "OCR texts",
     );
+
+    /**
+     * The sheet's name for this format. Comic archive says so when Settings →
+     * Pipeline writes it as a .zip, because the file the user gets is a .zip.
+     */
+    fun title(archiveAsZip: Boolean = false): String =
+        if (this == CBZ && archiveAsZip) "Comic archive (ZIP)" else label
+
+    /** The sheet's explanation, kept in step with [title]. */
+    fun description(archiveAsZip: Boolean = false): String = when {
+        this == CBZ && archiveAsZip ->
+            "A single .zip holding the rendered pages in order, for software that only " +
+                "opens .zip. The pages are the same as a Comic archive's."
+        else -> detail
+    }
 
     companion object {
         /** The stored name, or Images when the preference holds an unknown one. */

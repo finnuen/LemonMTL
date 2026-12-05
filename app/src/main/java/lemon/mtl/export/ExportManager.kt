@@ -74,8 +74,9 @@ class ExportManager(
             }
 
             ExportFormat.CBZ -> {
-                val name = "${safeName(project.name)}.cbz"
-                writeStream(format, name, CBZ_MIME) { output ->
+                val asZip = settings.exportArchiveAsZip
+                val name = "${safeName(project.name)}.${if (asZip) "zip" else "cbz"}"
+                writeStream(format, name, if (asZip) ZIP_MIME else CBZ_MIME) { output ->
                     writeCbz(project, pages, output, imageFormat, q, onProgress)
                 }
                 written += name
@@ -365,7 +366,12 @@ class ExportManager(
     }
 
     private fun imageName(index: Int, page: Page, extension: String): String =
-        "${(index + 1).toString().padStart(4, '0')}_${safeLabel(page)}.$extension"
+        exportImageName(
+            index = index,
+            label = page.label,
+            extension = extension,
+            keepOriginalName = !settings.removeOriginalName,
+        )
 
     private fun compressFormat(format: ExportImageFormat): Bitmap.CompressFormat = when (format) {
         ExportImageFormat.PNG -> Bitmap.CompressFormat.PNG
@@ -379,12 +385,6 @@ class ExportManager(
                 @Suppress("DEPRECATION")
                 Bitmap.CompressFormat.WEBP
             }
-    }
-
-    private fun safeLabel(page: Page): String {
-        val trimmed = page.label.trim().trimEnd('.')
-        val cleaned = trimmed.map { if (it in "<>:\"/\\|?*") '_' else it }.joinToString("")
-        return cleaned.ifBlank { "page" }
     }
 
     private fun safeName(name: String): String =

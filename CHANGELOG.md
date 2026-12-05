@@ -313,6 +313,10 @@ and later removed is simply not here. The commit history has the detail.
 - **Instructions take the caret at the start** - the guidance field starts with
   the caret at the beginning, so focusing it no longer scrolls the whole text to
   the bottom.
+- **An untranslated page can show its OCR text** - Settings → Translation →
+  *Show source if translation is empty* draws the source lettering in a box with
+  no translation yet, on the canvas and in exports, while the stored translation
+  stays empty.
 
 ## Files
 
@@ -364,6 +368,12 @@ and later removed is simply not here. The commit history has the detail.
 - **The .khr note warns about flattening** - the export sheet now says
   `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED WHEN EXPORTED AS .KHR, DON'T USE
   IT AS BACKUP.`
+- **A Comic archive can be written as ZIP** - Settings → Pipeline → *Export
+  archive as ZIP* writes `<project>.zip` instead of `<project>.cbz`; the export
+  sheet renames the option and says so.
+- **Images can be numbered without the page name** - Settings → Pipeline →
+  *Remove original name* names them `0001`, `0002` in export order instead of
+  `0001_<original name>`, for images and for the entries inside an archive.
 - **Projects survive a reinstall** - with all-files access, and so do fonts,
   models, instructions and settings.
 

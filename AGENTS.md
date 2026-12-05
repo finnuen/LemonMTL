@@ -126,7 +126,7 @@ the current one and its folder (`data/LogFiles.kt`).
 | `data/HistoryCodec.kt` | one entry as gzipped JSON, its content-addressed name, and the index that orders both stacks |
 | `data/LogFiles.kt` | About → Logs: the current run log through the `FileProvider`, and its folder in the Files app |
 | `domain/HistoryEntry.kt` | a snapshot: the whole scene plus the text boxes that were selected |
-| `export/` | `ExportManager`, `ExportTypes` (format/scope/image format), `ExportSelection`, `ExportLocation`, `KoharuProjectWriter` (`.khr` writer) |
+| `export/` | `ExportManager`, `ExportTypes` (format/scope/image format), `ExportSelection`, `ExportLocation`, `ExportNaming` (page file names), `KoharuProjectWriter` (`.khr` writer) |
 | `assets/koharu_meta.json` | koharu's `meta` block (per-kernel, per-script faces), copied from a real project and written verbatim into an export |
 | `tools/inpaint_lab.ps1` | pushes a page, a mask and a model into the app's private files for `InpaintModelsTest`; the way an inpainting model is judged |
 | `app/src/androidTest/.../InpaintModelsTest.kt` | runs every selectable inpainter over that page and mask and writes `out-<model>.png` |
@@ -735,6 +735,19 @@ the current one and its folder (`data/LogFiles.kt`).
   truncated file under the real name; a missing page fails the project archive
   instead of being skipped and reporting success. The chosen SAF tree still
   writes directly (a document provider has no rename guarantee).
+- **Export names are the page's order, or its order and its name.**
+  `export/ExportNaming.kt` builds an image's name: `0001_<page name>.<ext>`, or
+  `0001.<ext>` when Settings → Pipeline → *Remove original name*
+  (`remove_original_name`) is on. The index is the page's place in the export,
+  so a selection renumbers from 1, and the same name is used for an Images
+  export and for the entry inside a Comic archive. The name is cleaned of the
+  characters Windows and Android refuse, and a blank one becomes `page`.
+- **The Comic archive can be a ZIP.** Settings → Pipeline → *Export archive as
+  ZIP* (`export_archive_as_zip`, off by default) writes `<project>.zip` instead
+  of `<project>.cbz`; the bytes are the same archive and only the name and MIME
+  differ. Both export sheets rename the option *Comic archive (ZIP)* and
+  rewrite its description through `ExportFormat.title/description`, so the
+  list says what the file will be.
 - **One operation at a time.** `runWith` refuses while the open project already
   has a run or an export is active, or an import is writing; `export` refuses
   while a run, page job or import is active; `removeRegion`/`inpaintPage` refuse
@@ -959,9 +972,15 @@ the current one and its folder (`data/LogFiles.kt`).
   `Pipeline.detect` and `vm.addTextLayer`; `PageRenderer` always uses the
   layer's own colour and border. Do not re-add a render-time override: the
   Properties sheet must stay authoritative.
-- **The canvas draws the translation only.** `TextLayer.text` is
-  `translation`; an untranslated layer is blank on the page. The layer list may
-  fall back to the source as a label.
+- **The canvas draws the translation only, unless asked otherwise.** `TextLayer.text`
+  is `translation`; an untranslated layer is blank on the page. Settings →
+  Translation → *Show source if translation is empty* (`show_source_if_empty`,
+  off by default) makes `PageRenderer.displayText` draw the layer's `source`
+  instead, on the canvas and in an export; `TextDefaults.showSourceIfEmpty`
+  carries the flag. The stored translation stays empty, and `tightFrame` crops
+  by the translation only: cropping to the source would pin the box to the
+  source's size before the translation arrives. The layer list may fall back to
+  the source as a label.
 - **Live strokes.** `interaction.strokeBoxes` is drawn in the canvas while the
   finger is down: the brush paints its colour, the eraser clips the source
   artwork back in, and the remove brush paints a translucent red highlighter so

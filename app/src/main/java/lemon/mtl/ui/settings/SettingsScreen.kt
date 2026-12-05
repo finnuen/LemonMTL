@@ -553,6 +553,17 @@ fun SettingsScreen(
                             onSelect = { language -> vm.updateSettings { it.copy(targetLanguage = language) } },
                         )
                         Spacer(Modifier.height(10.dp))
+                        ToggleRow(
+                            title = "Show source if translation is empty",
+                            description = "A box with no translation yet draws its OCR text on the " +
+                                "page. The canvas and exports follow the setting; the stored " +
+                                "translation stays empty.",
+                            checked = settings.showSourceIfEmpty,
+                            onCheckedChange = { checked ->
+                                vm.updateSettings { it.copy(showSourceIfEmpty = checked) }
+                            },
+                        )
+                        Spacer(Modifier.height(10.dp))
                         // Only Gemini reads the image; ChatTranslator and DeepL
                         // ignore it, so the switch is not offered where it would
                         // do nothing.
@@ -790,10 +801,10 @@ fun SettingsScreen(
                         )
                         AboutLine(
                             "Pipeline",
-                            "${StageModels.detector(settings.detectorModel).name} · " +
-                                "${StageModels.masker(settings.maskModel).name} · " +
-                                "${StageModels.ocr(settings.ocrModel).name} · " +
-                                "${StageModels.inpaint(settings.inpaintModel).name}",
+                            "Detection: ${StageModels.detector(settings.detectorModel).name} · " +
+                                "Masking: ${StageModels.masker(settings.maskModel).name} · " +
+                                "OCR: ${StageModels.ocr(settings.ocrModel).name} · " +
+                                "Inpainting: ${StageModels.inpaint(settings.inpaintModel).name}",
                         )
                         AboutLine(
                             "Translating with",
@@ -1624,6 +1635,25 @@ private fun PipelineSection(
                 color = colors.mutedForeground,
             )
         }
+
+        Divider()
+        Spacer(Modifier.height(10.dp))
+        Text("Exports", style = LemonType.label, color = colors.foreground)
+        Spacer(Modifier.height(2.dp))
+        ToggleRow(
+            title = "Export archive as ZIP",
+            description = "Write a Comic archive as a .zip instead of a .cbz. The pages and " +
+                "their order are the same; use this when the other software only opens .zip.",
+            checked = settings.exportArchiveAsZip,
+            onCheckedChange = { checked -> update { it.copy(exportArchiveAsZip = checked) } },
+        )
+        ToggleRow(
+            title = "Remove original name",
+            description = "Name exported images and archive entries by page order (0001, " +
+                "0002) instead of 0001_<original name>.",
+            checked = settings.removeOriginalName,
+            onCheckedChange = { checked -> update { it.copy(removeOriginalName = checked) } },
+        )
     }
 }
 

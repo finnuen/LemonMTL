@@ -135,6 +135,11 @@ data class SettingsState(
     val notificationSound: String = "default",
     val notificationVolume: Float = 0.8f,
     val sendPageImage: Boolean = false,
+    /**
+     * Draw an untranslated layer's source text instead of leaving the box blank.
+     * It changes what the canvas and the export show, not the stored scene.
+     */
+    val showSourceIfEmpty: Boolean = false,
     val textThreshold: Float = 0.25f,
     val bubbleThreshold: Float = 0.5f,
     val panelThreshold: Float = 0.4f,
@@ -168,6 +173,10 @@ data class SettingsState(
     val exportFormat: String = "IMAGES",
     val exportImageFormat: String = "PNG",
     val exportQuality: Int = 90,
+    /** Write a Comic archive as a .zip; the contents are unchanged. */
+    val exportArchiveAsZip: Boolean = false,
+    /** Name exported images 0001, 0002 — no original page name after the number. */
+    val removeOriginalName: Boolean = false,
     val forceTextStyle: Boolean = true,
     /** The face new text starts in; `Fonts.CCWILDWORDS_LOWER` until changed. */
     val defaultFont: String = Fonts.CCWILDWORDS_LOWER,
@@ -202,5 +211,6 @@ data class SettingsState(
             borderColor = defaultBorderColor,
             borderWidth = defaultBorderWidth,
             minFontSize = minFontSize,
+            showSourceIfEmpty = showSourceIfEmpty,
         )
 }

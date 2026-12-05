@@ -257,6 +257,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean("send_page_image", false)
         set(value) = prefs.edit().putBoolean("send_page_image", value).apply()
 
+    /** Draw an untranslated box's source text on the canvas and in exports. */
+    var showSourceIfEmpty: Boolean
+        get() = prefs.getBoolean("show_source_if_empty", false)
+        set(value) = prefs.edit().putBoolean("show_source_if_empty", value).apply()
+
     /**
      * Recently used custom colours, per role ("fill" or "stroke"), newest
      * first. The two fixed defaults (black, white) are not stored here.
@@ -402,6 +407,16 @@ class SettingsRepository(context: Context) {
     var exportQuality: Int
         get() = prefs.getInt("export_quality", 90)
         set(value) = prefs.edit().putInt("export_quality", value).apply()
+
+    /** Write a Comic archive as .zip instead of .cbz; same bytes, different name. */
+    var exportArchiveAsZip: Boolean
+        get() = prefs.getBoolean("export_archive_as_zip", false)
+        set(value) = prefs.edit().putBoolean("export_archive_as_zip", value).apply()
+
+    /** Drop the original page name from an exported image, keeping the number. */
+    var removeOriginalName: Boolean
+        get() = prefs.getBoolean("remove_original_name", false)
+        set(value) = prefs.edit().putBoolean("remove_original_name", value).apply()
 
     var forceTextStyle: Boolean
         get() = prefs.getBoolean("force_text_style", true)
