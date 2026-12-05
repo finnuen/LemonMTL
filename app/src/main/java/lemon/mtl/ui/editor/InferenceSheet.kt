@@ -261,18 +261,15 @@ fun InferenceSheet(
                 }
 
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    if (forProjects) {
+                if (forProjects) {
+                    Text(
                         "RUN STARTED FROM THIS LIST CANNOT BE UNDONE. " +
-                            "CREATE A BACKUP IF YOU AREN'T SURE."
-                    } else {
-                        "RUN THAT STARTED IN PROJECT WINDOW CANNOT BE UNDONE. " +
-                            "CREATE A BACKUP IF YOU AREN'T SURE."
-                    },
-                    style = LemonType.tiny,
-                    color = colors.destructive,
-                )
-                Spacer(Modifier.height(6.dp))
+                            "CREATE A BACKUP IF YOU AREN'T SURE.",
+                        style = LemonType.tiny,
+                        color = colors.destructive,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
                 PrimaryButton(
                     text = when {
                         forProjects -> "Run selected stages on ticked projects"

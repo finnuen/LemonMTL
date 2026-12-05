@@ -475,7 +475,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   shows beside the deletion time, and its name uses `MiddleEllipsis` because the
   dialog is narrower than the list. The UI says *Recycle bin*; `Trash` is only
   the folder and code name.
-  **Finished projects move to `Archived/`** (1.135): the project-row long press
+  **Finished projects move to `Archived/`** (1.136): the project-row long press
   has *Archive* above *Translated*; the folder moves to `Lemon MTL/Archived`
   without being deleted, and *Archived…* beside *New project* restores it or
   deletes it for good. `archive()` shares the `deleting` late-save guard with
@@ -669,7 +669,7 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   koharu shows the translation over cleaned artwork; inpainting is flattened
   rather than re-cut into 64 px tiles, so the parts are written empty. The
   export sheet says so in capitals: `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED
-  WHEN EXPORTED AS .KHR, DON'T USE IT AS BACKUP`. Blob keys
+  WHEN EXPORTED AS .KHR, DON'T USE IT AS BACKUP.` Blob keys
   are SHA-256 here and BLAKE3 in koharu, which is harmless: koharu opens a blob
   by the string in the page JSON and never recomputes the hash. On import,
   `SELECT bytes` fails with "Row too big to fit into CursorWindow" for a
@@ -1440,8 +1440,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   still places it, an edit in the middle keeps its place, and only a new
   outside value moves it to the end. A selection-only change does not call
   `onValueChange`, so moving the caret is not an edit. The instructions fields
-  opt into `caretToEndOnFocus`, which moves the caret to the end once focus
-  settles: a tall textarea otherwise leaves it at the tapped line's start.
+  opt into `caretToStartOnFocus`, which moves the caret to the start once focus
+  settles.
 - **Typed numbers.** `NumberField` / `HexColorField` keep the text while
   focused and apply valid values live; an outside change wins via `lastSent`,
   but never over a draft the user has touched while the field is focused
@@ -2045,9 +2045,9 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   downward while the rest opened upward. Do not go back to `DropdownMenu`
   here. The menu is 240 dp wide and right-aligned to its arrow, every row
   shows the model's size before the tick, and its `background` colour plus a
-  border keeps it distinct from the popover sheet. Above the primary button it
-  warns in capitals that a run started in the project window (or from the
-  project list) cannot be undone; create a backup if unsure.
+  border keeps it distinct from the popover sheet. Above the primary button the
+  project-list sheet warns in capitals that a run started from the list cannot
+  be undone; create a backup if unsure.
   Its content column
   is capped with `heightIn(max = 0.72 * window height)` because a modal sheet
   measures content unbounded; without the cap the Run button falls off the

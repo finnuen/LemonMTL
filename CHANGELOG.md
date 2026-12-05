@@ -310,9 +310,8 @@ and later removed is simply not here. The commit history has the detail.
 - **The Text tool edits without switching** - create a box (it is selected),
   then double tap it to type; a second tap on the just-created box opens the
   editor.
-- **Instructions take the caret at the end** - focusing the guidance field in
-  Settings or the run sheet puts the caret after the last character, ready to
-  append.
+- **Instructions take the caret at the start** - focusing the guidance field in
+  Settings or the run sheet puts the caret at the beginning of the text.
 
 ## Files
 
@@ -363,7 +362,7 @@ and later removed is simply not here. The commit history has the detail.
   list. *Archived…* beside *New project* restores it or deletes it for good.
 - **The .khr note warns about flattening** - the export sheet now says
   `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED WHEN EXPORTED AS .KHR, DON'T USE
-  IT AS BACKUP`.
+  IT AS BACKUP.`
 - **Projects survive a reinstall** - with all-files access, and so do fonts,
   models, instructions and settings.
 
@@ -383,9 +382,9 @@ and later removed is simply not here. The commit history has the detail.
 - **Run saves the instructions first** - a guidance draft typed in the run sheet
   is written before the first request, so the page cannot go out with the
   previous text.
-- **A run is not a backup** - the run sheet warns in capitals that a run
-  started in the project window (or from the project list) cannot be undone;
-  create a backup if you are not sure.
+- **A list run is not a backup** - the run sheet started from the project list
+  warns in capitals that the run cannot be undone; create a backup if you are
+  not sure.
 - **A stage writes only what it owns** - an edit typed while a run works
   survives.
 - **Background processing and a log** - a foreground service and a wake lock
