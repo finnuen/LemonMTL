@@ -1689,9 +1689,11 @@ private fun PipelineSection(
                 Text("Page number digits", style = LemonType.small, color = colors.foreground)
                 Text(
                     if (numbered) {
-                        "Zero-padded, so $example1 sorts before $later."
+                        "Zero-padded, so $example1 sorts before $later. Zero removes the number, " +
+                            "and the file uses the page's original name."
                     } else {
-                        "Zero removes the page number; names use the page name."
+                        "Zero removes the number, and the exported file uses the page's " +
+                            "original name."
                     },
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
