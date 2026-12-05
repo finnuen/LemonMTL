@@ -33,6 +33,11 @@ adb install -r -t app\build\outputs\apk\debug\LemonMTL_v<version>.apk
 adb shell am start -n lemon.mtl/.MainActivity
 ```
 
+**Every finished build is copied to the Desktop** as
+`E:\User\Desktop\LemonMTL_v<version>.apk`, so the file to sideload is one
+click away instead of inside `app\build`. Copy it after `assembleDebug` (and
+after `assembleRelease`, which writes to the same name) and say where it went.
+
 The APK is about 105 MB; the device adds whatever the chosen pipeline downloads
 (about 37 MB for the default set, the 11 MB bubble model included). An emulator
 with a 6 GB data partition can still run out of space after a few reinstalls;
