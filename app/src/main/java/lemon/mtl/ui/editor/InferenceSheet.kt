@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.ModalBottomSheet
@@ -436,13 +435,40 @@ private fun MaskDilationRuns(vm: LemonViewModel, settings: SettingsState) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Mask dilation", style = LemonType.small, color = colors.foreground)
             Spacer(Modifier.weight(1f))
-            Checkbox(
-                checked = oneRun,
-                onCheckedChange = { vm.setMaskDilationOneRun(it) },
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text("one run", style = LemonType.tiny, color = colors.foreground)
+            // A 13 dp box with a wider tap area: Material's Checkbox keeps
+            // its 48 dp touch target and read as a giant tick beside this
+            // row's tiny type.
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { vm.setMaskDilationOneRun(!oneRun) }
+                    .padding(start = 2.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(13.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(if (oneRun) colors.primary else colors.background)
+                        .border(
+                            1.dp,
+                            if (oneRun) colors.primary else colors.mutedForeground,
+                            RoundedCornerShape(3.dp),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (oneRun) {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            tint = colors.primaryForeground,
+                            modifier = Modifier.size(9.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(5.dp))
+                Text("one run", style = LemonType.tiny, color = colors.foreground)
+            }
             Spacer(Modifier.width(8.dp))
             Text(
                 if (draft <= 0f) "off" else "${draft.toInt()} px",

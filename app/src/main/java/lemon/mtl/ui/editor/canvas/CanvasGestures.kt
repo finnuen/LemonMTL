@@ -79,7 +79,7 @@ class CanvasGestureHost(
     var lastEmptyTapAt: Long = 0L
 }
 
-private enum class Mode { NONE, PAN, DRAG, RESIZE, ROTATE, DRAFT, STROKE, PICK }
+private enum class Mode { NONE, PAN, DRAG, RESIZE, ROTATE, DRAFT, STROKE, PICK, BLOCK }
 
 /** Text is easier to hit than the exact glyph bounds. */
 private const val HIT_SLOP_DP = 10f
@@ -213,11 +213,26 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                 }
 
                 Tool.TEXT -> {
-                    mode = Mode.DRAFT
-                    draftDragged = false
-                    // A tap makes a readable default box; a drag replaces it
-                    // with the rectangle being drawn.
-                    interaction.draft = defaultTextBox(startPage, host.page)
+                    // A box is drawn only on empty canvas: a press on an
+                    // existing box starts no draft and creates nothing over
+                    // it. The tap that pairs with the box the tool just made
+                    // still opens its editor, on release.
+                    val under = Selection.hitTest(
+                        host.page,
+                        startPage.x,
+                        startPage.y,
+                        HIT_SLOP_DP.dp.toPx() / viewport.scale,
+                    )
+                    if (under != null) {
+                        mode = Mode.BLOCK
+                        layerId = under.id
+                    } else {
+                        mode = Mode.DRAFT
+                        draftDragged = false
+                        // A tap makes a readable default box; a drag replaces
+                        // it with the rectangle being drawn.
+                        interaction.draft = defaultTextBox(startPage, host.page)
+                    }
                 }
 
                 Tool.REMOVE, Tool.BRUSH, Tool.ERASER -> {
@@ -377,6 +392,9 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         // The loupe follows the finger; the release picks the
                         // colour under the crosshair, not under where it began.
                         Mode.PICK -> interaction.pickAt = change.position
+                        // A press on a box under the Text tool: no drafting,
+                        // but the canvas still pans if the finger travels.
+                        Mode.BLOCK -> viewport.panBy(delta)
                         Mode.NONE -> Unit
                     }
                     change.consume()
@@ -441,8 +459,21 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                                     host.lastTextTapAt = 0L
                                     host.onEditText(selected)
                                 } else {
-                                    host.lastTextTapAt = now
-                                    host.onCreateText(Box(rect.left, rect.top, rect.right, rect.bottom))
+                                    // A tap that lands on a box creates
+                                    // nothing, even when it began a few
+                                    // pixels off it: the release point is
+                                    // where the finger aimed.
+                                    val releasePage = viewport.toPage(last)
+                                    val onBox = !draftDragged && Selection.hitTest(
+                                        host.page,
+                                        releasePage.x,
+                                        releasePage.y,
+                                        HIT_SLOP_DP.dp.toPx() / viewport.scale,
+                                    ) != null
+                                    if (!onBox) {
+                                        host.lastTextTapAt = now
+                                        host.onCreateText(Box(rect.left, rect.top, rect.right, rect.bottom))
+                                    }
                                 }
                             }
                         }
@@ -451,6 +482,20 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         val boxes = interaction.strokeBoxes
                         if (boxes.isNotEmpty()) {
                             if (host.tool == Tool.REMOVE) host.onRemove(boxes) else host.onPaint(boxes, host.tool == Tool.ERASER)
+                        }
+                    }
+                    Mode.BLOCK -> {
+                        // The Text tool's own box: the tap that pairs with its
+                        // creation opens its editor, which is how typing
+                        // starts without switching to Select.
+                        val id = layerId
+                        if (id != null &&
+                            moved < TAP_SLOP_DP.dp.toPx() &&
+                            id == host.selectedTexts.singleOrNull() &&
+                            SystemClock.uptimeMillis() - host.lastTextTapAt in 1..DOUBLE_TAP_MS
+                        ) {
+                            host.lastTextTapAt = 0L
+                            host.onEditText(id)
                         }
                     }
                     Mode.PICK -> host.sample(viewport.toPage(last))?.let(host.onPickColor)

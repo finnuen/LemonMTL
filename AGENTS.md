@@ -2205,6 +2205,14 @@ the current one and its folder (`data/LogFiles.kt`).
   rectangle instead. A second tap on the box the tool just created opens its
   editor (`lastTextTapAt`), so typing needs no tool switch; a drag still creates
   a new box, never an edit.
+  **A box is only made on empty canvas.** The press point is tested with
+  `Selection.hitTest` (`HIT_SLOP_DP`), and a hit starts `Mode.BLOCK` instead of
+  a draft: no box is created over another, and a drag from there pans the
+  canvas. The release point is tested the same way for a tap, so a tap that
+  slides onto a box creates nothing either. The one tap that still does
+  something is the pair with the box the tool just made: it opens its editor.
+  Do not drop that path when tightening the rule, or the Text tool can create
+  a box but never start typing in it.
 
 ## Recipes
 
