@@ -4,6 +4,8 @@ Android        :  https://github.com/finnuen/LemonMTL/releases/latest/download/L
 
 you may need my [QuickCSV](https://github.com/finnuen/QuickCSV) if you are translating using .csv import/export and the chatbot doesn't provide download button.
 
+and [QuickRename](https://github.com/finnuen/QuickRename) if you need to bulk rename image or folder
+
 # Lemon MTL for Android
 
 Lemon MTL is a native Android fork of [Koharu](https://koharu.rs), the desktop
