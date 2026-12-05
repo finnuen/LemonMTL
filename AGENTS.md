@@ -37,6 +37,12 @@ adb shell am start -n lemon.mtl/.MainActivity
 `E:\User\Desktop\LemonMTL_v<version>.apk`, so the file to sideload is one
 click away instead of inside `app\build`. Copy it after `assembleDebug` (and
 after `assembleRelease`, which writes to the same name) and say where it went.
+**The copy meant to go over an existing install is the release build**: a
+debug APK carries the Android debug key, and Android answers *App not
+installed as package conflicts with an existing package* when it is offered
+over a release-signed install. `keys.properties` must be present, so
+`assembleRelease` signs with the same key as every published version; only a
+device with no release build on it may take a debug APK.
 
 The APK is about 105 MB; the device adds whatever the chosen pipeline downloads
 (about 37 MB for the default set, the 11 MB bubble model included). An emulator
