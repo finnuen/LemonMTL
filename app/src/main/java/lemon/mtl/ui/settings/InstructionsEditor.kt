@@ -97,7 +97,7 @@ internal fun InstructionsEditor(
             singleLine = false,
             minHeight = minHeight,
             placeholder = "Optional guidance for tone, names, and formatting.",
-            caretToStartOnFocus = true,
+            startCaret = true,
             modifier = Modifier.fillMaxWidth(),
         )
     }

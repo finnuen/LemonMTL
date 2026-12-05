@@ -64,11 +64,11 @@ fun LemonTextField(
     /** An action drawn inside the field's right edge, e.g. copy or paste. */
     trailing: (@Composable () -> Unit)? = null,
     /**
-     * Put the caret at the start when the field takes focus. The instructions
-     * fields use this: the guidance is read from the top-left, and focusing it
-     * should leave the caret where the text begins.
+     * Start a new value with the caret at the beginning. The instructions
+     * fields use this: a tall textarea otherwise focuses with the selection at
+     * the end, and the focus scrolls the whole field to the bottom.
      */
-    caretToStartOnFocus: Boolean = false,
+    startCaret: Boolean = false,
 ) {
     val colors = LocalLemon.current
     val textColor = if (enabled) colors.foreground else colors.foreground.copy(alpha = 0.45f)
@@ -78,18 +78,12 @@ fun LemonTextField(
     // TextFieldValue instead and start the selection after the last character.
     // A tap or a drag still places the caret where the user aims, and an edit
     // in the middle keeps its place: only a new outside value moves it.
-    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
-    var focused by remember { mutableStateOf(false) }
-    LaunchedEffect(value) {
-        if (field.text != value) field = TextFieldValue(value, TextRange(value.length))
+    var field by remember {
+        mutableStateOf(TextFieldValue(value, TextRange(if (startCaret) 0 else value.length)))
     }
-    LaunchedEffect(focused) {
-        if (focused && caretToStartOnFocus) {
-            // Let the tap place its selection first, then move to the start.
-            delay(16)
-            if (field.selection.start != 0 || field.selection.end != 0) {
-                field = field.copy(selection = TextRange(0))
-            }
+    LaunchedEffect(value) {
+        if (field.text != value) {
+            field = TextFieldValue(value, TextRange(if (startCaret) 0 else value.length))
         }
     }
     BasicTextField(
@@ -114,7 +108,6 @@ fun LemonTextField(
             .border(1.dp, colors.input, RoundedCornerShape(8.dp))
             .heightIn(min = minHeight.dp)
             .onFocusChanged {
-                focused = it.isFocused
                 onFocusChanged?.invoke(it.isFocused)
             }
             .padding(horizontal = 10.dp, vertical = 8.dp),

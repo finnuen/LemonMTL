@@ -310,8 +310,9 @@ and later removed is simply not here. The commit history has the detail.
 - **The Text tool edits without switching** - create a box (it is selected),
   then double tap it to type; a second tap on the just-created box opens the
   editor.
-- **Instructions take the caret at the start** - focusing the guidance field in
-  Settings or the run sheet puts the caret at the beginning of the text.
+- **Instructions take the caret at the start** - the guidance field starts with
+  the caret at the beginning, so focusing it no longer scrolls the whole text to
+  the bottom.
 
 ## Files
 

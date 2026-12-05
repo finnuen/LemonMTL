@@ -1440,8 +1440,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   still places it, an edit in the middle keeps its place, and only a new
   outside value moves it to the end. A selection-only change does not call
   `onValueChange`, so moving the caret is not an edit. The instructions fields
-  opt into `caretToStartOnFocus`, which moves the caret to the start once focus
-  settles.
+  opt into `startCaret`: a tall textarea starts with the caret at the beginning,
+  and focusing it no longer scrolls the whole text to the bottom.
 - **Typed numbers.** `NumberField` / `HexColorField` keep the text while
   focused and apply valid values live; an outside change wins via `lastSent`,
   but never over a draft the user has touched while the field is focused
@@ -2046,8 +2046,8 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   here. The menu is 240 dp wide and right-aligned to its arrow, every row
   shows the model's size before the tick, and its `background` colour plus a
   border keeps it distinct from the popover sheet. Above the primary button the
-  project-list sheet warns in capitals that a run started from the list cannot
-  be undone; create a backup if unsure.
+  project-list sheet warns in capitals, on two lines, that a run started from
+  the list cannot be undone; create a backup if unsure.
   Its content column
   is capped with `heightIn(max = 0.72 * window height)` because a modal sheet
   measures content unbounded; without the cap the Run button falls off the

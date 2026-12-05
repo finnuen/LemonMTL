@@ -263,7 +263,7 @@ fun InferenceSheet(
                 Spacer(Modifier.height(12.dp))
                 if (forProjects) {
                     Text(
-                        "RUN STARTED FROM THIS LIST CANNOT BE UNDONE. " +
+                        "RUN STARTED FROM THIS LIST CANNOT BE UNDONE.\n" +
                             "CREATE A BACKUP IF YOU AREN'T SURE.",
                         style = LemonType.tiny,
                         color = colors.destructive,
