@@ -234,17 +234,38 @@ the current one and its folder (`data/LogFiles.kt`).
   keeps the mask detection wrote (a re-run is a no-op); with the comic model
   it reads each box and falls back to ink for a box the model answered as
   empty. The 55 MB masker is downloaded only when *Masking* is selected.
+  **A text-box scope re-masks only its boxes.** `RunScope.stages` drops only
+  Detection for `SELECTED_TEXT`; with Masking ticked, `Pipeline.maskBoxes`
+  runs the chosen masker on the selected boxes and stamps its answer into the
+  page's stored mask **inside those boxes' rectangles only**, so a broken box
+  is fixed and its neighbours keep the mask they had. A page with no mask yet
+  builds the whole page, exactly as the page-wide stage does. *From the
+  detector* has no instance plane for a hand-drawn box, so there the box's own
+  ink is the mask. Masking alone in that scope changes nothing on the page but
+  the mask, so the Properties sheet's **Mask** layer has an eye that draws it
+  as a tinted wash (`ui/editor/canvas/MaskOverlay.kt`); it is a view aid and
+  never part of an export. The fill that follows reads the patched mask
+  trimmed to the selected boxes, not the boxes' ink. Mask files are named
+  `<pageId>-<millis>.png` like cleanup overlays, so undo points at the mask it
+  replaced and the canvas redraws the eye when a new one lands.
   **Mask dilation is a fill-time choice.** Settings → Pipeline carries a
   *Mask dilation* slider under *Masking* (`mask_dilation`, 0–12 page pixels,
-  default 0). It grows the mask the inpainter receives in
-  `Pipeline.inpaintPage`, after the mask is loaded and before the engine's
-  trim, so it applies to both maskers and to the detector's stored mask; it is
-  not written into the stored mask, so filling a page twice does not compound
-  the growth. One mask cell is two page pixels, which is why the slider steps
-  in twos. The trim still clips to the boxes (4 px pad), so most of what the
-  slider adds is inside a box; above 0 it can also reach balloon outlines and
-  panel rules, which is the trade. A brush stroke's own mask and the box-scope
-  fill are untouched.
+  default 0). The masking drop-up in the run sheet carries the same slider
+  with a *one run* checkbox (`mask_dilation_one_run`, checked by default):
+  checked, the slider arms `mask_dilation_pending` for the next run only, and
+  a successful fill that includes Inpainting unchecks the box and drops the
+  value back to the global one; unchecked, the slider edits the global
+  setting. The armed value is stored in preferences, so a run killed before it
+  finished keeps it; `RunSession.maskDilation` fixes it for the session (every
+  page and every queued project) and `Pipeline.run` hands it to `inpaintPage`
+  and `inpaintLayers`. It grows the mask the inpainter receives after the mask
+  is loaded and before the engine's trim, so it applies to both maskers, to
+  the detector's stored mask and to a box-scope fill; it is not written into
+  the stored mask, so filling a page twice does not compound the growth. One
+  mask cell is two page pixels, which is why the slider steps in twos. The
+  trim still clips to the boxes (4 px pad), so most of what the slider adds is
+  inside a box; above 0 it can also reach balloon outlines and panel rules,
+  which is the trade. A brush stroke's own mask is untouched.
   **The layout model used to be a masker and was removed in 1.59.** `maskOnly`
   skipped only the region and typography assembly, so it ran the same nine
   passes and cost within a few seconds of detecting with it (65–77 s on the
@@ -845,7 +866,9 @@ the current one and its folder (`data/LogFiles.kt`).
   `textIds` to `Pipeline.run`, which blanks and re-reads only those layers,
   inpaints only their boxes (composited onto the existing overlay) and
   translates only them. Detection is dropped from the run and its row is
-  disabled, because the box already exists. This replaced the old per-layer
+  disabled, because the box already exists. Masking stays: it re-masks those
+  boxes inside the page mask, and the fill then reads that mask instead of the
+  ink. This replaced the old per-layer
   "Redo translate" button; a free-text box the user placed can be OCR'd,
   filled and translated the same way. Keep detection out of this path.
 - **Two exits, no warnings.** *Close project* (drawer, left icon, or the system
@@ -1424,11 +1447,14 @@ the current one and its folder (`data/LogFiles.kt`).
   **Only masked pixels are written back**, so a model that returns its whole
   crop cannot paint over artwork beside the hole.
 - **Three kinds of hiding.** `UiState.hideAllLayers` is the page-bar eye and a
-  pure view state: the composite is built with no text and no cleanup overlay.
+  pure view state: the composite is built with no text and no cleanup overlay,
+  and the mask layer is hidden with them.
   The Text Layer eye edits every layer's `visible` flag in one undoable step.
   `Page.cleanupVisible` is per page and only the canvas honours it — exports
   keep the overlay. A hidden layer draws no chrome, so no grips float over a
-  blank page.
+  blank page. The Properties **Mask** row's eye is `UiState.showMask`, also
+  view-only: `maskOverlay` turns the white-on-black mask into a tinted wash
+  that the composite draws above the text, and an export never includes it.
 - **Live preview.** `TextboxPreview` renders the selected layer with
   `PageRenderer.drawTextLayer` into a small bitmap whenever the text or
   typography changes. It is the canvas renderer, not a Compose approximation, so
@@ -1524,8 +1550,10 @@ the current one and its folder (`data/LogFiles.kt`).
   because the undo stack points at it: with the file gone, one undo appears to
   erase every fill at once. The name is part of the page state and of the bitmap
   cache key, so reusing it leaves the canvas on the old overlay until the page is
-  reopened. `ProjectRepository.sweep(project)` runs when a project is opened
-  and deletes every cleanup and mask file no page
+  reopened. A mask file follows the same rule now (`newMaskFile` adds the
+  stamp), so undo restores the previous mask and the mask layer's eye redraws
+  when a run writes a new one. `ProjectRepository.sweep(project)` runs when a
+  project is opened and deletes every cleanup and mask file no page
   refers to any more — that is what keeps the folder from growing.
 - **Undo history can outlive the project, on request.** Settings → Pipeline →
   *Keep undo history* (`persist_history`, off by default: it is the

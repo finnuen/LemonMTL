@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
@@ -261,6 +262,17 @@ fun PropertiesSheet(
                             visible = page.cleanupVisible,
                             onToggleVisible = { vm.setCleanupVisible(!page.cleanupVisible) },
                             onDelete = { vm.removeCleanup(page.id) },
+                        )
+                    }
+                    // The mask the fill will use, as a tinted wash. It is a
+                    // view aid: an export never draws it, and the eye is not
+                    // saved with the project.
+                    if (page.maskFile != null) {
+                        StaticLayerRow(
+                            "Mask",
+                            Icons.Filled.BlurOn,
+                            visible = state.showMask,
+                            onToggleVisible = { vm.setMaskVisible(!state.showMask) },
                         )
                     }
                     // The textboxes live in one folder, with an eye for the lot.

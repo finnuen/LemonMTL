@@ -321,6 +321,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             inpaintModel = settings.inpaintModel,
             maskModel = settings.maskModel,
             maskDilation = settings.maskDilation,
+            maskDilationOneRun = settings.maskDilationOneRun,
+            maskDilationPending = settings.maskDilationPending,
             bubbleModel = settings.bubbleModel,
             autoFitToBubble = settings.autoFitToBubble,
             bubbleFitPercent = settings.bubbleFitPercent,
@@ -1695,6 +1697,43 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         mutatePage(pageId) { it.copy(cleanupVisible = visible) }
     }
 
+    /** The mask layer's eye: a view aid for this page, not an export change. */
+    fun setMaskVisible(visible: Boolean) {
+        _state.update { it.copy(showMask = visible) }
+    }
+
+    /** The run sheet's "one run" checkbox. Unchecking drops the armed value. */
+    fun setMaskDilationOneRun(checked: Boolean) {
+        updateSettings {
+            it.copy(
+                maskDilationOneRun = checked,
+                // Checking arms the slider at the value it shows: the global
+                // one until the user moves it.
+                maskDilationPending = when {
+                    !checked -> -1
+                    it.maskDilationPending >= 0 -> it.maskDilationPending
+                    else -> it.maskDilation
+                },
+            )
+        }
+    }
+
+    /** The run sheet's slider while "one run" is checked: armed, not global. */
+    fun setPendingMaskDilation(value: Int) {
+        updateSettings {
+            it.copy(
+                maskDilationOneRun = true,
+                maskDilationPending = value.coerceIn(0, 12),
+            )
+        }
+    }
+
+    /** A successful fill used the armed value: drop it and uncheck the box. */
+    private fun consumeOneRunDilation() {
+        if (!_settings.value.maskDilationOneRun && _settings.value.maskDilationPending < 0) return
+        updateSettings { it.copy(maskDilationOneRun = false, maskDilationPending = -1) }
+    }
+
     fun toggleFavoriteFont(id: String) {
         val favorites = _settings.value.favoriteFonts
         updateSettings {
@@ -2901,12 +2940,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        if (stage == Stage.MASKING && _state.value.scope == Scope.SELECTED_TEXT) {
-            _state.value = _state.value.copy(
-                error = "Masking is a page mask; a text box is masked from its own lettering.",
-            )
-            return
-        }
         runWith(setOf(stage))
     }
 
@@ -2926,9 +2959,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "Select at least one stage first.")
             return
         }
-        // A textbox is already placed, so detection has nothing to do, and
-        // the page mask is built from boxes: the scope means "re-read /
-        // re-fill / re-translate this box".
+        // A textbox is already placed, so detection has nothing to do; the
+        // page mask can still be re-masked for those boxes, so masking stays.
         val scope = _state.value.scope
         val textIds = if (scope == Scope.SELECTED_TEXT) _state.value.selectedTexts else null
         if (scope == Scope.SELECTED_TEXT && textIds.isNullOrEmpty()) {
@@ -2936,13 +2968,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         var stages = if (textIds != null) {
-            requested - Stage.DETECTION - Stage.MASKING
+            requested - Stage.DETECTION
         } else {
             requested
         }
         if (stages.isEmpty()) {
             _state.value = _state.value.copy(
-                error = "A text box run has no detection or masking; select OCR, Inpainting or Translation.",
+                error = "A text box run has no detection; select masking, OCR, inpainting or translation.",
             )
             return
         }
@@ -3045,7 +3077,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        val session = RunSession(newId("run"), plans, stages)
+        // The run sheet's one-run value: while the box is checked, the armed
+        // slider value (or the global one) is this run's, and a successful
+        // fill unchecks the box and drops it.
+        val oneRun = _settings.value.maskDilationOneRun
+        val pending = _settings.value.maskDilationPending.takeIf { oneRun && it >= 0 }
+        val session = RunSession(
+            id = newId("run"),
+            plans = plans,
+            stages = stages,
+            maskDilation = pending ?: _settings.value.maskDilation,
+            oneRunDilation = oneRun,
+        )
         synchronized(sessions) { sessions += session }
         persistRuns()
         val entry = ActivityEntry(
@@ -3194,6 +3237,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // The box scope survives a resume; it was dropped for a
                 // translation-only session, which then translated the page.
                 textIds = plan.textIds,
+                maskDilation = session.maskDilation,
                 onProgress = { progress ->
                     // A stopped run reports nothing: the strip is settled and the
                     // notification is gone, and a late callback must not bring
@@ -3276,6 +3320,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         persistRuns()
         when (state) {
             ActivityState.DONE -> {
+                if (session.oneRunDilation && Stage.INPAINTING in session.stages) {
+                    consumeOneRunDilation()
+                }
                 finishActivity(session.id, ActivityState.DONE, "")
                 playCompletion("Processing finished")
                 _state.value = _state.value.copy(message = "Processing finished")
@@ -3590,7 +3637,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     .filter { it.projectId in known }
                     .map { RunPlan(it.projectId, it.projectName, it.pages, it.textIds?.toSet()) }
                 if (plans.isEmpty()) continue
-                val session = RunSession(run.id, plans, stages, paused = true)
+                val oneRun = _settings.value.maskDilationOneRun
+                val pending = _settings.value.maskDilationPending.takeIf { oneRun && it >= 0 }
+                val session = RunSession(
+                    id = run.id,
+                    plans = plans,
+                    stages = stages,
+                    paused = true,
+                    maskDilation = pending ?: _settings.value.maskDilation,
+                    oneRunDilation = oneRun,
+                )
                 for (entry in run.finished) {
                     val slashes = entry.count { it == '/' }
                     if (slashes >= 2) {
@@ -4128,6 +4184,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.maskDilation != previous.maskDilation) {
             settings.maskDilation = next.maskDilation
         }
+        if (next.maskDilationOneRun != previous.maskDilationOneRun) {
+            settings.maskDilationOneRun = next.maskDilationOneRun
+        }
+        if (next.maskDilationPending != previous.maskDilationPending) {
+            settings.maskDilationPending = next.maskDilationPending
+        }
         if (next.bubbleModel != previous.bubbleModel) {
             settings.bubbleModel = next.bubbleModel
             refreshModelState()
@@ -4542,6 +4604,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun cleanupBitmap(page: Page): Bitmap? {
         val project = _state.value.project ?: return null
         return projects.cleanupBitmap(project.id, page)
+    }
+
+    /** The page's mask, for the Properties mask layer's eye. */
+    fun maskBitmap(page: Page): Bitmap? {
+        val project = _state.value.project ?: return null
+        return projects.maskBitmap(project.id, page)
     }
 
     fun logs(): List<String> = PipelineLog.snapshot()

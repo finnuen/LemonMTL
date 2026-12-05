@@ -23,6 +23,7 @@ import lemon.mtl.model.WritingMode
 import lemon.mtl.model.withDefaults
 import lemon.mtl.render.TextFit
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Runs the five stages over the selected pages: detection, masking, OCR,
@@ -334,6 +335,8 @@ class Pipeline(
          */
         stagesForPage: (Page) -> Set<Stage> = { stages },
         textIds: Set<String>? = null,
+        /** The fill-time mask growth for this run; the settings value otherwise. */
+        maskDilation: Int = settings.maskDilation,
         onProgress: (Progress) -> Unit = {},
         isCancelled: () -> Boolean = { false },
         /**
@@ -404,14 +407,24 @@ class Pipeline(
             if (textIds != null) {
                 // Per-textbox: only the boxes this run targets are filled,
                 // and the result is composited onto the existing overlay.
-                inpaintLayers(project.id, working, textIds) { message, fraction ->
+                // With masking selected, the mask the stage just patched is
+                // the hole; otherwise the box's own lettering is.
+                inpaintLayers(
+                    projectId = project.id,
+                    page = working,
+                    ids = textIds,
+                    // Whichever stage produced the stored mask this run, the
+                    // fill reads it: a resumed page has masking finished.
+                    fromMask = Stage.MASKING in stages,
+                    maskDilation = maskDilation,
+                ) { message, fraction ->
                     report(index, Stage.INPAINTING, message, fraction)
                 }
             } else {
                 // Always a fresh overlay: compositing onto the old one kept
                 // the previous (possibly wrong) fills and made a re-run a no-op.
                 report(index, Stage.INPAINTING, "Inpainting ${working.label}", 0f)
-                inpaintPage(project.id, working) { fraction ->
+                inpaintPage(project.id, working, maskDilation) { fraction ->
                     report(index, Stage.INPAINTING, "Inpainting ${working.label}", fraction)
                 }
             }
@@ -437,8 +450,14 @@ class Pipeline(
             if (Stage.MASKING !in stagesForPage(working) || isCancelled()) return
             report(index, Stage.MASKING, "Masking ${working.label}", 0f)
             val before = working
-            working = mask(project.id, working, isCancelled) { fraction, message ->
-                report(index, Stage.MASKING, message, fraction)
+            working = if (textIds != null) {
+                maskBoxes(project.id, working, textIds, isCancelled) { fraction, message ->
+                    report(index, Stage.MASKING, message, fraction)
+                }
+            } else {
+                mask(project.id, working, isCancelled) { fraction, message ->
+                    report(index, Stage.MASKING, message, fraction)
+                }
             }
             if (isCancelled()) return
             current = replace(current, working)
@@ -737,6 +756,98 @@ class Pipeline(
             return page
         }
         val name = saveMask(projectId, page.id, mask) ?: return page
+        return page.copy(maskFile = name)
+    }
+
+    /**
+     * Re-masks just the given boxes, inside the page's stored mask.
+     *
+     * A whole-page masking pass would rewrite every box's mask to fix one
+     * broken box, so the masker's answer is stamped into the selected boxes'
+     * area only and every other cell keeps what it had. A page that has no
+     * mask yet is built whole, exactly as the page-wide stage would, so its
+     * other boxes are not left with none.
+     */
+    private fun maskBoxes(
+        projectId: String,
+        page: Page,
+        ids: Set<String>,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (Float, String) -> Unit = { _, _ -> },
+    ): Page {
+        if (isCancelled()) throw kotlinx.coroutines.CancellationException("Masking stopped")
+        val targets = page.text.filter { it.id in ids }
+        if (targets.isEmpty()) return page
+        val stored = if (page.maskFile == null) null else projects.maskBitmap(projectId, page)
+        // Nothing to patch: build the whole page, the way the stage does.
+        if (stored == null) return mask(projectId, page, isCancelled, onProgress)
+        val source = projects.pageBitmap(projectId, page) ?: run {
+            stored.recycle()
+            return page
+        }
+        val choice = StageModels.masker(settings.maskModel)
+        val boxMask = if (choice.kind == ModelKind.TEXT_MASK) {
+            val model = textMasker() ?: run {
+                stored.recycle()
+                return page
+            }
+            val segmented = model.mask(source, targets, isCancelled) { done, total ->
+                onProgress(
+                    done / total.coerceAtLeast(1).toFloat(),
+                    "Masking ${pluralize(targets.size, "text box", "text boxes")} ($done/$total)",
+                )
+            } ?: run {
+                stored.recycle()
+                return page
+            }
+            val combined = maskFromSegmentation(source, targets, segmented)
+            if (combined !== segmented) segmented.recycle()
+            combined
+        } else {
+            // "From the detector" keeps detection's instance planes, and only
+            // the boxes detection made have one. A hand-drawn box has none, so
+            // its own lettering is the mask that always exists.
+            TextMask.ink(source, targets.map { it.box }, targets.map { it.angle })
+        }
+        if (isCancelled()) {
+            boxMask?.recycle()
+            stored.recycle()
+            throw kotlinx.coroutines.CancellationException("Masking stopped")
+        }
+        if (boxMask == null) {
+            stored.recycle()
+            PipelineLog.line("mask: no lettering in ${targets.size} text box(es) on ${page.label}")
+            return page
+        }
+        if (boxMask.width != stored.width || boxMask.height != stored.height) {
+            boxMask.recycle()
+            stored.recycle()
+            return page
+        }
+        val width = stored.width
+        val height = stored.height
+        val pixels = IntArray(width * height)
+        stored.getPixels(pixels, 0, width, 0, 0, width, height)
+        val fresh = IntArray(width * height)
+        boxMask.getPixels(fresh, 0, width, 0, 0, width, height)
+        // Only the cells a target box owns are replaced: the new mask inside
+        // its rectangle, and nothing outside it, so a neighbouring balloon
+        // keeps the mask it had.
+        for (layer in targets) {
+            val left = (layer.box.left * TextMask.SCALE).roundToInt().coerceIn(0, width - 1)
+            val top = (layer.box.top * TextMask.SCALE).roundToInt().coerceIn(0, height - 1)
+            val right = (layer.box.right * TextMask.SCALE).roundToInt().coerceIn(left + 1, width)
+            val bottom = (layer.box.bottom * TextMask.SCALE).roundToInt().coerceIn(top + 1, height)
+            for (y in top until bottom) {
+                val row = y * width
+                for (x in left until right) pixels[row + x] = fresh[row + x]
+            }
+        }
+        boxMask.recycle()
+        stored.recycle()
+        val patched = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        patched.setPixels(pixels, 0, width, 0, 0, width, height)
+        val name = saveMask(projectId, page.id, patched) ?: return page
         return page.copy(maskFile = name)
     }
 
@@ -1133,15 +1244,20 @@ class Pipeline(
      * cleanup overlay. A full-page inpaint replaces the overlay outright; this
      * one must only touch the boxes it was given.
      *
-     * A textbox has no instance mask of its own, so masking the whole box (as
-     * this used to) erased the artwork around the lettering — a white
-     * rectangle. The mask is built from the ink inside the boxes, and a box
-     * with no lettering is left alone.
+     * A plain fill takes the ink inside the boxes: a textbox has no instance
+     * mask of its own, and masking the whole box (as this used to) erased the
+     * artwork around the lettering — a white rectangle. With masking in the
+     * run, the page mask the masking stage just patched is the hole instead,
+     * trimmed to these boxes so a neighbouring balloon is not filled.
      */
     private suspend fun inpaintLayers(
         projectId: String,
         page: Page,
         ids: Set<String>,
+        /** True after a masking pass: the stored mask is the hole. */
+        fromMask: Boolean = false,
+        /** Fill-time mask growth, in page pixels. */
+        maskDilation: Int = settings.maskDilation,
         onProgress: (String, Float) -> Unit,
     ): Page {
         val targets = page.text.filter { it.id in ids }
@@ -1152,23 +1268,31 @@ class Pipeline(
         val panels = page.regions.filter { it.kind == RegionKind.PANEL }.map { it.box }
         val boxes = targets.map { it.box }
         val angles = targets.map { it.angle }
-        val ink = TextMask.ink(source, boxes, angles)
-        if (ink == null) {
+        val stored = if (fromMask) projects.maskBitmap(projectId, page) else null
+        val base = stored ?: TextMask.ink(source, boxes, angles)
+        if (base == null) {
             PipelineLog.line("inpaint: no lettering in ${targets.size} textbox(es), skipped")
             onProgress("Nothing to remove in ${pluralize(targets.size, "text box", "text boxes")}", 1f)
             return page
         }
+        // The same fill-time growth the page path applies: one mask cell is
+        // two page pixels, and the slider steps in twos. It is not written
+        // into the stored mask, so filling twice does not compound it.
+        val extraCells = maskDilation / 2
+        val mask = if (extraCells > 0) TextMask.dilate(base, extraCells) else base
         val overlay = inpaint().inpaint(
             InpaintEngine.Request(
                 source = source,
-                mask = ink,
+                mask = mask,
                 maskScale = TextMask.SCALE,
                 boxes = boxes,
                 panels = panels,
+                keepInsideBoxes = fromMask,
             ),
             onProgress = { fraction -> onProgress("Inpainting ${pluralize(targets.size, "text box", "text boxes")}", fraction) },
         )
-        ink.recycle()
+        if (mask !== base) mask.recycle()
+        base.recycle()
         if (overlay == null) {
             onProgress("Nothing to remove in ${pluralize(targets.size, "text box", "text boxes")}", 1f)
             return page
@@ -1179,6 +1303,8 @@ class Pipeline(
     suspend fun inpaintPage(
         projectId: String,
         page: Page,
+        /** Fill-time mask growth, in page pixels; the settings value otherwise. */
+        maskDilation: Int = settings.maskDilation,
         onProgress: (Float) -> Unit = {},
     ): Page {
         applyThreading()
@@ -1212,7 +1338,7 @@ class Pipeline(
         // Mask dilation belongs to the fill, not to the stored mask: a page
         // re-filled twice must not grow twice. One mask cell is two page pixels,
         // and the slider steps in twos.
-        val extraCells = settings.maskDilation / 2
+        val extraCells = maskDilation / 2
         val effective = if (extraCells > 0) TextMask.dilate(mask, extraCells) else mask
         val bubbles = page.regions.filter { it.kind == RegionKind.BUBBLE }.map { it.polygon }
         val panels = page.regions.filter { it.kind == RegionKind.PANEL }.map { it.box }

@@ -26,7 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
  *   project.json            the editable scene
  *   pages/<file>            imported artwork
  *   cleanup/<pageId>-<t>.png inpainting overlay
- *   masks/<pageId>.png      detection text mask
+ *   masks/<pageId>-<t>.png  the fill's text mask
  *
  * That folder is plain files, is visible to a file manager, and survives
  * uninstalling the app. Writing there needs "All files access" on Android 11+;
@@ -899,7 +899,11 @@ class ProjectRepository(private val context: Context) {
 
     fun newMaskFile(projectId: String, pageId: String): File {
         val dir = writeDir(projectId, "masks")
-        return File(dir, "$pageId.png")
+        // A fresh name per write, like a cleanup overlay: undo points at the
+        // previous mask file, and overwriting the name would turn "undo the
+        // mask" into "keep the new one". The canvas also watches the name, so
+        // a re-masked page redraws its mask layer at once.
+        return File(dir, "$pageId-${System.currentTimeMillis()}.png")
     }
 
     fun pageBitmap(projectId: String, page: Page): Bitmap? {

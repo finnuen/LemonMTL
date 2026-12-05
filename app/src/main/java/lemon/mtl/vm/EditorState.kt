@@ -47,6 +47,8 @@ data class UiState(
     val sizeEditing: Boolean = false,
     /** Peek at the artwork: text and cleanup overlays are not drawn. */
     val hideAllLayers: Boolean = false,
+    /** The mask layer's eye in Properties: a view aid, never an export. */
+    val showMask: Boolean = false,
     val tool: Tool = Tool.SELECT,
     val scope: Scope = Scope.PAGE,
     val stages: Set<Stage> = setOf(
@@ -153,6 +155,10 @@ data class SettingsState(
     val maskModel: String = "",
     /** Extra mask growth, in page pixels; 0 keeps the lettering-tight mask. */
     val maskDilation: Int = 0,
+    /** The run sheet's "one run": the pending dilation is used once, then reset. */
+    val maskDilationOneRun: Boolean = true,
+    /** The armed one-run value; -1 means none, and 0 is a real "off". */
+    val maskDilationPending: Int = -1,
     /** Which balloon model the auto-fit pass uses; empty is the default model. */
     val bubbleModel: String = "",
     /** One-time auto-fit of a translated box to its balloon. */

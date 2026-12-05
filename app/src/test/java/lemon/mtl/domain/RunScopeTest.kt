@@ -56,6 +56,9 @@ class RunScopeTest {
     fun `detection is not part of a text box run`() {
         val all = Stage.entries.toSet()
         assertEquals(all, RunScope.stages(Scope.PAGE, all))
-        assertTrue(Stage.DETECTION !in RunScope.stages(Scope.SELECTED_TEXT, all))
+        val box = RunScope.stages(Scope.SELECTED_TEXT, all)
+        assertTrue(Stage.DETECTION !in box)
+        // Masking does: it re-masks just the selected boxes.
+        assertTrue(Stage.MASKING in box)
     }
 }

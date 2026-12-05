@@ -20,13 +20,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -106,11 +109,9 @@ fun InferenceSheet(
         )
     }
     // Detection places boxes, and a textbox scope already has one, so it is
-    // not part of a textbox run even if it is ticked.
+    // not part of a textbox run even if it is ticked. Masking is: it re-masks
+    // just the selected boxes, inside the page's stored mask.
     val detectionAllowed = forProjects || state.scope != Scope.SELECTED_TEXT
-    // The page mask is built from boxes; a text box run masks its own ink,
-    // so the stage has nothing to do there.
-    val maskingAllowed = forProjects || state.scope != Scope.SELECTED_TEXT
     fun choicesFor(stage: Stage): List<ModelChoice> = when (stage) {
         Stage.DETECTION -> StageModels.DETECTORS
         Stage.MASKING -> StageModels.MASKERS
@@ -226,7 +227,6 @@ fun InferenceSheet(
                 Stage.values().forEach { stage ->
                     val allowed = when (stage) {
                         Stage.DETECTION -> detectionAllowed
-                        Stage.MASKING -> maskingAllowed
                         else -> true
                     }
                     StageOption(
@@ -235,8 +235,8 @@ fun InferenceSheet(
                         detail = when {
                             stage == Stage.DETECTION && !allowed ->
                                 "Not needed: the text box is already placed."
-                            stage == Stage.MASKING && !allowed ->
-                                "Not needed: a text box is masked from its own lettering."
+                            stage == Stage.MASKING && state.scope == Scope.SELECTED_TEXT ->
+                                "Reads the selected boxes again; the fill uses that mask."
                             else -> stage.description
                         },
                         selected = stage in state.stages,
@@ -247,6 +247,13 @@ fun InferenceSheet(
                         selectedModel = selectedModelId(stage),
                         onPickModel = { choice -> pickModel(stage, choice) },
                         onClick = { vm.toggleStage(stage) },
+                        // The masking drop-up carries the run's mask dilation,
+                        // under its models.
+                        footer = if (stage == Stage.MASKING && !forProjects) {
+                            { MaskDilationRuns(vm, settings) }
+                        } else {
+                            null
+                        },
                         onRun = if (forProjects) {
                             null
                         } else {
@@ -407,6 +414,72 @@ fun InferenceSheet(
 }
 
 /**
+ * The run's mask dilation, under the masking models in their drop-up.
+ *
+ * With *one run* checked the slider is a draft for the next successful fill
+ * and is not written to the global setting; unchecked, it edits the global
+ * setting Settings → Pipeline shows.
+ */
+@Composable
+private fun MaskDilationRuns(vm: LemonViewModel, settings: SettingsState) {
+    val colors = LocalLemon.current
+    val oneRun = settings.maskDilationOneRun
+    val shown = when {
+        !oneRun -> settings.maskDilation
+        settings.maskDilationPending >= 0 -> settings.maskDilationPending
+        else -> settings.maskDilation
+    }
+    // The thumb follows the finger; the value is written when it lifts, like
+    // the global slider in Settings.
+    var draft by remember(shown, oneRun) { mutableFloatStateOf(shown.toFloat()) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Mask dilation", style = LemonType.small, color = colors.foreground)
+            Spacer(Modifier.weight(1f))
+            Checkbox(
+                checked = oneRun,
+                onCheckedChange = { vm.setMaskDilationOneRun(it) },
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text("one run", style = LemonType.tiny, color = colors.foreground)
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (draft <= 0f) "off" else "${draft.toInt()} px",
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+            )
+        }
+        Slider(
+            value = draft,
+            onValueChange = { draft = it },
+            onValueChangeFinished = {
+                val value = draft.toInt()
+                if (oneRun) {
+                    vm.setPendingMaskDilation(value)
+                } else {
+                    vm.updateSettings { it.copy(maskDilation = value) }
+                }
+            },
+            valueRange = 0f..12f,
+            // One mask cell is two page pixels, so the steps are two pixels.
+            steps = 5,
+            modifier = Modifier.fillMaxWidth().height(28.dp),
+        )
+        Text(
+            if (oneRun) {
+                "Used by the next fill, then back to the global value."
+            } else {
+                "Writes the global setting, the same one Settings → Pipeline shows."
+            },
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+/**
  * Pins a menu's bottom edge to the anchor's top edge, so it opens upward even
  * when there is room below. The stage rows sit in a bottom sheet, where every
  * model list belongs above its arrow.
@@ -438,6 +511,8 @@ private fun StageOption(
     models: List<ModelChoice> = emptyList(),
     selectedModel: String = "",
     onPickModel: (ModelChoice) -> Unit = {},
+    /** Extra content under the model list, inside its drop-up. */
+    footer: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
     onRun: (() -> Unit)?,
 ) {
@@ -492,6 +567,7 @@ private fun StageOption(
                     runEnabled = runEnabled,
                     onPick = onPickModel,
                     onRun = onRun,
+                    footer = footer,
                 )
             }
         }
@@ -509,6 +585,8 @@ private fun StageRunControl(
     runEnabled: Boolean,
     onPick: (ModelChoice) -> Unit,
     onRun: () -> Unit,
+    /** Extra controls under the model list, inside the drop-up. */
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val colors = LocalLemon.current
     var open by remember { mutableStateOf(false) }
@@ -596,6 +674,15 @@ private fun StageRunControl(
                                         onPick(choice)
                                     },
                                 )
+                            }
+                            if (footer != null) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(1.dp)
+                                        .background(colors.border),
+                                )
+                                footer()
                             }
                         }
                     }

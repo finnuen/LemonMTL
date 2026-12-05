@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -51,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +73,7 @@ import lemon.mtl.render.PageRenderer
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.editor.canvas.CanvasViewport
+import lemon.mtl.ui.editor.canvas.maskOverlay
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
@@ -271,6 +274,25 @@ fun EditorScreen(
     LaunchedEffect(page?.id, page?.cleanupFile) {
         cleanupState.value = withContext(Dispatchers.IO) { page?.let { vm.cleanupBitmap(it) } }
     }
+    // The Properties mask layer's eye. Built only while it is on, and rebuilt
+    // when a run writes a new mask, so a re-masked box shows up at once.
+    val maskWash = produceState<Bitmap?>(
+        initialValue = null,
+        page?.maskFile,
+        state.showMask,
+        colors.destructive,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            val current = page
+            if (!state.showMask || current == null || current.maskFile == null) {
+                null
+            } else {
+                vm.maskBitmap(current)?.let { mask ->
+                    maskOverlay(mask, colors.destructive.toArgb()).also { mask.recycle() }
+                }
+            }
+        }
+    }.value
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -386,6 +408,7 @@ fun EditorScreen(
                         },
                         cleanupOpacity = settings.cleanupOpacity,
                         cleanupPreview = showCleanupOpacity,
+                        mask = if (state.showMask) maskWash else null,
                         onSelect = { id, additive ->
                             // Commit a typed font size before the selection it
                             // belongs to changes. While an inline editor is

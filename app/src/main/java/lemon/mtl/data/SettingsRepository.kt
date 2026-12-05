@@ -330,6 +330,16 @@ class SettingsRepository(context: Context) {
         get() = prefs.getInt("mask_dilation", 0).coerceIn(0, 12)
         set(value) = prefs.edit().putInt("mask_dilation", value.coerceIn(0, 12)).apply()
 
+    /** The run sheet's "one run" checkbox; checked until a fill consumes it. */
+    var maskDilationOneRun: Boolean
+        get() = prefs.getBoolean("mask_dilation_one_run", true)
+        set(value) = prefs.edit().putBoolean("mask_dilation_one_run", value).apply()
+
+    /** The armed one-run dilation; -1 is none, 0 is a real off. */
+    var maskDilationPending: Int
+        get() = prefs.getInt("mask_dilation_pending", -1).coerceIn(-1, 12)
+        set(value) = prefs.edit().putInt("mask_dilation_pending", value.coerceIn(-1, 12)).apply()
+
     /** Which balloon model runs after detection; "" is "From the detector". */
     var bubbleModel: String
         get() = prefs.getString("bubble_model", "") ?: ""

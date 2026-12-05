@@ -118,6 +118,8 @@ fun EditorCanvas(
     cleanupOpacity: Float = 1f,
     /** The opacity row is open, so show the cleanup at it whatever the tool. */
     cleanupPreview: Boolean = false,
+    /** The Properties mask layer's eye: a tinted wash over the page. */
+    mask: Bitmap? = null,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
@@ -159,6 +161,7 @@ fun EditorCanvas(
         cleanupAlpha,
         eraserCleanup,
         fontRevision,
+        mask,
     ) {
         // Hide-all is a peek at the artwork: the composite is built without
         // text and without the cleanup overlay, so nothing else has to know.
@@ -177,6 +180,7 @@ fun EditorCanvas(
                     textDefaults,
                     cleanupAlpha,
                     if (eraserCleanup) ERASER_CLEANUP_TINT else null,
+                    if (hidden) null else mask,
                 )
             }
         }

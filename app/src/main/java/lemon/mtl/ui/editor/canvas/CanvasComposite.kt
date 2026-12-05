@@ -67,6 +67,8 @@ class CanvasComposite(val width: Int, val height: Int) {
         defaults: TextDefaults,
         cleanupAlpha: Float = 1f,
         cleanupTint: Int? = null,
+        /** The mask layer's wash, in page space; null when its eye is shut. */
+        maskOverlay: Bitmap? = null,
     ): Rendered {
         val back = if (front == 0) 1 else 0
         val target = buffer(back)
@@ -86,6 +88,16 @@ class CanvasComposite(val width: Int, val height: Int) {
             cleanupAlpha = cleanupAlpha,
             cleanupTint = cleanupTint,
         )
+        if (maskOverlay != null) {
+            // Above the text on purpose: the mask is what the fill will
+            // remove, and its lettering must stay visible under it.
+            canvas.drawBitmap(
+                maskOverlay,
+                null,
+                android.graphics.Rect(0, 0, target.width, target.height),
+                android.graphics.Paint().apply { isFilterBitmap = true },
+            )
+        }
         return Rendered(back, hits)
     }
 
