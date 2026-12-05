@@ -177,7 +177,7 @@ data class SettingsState(
     val exportArchiveAsZip: Boolean = false,
     /** Name exported images by page order — no original page name after the number. */
     val removeOriginalName: Boolean = false,
-    /** Digits in the page number: 1–4, three by default. */
+    /** Digits in the page number: 0–4; 0 drops the number and keeps the page name. */
     val exportNameDigits: Int = 3,
     val forceTextStyle: Boolean = true,
     /** The face new text starts in; `Fonts.CCWILDWORDS_LOWER` until changed. */

@@ -373,9 +373,9 @@ and later removed is simply not here. The commit history has the detail.
   sheet renames the option and says so.
 - **Images can be numbered without the page name** - Settings → Pipeline →
   *Remove original name* names them `001`, `002` in export order instead of
-  `001_<original name>`, for images and for the entries inside an archive. With
-  it on, *Page number digits* sets the prefix width, one to four digits, three
-  by default.
+  `001_<original name>`, for images and for the entries inside an archive.
+  *Page number digits* sets the prefix width, zero to four, three by default;
+  zero drops the number and names the file after the page.
 - **Projects survive a reinstall** - with all-files access, and so do fonts,
   models, instructions and settings.
 

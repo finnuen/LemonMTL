@@ -371,7 +371,7 @@ class ExportManager(
             label = page.label,
             extension = extension,
             keepOriginalName = !settings.removeOriginalName,
-            digits = exportDigits(settings.removeOriginalName, settings.exportNameDigits),
+            digits = settings.exportNameDigits,
         )
 
     private fun compressFormat(format: ExportImageFormat): Bitmap.CompressFormat = when (format) {

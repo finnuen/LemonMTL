@@ -418,7 +418,7 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean("remove_original_name", false)
         set(value) = prefs.edit().putBoolean("remove_original_name", value).apply()
 
-    /** Digits in the page number of an export: 1-4, three by default. */
+    /** Digits in the page number of an export: 0-4, three by default; 0 drops it. */
     var exportNameDigits: Int
         get() = prefs.getInt("export_name_digits", lemon.mtl.export.DEFAULT_EXPORT_DIGITS)
             .coerceIn(lemon.mtl.export.MIN_EXPORT_DIGITS, lemon.mtl.export.MAX_EXPORT_DIGITS)

@@ -35,11 +35,10 @@ class ExportNamingTest {
     }
 
     @Test
-    fun `the chosen width applies only when the original name is dropped`() {
-        assertEquals(2, exportDigits(removeOriginalName = true, chosen = 2))
-        assertEquals(3, exportDigits(removeOriginalName = false, chosen = 2))
-        assertEquals(1, exportDigits(removeOriginalName = true, chosen = 0))
-        assertEquals(4, exportDigits(removeOriginalName = true, chosen = 9))
+    fun `zero digits drops the page number and keeps the page name`() {
+        assertEquals("Chapter 1.png", exportImageName(0, "Chapter 1", "png", true, digits = 0))
+        assertEquals("Chapter 1.png", exportImageName(4, "Chapter 1", "png", false, digits = 0))
+        assertEquals("page.png", exportImageName(0, "  ", "png", false, digits = 0))
     }
 
     @Test

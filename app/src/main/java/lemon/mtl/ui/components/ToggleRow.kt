@@ -18,6 +18,8 @@ fun ToggleRow(
     title: String,
     description: String? = null,
     checked: Boolean,
+    /** False dims the row and leaves the switch untappable, not hidden. */
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -28,11 +30,19 @@ fun ToggleRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = LemonType.body, color = colors.foreground)
+            Text(
+                title,
+                style = LemonType.body,
+                color = if (enabled) colors.foreground else colors.mutedForeground,
+            )
             if (description != null) {
-                Text(description, style = LemonType.small, color = colors.mutedForeground)
+                Text(
+                    description,
+                    style = LemonType.small,
+                    color = colors.mutedForeground.copy(alpha = if (enabled) 1f else 0.7f),
+                )
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled)
     }
 }
