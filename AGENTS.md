@@ -583,10 +583,11 @@ the current one and its folder (`data/LogFiles.kt`).
   under the same lock as `touch`, so the mark cannot overwrite a page a run is
   saving; it changes no page. The row appends ` · Translated` after the target
   language, in the palette's primary colour. Both the Archived and Recycle bin
-  windows show the same mark in one shared line, `ui/components/ProjectMeta.kt`
-  — `<n> pages · Translated · archived <date>` — as a single annotated string
-  so it wraps instead of being clipped by the Restore button; Trash uses
-  `deleted` where Archived uses `archived`. The project name
+  windows show the same mark through `ui/components/ProjectMeta.kt`, as two
+  lines: `<n> pages · Translated` and `archived <date>` — Trash says
+  `deleted` where Archived uses `archived`. The count and the mark are one
+  annotated string so the mark keeps its colour; the date on its own line never
+  pushes the mark under the Restore button. The project name
   uses
   `TextOverflow.MiddleEllipsis` (Compose 1.9) so the end of a long title stays
   visible: `Backwater Du…Me chapter 10`.
