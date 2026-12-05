@@ -241,11 +241,14 @@ object ModelLibrary {
     }
 
     /**
-     * The full URL for [entry]: its own base when it names one (AnimeText is
-     * gated on Hugging Face and is served from ModelScope, which mirrors the
-     * same weights), else its own Hugging Face repo, else the shared base.
-     * `?download=true` is required for a `.json` file such as the tokenizer;
-     * without it the resolve endpoint answers 404 instead of the bytes.
+     * The full URL for [entry]: its own base when it names one (a mirror that
+     * is not Hugging Face), else its own Hugging Face repo, else the shared
+     * base.
+     *
+     * `?download=true` is only for a `.json`: without it the resolve endpoint
+     * answers 404 instead of the bytes. A binary is served straight from the
+     * CDN, and the flag can itself 404 on a newly uploaded LFS file (the Hayai
+     * mirror did), so it is not added there.
      */
     private fun url(entry: Entry): String {
         val path = entry.path.ifBlank { entry.file }
@@ -255,7 +258,7 @@ object ModelLibrary {
                 "https://huggingface.co/" + entry.repo + "/resolve/main/" + encodePath(path)
             else -> base.trimEnd('/') + "/" + encodePath(path)
         }
-        return "$raw?download=true"
+        return if (path.endsWith(".json", ignoreCase = true)) "$raw?download=true" else raw
     }
 
     /**

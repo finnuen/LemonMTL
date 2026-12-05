@@ -395,9 +395,10 @@ the current one and its folder (`data/LogFiles.kt`).
     **1 s a box** on the emulator. Up to eight crops with the same patch grid
     run as one batch, so the decode is one call per token rather than one per
     crop; mixed grids stay sequential. The tokenizer and position table are
-    the bundled `assets/models/hayai_tokenizer.json` and `pos_embedding.npy`
-    (the upstream `tokenizer.json` answers EntryNotFound); the two graphs are
-    index entries with their own `repo`. `OcrText` holds the first-token rule:
+    bundled (`assets/models/hayai_tokenizer.json`, `pos_embedding.npy`), not
+    downloaded; the two graphs are mirrored in `finnuen/lemon-mtl-models` with
+    the same SHA-256, so every weight downloads from the shared base. `OcrText`
+    holds the first-token rule:
     the prefill's logits are the first text token, and appending only the
     decode output dropped one or two characters from every line. Dropped from
     the choices in 1.44 and removed from the code in 1.60; restored as a
@@ -2437,5 +2438,6 @@ composited over it, so two runs are a diff.
   tokenizer and position assets) as `hayai-v27`. About 1 s a text box on the
   emulator,
   and the decode is serial, so it is the slowest reader; CharSpot stays the
-  default. The graphs live in `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`
-  rather than our mirror, so an upstream change is a change in the app's index.
+  default. The graphs are mirrored in `finnuen/lemon-mtl-models` with the same
+  SHA-256; `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx` is the source, so
+  an upstream change means a re-upload and a new hash.

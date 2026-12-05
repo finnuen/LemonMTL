@@ -39,7 +39,8 @@ and later removed is simply not here. The commit history has the detail.
   written into the stored mask, so filling a page twice does not compound it.
 - **Hayai OCR is back** - the v2.7 INT4 prefill + INT8 decode reader is
   selectable again at 191 MB, about a second a text box: it batches boxes
-  whose crops are alike and decodes with its own tokenizer.
+  whose crops are alike and decodes with its own tokenizer. Both graphs are
+  mirrored in `finnuen/lemon-mtl-models`, so every weight comes from one place.
 - **Masking is its own stage** - detection always builds the detector's own
   mask; the run sheet's stage 2 rebuilds it with the comic text mask, which
   marks just the letters at about a second a box, or keeps the detector's
