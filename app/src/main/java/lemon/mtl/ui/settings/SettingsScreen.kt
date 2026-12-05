@@ -805,6 +805,7 @@ fun SettingsScreen(
                         AboutLine(
                             "Pipeline",
                             "Detection: ${StageModels.detector(settings.detectorModel).name} · " +
+                                "Bubble: ${StageModels.bubble(settings.bubbleModel).name} · " +
                                 "Masking: ${StageModels.masker(settings.maskModel).name} · " +
                                 "OCR: ${StageModels.ocr(settings.ocrModel).name} · " +
                                 "Inpainting: ${StageModels.inpaint(settings.inpaintModel).name}",
