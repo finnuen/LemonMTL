@@ -346,16 +346,10 @@ fun EditorCanvas(
                     }
 
                     else -> {
-                        val ink = Color(brushColor)
-                        // A white brush on white paper draws a trail nothing can
-                        // see. A dark under-stroke a little wider than the fill
-                        // leaves a hairline edge once the fill covers its inside -
-                        // stroking each oval on top would show the beads of the
-                        // overlapping round rects instead.
-                        if (ink.luminance() > 0.8f) {
-                            drawPath(strokePath, Color.Black.copy(alpha = 0.35f), style = Stroke(3f))
-                        }
-                        drawPath(strokePath, ink)
+                        // The stroke is the brush colour and nothing else: an
+                        // under-stroke in a contrasting colour left a hairline
+                        // around a light brush, which read as a drawn outline.
+                        drawPath(strokePath, Color(brushColor))
                     }
                 }
             }

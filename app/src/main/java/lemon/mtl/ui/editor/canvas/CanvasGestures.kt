@@ -485,17 +485,33 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         }
                     }
                     Mode.BLOCK -> {
-                        // The Text tool's own box: the tap that pairs with its
-                        // creation opens its editor, which is how typing
-                        // starts without switching to Select.
+                        // A single tap on a box under the Text tool opens
+                        // nothing; a double tap opens its editor, so an
+                        // existing box can be typed into without switching to
+                        // Select. The tap that pairs with the box the tool
+                        // just created also opens it, so create-then-type
+                        // stays one extra tap.
                         val id = layerId
-                        if (id != null &&
-                            moved < TAP_SLOP_DP.dp.toPx() &&
-                            id == host.selectedTexts.singleOrNull() &&
-                            SystemClock.uptimeMillis() - host.lastTextTapAt in 1..DOUBLE_TAP_MS
-                        ) {
-                            host.lastTextTapAt = 0L
-                            host.onEditText(id)
+                        if (id != null && moved < TAP_SLOP_DP.dp.toPx()) {
+                            val now = SystemClock.uptimeMillis()
+                            val justMade = id == host.selectedTexts.singleOrNull() &&
+                                now - host.lastTextTapAt in 1..DOUBLE_TAP_MS
+                            val paired = host.lastTapLayer == id &&
+                                now - host.lastTapAt in 1..DOUBLE_TAP_MS
+                            if (justMade || paired) {
+                                host.lastTextTapAt = 0L
+                                host.lastTapAt = 0L
+                                host.lastTapLayer = null
+                                // The editor belongs to the selection: without
+                                // this the card closes itself on the next
+                                // composition, because EditorScreen ends an
+                                // edit whose box is not selected.
+                                if (id !in host.selectedTexts) host.onSelect(id, false)
+                                host.onEditText(id)
+                            } else {
+                                host.lastTapAt = now
+                                host.lastTapLayer = id
+                            }
                         }
                     }
                     Mode.PICK -> host.sample(viewport.toPage(last))?.let(host.onPickColor)

@@ -1056,9 +1056,10 @@ the current one and its folder (`data/LogFiles.kt`).
   **Every move adds a dab.** The old rule waited for a third of the brush
   radius, so a short drag painted nothing until the finger had gone far enough;
   the only check left skips a point that repeats the last centre exactly.
-  A light brush gets a hairline dark edge while the finger is down
-  (`ink.luminance() > 0.8`): a white brush on white paper otherwise draws a
-  trail nothing can see, and the fill only shows up on release.
+  The live stroke is the brush colour and nothing else: a contrasting
+  under-stroke was tried for light brushes and removed at the user's request,
+  because its hairline read as an outline around the trail. A white brush on
+  white paper is therefore invisible until the release writes it.
 - **Viewport rule.** `CanvasViewport.constrain()` centres the page when it is
   smaller than the view; when it is larger, the page may be dragged until an
   edge reaches the middle of the view (offset range `[half - size, half]`), not
@@ -2209,9 +2210,11 @@ the current one and its folder (`data/LogFiles.kt`).
   `Selection.hitTest` (`HIT_SLOP_DP`), and a hit starts `Mode.BLOCK` instead of
   a draft: no box is created over another, and a drag from there pans the
   canvas. The release point is tested the same way for a tap, so a tap that
-  slides onto a box creates nothing either. The one tap that still does
-  something is the pair with the box the tool just made: it opens its editor.
-  Do not drop that path when tightening the rule, or the Text tool can create
+  slides onto a box creates nothing either. In `Mode.BLOCK` a **double tap**
+  on the box opens its editor (`lastTapAt` / `lastTapLayer`), and the tap that
+  pairs with the box the tool just made still opens it too (`lastTextTapAt`),
+  so typing into an existing box or a new one never needs a tool switch.
+  Do not drop those paths when tightening the rule, or the Text tool can make
   a box but never start typing in it.
 
 ## Recipes
