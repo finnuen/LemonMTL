@@ -21,7 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.domain.pluralize
@@ -87,8 +90,21 @@ internal fun ArchivedDialog(
                                 overflow = TextOverflow.MiddleEllipsis,
                             )
                             Text(
-                                "${pluralize(entry.pages, "page")}, " +
-                                    "archived ${date.format(Date(entry.archivedAt))}",
+                                buildAnnotatedString {
+                                    append(
+                                        "${pluralize(entry.pages, "page")}, " +
+                                            "archived ${date.format(Date(entry.archivedAt))}",
+                                    )
+                                    // The project list writes the mark this way
+                                    // in the palette's primary; one paragraph
+                                    // keeps it wrapping with the rest of the
+                                    // line instead of being pushed off the edge.
+                                    if (entry.translated) {
+                                        withStyle(SpanStyle(color = colors.primary)) {
+                                            append(" · Translated")
+                                        }
+                                    }
+                                },
                                 style = LemonType.tiny,
                                 color = colors.mutedForeground,
                             )

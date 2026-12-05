@@ -685,9 +685,16 @@ class ProjectRepository(private val context: Context) {
 
     /**
      * A finished project moved out of Projects, with its name and when it went.
-     * [folder] is the folder inside `Archived/`.
+     * [folder] is the folder inside `Archived/`; [translated] is the project's
+     * own mark, so the dialog can show it the way the list does.
      */
-    data class Archived(val folder: File, val name: String, val archivedAt: Long, val pages: Int)
+    data class Archived(
+        val folder: File,
+        val name: String,
+        val archivedAt: Long,
+        val pages: Int,
+        val translated: Boolean = false,
+    )
 
     /** Where finished projects wait, beside Projects in the app's tree. */
     fun archivedRoot(): File = File(storageRoot(), ARCHIVED).apply { mkdirs() }
@@ -733,7 +740,7 @@ class ProjectRepository(private val context: Context) {
         ?.filter { it.isDirectory }
         ?.mapNotNull { dir ->
             val project = read(dir) ?: return@mapNotNull null
-            Archived(dir, project.name, deletedAtOf(dir), project.pages.size)
+            Archived(dir, project.name, deletedAtOf(dir), project.pages.size, project.translated)
         }
         ?.sortedByDescending { it.archivedAt }
         ?: emptyList()

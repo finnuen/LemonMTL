@@ -550,7 +550,8 @@ the current one and its folder (`data/LogFiles.kt`).
   has *Archive* above *Translated*; the folder moves to `Lemon MTL/Archived`
   without being deleted, and *Archived…* beside *New project* restores it or
   deletes it for good. `archive()` shares the `deleting` late-save guard with
-  trash; `archived()` reads the entries and their page counts, and
+  trash; `archived()` reads the entries, their page counts and the
+  `translated` mark, and
   `restoreArchived()` puts one back under `Projects/` with a unique name.
   **A deleted project must not come back through a late save.** A run
   cancelled a moment before `delete()` may still deliver a page save; if
@@ -580,7 +581,10 @@ the current one and its folder (`data/LogFiles.kt`).
   *Set as not translated*. `ProjectRepository.setTranslated` re-reads the scene
   under the same lock as `touch`, so the mark cannot overwrite a page a run is
   saving; it changes no page. The row appends ` · Translated` after the target
-  language, in the palette's primary colour. The project name uses
+  language, in the palette's primary colour. The Archived window shows the same
+  mark after its page count and date, as one annotated string so it wraps with
+  the line instead of being clipped by the Restore button. The project name
+  uses
   `TextOverflow.MiddleEllipsis` (Compose 1.9) so the end of a long title stays
   visible: `Backwater Du…Me chapter 10`.
 - **Instructions are files, one per profile.** The translation guidance lives in
