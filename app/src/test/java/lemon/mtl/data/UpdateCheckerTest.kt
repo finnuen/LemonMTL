@@ -1,10 +1,47 @@
 package lemon.mtl.data
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class UpdateCheckerTest {
+
+    @Test
+    fun `the release body and APK come from the API reply`() {
+        val json = """
+            {
+              "tag_name": "1.151",
+              "body": "- **A change**\n  The details.",
+              "html_url": "https://github.com/finnuen/LemonMTL/releases/tag/1.151",
+              "assets": [
+                {
+                  "name": "LemonMTL.apk",
+                  "browser_download_url": "https://github.com/finnuen/LemonMTL/releases/download/1.151/LemonMTL.apk"
+                }
+              ]
+            }
+        """.trimIndent()
+        val release = UpdateChecker.parseRelease(json, "1.151")
+        assertEquals("1.151", release.latest)
+        assertEquals("https://github.com/finnuen/LemonMTL/releases/tag/1.151", release.downloadUrl)
+        assertEquals("- **A change**\n  The details.", release.notes)
+        assertEquals(
+            "https://github.com/finnuen/LemonMTL/releases/download/1.151/LemonMTL.apk",
+            release.assetUrl,
+        )
+    }
+
+    @Test
+    fun `a reply without an asset falls back to the latest download`() {
+        val release = UpdateChecker.parseRelease(
+            """{"tag_name":"v1.151","body":"","html_url":"","assets":[]}""",
+            "1.151",
+        )
+        assertEquals("1.151", release.latest)
+        assertEquals(UpdateChecker.DOWNLOAD_URL, release.downloadUrl)
+        assertEquals(UpdateChecker.APK_URL, release.assetUrl)
+    }
 
     @Test
     fun `newer numeric version wins`() {

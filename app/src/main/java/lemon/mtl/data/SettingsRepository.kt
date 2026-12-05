@@ -257,6 +257,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean("send_page_image", false)
         set(value) = prefs.edit().putBoolean("send_page_image", value).apply()
 
+    /** The release the user told the app to stop offering; empty by default. */
+    var ignoredUpdate: String
+        get() = prefs.getString("ignored_update", "") ?: ""
+        set(value) = prefs.edit().putString("ignored_update", value).apply()
+
     /** Draw an untranslated box's source text on the canvas and in exports. */
     var showSourceIfEmpty: Boolean
         get() = prefs.getBoolean("show_source_if_empty", false)

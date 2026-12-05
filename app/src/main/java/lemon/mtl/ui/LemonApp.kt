@@ -307,31 +307,19 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
             )
         }
         update.available?.let { available ->
-            AlertDialog(
-                onDismissRequest = vm::dismissUpdate,
-                title = { Text("Update available", style = LemonType.heading) },
-                text = {
-                    Text(
-                        "Version ${available.latest} is available — this is ${BuildConfig.VERSION_NAME}.",
-                        style = LemonType.body,
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(available.downloadUrl)),
-                            )
-                        }
-                        vm.dismissUpdate()
-                    }) { Text("Open download page", color = colors.primary) }
-                },
-                dismissButton = {
-                    TextButton(onClick = vm::dismissUpdate) {
-                        Text("Later", color = colors.mutedForeground)
+            UpdatePrompt(
+                update = update,
+                currentVersion = BuildConfig.VERSION_NAME,
+                onIgnore = vm::ignoreUpdate,
+                onOpenPage = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(available.downloadUrl)),
+                        )
                     }
                 },
-                containerColor = colors.popover,
+                onInstall = vm::downloadAndInstallUpdate,
+                onLater = vm::dismissUpdate,
             )
         }
         if (state.modelPrompt) {

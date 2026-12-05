@@ -40,7 +40,9 @@ import lemon.mtl.data.SavedPlan
 import lemon.mtl.data.SavedRun
 import lemon.mtl.data.SettingsRepository
 import lemon.mtl.data.StrokePainter
+import lemon.mtl.data.ApkInstaller
 import lemon.mtl.data.UpdateChecker
+import lemon.mtl.data.UpdateDownloader
 import lemon.mtl.data.UpdateResult
 import lemon.mtl.data.UpdateState
 import lemon.mtl.domain.FontSteps
@@ -133,6 +135,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _update = MutableStateFlow(UpdateState())
     val update: StateFlow<UpdateState> = _update.asStateFlow()
+    /** One update download/install at a time. */
+    private var updateInstallJob: Job? = null
 
     private var saveJob: Job? = null
     /** The newest history-folder write, so a background stop can wait for it. */
@@ -3968,15 +3972,74 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 UpdateChecker.check(BuildConfig.VERSION_NAME)
             }
             _update.value = when (result) {
-                is UpdateResult.Available -> UpdateState(available = result)
+                is UpdateResult.Available -> {
+                    // An ignored release stays quiet on launch. The About button
+                    // is an explicit question, so a manual check still shows it.
+                    if (!manual && settings.ignoredUpdate == result.latest) {
+                        UpdateState()
+                    } else {
+                        UpdateState(available = result)
+                    }
+                }
                 UpdateResult.Current -> UpdateState(status = if (manual) "Up to date." else null)
                 UpdateResult.Failed -> UpdateState(status = if (manual) "Could not check." else null)
             }
         }
     }
 
+    /** "Ignore this update": this tag stays quiet until a newer one is out. */
+    fun ignoreUpdate() {
+        val latest = _update.value.available?.latest ?: return
+        settings.ignoredUpdate = latest
+        _update.value = _update.value.copy(available = null, downloadProgress = null, notice = null)
+    }
+
+    /** "Remind me later": this launch only; the next launch asks again. */
     fun dismissUpdate() {
-        _update.value = _update.value.copy(available = null)
+        _update.value = _update.value.copy(available = null, downloadProgress = null, notice = null)
+    }
+
+    /**
+     * Downloads the release APK, then opens Android's package installer.
+     *
+     * The installer is the user's confirmation step; the app never replaces
+     * itself quietly. "Install unknown apps" has to be allowed for Lemon MTL
+     * first, so that check opens the system page and says why.
+     */
+    fun downloadAndInstallUpdate() {
+        val available = _update.value.available ?: return
+        if (updateInstallJob?.isActive == true) return
+        val app = getApplication<Application>()
+        if (!ApkInstaller.canInstall(app)) {
+            _update.value = _update.value.copy(
+                notice = "Allow Lemon MTL to install apps, then tap Download and install now again.",
+            )
+            ApkInstaller.openInstallPermission(app)
+            return
+        }
+        updateInstallJob = viewModelScope.launch {
+            _update.value = _update.value.copy(downloadProgress = 0f, notice = null)
+            val file = runCatching {
+                withContext(Dispatchers.IO) {
+                    UpdateDownloader.download(
+                        app,
+                        available.assetUrl.ifBlank { UpdateChecker.APK_URL },
+                    ) { fraction ->
+                        _update.update { it.copy(downloadProgress = fraction) }
+                    }
+                }
+            }.getOrElse { error ->
+                _update.value = _update.value.copy(
+                    downloadProgress = null,
+                    notice = "Download failed: ${error.message ?: "check the connection"}",
+                )
+                return@launch
+            }
+            _update.value = _update.value.copy(downloadProgress = null)
+            if (!ApkInstaller.install(app, file)) {
+                _update.value = _update.value.copy(notice = "No app could open the installer.")
+            }
+        }
     }
 
     // ---- settings ---------------------------------------------------------

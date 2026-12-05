@@ -8,4 +8,5 @@
 <paths>
     <external-path name="public_logs" path="Lemon MTL/logs/" />
     <files-path name="private_logs" path="logs/" />
+    <cache-path name="updates" path="updates/" />
 </paths>

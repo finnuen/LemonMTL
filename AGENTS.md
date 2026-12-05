@@ -2033,17 +2033,32 @@ the current one and its folder (`data/LogFiles.kt`).
   the debounced save and the foreground-service start are wrapped: a failure
   becomes a banner (or a log line for the service) rather than an uncaught
   exception on a coroutine.
-- **Update check.** `data/UpdateChecker.kt` asks
+- **Update check and the update window.** `data/UpdateChecker.kt` asks
   `github.com/finnuen/LemonMTL/releases/latest` with redirects disabled, reads
-  the tag from `Location` and compares the numbers. `LemonViewModel` runs it
-  once at startup; `Settings → About → Check for update` runs it on demand. Only
-  a newer tag is surfaced — a dialog naming both versions with a button to the
-  release page. A failure is silent on launch; a manual check reports "Could not
-  check." or "Up to date." inline. `releases/latest` skips drafts and
-  prereleases, and a repository with no releases redirects to `/releases`, which
-  counts as current. It sends no version, identifier or usage ping. A redirect
-  that is neither `/releases` nor `/releases/tag/…` (a login wall, a 404) is a
-  failure, not "up to date".
+  the tag from `Location` and compares the numbers. When a newer tag exists it
+  makes one more request to the release API for the `body`, `html_url` and the
+  `LemonMTL.apk` asset; if that second request fails, the update is still shown
+  with the release page and the latest-download URL. `LemonViewModel` runs the
+  check once at startup; *Settings → About → Check for update* runs it on
+  demand. The answer is `ui/UpdatePrompt.kt`: the release note's bullet
+  headlines only, in a tall scroll, then four full-width actions. **Ignore this
+  update** stores `ignored_update` (`SettingsRepository`) with that tag, so the
+  next launch stays quiet until a newer release exists; a manual check still
+  shows it. **Remind me later** closes the window for this launch only.
+  **Download on GitHub** opens the release page. **Download and install now**
+  fetches the APK into `cacheDir/updates` (`UpdateDownloader`, progress in the
+  window), then hands it to Android's installer through the FileProvider's
+  `cache-path "updates"` (`ApkInstaller`). `REQUEST_INSTALL_PACKAGES` is
+  declared; when the per-app unknown-sources toggle is off, the system page is
+  opened and the window says why. The installer is the confirmation step — the
+  app never replaces itself quietly — and a release-signed APK only installs
+  over a release build, so a debug build sees the installer's signature error.
+  A failure is silent on launch; a manual check reports "Could not check." or
+  "Up to date." inline. `releases/latest` skips drafts and prereleases, and a
+  repository with no releases redirects to `/releases`, which counts as current.
+  It sends no version, identifier or usage ping. A redirect that is neither
+  `/releases` nor `/releases/tag/…` (a login wall, a 404) is a failure, not
+  "up to date".
 - **The run log is written by one writer.** `persistRuns` hands a snapshot to a
   conflated channel; one coroutine writes them in order, so an older checkpoint
   can never land after a newer one, and `RunLog.write` writes a temp file and

@@ -433,6 +433,14 @@ and later removed is simply not here. The commit history has the detail.
   is working, and lets it sleep once the work ends. Off by default; turn it on
   for a bulk project, a long chapter, or a run left overnight.
 
+## App
+
+- **Updates install from inside the app** - a newer release opens a tall window
+  with its change list and four full-width actions: *Ignore this update* keeps
+  that version quiet until the next release, *Remind me later* closes it for this
+  launch, *Download on GitHub* opens the release page, and *Download and install
+  now* downloads the APK and opens Android's installer.
+
 ## Look
 
 - **Five palettes, ocean by default** - and the light canvas is a tint of the

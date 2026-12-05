@@ -1,0 +1,207 @@
+package lemon.mtl.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
+
+/**
+ * A release note, rendered from the Markdown GitHub stores.
+ *
+ * The notes use a small subset: a bold headline per bullet with the explanation
+ * under it, `code`, *italics* and links. Blocks are separated rather than
+ * joining every line, so the headline and its explanation keep the shape the
+ * release writes them in; without this the scroll would be one wall of text.
+ */
+internal sealed interface MarkdownBlock {
+    data class Heading(val text: String) : MarkdownBlock
+    data class Bullet(val headline: String, val body: String? = null) : MarkdownBlock
+    data class Paragraph(val text: String) : MarkdownBlock
+}
+
+/** Splits the note into headings, bullets and paragraphs; a JVM test's entry. */
+internal fun markdownBlocks(markdown: String): List<MarkdownBlock> {
+    val blocks = ArrayList<MarkdownBlock>()
+    val paragraph = StringBuilder()
+
+    fun flush() {
+        if (paragraph.isNotEmpty()) {
+            blocks += MarkdownBlock.Paragraph(paragraph.toString())
+            paragraph.clear()
+        }
+    }
+
+    for (raw in markdown.lines()) {
+        val line = raw.trimEnd()
+        when {
+            line.isBlank() -> flush()
+
+            line.startsWith("#") -> {
+                flush()
+                blocks += MarkdownBlock.Heading(line.trimStart('#').trim())
+            }
+
+            line.startsWith("- ") || line.startsWith("* ") -> {
+                flush()
+                blocks += MarkdownBlock.Bullet(line.substring(2).trim())
+            }
+
+            line.startsWith("> ") -> {
+                flush()
+                blocks += MarkdownBlock.Paragraph(line.substring(2).trim())
+            }
+
+            raw.startsWith("  ") && blocks.lastOrNull() is MarkdownBlock.Bullet -> {
+                val last = blocks.last() as MarkdownBlock.Bullet
+                val body = if (last.body == null) line.trim() else "${last.body} ${line.trim()}"
+                blocks[blocks.lastIndex] = last.copy(body = body)
+            }
+
+            else -> {
+                if (paragraph.isNotEmpty()) paragraph.append(' ')
+                paragraph.append(line.trim())
+            }
+        }
+    }
+    flush()
+    return blocks
+}
+
+@Composable
+fun MarkdownText(
+    markdown: String,
+    modifier: Modifier = Modifier,
+    /** Only the bullet headlines, for the update window's change list. */
+    titlesOnly: Boolean = false,
+) {
+    val colors = LocalLemon.current
+    val blocks = remember(markdown) { markdownBlocks(markdown) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (block in blocks) {
+            if (titlesOnly && block !is MarkdownBlock.Bullet) continue
+            when (block) {
+                is MarkdownBlock.Heading -> Text(
+                    inline(block.text),
+                    style = LemonType.label,
+                    color = colors.foreground,
+                )
+
+                is MarkdownBlock.Bullet -> Row(verticalAlignment = Alignment.Top) {
+                    Text(
+                        "•",
+                        style = LemonType.small,
+                        color = colors.mutedForeground,
+                        modifier = Modifier.width(14.dp),
+                    )
+                    Column {
+                        Text(
+                            inline(block.headline),
+                            style = LemonType.small,
+                            color = colors.foreground,
+                        )
+                        if (!titlesOnly) {
+                            block.body?.let {
+                                Text(
+                                    inline(it),
+                                    style = LemonType.small,
+                                    color = colors.mutedForeground,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is MarkdownBlock.Paragraph -> Text(
+                    inline(block.text),
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
+                )
+            }
+        }
+    }
+}
+
+/** Bold, italics, `code` and links inside one line. */
+@Composable
+private fun inline(text: String): AnnotatedString {
+    val colors = LocalLemon.current
+    return remember(text, colors.primary) {
+        buildAnnotatedString {
+            var index = 0
+            while (index < text.length) {
+                when {
+                    text.startsWith("**", index) -> {
+                        val end = text.indexOf("**", index + 2)
+                        if (end > index) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                                append(text.substring(index + 2, end))
+                            }
+                            index = end + 2
+                        } else {
+                            append(text[index++])
+                        }
+                    }
+
+                    text[index] == '[' -> {
+                        val close = text.indexOf(']', index)
+                        val open = if (close > index) text.indexOf('(', close) else -1
+                        val end = if (open > close) text.indexOf(')', open) else -1
+                        if (close > index && end > open) {
+                            val label = text.substring(index + 1, close)
+                            val url = text.substring(open + 1, end)
+                            withLink(LinkAnnotation.Url(url)) {
+                                withStyle(SpanStyle(color = colors.primary)) { append(label) }
+                            }
+                            index = end + 1
+                        } else {
+                            append(text[index++])
+                        }
+                    }
+
+                    text[index] == '`' -> {
+                        val end = text.indexOf('`', index + 1)
+                        if (end > index) {
+                            withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) {
+                                append(text.substring(index + 1, end))
+                            }
+                            index = end + 1
+                        } else {
+                            append(text[index++])
+                        }
+                    }
+
+                    text[index] == '*' -> {
+                        val end = text.indexOf('*', index + 1)
+                        if (end > index) {
+                            withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                                append(text.substring(index + 1, end))
+                            }
+                            index = end + 1
+                        } else {
+                            append(text[index++])
+                        }
+                    }
+
+                    else -> append(text[index++])
+                }
+            }
+        }
+    }
+}
