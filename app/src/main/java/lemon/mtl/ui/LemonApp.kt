@@ -264,29 +264,21 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                 }
             }
         }
-        if (state.backgroundRun) {
+        if (state.readOnlyPrompt) {
             AlertDialog(
-                // Not dismissible: a run is writing this project's pages, so
-                // the editor must not open underneath it.
-                onDismissRequest = {},
-                title = { Text("Still processing", style = LemonType.heading) },
+                onDismissRequest = vm::dismissReadOnlyPrompt,
+                title = { Text("Read-only project", style = LemonType.heading) },
                 text = {
                     Text(
-                        (state.backgroundRunLabel.ifBlank { "The run you started" }) +
-                            " is still going after the app was closed. It keeps working until it " +
-                            "finishes; the notification shows its progress. Stop it here only if you " +
-                            "do not need the pages it has not reached yet.",
+                        "This project is still being processed in the background. Editing is " +
+                            "disabled until the run finishes; stop the run from the banner if you " +
+                            "need it now. Other projects stay editable.",
                         style = LemonType.body,
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = vm::stopBackgroundRun) {
-                        Text("Stop run", color = colors.destructive)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { vm.shutdown(onQuit) }) {
-                        Text("Close Lemon MTL", color = colors.mutedForeground)
+                    TextButton(onClick = vm::dismissReadOnlyPrompt) {
+                        Text("OK", color = colors.primary)
                     }
                 },
                 containerColor = colors.popover,

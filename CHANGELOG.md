@@ -393,10 +393,11 @@ and later removed is simply not here. The commit history has the detail.
   file, ten kept.
 - **A swipe from Recents no longer cancels the run** - the run and its log
   writer live outside the activity, so the service stays up and the chapter
-  finishes while the app is gone. Reopening it while the run works shows a
-  *Still processing* dialog (Stop run, or Close Lemon MTL); the notification is
-  the progress. Close still pauses and closes: the log stays and the next launch
-  offers Resume.
+  finishes while the app is gone. Reopening it keeps the list usable: the
+  projects the run is writing open read-only with a banner and *Stop run*, an
+  edit attempt explains it, and other projects stay editable. The notification
+  is the progress. Close still pauses and closes: the log stays and the next
+  launch offers Resume.
 - **A background run is throttled less** - the pipeline's CPU pool runs at
   display priority, a high-performance Wi-Fi lock keeps the radio awake with the
   screen off, and Settings → About → Processing offers the battery-optimisation

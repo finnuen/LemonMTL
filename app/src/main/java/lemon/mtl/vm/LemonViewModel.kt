@@ -191,15 +191,36 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         runLogWriter = BackgroundRuns.launch(Dispatchers.IO) {
             for (runs in runLogWrites) RunLog.write(projects.storageRoot(), runs)
         }
-        // A run left behind by a swiped task is finishing in this process. The
-        // root shows the finishing screen until its watcher says it is done;
-        // nothing here may open that project and edit it underneath the run.
+        // A run left behind by a swiped task is still writing its projects. The
+        // reopened app may be used normally, but those projects open read-only
+        // until the run finishes; this view model has no session to attach to.
         if (BackgroundRuns.keepAlive) {
-            _state.value = _state.value.copy(backgroundRun = true, backgroundRunLabel = BackgroundRuns.label)
+            _state.value = _state.value.copy(
+                backgroundRun = true,
+                backgroundRunLabel = BackgroundRuns.label,
+                readOnlyProjects = BackgroundRuns.projectIds(),
+            )
         }
         BackgroundRuns.watch(runWatch) {
             viewModelScope.launch {
-                _state.update { it.copy(backgroundRun = false, backgroundRunLabel = "") }
+                val finishedReadOnly = _state.value.readOnlyProjects
+                _state.update {
+                    it.copy(
+                        backgroundRun = false,
+                        backgroundRunLabel = "",
+                        readOnlyProjects = emptySet(),
+                        readOnlyPrompt = false,
+                    )
+                }
+                reloadFinishedReadOnly(finishedReadOnly)
+                // The pre-run undo stack is not the run's history: restoring
+                // it after the run would let Undo overwrite the pages the run
+                // just wrote. Drop it for every project the run touched.
+                if (finishedReadOnly.isNotEmpty()) {
+                    withContext(Dispatchers.IO) {
+                        for (id in finishedReadOnly) runCatching { historyStore.clear(id) }
+                    }
+                }
                 withContext(Dispatchers.IO) {
                     // The last run-log write is queued behind the conflated
                     // channel; give it a moment, or a finished run comes back
@@ -415,6 +436,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 skipped++
                                 continue
                             }
+                            if (blockReadOnly(target.id)) {
+                                skipped++
+                                continue
+                            }
                             val outcome = imports.importCsv(target, uri)
                             if (outcome == null) {
                                 skipped++
@@ -523,23 +548,92 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun fileSafeName(name: String): String =
         name.trim().map { if (it in "<>:\"/\\|?*") '_' else it }.joinToString("").ifBlank { "Lemon MTL" }
 
+    /**
+     * Replaces the open scene after a background run finished. The snapshot
+     * held in memory predates the run's page writes, so keeping it would let a
+     * later save overwrite them; the undo stack is stale for the same reason.
+     */
+    private suspend fun reloadFinishedReadOnly(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val open = _state.value.project ?: return
+        if (open.id !in ids) return
+        // A save scheduled before the run finished would carry the stale scene,
+        // and the read-only flag is already cleared here.
+        saveJob?.cancel()
+        saveJob = null
+        val current = withContext(Dispatchers.IO) { projects.read(open.id) } ?: return
+        history.clear()
+        historyDirty = false
+        sessionHistory.remove(open.id)
+        _state.update { state ->
+            if (state.project?.id != open.id) return@update state
+            val pageIds = current.pages.mapTo(HashSet()) { it.id }
+            val textIds = current.pages.flatMapTo(HashSet()) { page -> page.text.map { it.id } }
+            state.copy(
+                project = current,
+                activePageId = state.activePageId?.takeIf { it in pageIds }
+                    ?: current.pages.firstOrNull()?.id,
+                selectedPages = state.selectedPages.filterTo(HashSet()) { it in pageIds },
+                selectedTexts = state.selectedTexts.filterTo(HashSet()) { it in textIds },
+                sizeEditing = false,
+            )
+        }
+        syncHistory()
+        ensurePageFonts(current)
+    }
+
+    /** True when [projectId] belongs to a run still writing it. */
+    private fun isReadOnly(projectId: String?): Boolean =
+        projectId != null && projectId in _state.value.readOnlyProjects
+
+    /**
+     * Refuses an edit to a read-only project and asks for the warning. Returns
+     * true when it did (the caller must stop).
+     */
+    private fun blockReadOnly(vararg projectIds: String?): Boolean {
+        val hit = projectIds.any { it != null && it in _state.value.readOnlyProjects }
+        if (hit) _state.update { it.copy(readOnlyPrompt = true) }
+        return hit
+    }
+
+    /** A UI-level edit entry point (the inline editor) asks the same guard. */
+    fun warnReadOnlyEdit() {
+        _state.value.project?.id?.let(::warnReadOnly)
+    }
+
+    /** A UI-level action on a list row asks the guard without opening it. */
+    fun warnReadOnly(projectId: String) {
+        if (isReadOnly(projectId)) _state.update { it.copy(readOnlyPrompt = true) }
+    }
+
+    fun dismissReadOnlyPrompt() {
+        if (_state.value.readOnlyPrompt) _state.update { it.copy(readOnlyPrompt = false) }
+    }
+
     fun openProject(project: Project) {
         // Opening another project straight from one (not through the list)
         // must not lose the one that was on screen. Opening the one already
         // there is a no-op, not a reason to clear its stacks.
         _state.value.project?.let { open ->
             if (open.id == project.id) return
-            keepSessionHistory(open)
+            // A read-only project's stack belongs to the background run; do
+            // not keep a stale copy for a later reopen.
+            if (!isReadOnly(open.id)) keepSessionHistory(open)
         }
-        // The list row was built before this open; stamp the stored scene
-        // first, then hold the stamped copy so a quick return to the list sorts
-        // it to the top. touch() only replaces the timestamp, never the pages.
+        // A background run owns this project's scene: opening it is a read,
+        // and stamping `lastUsedAt` would be a write into the file it saves.
+        val readOnlyOpen = isReadOnly(project.id)
         val openedAt = System.currentTimeMillis()
         val opened = project.copy(lastUsedAt = openedAt)
-        runCatching { projects.touch(project.id, openedAt) }
-            .onFailure { PipelineLog.line("project: could not record last use of ${project.name}: ${it.message}") }
+        if (!readOnlyOpen) {
+            runCatching { projects.touch(project.id, openedAt) }
+                .onFailure {
+                    PipelineLog.line("project: could not record last use of ${project.name}: ${it.message}")
+                }
+        }
         history.clear()
         historyDirty = false
+        if (readOnlyOpen) sessionHistory.remove(opened.id)
         // A run for this project may still be writing pages and overlays. The
         // project object from the list is a snapshot from before those writes;
         // do not sweep with it (that deleted the live run's new overlays).
@@ -547,7 +641,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             sessions.any { session ->
                 !session.stopped && session.plans.any { it.projectId == opened.id }
             }
-        }
+        } || (BackgroundRuns.keepAlive && opened.id in BackgroundRuns.projectIds())
         _state.value = _state.value.copy(
             project = opened,
             activePageId = opened.pages.firstOrNull()?.id,
@@ -565,7 +659,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // redo. Leaving a project is not closing the app, and the session's
         // stack is newer than the folder, so the folder is not read for it.
         val kept = sessionHistory.remove(opened.id)
-        if (kept != null) {
+        if (readOnlyOpen) {
+            // A background run owns this project's pages; a pre-run undo stack
+            // would let Undo overwrite them, so none is restored.
+        } else if (kept != null) {
             history.restore(kept.snapshot.undo, kept.snapshot.redo)
             // If persistence is on, the folder may be a write behind (the
             // stack was kept in memory while the setting was off).
@@ -674,9 +771,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // returning to the list and opening the project again must not lose
         // undo/redo. The folder is written only with persistence on; with it
         // off, a full app close drops what memory holds (see [shutdown]).
-        _state.value.project?.let { project -> keepSessionHistory(project) }
-        if (_settings.value.persistHistory) {
-            saveHistory()
+        // A read-only project's stack is the run's to replace; keeping it would
+        // let a later reopen undo pages the run wrote.
+        val open = _state.value.project
+        if (!isReadOnly(open?.id)) {
+            open?.let { keepSessionHistory(it) }
+            if (_settings.value.persistHistory) {
+                saveHistory()
+            }
         }
         _state.value = _state.value.copy(project = null, activePageId = null, selectedPages = emptySet(), selectedTexts = emptySet(), sizeEditing = false)
         publishRuns()
@@ -697,6 +799,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // below would erase the pause record. Leave that log alone and let the
         // process kill end the run.
         val background = BackgroundRuns.keepAlive
+        // A deliberate close is a pause; the pre-run histories of the projects
+        // the detached run touched are stale, so drop them before the log is
+        // left for the next launch to resume.
+        val backgroundProjects = if (background) BackgroundRuns.projectIds() else emptySet()
         closing = true
         cancelled = true
         BackgroundRuns.abandon()
@@ -715,7 +821,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         exportActivityId = null
         ProcessingService.stop(getApplication())
         val pendingSave = saveJob
-        val project = _state.value.project
+        // A read-only project is the background run's; never write this
+        // process's pre-run snapshot over it on the way out.
+        val project = _state.value.project?.takeIf { !isReadOnly(it.id) }
         // The scope dies with the process, so the history is written here, in
         // the same blocking block as the project and the pause record.
         val pendingHistory = if (
@@ -767,6 +875,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         }
                 }
                 for (id in historyToDrop) runCatching { historyStore.clear(id) }
+                for (id in backgroundProjects) runCatching { historyStore.clear(id) }
                 writeInstructionsNow()
                 // The writer coroutine dies with the scope: write the pause
                 // record here, so the next launch resumes from the last page
@@ -784,6 +893,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteProject(project: Project) {
+        if (blockReadOnly(project.id)) return
         // Stop its run before the folder moves: a page in flight would
         // otherwise save into the folder being moved.
         sessionFor(project.id)?.let { stopRun(it.id) }
@@ -851,6 +961,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Moves a finished project out of the list into Archived. */
     fun archiveProject(project: Project) {
+        if (blockReadOnly(project.id)) return
         // Stop its run first: a page in flight would otherwise write into the
         // folder while it moves.
         sessionFor(project.id)?.let { stopRun(it.id) }
@@ -910,6 +1021,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun deleteProjects(ids: Set<String>) {
         if (ids.isEmpty()) return
+        if (blockReadOnly(*ids.toTypedArray())) return
         val chosen = _state.value.projects.filter { it.id in ids }
         if (chosen.isEmpty()) return
         viewModelScope.launch {
@@ -949,6 +1061,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun renameProject(projectId: String, name: String) {
         val clean = name.trim()
         if (clean.isEmpty()) return
+        if (blockReadOnly(projectId)) return
         viewModelScope.launch {
             val renamed = runCatching {
                 withContext(Dispatchers.IO) {
@@ -977,6 +1090,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * marked done before or after its last edit.
      */
     fun setProjectTranslated(projectId: String, name: String, translated: Boolean) {
+        if (blockReadOnly(projectId)) return
         viewModelScope.launch {
             val ok = runCatching {
                 withContext(Dispatchers.IO) { projects.setTranslated(projectId, translated) }
@@ -1001,6 +1115,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun importUris(uris: List<Uri>) {
         val project = _state.value.project ?: return
         if (uris.isEmpty()) return
+        if (blockReadOnly(project.id)) return
         // Pages and translations are written into the project the run is also
         // saving whole; an import in the middle of that can lose the run's page.
         if (pipelineBusy()) {
@@ -2070,6 +2185,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(selectedTexts = next)
             return
         }
+        // Selecting is a view action, but leaving a box normally crops it to
+        // its text, which is a write. The background run owns the pages, so a
+        // read-only project keeps the selection without the crop.
+        if (isReadOnly(project.id)) {
+            _state.value = _state.value.copy(selectedTexts = next)
+            return
+        }
         // Selection is part of the undo timeline: a tap on the canvas that
         // deselects is easy to do by accident, and undo should bring it back.
         record(HistoryEntry(project, before.toList()))
@@ -2713,6 +2835,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         val page = _state.value.page ?: return
         if (boxes.isEmpty()) return
+        if (blockReadOnly(project.id)) return
         viewModelScope.launch {
             val file = withContext(Dispatchers.IO) {
                 StrokePainter.paint(projects, project.id, page, boxes, erase, _settings.value.brushColor)
@@ -2780,6 +2903,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun runWith(requested: Set<Stage>) {
         val project = _state.value.project ?: return
+        if (blockReadOnly(project.id)) return
         if (_state.value.running) return
         if (importing) {
             _state.value = _state.value.copy(error = "Wait for the import to finish.")
@@ -2858,6 +2982,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "Tick at least one project first.")
             return
         }
+        if (blockReadOnly(*projectIds.toTypedArray())) return
         if (importing) {
             _state.value = _state.value.copy(error = "Wait for the import to finish.")
             return
@@ -3533,6 +3658,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         val page = _state.value.page ?: return
         if (boxes.isEmpty()) return
+        if (blockReadOnly(project.id)) return
         if (pipelineBusy()) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
@@ -3561,6 +3687,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun inpaintPage(page: Page) {
         val project = _state.value.project ?: return
+        if (blockReadOnly(project.id)) return
         if (pipelineBusy()) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
@@ -3629,6 +3756,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         includeHistory: Boolean = false,
     ) {
         val project = _state.value.project ?: return
+        if (blockReadOnly(project.id)) return
         if (pipelineBusy()) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
@@ -3718,6 +3846,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         includeHistory: Boolean = false,
     ) {
         if (projectIds.isEmpty()) return
+        if (blockReadOnly(*projectIds.toTypedArray())) return
         if (pipelineBusy()) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
@@ -4090,6 +4219,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun undo() {
         val project = _state.value.project ?: return
+        if (blockReadOnly(project.id)) return
         val current = HistoryEntry(project, _state.value.selectedTexts.toList())
         val previous = history.undo(current) ?: return
         historyDirty = true
@@ -4103,6 +4233,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun redo() {
         val project = _state.value.project ?: return
+        if (blockReadOnly(project.id)) return
         val current = HistoryEntry(project, _state.value.selectedTexts.toList())
         val next = history.redo(current) ?: return
         historyDirty = true
@@ -4136,6 +4267,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun mutateProject(transform: (Project) -> Project): Project? {
         val project = _state.value.project ?: return null
+        if (blockReadOnly(project.id)) return null
         record(HistoryEntry(project, _state.value.selectedTexts.toList()))
         val updated = transform(project)
         _state.value = _state.value.copy(project = updated)
@@ -4154,6 +4286,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun mutateActivePage(live: Boolean = false, transform: (Page) -> Page) {
         val pageId = _state.value.activePageId ?: return
         val project = _state.value.project ?: return
+        if (blockReadOnly(project.id)) return
         if (!live) record(HistoryEntry(project, _state.value.selectedTexts.toList()))
         val updated = project.copy(pages = project.pages.map { if (it.id == pageId) transform(it) else it })
         _state.value = _state.value.copy(project = updated, undoDepth = history.undoDepth, redoDepth = history.redoDepth)
@@ -4184,6 +4317,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Writes the scene; a failure is reported once instead of crashing. */
     private suspend fun writeProject(project: Project) {
+        // The background run owns the read-only project's scene. Saving our
+        // pre-run snapshot would overwrite the pages it has just written.
+        if (project.id in _state.value.readOnlyProjects) return
         withContext(Dispatchers.IO) {
             runCatching { projects.save(project) }.onFailure { error ->
                 PipelineLog.line("save ${project.name} failed: ${error.message}")
@@ -4337,6 +4473,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun saveHistory() {
         val project = _state.value.project ?: return
+        if (isReadOnly(project.id)) return
         if (!_settings.value.persistHistory) return
         if (!historyDirty) return
         historyDirty = false
@@ -4367,7 +4504,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         kotlinx.coroutines.runBlocking {
             kotlinx.coroutines.withTimeoutOrNull(2_000) { pendingHistory?.join() }
         }
-        val project = _state.value.project
+        val project = _state.value.project?.takeIf { !isReadOnly(it.id) }
         if (project != null) {
             runCatching { projects.save(project) }.onFailure { error ->
                 PipelineLog.line("save ${project.name} failed on stop: ${error.message}")
@@ -4454,7 +4591,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         BackgroundRuns.unwatch(runWatch)
         if (!keep) ProcessingService.stop(getApplication())
         settings.close()
-        _state.value.project?.let { runCatching { projects.save(it) } }
+        // A read-only project belongs to the background run; this view model's
+        // snapshot predates its page writes.
+        _state.value.project?.takeIf { !isReadOnly(it.id) }
+            ?.let { runCatching { projects.save(it) } }
         runCatching { writeInstructionsNow() }
         // The activity is finishing, so this is a full close: with persistence
         // off the stacks go, as on an explicit Close Lemon MTL; with it on, any

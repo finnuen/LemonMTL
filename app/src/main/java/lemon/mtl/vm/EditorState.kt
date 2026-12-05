@@ -35,6 +35,10 @@ data class UiState(
     val trash: List<ProjectRepository.Trashed> = emptyList(),
     /** Finished projects kept in Archived, newest first; see ArchivedDialog. */
     val archived: List<ProjectRepository.Archived> = emptyList(),
+    /** Projects a background run is writing; the editor is view-only for them. */
+    val readOnlyProjects: Set<String> = emptySet(),
+    /** An edit was attempted on a read-only project; show the warning. */
+    val readOnlyPrompt: Boolean = false,
     val project: Project? = null,
     val activePageId: String? = null,
     val selectedPages: Set<String> = emptySet(),

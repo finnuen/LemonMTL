@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -89,6 +90,9 @@ fun EditorScreen(
 ) {
     val colors = LocalLemon.current
     val context = LocalContext.current
+    // A background run is writing this project's pages; the editor is view-only
+    // until it finishes.
+    val readOnly = state.project?.id in state.readOnlyProjects
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
 
@@ -278,7 +282,9 @@ fun EditorScreen(
                 PageRailContent(
                     vm = vm,
                     state = state,
-                    onImport = pickPictures,
+                    onImport = {
+                        if (readOnly) vm.warnReadOnlyEdit() else pickPictures()
+                    },
                     onExport = {
                         coroutineScope.launch {
                             drawerState.close()
@@ -322,6 +328,26 @@ fun EditorScreen(
                 onProperties = { showProperties = true },
             )
 
+            if (readOnly) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(colors.primary.copy(alpha = 0.14f))
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Run in progress — this project is read-only until it finishes.",
+                        style = LemonType.tiny,
+                        color = colors.foreground,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = vm::stopBackgroundRun) {
+                        Text("Stop run", style = LemonType.tiny, color = colors.destructive)
+                    }
+                }
+            }
+
             RunBar(
                 scope = state.scope,
                 stages = state.stages,
@@ -338,7 +364,10 @@ fun EditorScreen(
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (page == null) {
-                    EmptyCanvas(onImport = pickPictures, onPages = { coroutineScope.launch { drawerState.open() } })
+                    EmptyCanvas(
+                        onImport = { if (readOnly) vm.warnReadOnlyEdit() else pickPictures() },
+                        onPages = { coroutineScope.launch { drawerState.open() } },
+                    )
                 } else {
                     EditorCanvas(
                         context = context,
@@ -366,19 +395,23 @@ fun EditorScreen(
                             vm.selectText(id, additive)
                         },
                         onStartEdit = { id ->
-                            if (editingId == null) focusManager.clearFocus()
-                            val current = state.page
-                            val layer = current?.text?.firstOrNull { it.id == id }
-                            if (current != null && layer != null) {
-                                // Snapshot before the zoom so leaving the
-                                // editor restores the view the user had. A
-                                // hand-off from another box keeps the original
-                                // snapshot, so leaving the second editor still
-                                // returns to that view.
-                                if (editSnapshot == null) editSnapshot = viewport.snapshot()
-                                editingPageId = current.id
-                                editingDraft = layer.translation
-                                editingId = id
+                            if (readOnly) {
+                                vm.warnReadOnlyEdit()
+                            } else {
+                                if (editingId == null) focusManager.clearFocus()
+                                val current = state.page
+                                val layer = current?.text?.firstOrNull { it.id == id }
+                                if (current != null && layer != null) {
+                                    // Snapshot before the zoom so leaving the
+                                    // editor restores the view the user had. A
+                                    // hand-off from another box keeps the original
+                                    // snapshot, so leaving the second editor still
+                                    // returns to that view.
+                                    if (editSnapshot == null) editSnapshot = viewport.snapshot()
+                                    editingPageId = current.id
+                                    editingDraft = layer.translation
+                                    editingId = id
+                                }
                             }
                         },
                         onHandOffEdit = { handOffEdit() },

@@ -216,6 +216,35 @@ fun StartScreen(
                 GhostIconButton(Icons.Filled.Settings, "Settings", onClick = onSettings)
             }
 
+            if (state.backgroundRun) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.primary.copy(alpha = 0.12f))
+                        .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            state.backgroundRunLabel.ifBlank { "A run is still processing" },
+                            style = LemonType.body,
+                            color = colors.foreground,
+                        )
+                        Text(
+                            "The projects it is writing are read-only until it finishes.",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    TextButton(onClick = vm::stopBackgroundRun) {
+                        Text("Stop run", color = colors.destructive)
+                    }
+                }
+            }
+
             Spacer(Modifier.height(20.dp))
 
             if (!storageGranted) {
@@ -456,20 +485,32 @@ fun StartScreen(
                                     // nothing ticked it is that project, with a
                                     // tick or more it is whatever is ticked —
                                     // and then it asks, listing them.
-                                    if (selected.isEmpty()) {
+                                    val locked = if (selected.isEmpty()) {
+                                        if (project.id in state.readOnlyProjects) project.id else null
+                                    } else {
+                                        selected.firstOrNull { it in state.readOnlyProjects }
+                                    }
+                                    if (locked != null) {
+                                        vm.warnReadOnly(locked)
+                                    } else if (selected.isEmpty()) {
                                         pendingDelete = project
                                     } else {
                                         confirmingDeleteSelected = true
                                     }
                                 },
                                 onRename = {
-                                    renameText = project.name
-                                    pendingRename = project
+                                    if (project.id in state.readOnlyProjects) {
+                                        vm.warnReadOnly(project.id)
+                                    } else {
+                                        renameText = project.name
+                                        pendingRename = project
+                                    }
                                 },
                                 onToggleTranslated = {
                                     vm.setProjectTranslated(project.id, project.name, !project.translated)
                                 },
                                 onArchive = { vm.archiveProject(project) },
+                                readOnly = project.id in state.readOnlyProjects,
                             )
                         }
                     }
@@ -849,6 +890,7 @@ private fun ProjectRow(
     onRename: () -> Unit,
     onToggleTranslated: () -> Unit,
     onArchive: () -> Unit,
+    readOnly: Boolean,
 ) {
     val colors = LocalLemon.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -905,6 +947,11 @@ private fun ProjectRow(
                     if (project.translated) {
                         withStyle(SpanStyle(color = colors.primary)) {
                             append(" · Translated")
+                        }
+                    }
+                    if (readOnly) {
+                        withStyle(SpanStyle(color = colors.primary)) {
+                            append(" · Running")
                         }
                     }
                     when (runStatus) {

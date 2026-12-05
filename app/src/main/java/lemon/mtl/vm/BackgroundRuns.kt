@@ -50,6 +50,17 @@ internal object BackgroundRuns {
     var label = ""
         private set
 
+    /**
+     * The projects the runs still executing are writing. A reopened app opens
+     * these read-only: the old run owns their pages until it finishes.
+     */
+    fun projectIds(): Set<String> = synchronized(sessions) {
+        sessions.asSequence()
+            .filter { !it.stopped }
+            .flatMap { session -> session.plans.asSequence().map { it.projectId } }
+            .toSet()
+    }
+
     /** What a Stop from the finishing screen cancels. */
     private val sessions = ArrayList<RunSession>()
 

@@ -151,12 +151,23 @@ Runtime log: `adb logcat -s LemonMTL`. Pipeline stages write there through
   into the activity without replacing that service, or Android will kill a
   two-minute OCR pass. **A swiped task no longer cancels a run**: the run job
   and the run-log writer live on `BackgroundRuns` (an app-scoped coroutine
-  scope), so `onTaskRemoved` keeps the service while a run is executing. A
-  reopened app shows a non-dismissible *Still processing* dialog over the list;
-  its *Stop run* cancels the run, and *Close Lemon MTL* kills the process and
-  leaves the log as a paused run (the next launch offers Resume). Only runs are
-  kept: a paused/queued run, an export, a page job and an import still stop with
-  the task. The service's `onTaskRemoved` keeps the service only while
+  scope), so `onTaskRemoved` keeps the service while a run is executing. **A
+  reopened app keeps the list usable.** `BackgroundRuns.projectIds()` names the
+  projects the run is writing; the new view model puts them in
+  `UiState.readOnlyProjects`, marks their rows *Running*, and shows a banner
+  with *Stop run*. Opening one gives a view-only editor (pan, zoom, selection;
+  no move/resize/text/strokes/inpaint/undo/pages/import/export): every edit
+  entry point calls `blockReadOnly`, which sets `readOnlyPrompt` and the
+  *Read-only project* dialog. Other projects stay fully editable. The run's
+  page writes and the reopened app's reads do not race because `openProject`
+  skips `touch`, the history restore and the sweep for a read-only project, and
+  `writeProject`, `closeProject` and `shutdown` refuse to save its stale
+  snapshot. `Stop run` cancels the detached run; *Close Lemon MTL* kills the
+  process and leaves the log as a paused run (the next launch offers Resume).
+  When the run finishes, `workFinished` reloads the open scene from disk and
+  clears the stale undo stack and its folder history. Only runs are kept: a
+  paused/queued run, an export, a page job and an import still stop with the
+  task. The service's `onTaskRemoved` keeps the service only while
   `BackgroundRuns.executing`, and `stopServiceIfIdle` ignores a paused session's
   waiting job so a user-paused run cannot keep the notification forever.
   **The notification is immediate.** `setForegroundServiceBehavior(
@@ -2303,14 +2314,15 @@ composited over it, so two runs are a diff.
   blank, where a flat fill would have hidden it. The mask is the thing to look
   at first: a box shifted a few pixels leaves a rim of lettering behind, and
   the tile fills the rim with the paper around it rather than with the glyph.
-- **A swiped task keeps a run, but the reopened app cannot watch it live.**
-  The run job and log writer live on `BackgroundRuns`, so a swipe no longer
-  cancels them; a reopened app shows the finishing dialog and blocks editing
-  until the run ends, rather than attaching to its progress. That is deliberate:
-  attaching would need the editor and the run to share one project snapshot, and
-  the finishing screen is what keeps the two from writing the same pages. An
-  export or import still cancels with the task; only runs are kept. A process
-  kill or *Close Lemon MTL* during the run leaves the log as a paused run.
+- **A swiped task keeps a run, and the reopened app can only follow it
+  read-only.** The run job and log writer live on `BackgroundRuns`; the new
+  view model marks the run's projects read-only, keeps the list and other
+  projects usable, and offers *Stop run*. It still does not attach live
+  progress: a read-only project's pages are refreshed when it is opened and
+  when the run finishes, not per page, and the page being processed is redone
+  after a process kill. An export or import still cancels with the task; only
+  runs are kept. A process kill or *Close Lemon MTL* during the run leaves the
+  log as a paused run.
 - A face download has no retry button: the activity entry says what failed, and
   picking the face again retries, which is enough until someone needs more.
 - **A local endpoint has been tested against a socket, not a model.** The SSE
