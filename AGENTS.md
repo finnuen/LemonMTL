@@ -744,7 +744,9 @@ the current one and its folder (`data/LogFiles.kt`).
   (`export_name_digits`, 0–4, default 3) pads the number in both naming modes;
   at 0 there is no number and the file is named after the page, which is also
   why *Remove original name* is dimmed at 0 — the page name is the only name
-  left. The name is cleaned of the characters Windows and Android refuse, and a
+  left. A repeated page name gets `_2`, `_3` … from `uniqueExportName`, so an
+  export cannot overwrite one page with another or put a duplicate entry in a
+  ZIP. The name is cleaned of the characters Windows and Android refuse, and a
   blank one becomes `page`.
 - **The Comic archive can be a ZIP.** Settings → Pipeline → *Export archive as
   ZIP* (`export_archive_as_zip`, off by default) writes `<project>.zip` instead

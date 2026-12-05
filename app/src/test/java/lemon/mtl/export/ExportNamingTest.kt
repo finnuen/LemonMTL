@@ -42,6 +42,16 @@ class ExportNamingTest {
     }
 
     @Test
+    fun `a repeated page name gets a suffix instead of colliding`() {
+        val used = HashSet<String>()
+        assertEquals("Chapter 1.png", uniqueExportName("Chapter 1.png", used))
+        assertEquals("Chapter 1_2.png", uniqueExportName("Chapter 1.png", used))
+        assertEquals("Chapter 1_3.png", uniqueExportName("Chapter 1.png", used))
+        assertEquals("page.png", uniqueExportName("page.png", used))
+        assertEquals("page_2.png", uniqueExportName("page.png", used))
+    }
+
+    @Test
     fun `a name a file system refuses is cleaned`() {
         assertEquals("001_a_b_c_d_e_f_g_h_i_j.jpg", exportImageName(0, "a:b/c\\d*e?f\"g<h>i|j", "jpg", true))
     }

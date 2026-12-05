@@ -36,6 +36,24 @@ fun exportImageName(
 }
 
 /**
+ * [name] with `_2`, `_3` … added when an earlier page already used it, so two
+ * pages with the same name cannot overwrite each other or make a ZIP entry
+ * collide. Only page names can repeat; a numbered export is already unique.
+ */
+fun uniqueExportName(name: String, used: MutableSet<String>): String {
+    if (used.add(name)) return name
+    val dot = name.lastIndexOf('.')
+    val base = if (dot > 0) name.substring(0, dot) else name
+    val extension = if (dot > 0) name.substring(dot) else ""
+    var number = 2
+    while (true) {
+        val candidate = "${base}_$number$extension"
+        if (used.add(candidate)) return candidate
+        number++
+    }
+}
+
+/**
  * A page name with the characters Windows and Android refuse replaced, and a
  * blank one named `page`. A trailing dot is dropped: a file system reads it as
  * part of the extension.

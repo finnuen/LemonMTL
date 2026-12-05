@@ -63,11 +63,12 @@ class ExportManager(
         require(pages.isNotEmpty()) { "There is nothing to export." }
         val q = quality.coerceIn(1, 100)
         val written = ArrayList<String>()
+        val usedNames = HashSet<String>()
         when (format) {
             ExportFormat.IMAGES -> pages.forEachIndexed { index, page ->
                 onProgress(index.toFloat() / pages.size)
                 val bitmap = render(project, page)
-                val name = imageName(index, page, imageFormat.extension)
+                val name = uniqueExportName(imageName(index, page, imageFormat.extension), usedNames)
                 writeBitmap(bitmap, format, project.name, name, imageFormat, q)
                 bitmap.recycle()
                 written += name
@@ -151,10 +152,13 @@ class ExportManager(
         onProgress: (Float) -> Unit,
     ) {
         ZipOutputStream(output.buffered()).use { zip ->
+            val used = HashSet<String>()
             for ((index, page) in pages.withIndex()) {
                 onProgress(index.toFloat() / pages.size)
                 val bitmap = render(project, page)
-                zip.putNextEntry(ZipEntry(imageName(index, page, imageFormat.extension)))
+                zip.putNextEntry(
+                    ZipEntry(uniqueExportName(imageName(index, page, imageFormat.extension), used)),
+                )
                 bitmap.compress(compressFormat(imageFormat), quality, zip)
                 zip.closeEntry()
                 bitmap.recycle()
