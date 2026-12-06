@@ -86,6 +86,15 @@ class ProjectRepository(private val context: Context) {
         if (hasPublicAccess()) PhoneStorage.root(context).apply { mkdirs() } else context.filesDir
 
     /**
+     * The downloaded update APK, kept in the app's tree rather than the cache.
+     *
+     * A cache is the system's to clear and an update cancelled at the installer
+     * should not cost 106 MB again, so the file sits beside the projects until
+     * it is installed or a newer one replaces it.
+     */
+    fun updatesDir(): File = File(storageRoot(), "Updates").apply { mkdirs() }
+
+    /**
      * The translation guidance ("optional guidance") as plain files the user can
      * edit: one per profile in `Lemon MTL/Instructions/<profile>.txt` beside the
      * project folders, or the private copy until file access is granted. One

@@ -136,6 +136,7 @@ Lemon MTL/
   Fonts/                  library faces and imported faces
   Instructions/<name>.txt translation guidance, one file per profile
   Models/                 downloaded weights
+  Updates/                the downloaded update APK, until it is installed
   settings.json           preferences, never API keys
   logs/                   one log per launch, the ten newest kept
 ```

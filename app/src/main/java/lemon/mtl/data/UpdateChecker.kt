@@ -15,6 +15,8 @@ sealed interface UpdateResult {
         val notes: String = "",
         /** The APK asset; the latest-download URL when the API names no asset. */
         val assetUrl: String = "",
+        /** The asset's size in bytes, 0 when the API could not be read. */
+        val assetSize: Long = 0,
     ) : UpdateResult
 
     /** No tagged release, or the running build is the newest. */
@@ -30,6 +32,8 @@ data class UpdateState(
     val status: String? = null,
     /** 0..1 while the update APK downloads, null otherwise. */
     val downloadProgress: Float? = null,
+    /** The APK for [available] is already on disk, complete. */
+    val downloaded: Boolean = false,
     /** A download failure or the install-permission line, under the buttons. */
     val notice: String? = null,
 )
@@ -99,15 +103,13 @@ object UpdateChecker {
     /** The API reply, separated from the network so a JVM test can read it. */
     fun parseRelease(body: String, tag: String): UpdateResult.Available {
         val release = json.decodeFromString<ReleaseJson>(body)
+        val asset = release.assets.firstOrNull { it.name == APK_ASSET }
         return UpdateResult.Available(
             latest = release.tagName.removePrefix("v").ifBlank { tag },
             downloadUrl = release.htmlUrl.ifBlank { DOWNLOAD_URL },
             notes = release.body,
-            assetUrl = release.assets
-                .firstOrNull { it.name == APK_ASSET }
-                ?.browserDownloadUrl
-                ?.ifBlank { APK_URL }
-                ?: APK_URL,
+            assetUrl = asset?.browserDownloadUrl?.ifBlank { APK_URL } ?: APK_URL,
+            assetSize = asset?.size ?: 0,
         )
     }
 
@@ -168,4 +170,5 @@ private data class ReleaseJson(
 private data class AssetJson(
     val name: String = "",
     @SerialName("browser_download_url") val browserDownloadUrl: String = "",
+    val size: Long = 0,
 )

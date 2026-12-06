@@ -2107,9 +2107,22 @@ the current one and its folder (`data/LogFiles.kt`).
   next launch stays quiet until a newer release exists; a manual check still
   shows it. **Remind me later** closes the window for this launch only.
   **Download on GitHub** opens the release page. **Download and install now**
-  fetches the APK into `cacheDir/updates` (`UpdateDownloader`, progress in the
-  window), then hands it to Android's installer through the FileProvider's
-  `cache-path "updates"` (`ApkInstaller`). `REQUEST_INSTALL_PACKAGES` is
+  fetches the APK into `Lemon MTL/Updates/LemonMTL_<version>.apk`
+  (`UpdateDownloader`; `filesDir/Updates` before the storage grant), keeps it
+  for the next launch and hands it to Android's installer through the
+  FileProvider (`public_updates` / `private_updates` in `file_paths.xml`,
+  `ApkInstaller`). **The download is resumable and the file outlives a cancel.**
+  A transfer writes `<name>.part`, asks for the missing bytes with `Range` on
+  the next attempt, and only renames when the byte count matches the asset size
+  from the release API; a cancelled installer, a dismissed window or a killed
+  app therefore costs nothing, and the button reads *Update downloaded, install
+  now* while `UpdateDownloader.complete` finds that file. The view model runs
+  the transfer with the foreground service and a 5 %-step notification; a
+  failure says *Download paused: … Tap again to resume.* and keeps the part.
+  Installing from a background app is refused by Android, so the installer is
+  only opened when `AppVisibility.visible`; otherwise the APK waits for the
+  user. A completed download deletes the APK of any older version.
+  `REQUEST_INSTALL_PACKAGES` is
   declared; when the per-app unknown-sources toggle is off, the system page is
   opened and the window says why. The installer is the confirmation step — the
   app never replaces itself quietly — and a release-signed APK only installs

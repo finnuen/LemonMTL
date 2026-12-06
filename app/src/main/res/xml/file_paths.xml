@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What the FileProvider may serve. Only the logs are ever shared, and only
-     with the viewer the user picks from About; see LogActions.kt.
+<!-- What the FileProvider may serve. The logs go to a viewer the user picks
+     from About (see LogActions.kt) and the downloaded update APK goes to the
+     package installer; nothing else is shared.
 
-     Public: Lemon MTL/logs under shared storage, the folder the app writes
-     once file access is granted.
-     Private: filesDir/logs, the stand-in used before that grant. -->
+     Public: Lemon MTL/logs and Lemon MTL/Updates under shared storage, the
+     folders the app writes once file access is granted.
+     Private: filesDir/logs and filesDir/Updates, the stand-ins used before
+     that grant. The cache path stays for an update downloaded by an older
+     build. -->
 <paths>
     <external-path name="public_logs" path="Lemon MTL/logs/" />
     <files-path name="private_logs" path="logs/" />
+    <external-path name="public_updates" path="Lemon MTL/Updates/" />
+    <files-path name="private_updates" path="Updates/" />
     <cache-path name="updates" path="updates/" />
 </paths>

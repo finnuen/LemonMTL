@@ -3537,7 +3537,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val runActive = synchronized(sessions) {
             sessions.any { it.job?.isActive == true && !it.paused && !it.atGate }
         }
-        if (runActive || downloadJob?.isActive == true) return
+        if (runActive || downloadJob?.isActive == true || updateInstallJob?.isActive == true) return
         ProcessingService.stop(getApplication())
     }
 
@@ -4053,7 +4053,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (!manual && settings.ignoredUpdate == result.latest) {
                         UpdateState()
                     } else {
-                        UpdateState(available = result)
+                        UpdateState(
+                            available = result,
+                            downloaded = UpdateDownloader.complete(
+                                projects.updatesDir(),
+                                result.latest,
+                                result.assetSize,
+                            ) != null,
+                        )
                     }
                 }
                 UpdateResult.Current -> UpdateState(status = if (manual) "Up to date." else null)
@@ -4075,44 +4082,89 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Downloads the release APK, then opens Android's package installer.
+     * Downloads the release APK once, then hands it to Android's installer.
      *
-     * The installer is the user's confirmation step; the app never replaces
-     * itself quietly. "Install unknown apps" has to be allowed for Lemon MTL
-     * first, so that check opens the system page and says why.
+     * The file lives in `Lemon MTL/Updates/` and is resumed, not re-fetched: a
+     * cancelled installer, a dismissed window or a killed app leaves the APK
+     * (or its `.part`) in place, and the button reads *Update downloaded,
+     * install now* until it is installed. The installer is the user's
+     * confirmation step; the app never replaces itself quietly. "Install
+     * unknown apps" has to be allowed for Lemon MTL first, so that check opens
+     * the system page and says why.
      */
     fun downloadAndInstallUpdate() {
         val available = _update.value.available ?: return
-        if (updateInstallJob?.isActive == true) return
         val app = getApplication<Application>()
+        val dir = projects.updatesDir()
+        val existing = UpdateDownloader.complete(dir, available.latest, available.assetSize)
+        if (existing != null) {
+            _update.update { it.copy(downloaded = true, notice = null) }
+            if (!ApkInstaller.canInstall(app)) {
+                _update.update {
+                    it.copy(notice = "Allow Lemon MTL to install apps, then tap Install now again.")
+                }
+                ApkInstaller.openInstallPermission(app)
+                return
+            }
+            if (!ApkInstaller.install(app, existing)) {
+                _update.update { it.copy(notice = "No app could open the installer.") }
+            }
+            return
+        }
+        if (updateInstallJob?.isActive == true) return
         if (!ApkInstaller.canInstall(app)) {
-            _update.value = _update.value.copy(
-                notice = "Allow Lemon MTL to install apps, then tap Download and install now again.",
-            )
+            _update.update {
+                it.copy(notice = "Allow Lemon MTL to install apps, then tap Download and install now again.")
+            }
             ApkInstaller.openInstallPermission(app)
             return
         }
+        ProcessingService.start(app, "Lemon MTL · Update", "Downloading ${available.latest}")
         updateInstallJob = viewModelScope.launch {
-            _update.value = _update.value.copy(downloadProgress = 0f, notice = null)
-            val file = runCatching {
-                withContext(Dispatchers.IO) {
-                    UpdateDownloader.download(
-                        app,
-                        available.assetUrl.ifBlank { UpdateChecker.APK_URL },
-                    ) { fraction ->
-                        _update.update { it.copy(downloadProgress = fraction) }
+            try {
+                _update.update { it.copy(downloadProgress = 0f, notice = null) }
+                var lastNotice = -1
+                val file = runCatching {
+                    withContext(Dispatchers.IO) {
+                        UpdateDownloader.download(
+                            dir = dir,
+                            version = available.latest,
+                            url = available.assetUrl.ifBlank { UpdateChecker.APK_URL },
+                            expected = available.assetSize,
+                        ) { fraction ->
+                            _update.update { it.copy(downloadProgress = fraction) }
+                            val percent = (fraction * 100).toInt()
+                            // A notification per 5 %, not per 64 KB chunk.
+                            if (percent / 5 != lastNotice) {
+                                lastNotice = percent / 5
+                                notifyProgress(
+                                    "Lemon MTL · Update",
+                                    "Downloading ${available.latest} · $percent%",
+                                    percent,
+                                )
+                            }
+                        }
                     }
+                }.getOrElse { error ->
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    _update.update {
+                        it.copy(
+                            downloadProgress = null,
+                            notice = "Download paused: ${error.message ?: "check the connection"}. " +
+                                "Tap again to resume.",
+                        )
+                    }
+                    return@launch
                 }
-            }.getOrElse { error ->
-                _update.value = _update.value.copy(
-                    downloadProgress = null,
-                    notice = "Download failed: ${error.message ?: "check the connection"}",
-                )
-                return@launch
-            }
-            _update.value = _update.value.copy(downloadProgress = null)
-            if (!ApkInstaller.install(app, file)) {
-                _update.value = _update.value.copy(notice = "No app could open the installer.")
+                _update.update { it.copy(downloadProgress = null, downloaded = true) }
+                // The installer is an activity; Android refuses one from a
+                // background app, so the file waits for the user instead.
+                if (AppVisibility.visible && !ApkInstaller.install(app, file)) {
+                    _update.update { it.copy(notice = "The update is downloaded; tap Install now.") }
+                }
+            } finally {
+                updateInstallJob = null
+                stopServiceIfIdle()
             }
         }
     }

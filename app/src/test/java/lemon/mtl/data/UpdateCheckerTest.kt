@@ -17,7 +17,8 @@ class UpdateCheckerTest {
               "assets": [
                 {
                   "name": "LemonMTL.apk",
-                  "browser_download_url": "https://github.com/finnuen/LemonMTL/releases/download/1.151/LemonMTL.apk"
+                  "browser_download_url": "https://github.com/finnuen/LemonMTL/releases/download/1.151/LemonMTL.apk",
+                  "size": 106534120
                 }
               ]
             }
@@ -30,6 +31,8 @@ class UpdateCheckerTest {
             "https://github.com/finnuen/LemonMTL/releases/download/1.151/LemonMTL.apk",
             release.assetUrl,
         )
+        // The size is how a downloaded APK is recognised as complete.
+        assertEquals(106534120L, release.assetSize)
     }
 
     @Test

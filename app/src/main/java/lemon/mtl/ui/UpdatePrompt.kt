@@ -131,7 +131,11 @@ fun UpdatePrompt(
                         onClick = onOpenPage,
                     )
                     PrimaryButton(
-                        text = "Download and install now",
+                        text = if (update.downloaded) {
+                            "Update downloaded, install now"
+                        } else {
+                            "Download and install now"
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = progress == null,
                         onClick = onInstall,
