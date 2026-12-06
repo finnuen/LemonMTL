@@ -2119,9 +2119,11 @@ the current one and its folder (`data/LogFiles.kt`).
   now* while `UpdateDownloader.complete` finds that file. The view model runs
   the transfer with the foreground service and a 5 %-step notification; a
   failure says *Download paused: … Tap again to resume.* and keeps the part.
-  Installing from a background app is refused by Android, so the installer is
-  only opened when `AppVisibility.visible`; otherwise the APK waits for the
-  user. A completed download deletes the APK of any older version.
+  Installing from a background app is refused by Android and a dismissed
+  update window means *later*, so the installer only opens while the window is
+  still showing and `AppVisibility.visible`; otherwise the APK waits and a
+  completion chime says it landed. A completed download deletes the APK of any
+  older version.
   `REQUEST_INSTALL_PACKAGES` is
   declared; when the per-app unknown-sources toggle is off, the system page is
   opened and the window says why. The installer is the confirmation step — the

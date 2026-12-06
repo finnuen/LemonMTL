@@ -4157,10 +4157,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
                 _update.update { it.copy(downloadProgress = null, downloaded = true) }
-                // The installer is an activity; Android refuses one from a
-                // background app, so the file waits for the user instead.
-                if (AppVisibility.visible && !ApkInstaller.install(app, file)) {
-                    _update.update { it.copy(notice = "The update is downloaded; tap Install now.") }
+                // The installer is an activity, and Android refuses one from a
+                // background app. It also only opens while the update window is
+                // still up: a window the user dismissed or ignored means "later",
+                // not "install the moment this finishes".
+                val windowOpen = _update.value.available?.latest == available.latest
+                if (windowOpen && AppVisibility.visible) {
+                    if (!ApkInstaller.install(app, file)) {
+                        _update.update { it.copy(notice = "The update is downloaded; tap Install now.") }
+                    }
+                } else {
+                    playCompletion("Update ${available.latest} downloaded")
                 }
             } finally {
                 updateInstallJob = null
