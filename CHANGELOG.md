@@ -37,6 +37,9 @@ and later removed is simply not here. The commit history has the detail.
 - **Mask dilation** - a slider under Masking grows the hole the inpainter
   fills, 0 to 12 page pixels. It is applied when the page is filled, not
   written into the stored mask, so filling a page twice does not compound it.
+  The masking drop-up in the run sheet carries the same slider with a *one run*
+  checkbox: checked, the value applies to the next successful run, then the box
+  unchecks and the slider returns to the global setting.
 - **Hayai OCR is back** - the v2.7 INT4 prefill + INT8 decode reader is
   selectable again at 191 MB, about a second a text box: it batches boxes
   whose crops are alike and decodes with its own tokenizer. Both graphs are
@@ -47,6 +50,11 @@ and later removed is simply not here. The commit history has the detail.
   when that is the choice. It runs on boxes already found, so a mask can be
   changed without detecting again; the pipeline still translates after OCR
   and fills last.
+- **A single text box can be re-masked and refilled alone** - with a box
+  selected and *Masking* ticked, the chosen masker reads just those boxes and
+  stamps the answer into the page mask inside their rectangles only, so a
+  neighbouring balloon keeps the mask it had. The fill then reads that mask
+  instead of the box's ink.
 - **Every model stage picks its model where it runs** - the run sheet's
   `[▼ | Run]` split lists the models already downloaded for that stage (the
   current one too), so switching between them no longer means a trip to
@@ -216,6 +224,9 @@ and later removed is simply not here. The commit history has the detail.
 - **The eraser paints the cleanup red** - while the eraser is in hand the cleanup
   overlay is tinted bright red, so the area it will remove is obvious; exports
   keep the real colours.
+- **The mask is a visible layer** - *Properties* lists a *Mask* row with an eye:
+  it draws the mask as a red wash over the page, so even a masking-only run
+  shows what it changed. An export never includes it.
 - **A translation that dies no longer costs the chapter** - a page whose
   request fails on the network is retried twice, and the pages that landed are
   saved; a run that still fails says which page stopped it and how many are
@@ -237,9 +248,9 @@ and later removed is simply not here. The commit history has the detail.
 - **The scope pill fits its content** - its right inset now matches its left
   instead of stretching to the bar and leaving a gap; the trash button takes
   the freed room on its left, so the row stays even.
-- **A white brush leaves a visible trail** - the live stroke gets a hairline
-  dark edge, so covering lettering on white paper shows where the brush is, and
-  the brush loupe draws the stroke as it is made instead of the page as it was.
+- **The brush loupe shows the stroke being made** - it draws the stroke as it is
+  made instead of the page as it was, so a line the eraser has already removed
+  does not appear in the glass.
 - **The brush loupe is farther and wider** - it magnifies less and sits well
   clear of the finger, so a line can be aimed without the glass crowding it.
 - **Copy and paste inside both text fields** - source and translation each
@@ -314,9 +325,10 @@ and later removed is simply not here. The commit history has the detail.
   zoom percentage still fits on demand.
 - **A resize previews the snapped size** - the drag draws the whole-point size
   the release stores, so the text no longer shifts when the finger lifts.
-- **The Text tool edits without switching** - create a box (it is selected),
-  then double tap it to type; a second tap on the just-created box opens the
-  editor.
+- **The Text tool draws only on empty canvas** - a tap or press on an existing
+  box no longer puts a new box on top of it, and a drag from there pans the
+  page. Double tap a box to open its editor; the tap that follows a box you just
+  made opens that one too.
 - **Instructions take the caret at the start** - the guidance field starts with
   the caret at the beginning, so focusing it no longer scrolls the whole text to
   the bottom.
@@ -360,9 +372,9 @@ and later removed is simply not here. The commit history has the detail.
 - **Deleted projects wait in the recycle bin** - the project trash moves the
   folder to `Lemon MTL/Trash` instead of removing it, and a Recycle bin entry
   above the list restores it or empties the bin. Each entry shows its page count
-  beside the deletion time, and the same middle ellipsis keeps a long name clear
-  of Restore. Android's recycle bin handles media only, so a project folder
-  needs its own.
+  and its *Translated* mark above the deletion time, and the same middle
+  ellipsis keeps a long name clear of Restore. Android's recycle bin handles
+  media only, so a project folder needs its own.
 - **A returned sheet is named plainly** - the export asks for
   `<project> translated.csv`, with a space instead of the underscore, and a
   returned file in either form still finds its project.
@@ -371,7 +383,8 @@ and later removed is simply not here. The commit history has the detail.
   translation never overwrites.
 - **Finished projects move to Archived** - long-press a project and choose
   *Archive*; its folder moves to `Lemon MTL/Archived` and leaves the working
-  list. *Archived…* beside *New project* restores it or deletes it for good.
+  list. *Archived…* beside *New project* restores it or deletes it for good, and
+  each entry shows its page count and *Translated* mark above the archive date.
 - **The .khr note warns about flattening** - the export sheet now says
   `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED WHEN EXPORTED AS .KHR, DON'T USE
   IT AS BACKUP.`
