@@ -58,6 +58,9 @@ object UpdateChecker {
     const val APK_URL = "https://github.com/$REPO/releases/latest/download/LemonMTL.apk"
 
     private const val API_URL = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val LIST_URL = "https://api.github.com/repos/$REPO/releases?per_page=100"
+    /** How many missed releases the update window lists; the page has the rest. */
+    private const val NOTES_LIMIT = 10
     private const val APK_ASSET = "LemonMTL.apk"
     private const val TIMEOUT_MS = 5_000
     private const val API_TIMEOUT_MS = 10_000
@@ -71,18 +74,42 @@ object UpdateChecker {
             return UpdateResult.Failed
         } ?: return UpdateResult.Current
         return if (isNewer(tag, current)) {
-            release(tag.removePrefix("v"))
+            release(tag.removePrefix("v"), current)
         } else {
             UpdateResult.Current
         }
     }
 
     /**
-     * The release page, its notes and its APK. A failure here is not a failed
-     * check: the tag already proved an update exists, so the modal is shown
-     * with the release page and the latest-download URL instead.
+     * The newest release, with the notes of every release the running build
+     * missed.
+     *
+     * The list is read in one request so a user who skipped 1.162-1.164 still
+     * sees what changed there; each release keeps its own bullets. When the
+     * list cannot be read, the single latest release is the fallback, and a
+     * failure of both is not a failed check: the tag already proved an update
+     * exists, so the modal shows the release page with no notes.
      */
-    private fun release(tag: String): UpdateResult.Available {
+    private fun release(tag: String, current: String): UpdateResult.Available =
+        runCatching { releaseList(current, tag) }.getOrNull() ?: releaseLatest(tag)
+
+    private fun releaseList(current: String, tag: String): UpdateResult.Available {
+        val connection = URL(LIST_URL).openConnection() as HttpURLConnection
+        connection.connectTimeout = TIMEOUT_MS
+        connection.readTimeout = API_TIMEOUT_MS
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        connection.setRequestProperty("User-Agent", "LemonMTL")
+        return try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("release API answered $code")
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            parseReleases(body, current, tag)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun releaseLatest(tag: String): UpdateResult.Available {
         val connection = URL(API_URL).openConnection() as HttpURLConnection
         connection.connectTimeout = TIMEOUT_MS
         connection.readTimeout = API_TIMEOUT_MS
@@ -108,6 +135,56 @@ object UpdateChecker {
             latest = release.tagName.removePrefix("v").ifBlank { tag },
             downloadUrl = release.htmlUrl.ifBlank { DOWNLOAD_URL },
             notes = release.body,
+            assetUrl = asset?.browserDownloadUrl?.ifBlank { APK_URL } ?: APK_URL,
+            assetSize = asset?.size ?: 0,
+        )
+    }
+
+    /**
+     * The release list: every published release newer than [current], newest
+     * first, joined for the update window.
+     *
+     * Each release keeps its own bullets under a bold version line, because the
+     * window renders only bullets (`MarkdownText(bulletsOnly = true)`) - a
+     * heading or a horizontal rule would not show. A single missed release
+     * omits the line, so one update looks exactly as it did before.
+     */
+    fun parseReleases(body: String, current: String, tag: String, limit: Int = NOTES_LIMIT): UpdateResult.Available {
+        val releases = json.decodeFromString<List<ReleaseJson>>(body)
+        val newer = releases
+            .filter { !it.draft && !it.prerelease }
+            .mapNotNull { release ->
+                val version = release.tagName.removePrefix("v")
+                if (!VERSION.matches(version)) null else version to release
+            }
+            .filter { (version, _) -> isNewer(version, current) }
+            .sortedWith(Comparator { a, b ->
+                when {
+                    isNewer(a.first, b.first) -> -1
+                    isNewer(b.first, a.first) -> 1
+                    else -> 0
+                }
+            })
+        if (newer.isEmpty()) throw IllegalStateException("the release list has nothing newer")
+        val latest = tag.takeIf { candidate -> newer.any { it.first == candidate } } ?: newer.first().first
+        val top = (newer.firstOrNull { it.first == latest } ?: newer.first()).second
+        val asset = top.assets.firstOrNull { it.name == APK_ASSET }
+        val shown = newer.take(limit)
+        val notes = buildString {
+            shown.forEachIndexed { index, (version, release) ->
+                if (shown.size > 1) append("- **$version**\n\n")
+                append(release.body.trim())
+                if (index != shown.lastIndex) append("\n\n")
+            }
+            if (newer.size > shown.size) {
+                append("\n\n- **${newer.size - shown.size} older releases**\n")
+                append("  Open the release page to read them.")
+            }
+        }
+        return UpdateResult.Available(
+            latest = latest,
+            downloadUrl = top.htmlUrl.ifBlank { DOWNLOAD_URL },
+            notes = notes,
             assetUrl = asset?.browserDownloadUrl?.ifBlank { APK_URL } ?: APK_URL,
             assetSize = asset?.size ?: 0,
         )
@@ -164,6 +241,8 @@ private data class ReleaseJson(
     val body: String = "",
     @SerialName("html_url") val htmlUrl: String = "",
     val assets: List<AssetJson> = emptyList(),
+    val draft: Boolean = false,
+    val prerelease: Boolean = false,
 )
 
 @Serializable

@@ -47,6 +47,76 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `the release list carries every missed release, newest first`() {
+        val json = """
+            [
+              {
+                "tag_name": "1.145",
+                "body": "- **Ancient**\n  Already had this one.",
+                "html_url": "https://example/1.145",
+                "assets": []
+              },
+              {
+                "tag_name": "1.160",
+                "body": "- **Newest**\n  The newest change.",
+                "html_url": "https://example/1.160",
+                "assets": [
+                  { "name": "LemonMTL.apk", "browser_download_url": "https://example/1.160.apk", "size": 42 }
+                ]
+              },
+              {
+                "tag_name": "1.157",
+                "body": "- **Between**\n  A change between them.",
+                "html_url": "https://example/1.157",
+                "assets": []
+              }
+            ]
+        """.trimIndent()
+        val release = UpdateChecker.parseReleases(json, current = "1.150", tag = "1.160")
+        assertEquals("1.160", release.latest)
+        assertEquals("https://example/1.160.apk", release.assetUrl)
+        assertEquals(42L, release.assetSize)
+        // Newest first, the older release the build missed included, 1.145 dropped.
+        val first = release.notes.indexOf("Newest")
+        val second = release.notes.indexOf("Between")
+        val ancient = release.notes.indexOf("Ancient")
+        assertTrue(first in 0..second)
+        assertTrue(second > first)
+        assertEquals(-1, ancient)
+        // Each group starts with its version so the two lists cannot run together.
+        assertTrue(release.notes.startsWith("- **1.160**"))
+        assertTrue(release.notes.contains("- **1.157**"))
+    }
+
+    @Test
+    fun `a single missed release has no version line`() {
+        val json = """
+            [
+              { "tag_name": "1.160", "body": "- **Newest**\n  The change.", "assets": [] }
+            ]
+        """.trimIndent()
+        val release = UpdateChecker.parseReleases(json, current = "1.159", tag = "1.160")
+        assertEquals(-1, release.notes.indexOf("- **1.160**"))
+        assertTrue(release.notes.startsWith("- **Newest**"))
+    }
+
+    @Test
+    fun `drafts and prereleases are not listed`() {
+        val json = """
+            [
+              { "tag_name": "1.161", "body": "- **Draft**", "draft": true, "assets": [] },
+              { "tag_name": "1.160", "body": "- **Pre**", "prerelease": true, "assets": [] },
+              { "tag_name": "1.159", "body": "- **Real**", "assets": [] }
+            ]
+        """.trimIndent()
+        val release = UpdateChecker.parseReleases(json, current = "1.155", tag = "1.159")
+        assertEquals("1.159", release.latest)
+        assertTrue(release.notes.contains("Real"))
+        assertFalse(release.notes.contains("Draft"))
+        assertFalse(release.notes.contains("Pre"))
+    }
+
+    @Test
     fun `newer numeric version wins`() {
         assertTrue(UpdateChecker.isNewer("1.10", "1.9"))
         assertTrue(UpdateChecker.isNewer("v1.1", "1.0"))

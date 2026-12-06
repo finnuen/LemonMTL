@@ -2096,9 +2096,15 @@ the current one and its folder (`data/LogFiles.kt`).
 - **Update check and the update window.** `data/UpdateChecker.kt` asks
   `github.com/finnuen/LemonMTL/releases/latest` with redirects disabled, reads
   the tag from `Location` and compares the numbers. When a newer tag exists it
-  makes one more request to the release API for the `body`, `html_url` and the
-  `LemonMTL.apk` asset; if that second request fails, the update is still shown
-  with the release page and the latest-download URL. `LemonViewModel` runs the
+  makes one more request, to `releases?per_page=100`, and builds the window from
+  every published release newer than the running build, newest first, capped at
+  ten: a build two versions behind sees both release notes, each under a bold
+  `- **<version>**` line (the window renders only bullets, so a heading or a
+  rule would not show), and a single missed release has no version line. More
+  than ten newer releases end with a bullet pointing at the release page. If the
+  list request fails it falls back to `releases/latest` (one body); if that
+  fails too, the update is still shown with the release page and the
+  latest-download URL. `LemonViewModel` runs the
   check once at startup; *Settings → About → Check for update* runs it on
   demand. The answer is `ui/UpdatePrompt.kt`: each release-note bullet's
   headline and explanation, in a tall window that fits its content up to 88 %
