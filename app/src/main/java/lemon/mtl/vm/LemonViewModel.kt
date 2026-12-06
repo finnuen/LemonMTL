@@ -157,6 +157,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var pageJob: Job? = null
     private var pageActivityId: String? = null
     private var exportJob: Job? = null
+    /**
+     * True while an export body is still writing, even when its job was
+     * cancelled. Cancellation is only seen at a suspension point, and the
+     * archive writer has none, so a cancelled export can still finish its file;
+     * a second export must not start over it.
+     */
+    @Volatile private var exportWriting = false
     private var exportActivityId: String? = null
     private var cancelled = false
     /** An import is writing whole scenes; a run or page job must not start. */
@@ -3822,7 +3829,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
-        if (exportJob?.isActive == true) {
+        if (exportJob?.isActive == true || exportWriting) {
             _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
             return
         }
@@ -3863,6 +3870,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             "${pluralize(pages.size, "page")} as ${format.label}",
         )
         exportJob = viewModelScope.launch {
+            exportWriting = true
             try {
                 // The folder's copy is written when the project closes, so an
                 // export taken mid-session carries the live stacks instead.
@@ -3895,6 +3903,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     _state.value = _state.value.copy(error = error.message ?: "Export failed")
                 }
             } finally {
+                exportWriting = false
                 if (exportActivityId == entry.id) exportActivityId = null
                 exportJob = null
                 settleActivity(entry.id)
@@ -3916,7 +3925,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (projectIds.isEmpty()) return
         if (blockReadOnly(*projectIds.toTypedArray())) return
-        if (exportJob?.isActive == true) {
+        if (exportJob?.isActive == true || exportWriting) {
             _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
             return
         }
@@ -3951,6 +3960,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             "${pluralize(projectIds.size, "project")} as ${format.label}",
         )
         exportJob = viewModelScope.launch {
+            exportWriting = true
             try {
                 val result = runCatching {
                     exportProjectsNow(projectIds.toList(), format, imageFormat, quality, includeHistory) { fraction ->
@@ -3976,6 +3986,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     _state.value = _state.value.copy(error = error.message ?: "Export failed")
                 }
             } finally {
+                exportWriting = false
                 if (exportActivityId == entry.id) exportActivityId = null
                 exportJob = null
                 settleActivity(entry.id)

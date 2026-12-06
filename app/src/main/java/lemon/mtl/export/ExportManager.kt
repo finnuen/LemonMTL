@@ -8,9 +8,9 @@ import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import lemon.mtl.ai.PipelineLog
 import lemon.mtl.data.HistoryCodec
 import lemon.mtl.data.HistoryStore
-import lemon.mtl.ai.PipelineLog
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.data.moveIntoPlace
 import lemon.mtl.domain.HistoryEntry
@@ -318,9 +318,13 @@ class ExportManager(
         if (settings.exportTreeUri.isNotBlank()) {
             val folder = treeFolder(listOf(format.folder))
             val document = writeTreeDocument(folder, name, mime, body)
+            // The provider is a query, not a File: a provider that fails to
+            // answer must not turn a written export into a reported failure.
+            val size = runCatching { document.length() }.getOrDefault(0L)
+            val mtime = runCatching { document.lastModified() }.getOrDefault(0L)
             PipelineLog.line(
-                "export: ${document.name}, ${document.length()} bytes, " +
-                    "mtime ${document.lastModified()} (chosen folder)",
+                "export: ${document.name ?: name}, $size bytes, " +
+                    "mtime $mtime (chosen folder)",
             )
             return
         }
@@ -342,6 +346,10 @@ class ExportManager(
      * truncates it in place: the name stays exactly the same, the provider sees
      * a write and updates its modified time, and the old archive is only gone
      * once the new bytes have replaced it byte for byte.
+     *
+     * A provider that refuses the "wt" mode (some cloud providers do) falls
+     * back to the old delete-then-create, so the export still lands under the
+     * same name instead of failing outright.
      */
     private fun writeTreeDocument(
         folder: DocumentFile,
@@ -349,12 +357,25 @@ class ExportManager(
         mime: String,
         body: (OutputStream) -> Unit,
     ): DocumentFile {
-        val target = folder.findFile(name)
+        val existing = folder.findFile(name)
+        val target = existing
             ?: folder.createFile(mime, name)
             ?: throw IllegalStateException("Could not create $name.")
-        context.contentResolver.openOutputStream(target.uri, "wt")?.use(body)
+        val direct = runCatching {
+            context.contentResolver.openOutputStream(target.uri, "wt")
+        }.getOrNull()
+        if (direct != null) {
+            direct.use(body)
+            return target
+        }
+        if (existing != null && !existing.delete()) {
+            throw IllegalStateException("Could not replace $name.")
+        }
+        val fresh = folder.createFile(mime, name)
+            ?: throw IllegalStateException("Could not create $name.")
+        context.contentResolver.openOutputStream(fresh.uri)?.use(body)
             ?: throw IllegalStateException("Could not write $name.")
-        return target
+        return fresh
     }
 
     /**
