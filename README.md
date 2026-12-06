@@ -13,6 +13,17 @@ manga translation editor. The editor, font library and renderer run on the
 phone; translation goes to the provider you choose. No account, no companion
 server, no desktop app.
 
+## Runs on a potato
+
+Small is the default, and small is fast: the smallest models are what a fresh
+install downloads.
+
+- **System requirement:** a potato — any 64-bit phone on Android 8.0 or newer.
+- **Speed:** about **5 s a page** at its fastest, with the smallest models.
+  Translation time is on top of that, and depends on the service you pick.
+- **Size:** about **200 MB** installed — the app (about 107 MB) and the
+  smallest model set (about 37 MB), with room for fonts and a project.
+
 ![Lemon MTL: project list, canvas, processing sheet and export sheet](docs/lemon-mtl-overview.png)
 
 ## What it does
@@ -139,7 +150,8 @@ chosen in the export sheet.
 ## Requirements
 
 - Android 8.0 (API 26) or newer, arm64 or x86_64.
-- About 150 MB free: the APK is about 105 MB, and the default models add 37 MB.
+- About 200 MB free: the APK is about 107 MB, the smallest model set adds 37 MB,
+  and fonts, logs and a project need room of their own.
 - On Android 13+, allow notifications: the foreground-service notification is
   how a long run is kept alive and how its progress is shown.
 - An API key for the translation service you choose, entered once in
