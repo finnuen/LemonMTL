@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import lemon.mtl.data.HistoryCodec
 import lemon.mtl.data.HistoryStore
+import lemon.mtl.ai.PipelineLog
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.data.moveIntoPlace
 import lemon.mtl.domain.HistoryEntry
@@ -295,12 +296,9 @@ class ExportManager(
         val compress = compressFormat(imageFormat)
         if (settings.exportTreeUri.isNotBlank()) {
             val folder = treeFolder(listOf(format.folder, safeName(projectName)))
-            folder.findFile(name)?.delete()
-            val document = folder.createFile(imageFormat.mime, name)
-                ?: throw IllegalStateException("Could not create $name.")
-            context.contentResolver.openOutputStream(document.uri)?.use {
-                check(bitmap.compress(compress, quality, it)) { "Could not encode $name." }
-            } ?: throw IllegalStateException("Could not write $name.")
+            writeTreeDocument(folder, name, imageFormat.mime) { output ->
+                check(bitmap.compress(compress, quality, output)) { "Could not encode $name." }
+            }
             return
         }
         File(imageFolder(format, projectName), name).let { target ->
@@ -319,28 +317,61 @@ class ExportManager(
     ) {
         if (settings.exportTreeUri.isNotBlank()) {
             val folder = treeFolder(listOf(format.folder))
-            folder.findFile(name)?.delete()
-            val document = folder.createFile(mime, name)
-                ?: throw IllegalStateException("Could not create $name.")
-            context.contentResolver.openOutputStream(document.uri)?.use(body)
-                ?: throw IllegalStateException("Could not write $name.")
+            val document = writeTreeDocument(folder, name, mime, body)
+            PipelineLog.line(
+                "export: ${document.name}, ${document.length()} bytes, " +
+                    "mtime ${document.lastModified()} (chosen folder)",
+            )
             return
         }
         File(formatFolder(format), name).let { target ->
             writeFileAtomically(target, body)
+            PipelineLog.line(
+                "export: ${target.name}, ${target.length()} bytes, " +
+                    "mtime ${target.lastModified()}",
+            )
         }
+    }
+
+    /**
+     * Writes [name] inside a chosen folder, reusing an existing document.
+     *
+     * `createFile` cannot replace a taken name - it appends " (1)" - and
+     * deleting first left a window with no file at all, so a crash mid-write
+     * lost the previous export. Opening the existing document with "wt"
+     * truncates it in place: the name stays exactly the same, the provider sees
+     * a write and updates its modified time, and the old archive is only gone
+     * once the new bytes have replaced it byte for byte.
+     */
+    private fun writeTreeDocument(
+        folder: DocumentFile,
+        name: String,
+        mime: String,
+        body: (OutputStream) -> Unit,
+    ): DocumentFile {
+        val target = folder.findFile(name)
+            ?: folder.createFile(mime, name)
+            ?: throw IllegalStateException("Could not create $name.")
+        context.contentResolver.openOutputStream(target.uri, "wt")?.use(body)
+            ?: throw IllegalStateException("Could not write $name.")
+        return target
     }
 
     /**
      * Writes through a `.part` beside the destination and renames it when the
      * body succeeds. A failure mid-archive then leaves no truncated file under
      * the real name, which a user could mistake for a good export.
+     *
+     * The rename carries the temp's timestamps, but the modified date is how a
+     * user tells one export from yesterday's; it is stamped explicitly so no
+     * filesystem or cached listing can leave the old number behind.
      */
     private fun writeFileAtomically(target: File, body: (OutputStream) -> Unit) {
         val temp = File(target.parentFile, target.name + ".part")
         try {
             temp.outputStream().use(body)
             moveIntoPlace(temp, target)
+            target.setLastModified(System.currentTimeMillis())
         } catch (error: Throwable) {
             temp.delete()
             throw error

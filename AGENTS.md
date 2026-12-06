@@ -799,8 +799,18 @@ the current one and its folder (`data/LogFiles.kt`).
   unit-tested. A single-file export is written to `<name>.part` and moved into
   place with `AtomicFiles.moveIntoPlace`, so a failed archive leaves no
   truncated file under the real name; a missing page fails the project archive
-  instead of being skipped and reporting success. The chosen SAF tree still
-  writes directly (a document provider has no rename guarantee).
+  instead of being skipped and reporting success.
+  **The file's modified date is part of the export.** The swap gives the target
+  the temp's timestamps and `setLastModified(now)` stamps it anyway, so a cached
+  listing is the only thing that can show an old date; every export also writes
+  one log line — `export: <name>, <bytes> bytes, mtime <ms>` — so the truth is in
+  `logs/` even when a file manager disagrees.
+  **A chosen SAF folder overwrites its document in place.** `createFile` cannot
+  take a used name (it appends `" (1)"`), and deleting first left a window with
+  no file; `writeTreeDocument` opens the existing document with mode `"wt"`
+  instead, so the name is stable, the provider sees a write (and updates its
+  modified time), and no duplicate appears. A provider that ignores `"wt"` is
+  the one case that can still mix an old tail with a shorter new file.
 - **Export names are the page's order, or its order and its name.**
   `export/ExportNaming.kt` builds an image's name: `001_<page name>.<ext>`, or
   `001.<ext>` when Settings → Pipeline → *Remove original name*
@@ -821,8 +831,10 @@ the current one and its folder (`data/LogFiles.kt`).
   rewrite its description through `ExportFormat.title/description`, so the
   list says what the file will be.
 - **One operation at a time.** `runWith` refuses while the open project already
-  has a run or an export is active, or an import is writing; `export` refuses
-  while a run, page job or import is active; `removeRegion`/`inpaintPage` refuse
+  has a run or an export is active, or an import is writing; `export` and
+  `exportProjects` refuse while a run, page job, import or **another export** is
+  active, because two exports write the same `<name>.part` and the later finish
+  silently replaces the earlier one; `removeRegion`/`inpaintPage` refuse
   while either is. A run is a
   *session* (`RunSession` in the view model), not a single `runJob`: one session
   runs and any number may stay paused. Starting or resuming takes `runGate` and

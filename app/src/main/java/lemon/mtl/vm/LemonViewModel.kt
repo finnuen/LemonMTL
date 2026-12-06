@@ -3822,6 +3822,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
+        if (exportJob?.isActive == true) {
+            _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
+            return
+        }
         if (pipelineBusy()) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
@@ -3912,6 +3916,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (projectIds.isEmpty()) return
         if (blockReadOnly(*projectIds.toTypedArray())) return
+        if (exportJob?.isActive == true) {
+            _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
+            return
+        }
         if (pipelineBusy()) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
