@@ -168,14 +168,12 @@ fun BrushBar(
     onColor: (Long) -> Unit,
     cleanupOpacity: Float = 0.8f,
     onCleanupOpacity: (Float) -> Unit = {},
-    /** Hidden while the eye's own opacity row is open: one slider at a time. */
-    hideCleanup: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
     val showSize = tool != Tool.PICKER
     val showColor = tool == Tool.BRUSH || tool == Tool.PICKER
-    val showCleanup = (tool == Tool.ERASER || tool == Tool.REMOVE) && !hideCleanup
+    val showCleanup = tool == Tool.ERASER || tool == Tool.REMOVE
     val index = BRUSH_STEPS.indexOfFirst { it >= size }.let { if (it < 0) BRUSH_STEPS.lastIndex else it }
     Row(
         modifier
@@ -215,8 +213,8 @@ fun BrushBar(
             var draft by remember(cleanupOpacity) { mutableFloatStateOf(cleanupOpacity) }
             Slider(
                 value = draft,
-                // Live: the page follows the thumb rather than a frame after
-                // it lifts (1.170).
+                // Live, like the eye's slider: the overlay follows the thumb
+                // rather than a frame after it lifts (1.171).
                 onValueChange = {
                     draft = it
                     onCleanupOpacity(it)

@@ -539,19 +539,10 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean("remove_combined_boxes", true)
         set(value) = prefs.edit().putBoolean("remove_combined_boxes", value).apply()
 
-    /** Opacity of the cleanup overlay while a tool that edits it is in hand. */
+    /** Opacity of the cleanup overlay on the canvas; 0.8 by default. */
     var cleanupOpacity: Float
         get() = prefs.getFloat("cleanup_opacity", 0.8f)
         set(value) = prefs.edit().putFloat("cleanup_opacity", value).apply()
-
-    /**
-     * The page bar's eye: the same overlay as the rest of the page sees it.
-     * A second value, because judging a fill and inspecting the page sit at
-     * different strengths and neither should move the other (1.170).
-     */
-    var cleanupOpacityView: Float
-        get() = prefs.getFloat("cleanup_opacity_view", 0.8f)
-        set(value) = prefs.edit().putFloat("cleanup_opacity_view", value).apply()
 
     /** Fill solid balloons and flat boxes from their background before LaMa. */
 

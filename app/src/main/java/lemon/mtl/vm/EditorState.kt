@@ -207,10 +207,8 @@ data class SettingsState(
     val removeCombinedBoxes: Boolean = true,
     /** Hold the display awake while a run or export is working. Off by default. */
     val keepScreenOn: Boolean = false,
-    /** How strongly the cleanup overlay is drawn under a filling tool; 0.8 by default. */
+    /** How strongly the cleanup overlay is drawn on the canvas; 0.8 by default. */
     val cleanupOpacity: Float = 0.8f,
-    /** How strongly the eye's own slider draws the cleanup layer; 0.8 by default. */
-    val cleanupOpacityView: Float = 0.8f,
 
     /** Fonts starred in the font picker; they sort to the top. */
     val favoriteFonts: Set<String> = emptySet(),

@@ -419,7 +419,6 @@ fun EditorScreen(
                             null
                         },
                         cleanupOpacity = settings.cleanupOpacity,
-                        cleanupViewOpacity = settings.cleanupOpacityView,
                         cleanupPreview = showCleanupOpacity,
                         mask = if (state.showMask) maskWash else null,
                         onSelect = { id, additive ->
@@ -514,9 +513,9 @@ fun EditorScreen(
                 // same reason the progress strip floats at the top.
                 if (showCleanupOpacity) {
                     CleanupOpacityBar(
-                        opacity = settings.cleanupOpacityView,
+                        opacity = settings.cleanupOpacity,
                         onOpacityChange = { value ->
-                            vm.updateSettings { it.copy(cleanupOpacityView = value) }
+                            vm.updateSettings { it.copy(cleanupOpacity = value) }
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -559,10 +558,6 @@ fun EditorScreen(
                         onCleanupOpacity = { value ->
                             vm.updateSettings { it.copy(cleanupOpacity = value) }
                         },
-                        // Two sliders for one overlay is one too many: while
-                        // the eye's row is open it owns the opacity, and this
-                        // one steps aside (1.170).
-                        hideCleanup = showCleanupOpacity,
                     )
                 }
 
