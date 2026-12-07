@@ -54,18 +54,30 @@ fun EyeIcon(
         fun at(x: Float, y: Float) = Offset(x * unit, y * unit)
 
         val stroke = 2.1f * unit
-        // The lens: two arcs meeting at the corners of the eye.
+        // The lens: two cubic arcs. Two quadratics flat-lined the curve at half
+        // the control height, which read as a squashed eye at 15 dp, so the
+        // shape is rounder now - about 1.5 wide to tall, the same as the
+        // reference (1.178).
         val lens = Path().apply {
-            moveTo(2.4f * unit, 12f * unit)
-            quadraticBezierTo(12f * unit, 3.2f * unit, 21.6f * unit, 12f * unit)
-            quadraticBezierTo(12f * unit, 20.8f * unit, 2.4f * unit, 12f * unit)
+            moveTo(2.2f * unit, 12f * unit)
+            cubicTo(
+                6.4f * unit, 3.4f * unit,
+                17.6f * unit, 3.4f * unit,
+                21.8f * unit, 12f * unit,
+            )
+            cubicTo(
+                17.6f * unit, 20.6f * unit,
+                6.4f * unit, 20.6f * unit,
+                2.2f * unit, 12f * unit,
+            )
+            close()
         }
         drawPath(
             path = lens,
             color = tint,
             style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
-        drawCircle(tint, radius = 4.4f * unit, center = at(12f, 12f))
+        drawCircle(tint, radius = 4.1f * unit, center = at(12f, 12f))
 
         if (crossed) {
             val from = at(3.2f, 20.8f)

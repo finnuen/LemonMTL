@@ -1414,7 +1414,10 @@ the current one and its folder (`data/LogFiles.kt`).
   toggle** (1.176): `ui/components/EyeIcon.kt` paints a lens outline with a
   filled iris, and when crossed the slash of the reference icon with a
   transparent gap on both sides of it - the line reads as passing over the eye
-  rather than through it, and the slash runs bottom-left to top-right. It is a
+  rather than through it, and the slash runs bottom-left to top-right. The lens
+  is **two cubic arcs about 1.5 wide to tall** (1.178): two quadratics flattened
+  it to half the height of their control points, which read as a squashed eye
+  at 15 dp. It is a
   `Canvas` rather than an `ImageVector` because that gap is an erase:
   `BlendMode.Clear` inside an offscreen layer cuts the lens and the iris back
   to transparent, which a vector's paths cannot do. `EyeButton` is the
