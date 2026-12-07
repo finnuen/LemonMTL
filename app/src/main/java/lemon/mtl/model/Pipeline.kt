@@ -1,14 +1,19 @@
 package lemon.mtl.model
 
-/** The stages, in the order the run sheet lists them. */
+/**
+ * The stages, in the order a run works through them: find the boxes, build the
+ * mask, fill the artwork, read the letters, translate them. The number a stage
+ * shows in the run sheet and the run bar is its place here, so the list, the
+ * sheet and the pipeline cannot disagree.
+ */
 enum class Stage(val label: String, val description: String) {
     DETECTION("Detection", "Locate text on the page and apply masking for the inpainter."),
     MASKING(
         "Masking",
         "Detection always builds a mask; this stage rebuilds it with the selected masking model.",
     ),
-    OCR("OCR", "Read the text inside each region."),
     INPAINTING("Inpainting", "Rebuild the artwork behind removed text."),
+    OCR("OCR", "Read the text inside each region."),
     TRANSLATION("Translation", "Convert source text to the target language."),
 }
 

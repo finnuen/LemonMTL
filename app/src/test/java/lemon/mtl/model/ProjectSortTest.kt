@@ -10,12 +10,12 @@ class ProjectSortTest {
         name: String,
         createdAt: Long,
         pages: Int = 0,
-        lastUsedAt: Long = 0,
+        modifiedAt: Long = 0,
     ) = Project(
         id = id,
         name = name,
         createdAt = createdAt,
-        lastUsedAt = lastUsedAt,
+        modifiedAt = modifiedAt,
         pages = (1..pages).map { Page("$id-$it", "$it", "$it.png", 100, 200) },
     )
 
@@ -55,14 +55,31 @@ class ProjectSortTest {
     }
 
     @Test
-    fun `last used prefers the stamp and falls back to creation`() {
-        val usedOld = project("u", "used", 100, lastUsedAt = 500)
-        val newButNeverOpened = project("n", "new", 300)
-        val usedNewer = project("v", "newer", 200, lastUsedAt = 600)
-        val list = listOf(newButNeverOpened, usedOld, usedNewer)
+    fun `last modified prefers the stamp and falls back to creation`() {
+        val editedOld = project("u", "edited", 100, modifiedAt = 500)
+        val newButNeverEdited = project("n", "new", 300)
+        val editedNewer = project("v", "newer", 200, modifiedAt = 600)
+        val list = listOf(newButNeverEdited, editedOld, editedNewer)
         assertEquals(
-            listOf(usedNewer, usedOld, newButNeverOpened),
-            ProjectSort.LAST_USED.sorted(list),
+            listOf(editedNewer, editedOld, newButNeverEdited),
+            ProjectSort.LAST_MODIFIED.sorted(list),
+        )
+    }
+
+    @Test
+    fun `an open stamp alone does not reorder the list`() {
+        // lastUsedAt is when a project was opened; only modifiedAt counts.
+        val openedRecently = Project(
+            id = "o",
+            name = "opened",
+            createdAt = 100,
+            lastUsedAt = 9_000,
+            modifiedAt = 400,
+        )
+        val editedLater = project("e", "edited", 200, modifiedAt = 800)
+        assertEquals(
+            listOf(editedLater, openedRecently),
+            ProjectSort.LAST_MODIFIED.sorted(listOf(openedRecently, editedLater)),
         )
     }
 
@@ -70,7 +87,7 @@ class ProjectSortTest {
     fun `a stored order name still resolves`() {
         // SettingsRepository keeps the name; the enum is the contract.
         assertEquals(ProjectSort.NEWEST, ProjectSort.valueOf(ProjectSort.NEWEST.name))
-        assertEquals(ProjectSort.LAST_USED, ProjectSort.valueOf(ProjectSort.LAST_USED.name))
+        assertEquals(ProjectSort.LAST_MODIFIED, ProjectSort.valueOf(ProjectSort.LAST_MODIFIED.name))
         assertEquals(ProjectSort.entries.size, 7)
     }
 }

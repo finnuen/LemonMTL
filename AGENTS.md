@@ -236,10 +236,10 @@ the current one and its folder (`data/LogFiles.kt`).
   *Comic text mask*. The default uses whatever the detector supplies — the
   layout model's instance masks, or the ink inside AnimeText's boxes — and
   costs no download and no extra pass, so a fresh install behaves as it
-  always did. Since 1.81 the run sheet lists **Masking as stage 2** (the
-  display order is detection, masking, OCR, inpainting, translation; the
-  backend still runs detection → masking → OCR → translation → inpainting
-  last). Detection now only places boxes and writes the detector's mask;
+  always did. Since 1.81 the run sheet lists **Masking as stage 2**, and since
+  1.169 the order everywhere - the sheet, the bar, Settings, and the work itself
+  - is detection, masking, inpainting, OCR, translation. Detection only places
+  boxes and writes the detector's mask;
   `Pipeline.mask` builds the page mask from those boxes with the selected
   masker, so it can run again without detecting. With *From the detector* it
   keeps the mask detection wrote (a re-run is a no-op); with the comic model
@@ -565,19 +565,24 @@ the current one and its folder (`data/LogFiles.kt`).
   `restore()` clears it. `deleteProjects` calls `stopRun` on the main thread,
   before its IO block, because that mutates the session list and UI state.
   **The project list's order is a setting** (1.87): `model/ProjectSort.kt` is the
-  one list of orders (newest/oldest, last used, name A-Z/Z-A, most/fewest pages),
-  stored in `project_sort` and read through `SettingsRepository.projectSort()`.
+  one list of orders (newest/oldest, last modified, name A-Z/Z-A, most/fewest
+  pages), stored in `project_sort` and read through
+  `SettingsRepository.projectSort()`.
   `refreshProjects` sorts what it reads and `updateSettings` re-sorts the list
   in hand when the choice changes, so the order applies without a disk reload.
-  **Newest first is the default**, including after 1.127. **Last used** remains
-  an option (1.126): `Project.lastUsedAt` is stamped by `ProjectRepository.touch()`
-  when a project is opened (and by `create`, an import, a restored trash entry
-  and every `savePage`, so a background run counts too). A scene written before
-  the field existed has `lastUsedAt = 0` and falls back to `createdAt`, so an
-  old project is not dumped at the bottom. `touch` re-reads the stored scene
-  under the repository lock and replaces only the timestamp, never a stale list
-  snapshot over a page a run is saving. It is deliberately not the default:
-  opening a project reorders the list under the user's finger.
+  **Newest first is the default**, including after 1.127. **Last modified** is
+  an option (1.126, renamed from *Last used* in 1.169):
+  `Project.modifiedAt` is the scene's own write stamp, set by
+  `ProjectRepository.save()` when the scene it is handed differs from the one
+  on disk - a page edit, a run's page save, a rename, the translated mark, an
+  import - and compared with both timestamps ignored, so a save that carries
+  only the open stamp (`touch`) or writes back an untouched scene keeps the
+  old date. Opening a project, or opening and closing it again, therefore does
+  not move it, which is what "last modified" means to a user. A scene written
+  before the field existed has `modifiedAt = 0` and falls back to `createdAt`,
+  so an old project is not dumped at the bottom. The stored order name
+  `LAST_USED` is migrated on read, so an install that had picked it keeps its
+  choice.
   Names compare case-insensitively with embedded numbers by value, so
   "Chapter 2" precedes "Chapter 10"; ties keep the incoming newest-first order.
   **A project can be marked translated.** `Project.translated` is a manual
@@ -586,7 +591,11 @@ the current one and its folder (`data/LogFiles.kt`).
   *Set as not translated*. `ProjectRepository.setTranslated` re-reads the scene
   under the same lock as `touch`, so the mark cannot overwrite a page a run is
   saving; it changes no page. The row appends ` · Translated` after the target
-  language, in the palette's primary colour. Both the Archived and Recycle bin
+  language, in the palette's primary colour. The details are **two lines**
+  (1.169): `<n> pages · <language> · Translated` and
+  `Last modified: 30-12-2026, 23:59`, the scene's own write stamp
+  (`modifiedAt`, falling back to `createdAt`) formatted `dd-MM-yyyy, HH:mm` by
+  `modifiedLabel` in `StartScreen`. Both the Archived and Recycle bin
   windows show the same mark through `ui/components/ProjectMeta.kt`, as two
   lines: `<n> pages · Translated` and `archived <date>` — Trash says
   `deleted` where Archived uses `archived`. The count and the mark are one
@@ -1042,8 +1051,9 @@ the current one and its folder (`data/LogFiles.kt`).
   still drives the notification, and a stage change snaps the strip down. Do not
   move the smoothing into the view model or the run will report fake progress to
   everything else.
-- **Translation is one page per request.** `Pipeline.run` finishes detection,
-  masking and OCR for every page, then calls `translatePages`, which sends
+- **Translation is one page per request.** `Pipeline.run` finishes every
+  earlier stage (detection, masking, inpainting, OCR) for every page, then calls
+  `translatePages`, which sends
   each page's segments as its own request, in project order, and writes the
   answers back by page and layer. Nothing larger is allowed: a whole project
   in one request (342 segments from 38 pages, measured) ran past the read
@@ -1056,13 +1066,23 @@ the current one and its folder (`data/LogFiles.kt`).
   reintroduce a cross-page batch here. Each request reports **Sending to
   <provider> (i/n)**, **Translating <page> (i/n)** and **Applied x/y**, so the
   strip moves while the provider works.
-  **Translation runs before inpainting when both are selected.** Inpainting is
-  the long stage, so the chapter's words are saved first and a run stopped in the
-  middle keeps them: detect, mask and read every page, translate the batch,
-  then fill page by page. The rows keep their numbers and `Pipeline.run` maps
-  the five phases onto fixed shares of the bar (0-22 % detect, 22-30 % mask,
-  30-42 % read, 42-55 % translate, 55-100 % fill) so it never goes backwards.
-  A run with one of the two keeps the old per-page order.
+  **One order, everywhere** (1.169): detection → masking → inpainting → OCR →
+  translation. `Stage` is declared in that order, so the run sheet's numbers,
+  the run bar's dots, Settings → Pipeline's model rows and the work itself all
+  agree; `Pipeline.run` walks `Stage.entries` and does one stage over every page
+  before the next, which keeps the bar climbing once instead of jumping between
+  stages per page. Inpainting before OCR is safe because OCR reads the page's
+  own artwork (`ProjectRepository.pageBitmap`), not the composite with the
+  cleanup overlay the fill writes. **The bar is weighted, not equal**: each
+  selected stage owns a share sized by how long it usually takes (detect 22,
+  mask 8, fill 50, read 10, translate 10 from 100), normalised over the stages
+  that are ticked, so a single-stage run owns the whole bar and the percentage
+  never goes backwards. Until 1.168 translation ran before the fill (the words
+  were saved before the slow half) and OCR came before inpainting; do not
+  reintroduce that special case, the order above is what the app shows the user.
+  A run stopped mid-way keeps whatever stages already finished - the per-stage
+  resume keys make that safe - but a fill now comes before the reading and the
+  words, so a stop in the middle costs the translation of the pages filled.
   **A page that dies costs that page, not the chapter.** A failed request is
   retried twice (2 s then 4 s) when it looks like the network - an I/O failure
   such as `Software caused connection abort`, a 408, a 429 or a 5xx; a 400 or a
@@ -1235,8 +1255,9 @@ the current one and its folder (`data/LogFiles.kt`).
 - **A box left alone is cut to its text.** When a layer leaves the selection
   (`changeSelection` in `LemonViewModel`), when the inline editor closes after a
   translation (`finishEdit`/`handOffEdit`/the page-change effect), and at the
-  end of the translation stage (`Pipeline.translatePages`, or the fill when a
-  fill follows it, because the mask is trimmed to the boxes), the frame is
+  end of the translation stage (`Pipeline.translatePages`, which always crops
+  since 1.169 - the fill now comes first, so no fill follows a translation to
+  need the roomy frame), the frame is
   trimmed to the lines or columns the renderer drew (`PageRenderer.tightFrame`,
   applied by `TextFit.tighten`). It is a crop only: the alignment edge and the
   block centre (the top for columns) stay put, so no glyph moves or re-wraps.

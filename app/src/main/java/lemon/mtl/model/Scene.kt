@@ -174,6 +174,12 @@ data class Project(
     /** When the project was last opened or written by a run; 0 on an older scene. */
     val lastUsedAt: Long = 0,
     /**
+     * When the scene last changed - a page edited, a run's page saved, a rename
+     * or the translated mark. Opening a project does not move it. 0 on a scene
+     * written before the field existed.
+     */
+    val modifiedAt: Long = 0,
+    /**
      * Marked by hand from the project list. The app does not infer it: a
      * project whose pages read "translated" everywhere can still be marked
      * done, and one with a blank page can be marked translated on purpose.

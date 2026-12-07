@@ -808,8 +808,8 @@ fun SettingsScreen(
                             "Detection: ${StageModels.detector(settings.detectorModel).name} · " +
                                 "Bubble: ${StageModels.bubble(settings.bubbleModel).name} · " +
                                 "Masking: ${StageModels.masker(settings.maskModel).name} · " +
-                                "OCR: ${StageModels.ocr(settings.ocrModel).name} · " +
-                                "Inpainting: ${StageModels.inpaint(settings.inpaintModel).name}",
+                                "Inpainting: ${StageModels.inpaint(settings.inpaintModel).name} · " +
+                                "OCR: ${StageModels.ocr(settings.ocrModel).name}",
                         )
                         AboutLine(
                             "Translating with",
@@ -1535,19 +1535,6 @@ private fun PipelineSection(
             update { it.copy(maskDilation = px) }
         }
         Spacer(Modifier.height(10.dp))
-        Text("OCR", style = LemonType.small, color = colors.foreground)
-        Spacer(Modifier.height(4.dp))
-        val reader = StageModels.ocr(settings.ocrModel)
-        StageModelPicker(
-            choice = reader,
-            choices = StageModels.OCRS,
-            modifier = Modifier.fillMaxWidth(),
-            onSelect = { picked -> update { it.copy(ocrModel = picked.id) } },
-            onDelete = onDeleteModel,
-        )
-        Spacer(Modifier.height(4.dp))
-        ModelNote(reader)
-        Spacer(Modifier.height(10.dp))
         Text("Inpainting", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
         val inpainter = StageModels.inpaint(settings.inpaintModel)
@@ -1560,6 +1547,19 @@ private fun PipelineSection(
         )
         Spacer(Modifier.height(4.dp))
         ModelNote(inpainter)
+        Spacer(Modifier.height(10.dp))
+        Text("OCR", style = LemonType.small, color = colors.foreground)
+        Spacer(Modifier.height(4.dp))
+        val reader = StageModels.ocr(settings.ocrModel)
+        StageModelPicker(
+            choice = reader,
+            choices = StageModels.OCRS,
+            modifier = Modifier.fillMaxWidth(),
+            onSelect = { picked -> update { it.copy(ocrModel = picked.id) } },
+            onDelete = onDeleteModel,
+        )
+        Spacer(Modifier.height(4.dp))
+        ModelNote(reader)
         Spacer(Modifier.height(12.dp))
         Divider()
         Spacer(Modifier.height(10.dp))

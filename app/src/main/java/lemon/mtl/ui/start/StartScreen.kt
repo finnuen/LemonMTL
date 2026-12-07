@@ -804,7 +804,18 @@ fun StartScreen(
     }
 }
 
-private fun projectListHeight(count: Int) = (count.coerceAtMost(6) * 60 + 8).dp
+private fun projectListHeight(count: Int) = (count.coerceAtMost(6) * 68 + 8).dp
+
+/**
+ * `30-12-2026, 23:59`, the stamp under a project's details.
+ *
+ * One formatter for the list; it is only ever used from composition, on the
+ * main thread, which is what makes a shared SimpleDateFormat safe here.
+ */
+private val modifiedStamp =
+    java.text.SimpleDateFormat("dd-MM-yyyy, HH:mm", java.util.Locale.getDefault())
+
+private fun modifiedLabel(at: Long): String = modifiedStamp.format(java.util.Date(at))
 
 /**
  * The project list's order, as one chip: the current order is the button, and
@@ -1049,6 +1060,14 @@ private fun ProjectRow(
                     description,
                     style = LemonType.tiny,
                     color = if (running) colors.primary else colors.mutedForeground,
+                )
+                // The scene's own write stamp, not when it was opened: a
+                // project read and closed again keeps the date it was last
+                // changed.
+                Text(
+                    "Last modified: ${modifiedLabel(project.modifiedAt.takeIf { it > 0 } ?: project.createdAt)}",
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
                 )
             }
             GhostIconButton(

@@ -534,6 +534,7 @@ class ProjectRepository(private val context: Context) {
             name = dir.name,
             createdAt = now,
             lastUsedAt = now,
+            modifiedAt = now,
         )
         folders[project.id] = dir
         save(project)
@@ -568,7 +569,21 @@ class ProjectRepository(private val context: Context) {
             // and the scene must say the same or exports and rows disagree.
             val stored = if (project.name == dir.name) project else project.copy(name = dir.name)
             val file = File(dir, "project.json")
-            replaceFile(file, json.encodeToString(Project.serializer(), stored).toByteArray())
+            // The modification stamp is the scene's own: a save that only
+            // carries a new open time - or one that writes exactly what is
+            // already on disk, which is what closing an untouched project does -
+            // must not make a project look edited.
+            val previous = if (file.isFile) decodeScene(file) else null
+            val changed = previous == null ||
+                previous.copy(modifiedAt = 0, lastUsedAt = 0) != stored.copy(modifiedAt = 0, lastUsedAt = 0)
+            val stamped = stored.copy(
+                modifiedAt = if (changed) {
+                    System.currentTimeMillis()
+                } else {
+                    previous?.modifiedAt ?: stored.modifiedAt
+                },
+            )
+            replaceFile(file, json.encodeToString(Project.serializer(), stamped).toByteArray())
         }
     }
 

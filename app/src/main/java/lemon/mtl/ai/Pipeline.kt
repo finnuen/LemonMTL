@@ -355,51 +355,40 @@ class Pipeline(
         applyThreading()
         var current = project
         val ordered = pages.sortedBy { page -> project.pages.indexOfFirst { it.id == page.id } }
-        // A page is one unit of the strip; each selected stage gets an equal
-        // share of it, and the translation pass keeps the tail so the bar does
-        // not climb to 100 % at the end of detection and drop to 0 for OCR. A
-        // translation-only run owns the whole bar.
-        val pageStages = Stage.values().filter { it in stages && it != Stage.TRANSLATION }
-        val translating = Stage.TRANSLATION in stages
-        val tail = when {
-            !translating -> 0f
-            pageStages.isEmpty() -> 1f
-            else -> 0.12f
+        // One order for the whole app: detection, masking, inpainting, OCR,
+        // translation. Each selected stage owns a share of the bar sized by how
+        // long it usually takes, so the bar climbs once and never goes
+        // backwards whichever subset is ticked - a stage on its own owns the
+        // whole bar.
+        val weights = mapOf(
+            Stage.DETECTION to 0.22f,
+            Stage.MASKING to 0.08f,
+            Stage.INPAINTING to 0.50f,
+            Stage.OCR to 0.10f,
+            Stage.TRANSLATION to 0.10f,
+        )
+        val runStages = Stage.entries.filter { it in stages }
+        val spans = HashMap<Stage, ClosedFloatingPointRange<Float>>()
+        val totalWeight = runStages.sumOf { (weights[it] ?: 0.1f).toDouble() }
+            .toFloat()
+            .coerceAtLeast(0.0001f)
+        var edge = 0f
+        for (stage in runStages) {
+            val next = edge + (weights[stage] ?: 0.1f) / totalWeight
+            spans[stage] = edge..next
+            edge = next
         }
-        // Inpainting is the long one, so when a run has both it, and translation
-        // it goes last: the chapter's words are saved before the slow half
-        // starts, and a run stopped in the middle keeps its translations. The
-        // stage rows keep their numbers; only the order of the work changes.
-        val inpaintLast = Stage.INPAINTING in stages && translating
         fun report(index: Int, stage: Stage, message: String, fraction: Float) {
             val clamped = fraction.coerceIn(0f, 1f)
-            val overall = when {
-                inpaintLast -> {
-                    // Fixed shares: detect, mask, read, translate, fill.
-                    val (from, to) = when (stage) {
-                        Stage.DETECTION -> 0f to 0.22f
-                        Stage.MASKING -> 0.22f to 0.30f
-                        Stage.OCR -> 0.30f to 0.42f
-                        Stage.TRANSLATION -> 0.42f to 0.55f
-                        else -> 0.55f to 1f
-                    }
-                    from + (to - from) * if (stage == Stage.TRANSLATION) {
-                        // One batched request covers every page; the fraction is
-                        // already the pass's own share, not a page index.
-                        clamped
-                    } else {
-                        (index + clamped) / ordered.size.coerceAtLeast(1)
-                    }
-                }
-
-                stage == Stage.TRANSLATION -> (1f - tail) + tail * clamped
-
-                else -> {
-                    val slot = pageStages.indexOf(stage)
-                    val within = if (slot < 0) clamped else (slot + clamped) / pageStages.size
-                    (1f - tail) * ((index + within) / ordered.size.coerceAtLeast(1))
-                }
+            val span = spans[stage] ?: (0f..1f)
+            val within = if (stage == Stage.TRANSLATION) {
+                // One request covers many pages, so the pass reports its own
+                // fraction rather than a page index.
+                clamped
+            } else {
+                (index + clamped) / ordered.size.coerceAtLeast(1)
             }
+            val overall = span.start + (span.endInclusive - span.start) * within
             onProgress(Progress(stage, message, overall.coerceIn(0f, 1f)))
         }
 
@@ -495,112 +484,71 @@ class Pipeline(
             onPageUpdated(filled, Stage.INPAINTING, before)
         }
 
-        if (inpaintLast) {
-            // Phase order, matching the fixed shares below: every page's boxes,
-            // then every mask, then every read. A whole page at a time made
-            // detection of page 2 report inside 0-22 % after page 1's OCR had
-            // already reported 30-42 %, so the bar went backwards.
-            for (stage in listOf(Stage.DETECTION, Stage.MASKING, Stage.OCR)) {
-                for ((index, page) in ordered.withIndex()) {
-                    if (isCancelled()) break
-                    onPausePoint()
-                    when (stage) {
-                        Stage.DETECTION -> detectOn(index, page)
-                        Stage.MASKING -> maskOn(index, page)
-                        else -> readOn(index, page)
-                    }
-                }
-            }
-        } else {
-            for ((index, page) in ordered.withIndex()) {
-                if (isCancelled()) break
-                onPausePoint()
-                detectOn(index, page)
-                maskOn(index, page)
-                readOn(index, page)
-                fillOn(index, page)
-            }
-        }
-
-        // Translation waits until every page has its OCR text, then goes out one
-        // page per request: a provider counts requests, so a chapter costs one
-        // per page now - the price of an answer that fits the read timeout and
-        // an output ceiling, and of a failure that costs one page.
-        var translatedPages: Set<String> = emptySet()
-        if (Stage.TRANSLATION in stages && !isCancelled()) {
+        /**
+         * The words, after every page has its boxes and its mask. One page per
+         * request: a provider counts requests, so a chapter costs one per page -
+         * the price of an answer that fits the read timeout and an output
+         * ceiling, and of a failure that costs one page.
+         */
+        suspend fun translatePass() {
             onPausePoint()
             val targets = ordered.mapNotNull { page -> current.pages.firstOrNull { it.id == page.id } }
                 .filter { page ->
                     Stage.TRANSLATION in stagesForPage(page) &&
                         page.text.any { it.source.isNotBlank() && (textIds == null || it.id in textIds) }
                 }
-            if (targets.isNotEmpty()) {
-                val label = if (targets.size == 1) {
-                    "Translating ${targets.first().label}"
-                } else {
-                    "Translating ${targets.size} pages"
-                }
-                report(0, Stage.TRANSLATION, label, 0f)
-                // The pages as they were before the answer arrived, per page: a
-                // translation typed while the request was in flight is the
-                // user's, and the commit must leave it alone.
-                val beforeTranslation = current.pages.associateBy { it.id }
-                val batch = translatePages(
-                    project.id,
-                    current,
-                    targets,
-                    textIds,
-                    // Inpainting reads the boxes for its mask, so a combined
-                    // run crops after the fill instead (below). A page whose
-                    // fill is already done or not selected crops now.
-                    tight = { page -> Stage.INPAINTING !in stagesForPage(page) },
-                ) { message, fraction ->
-                    report(0, Stage.TRANSLATION, message, fraction)
-                }
-                current = batch.project
-                translatedPages = batch.translated
-                for (page in targets) {
-                    // Only a page whose translation really arrived is committed
-                    // for the stage; the rest stay unfinished for a resume.
-                    if (page.id !in batch.translated) continue
-                    current.pages.firstOrNull { it.id == page.id }?.let {
-                        onPageUpdated(it, Stage.TRANSLATION, beforeTranslation[it.id])
-                    }
-                }
-                // The finished pages are already on disk: failing here keeps the
-                // work and names the request that stopped the batch.
-                batch.failure?.let { throw IllegalStateException(it) }
+            if (targets.isEmpty()) return
+            val label = if (targets.size == 1) {
+                "Translating ${targets.first().label}"
+            } else {
+                "Translating ${targets.size} pages"
             }
+            report(0, Stage.TRANSLATION, label, 0f)
+            // The pages as they were before the answer arrived, per page: a
+            // translation typed while the request was in flight is the user's,
+            // and the commit must leave it alone.
+            val beforeTranslation = current.pages.associateBy { it.id }
+            val batch = translatePages(
+                project.id,
+                current,
+                targets,
+                textIds,
+            ) { message, fraction ->
+                report(0, Stage.TRANSLATION, message, fraction)
+            }
+            current = batch.project
+            for (page in targets) {
+                // Only a page whose translation really arrived is committed
+                // for the stage; the rest stay unfinished for a resume.
+                if (page.id !in batch.translated) continue
+                current.pages.firstOrNull { it.id == page.id }?.let {
+                    onPageUpdated(it, Stage.TRANSLATION, beforeTranslation[it.id])
+                }
+            }
+            // The finished pages are already on disk: failing here keeps the
+            // work and names the request that stopped the batch.
+            batch.failure?.let { throw IllegalStateException(it) }
         }
 
-        // The slow half, after the words are safe: a page at a time, each on
-        // the mask its own detection wrote.
-        if (inpaintLast && !isCancelled()) {
+        // One stage over every page before the next, in the order the stages
+        // are numbered: boxes, mask, fill, read, then the words. A page at a
+        // time made the bar jump between stages; this way it climbs once.
+        for (stage in Stage.entries) {
+            if (stage !in stages || isCancelled()) continue
+            if (stage == Stage.TRANSLATION) {
+                translatePass()
+                continue
+            }
             for ((index, page) in ordered.withIndex()) {
                 if (isCancelled()) break
                 onPausePoint()
-                val working = current.pages.firstOrNull { it.id == page.id } ?: continue
-                if (Stage.INPAINTING !in stagesForPage(working)) continue
-                val filled = inpaintOne(index, working)
-                // The fill needed the frame the translation was fitted into;
-                // now that it is done, a translated box can take its own size.
-                // A page translated in an earlier run is translated too, even
-                // though it is not in this run's translatedPages.
-                val settled = if (
-                    page.id in translatedPages || working.text.any { it.translation.isNotBlank() }
-                ) {
-                    TextFit.tighten(
-                        context,
-                        filled,
-                        textIds ?: filled.text.mapTo(HashSet()) { it.id },
-                        settings.fonts(),
-                        settings.textDefaults(),
-                    )
-                } else {
-                    filled
+                when (stage) {
+                    Stage.DETECTION -> detectOn(index, page)
+                    Stage.MASKING -> maskOn(index, page)
+                    Stage.INPAINTING -> fillOn(index, page)
+                    Stage.OCR -> readOn(index, page)
+                    else -> Unit
                 }
-                current = replace(current, settled)
-                onPageUpdated(settled, Stage.INPAINTING, working)
             }
         }
         current

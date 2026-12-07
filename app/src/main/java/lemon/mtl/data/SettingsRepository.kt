@@ -69,8 +69,13 @@ class SettingsRepository(context: Context) {
             ?: ProjectSort.NEWEST.name
         set(value) = prefs.edit().putString("project_sort", value).apply()
 
-    fun projectSort(): ProjectSort =
-        runCatching { ProjectSort.valueOf(projectSortName) }.getOrDefault(ProjectSort.NEWEST)
+    fun projectSort(): ProjectSort {
+        val stored = projectSortName
+        // "Last used first" became "Last modified" in 1.169; the stored name is
+        // migrated on read so an install that had picked it keeps its choice.
+        val name = if (stored == "LAST_USED") ProjectSort.LAST_MODIFIED.name else stored
+        return runCatching { ProjectSort.valueOf(name) }.getOrDefault(ProjectSort.NEWEST)
+    }
 
     /** The AI service selected for translation. */
     var providerId: String
