@@ -159,6 +159,8 @@ data class SettingsState(
     val maskDilationOneRun: Boolean = true,
     /** The armed one-run value; -1 means none, and 0 is a real "off". */
     val maskDilationPending: Int = -1,
+    /** How far one arrow moves the selected text boxes, in page pixels. */
+    val arrowStep: Int = 5,
     /** Which balloon model the auto-fit pass uses; empty is the default model. */
     val bubbleModel: String = "",
     /** One-time auto-fit of a translated box to its balloon. */

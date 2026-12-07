@@ -340,6 +340,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getInt("mask_dilation_pending", -1).coerceIn(-1, 12)
         set(value) = prefs.edit().putInt("mask_dilation_pending", value.coerceIn(-1, 12)).apply()
 
+    /** How far one arrow moves the selected text boxes, in page pixels. */
+    var arrowStep: Int
+        get() = prefs.getInt("arrow_step", 5).coerceIn(1, 50)
+        set(value) = prefs.edit().putInt("arrow_step", value.coerceIn(1, 50)).apply()
+
     /** Which balloon model runs after detection; "" is "From the detector". */
     var bubbleModel: String
         get() = prefs.getString("bubble_model", "") ?: ""

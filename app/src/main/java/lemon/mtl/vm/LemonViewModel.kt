@@ -330,6 +330,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             maskDilation = settings.maskDilation,
             maskDilationOneRun = settings.maskDilationOneRun,
             maskDilationPending = settings.maskDilationPending,
+            arrowStep = settings.arrowStep,
             bubbleModel = settings.bubbleModel,
             autoFitToBubble = settings.autoFitToBubble,
             bubbleFitPercent = settings.bubbleFitPercent,
@@ -2387,6 +2388,27 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * Moves every selected text box by the arrow step - the nudge arrows in the
+     * page bar. One undo entry per tap, and the boxes keep the frame they land
+     * on (`autoFrame = false`), so a nudge is an edit like a drag.
+     */
+    fun nudgeSelection(dx: Float, dy: Float) {
+        val project = _state.value.project ?: return
+        val page = _state.value.page ?: return
+        val ids = _state.value.selectedTexts
+        if (ids.isEmpty()) return
+        if (blockReadOnly(project.id)) return
+        val step = _settings.value.arrowStep.toFloat()
+        val x = dx * step
+        val y = dy * step
+        if (x == 0f && y == 0f) return
+        mutatePage(page.id) { current ->
+            ids.fold(current) { moved, id -> LayerEdits.move(moved, id, x, y) }
+        }
+        saveNow()
+    }
+
+    /**
      * Free rotation with 90° snap points, committed when the grip is released.
      *
      * The box is left exactly where it is: a turned layer lays its text out in
@@ -4320,6 +4342,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.maskDilationPending != previous.maskDilationPending) {
             settings.maskDilationPending = next.maskDilationPending
+        }
+        if (next.arrowStep != previous.arrowStep) {
+            settings.arrowStep = next.arrowStep
         }
         if (next.bubbleModel != previous.bubbleModel) {
             settings.bubbleModel = next.bubbleModel

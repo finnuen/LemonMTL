@@ -4,6 +4,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -31,7 +33,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.FontCatalog
 import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.OutlineButton
+import lemon.mtl.ui.components.StepButton
 import lemon.mtl.ui.components.rememberFontFamily
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
@@ -53,6 +57,7 @@ fun FontsTab(
     onAddLocal: () -> Unit,
     onRemoveLocal: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
+    onArrowStep: (Int) -> Unit,
 ) {
     val colors = LocalLemon.current
     val favourites = settings.favoriteFonts
@@ -62,6 +67,36 @@ fun FontsTab(
             compareBy({ if (it.id in favourites) 0 else 1 }, { it.label.lowercase() }),
         )
     }
+
+    Card {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Arrow button step", style = LemonType.label, color = colors.foreground)
+                Text(
+                    "How far one arrow in the bar above the toolbar moves the selected text boxes.",
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            StepButton("<", Modifier.width(30.dp).height(30.dp)) {
+                onArrowStep((settings.arrowStep - 1).coerceAtLeast(1))
+            }
+            Spacer(Modifier.width(4.dp))
+            NumberField(
+                value = settings.arrowStep.toFloat(),
+                onCommit = { onArrowStep(it.toInt().coerceIn(1, 50)) },
+                modifier = Modifier.width(58.dp),
+                min = 1f,
+                max = 50f,
+            )
+            Spacer(Modifier.width(4.dp))
+            StepButton(">", Modifier.width(30.dp).height(30.dp)) {
+                onArrowStep((settings.arrowStep + 1).coerceAtMost(50))
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
 
     Card {
         Text("Custom fonts", style = LemonType.label, color = colors.foreground)

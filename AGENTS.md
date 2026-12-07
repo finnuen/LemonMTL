@@ -680,6 +680,13 @@ the current one and its folder (`data/LogFiles.kt`).
   circle that was already used. The counter opens the go-to dialog, and a page
   chosen there fits to the screen (that is the one page change that does not
   keep the zoom).
+  **With a text box selected the same strip nudges it.** `PageNavBar` takes
+  `selectionCount`; above zero it draws four arrows (`← ↑ ↓ →`) in place of the
+  page controls, and `vm.nudgeSelection` moves every selected box by
+  `settings.arrowStep` page pixels. One undo entry per tap, and the box keeps
+  the frame it lands on (`autoFrame = false`) exactly like a drag. The step is
+  *Arrow button step* in Settings → Fonts, above Custom fonts
+  (`arrow_step`, 1-50, default 5).
 - **Threading.** `ai/Threading.kt` maps High/Medium/Low/Off to a core count
   (capped at six); the LiteRT interpreter and the ONNX sessions take it, and
   the pipeline reopens its engines when the setting changes, at the start of a

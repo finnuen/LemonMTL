@@ -561,7 +561,7 @@ fun EditorScreen(
                                 // Choosing a page by number is a jump: show the
                                 // whole page, unlike the next/previous arrows,
                                 // which keep the zoom. The flag is honoured by
-                                // the canvas once its height has settled — the
+                                // the canvas once its height has settled - the
                                 // dialog's keyboard is still closing, and a fit
                                 // against the short canvas put the page at 62 %
                                 // instead of the 96 % width fit.
@@ -571,6 +571,8 @@ fun EditorScreen(
                                 }
                             }
                         },
+                        selectionCount = state.selectedTexts.size,
+                        onNudge = vm::nudgeSelection,
                         hidden = state.hideAllLayers,
                         onToggleHidden = vm::toggleHideAllLayers,
                         opacityOpen = showCleanupOpacity,

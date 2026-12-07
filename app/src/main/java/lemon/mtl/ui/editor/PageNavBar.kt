@@ -20,6 +20,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FirstPage
@@ -83,6 +87,9 @@ fun PageNavBar(
     onToggleBorders: () -> Unit = {},
     /** A page chosen in the Go-to dialog fits the page to the screen. */
     onGoTo: ((Int) -> Unit)? = null,
+    /** Selected text boxes: the bar nudges them instead of changing pages. */
+    selectionCount: Int = 0,
+    onNudge: (dx: Float, dy: Float) -> Unit = { _, _ -> },
 ) {
     if (count <= 0) return
     val colors = LocalLemon.current
@@ -129,49 +136,69 @@ fun PageNavBar(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HoldPageButton(
-                icon = Icons.Filled.FirstPage,
-                description = "First page (hold)",
-                enabled = index > 0,
-                progress = holdProgress,
-                onProgress = { holdProgress = it },
-            ) { onSelect(0) }
-            PageButton(
-                icon = Icons.Filled.ChevronLeft,
-                description = "Previous page",
-                enabled = index > 0,
-                width = 88.dp,
-                iconSize = 22.dp,
-            ) { onSelect(index - 1) }
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                        value = (index + 1).toString()
-                        goTo = true
-                    }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    "${index + 1}/$count",
-                    style = LemonType.label,
-                    color = colors.foreground,
-                )
+            if (selectionCount > 0) {
+                // A text box is selected, so the bar moves it rather than the
+                // page: the arrows take the step from Settings → Fonts.
+                NudgeButton(Icons.AutoMirrored.Filled.ArrowBack, "Move selection left") {
+                    onNudge(-1f, 0f)
+                }
+                Spacer(Modifier.width(8.dp))
+                NudgeButton(Icons.Filled.ArrowUpward, "Move selection up") {
+                    onNudge(0f, -1f)
+                }
+                Spacer(Modifier.width(8.dp))
+                NudgeButton(Icons.Filled.ArrowDownward, "Move selection down") {
+                    onNudge(0f, 1f)
+                }
+                Spacer(Modifier.width(8.dp))
+                NudgeButton(Icons.AutoMirrored.Filled.ArrowForward, "Move selection right") {
+                    onNudge(1f, 0f)
+                }
+            } else {
+                HoldPageButton(
+                    icon = Icons.Filled.FirstPage,
+                    description = "First page (hold)",
+                    enabled = index > 0,
+                    progress = holdProgress,
+                    onProgress = { holdProgress = it },
+                ) { onSelect(0) }
+                PageButton(
+                    icon = Icons.Filled.ChevronLeft,
+                    description = "Previous page",
+                    enabled = index > 0,
+                    width = 88.dp,
+                    iconSize = 22.dp,
+                ) { onSelect(index - 1) }
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            value = (index + 1).toString()
+                            goTo = true
+                        }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        "${index + 1}/$count",
+                        style = LemonType.label,
+                        color = colors.foreground,
+                    )
+                }
+                PageButton(
+                    icon = Icons.Filled.ChevronRight,
+                    description = "Next page",
+                    enabled = index < last,
+                    width = 88.dp,
+                    iconSize = 22.dp,
+                ) { onSelect(index + 1) }
+                HoldPageButton(
+                    icon = Icons.Filled.LastPage,
+                    description = "Last page (hold)",
+                    enabled = index < last,
+                    progress = holdProgress,
+                    onProgress = { holdProgress = it },
+                ) { onSelect(last) }
             }
-            PageButton(
-                icon = Icons.Filled.ChevronRight,
-                description = "Next page",
-                enabled = index < last,
-                width = 88.dp,
-                iconSize = 22.dp,
-            ) { onSelect(index + 1) }
-            HoldPageButton(
-                icon = Icons.Filled.LastPage,
-                description = "Last page (hold)",
-                enabled = index < last,
-                progress = holdProgress,
-                onProgress = { holdProgress = it },
-            ) { onSelect(last) }
         }
         // The textbox outline switch lives here now, opposite the hide eye: a
         // dashed square, the same size as the page buttons' glyphs.
@@ -336,8 +363,7 @@ private fun HoldPageButton(
 /** How long the first/last buttons must be held. */
 private const val HOLD_MS = 1000L
 
-/**
- * A page-step button: the wide inner arrows, on a faint plate so the pair reads
+/** A page-step button: the wide inner arrows, on a faint plate so the pair reads
  * as one control in the bar's centre.
  */
 @Composable
@@ -364,6 +390,31 @@ private fun PageButton(
             contentDescription = description,
             tint = if (enabled) colors.foreground else colors.mutedForeground.copy(alpha = 0.3f),
             modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+/**
+ * A nudge arrow: it moves the selected text boxes by the step set in
+ * Settings → Fonts, on the same faint plate as a page button.
+ */
+@Composable
+private fun NudgeButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    val colors = LocalLemon.current
+    Box(
+        Modifier
+            .width(44.dp)
+            .height(40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.foreground.copy(alpha = 0.06f))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = colors.foreground,
+            modifier = Modifier.size(20.dp),
         )
     }
 }

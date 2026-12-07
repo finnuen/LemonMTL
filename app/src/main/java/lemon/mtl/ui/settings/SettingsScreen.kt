@@ -750,6 +750,7 @@ fun SettingsScreen(
                         },
                         onRemoveLocal = vm::removeLocalFont,
                         onToggleFavorite = vm::toggleFavoriteFont,
+                        onArrowStep = { step -> vm.updateSettings { it.copy(arrowStep = step) } },
                     )
                 }
 
