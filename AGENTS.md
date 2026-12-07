@@ -1306,6 +1306,19 @@ the current one and its folder (`data/LogFiles.kt`).
   Selection and crop are one undo step; a second crop of an already tight box
   changes nothing. The crop is a saved edit, not a drawing rule: do not run it
   inside `PageRenderer.draw` or an export.
+- **A long word hyphenates only when the text overflows** (1.180). `layout()`
+  lays the text out whole first and that pass is untouched, so a box that fits
+  renders exactly as it always did - checked pixel for pixel against the
+  previous build. Only when that pass overflows does a second search run with
+  hyphenation on (`layoutHorizontal(hyphenate = true)`): a word that does not
+  fit the rest of the line, or a line of its own, is cut at the longest prefix
+  that fits plus `-`, and the rest carries on. The limits live in
+  `TextLayoutEngine.hyphenatePrefix` (JVM-tested): at least six letters to be
+  cut at all, three before the hyphen and two after, so "understood" is
+  "under-" / "stood" and never "u-nderstood". The character-by-character pass
+  stays as the last resort below both. **Do not hyphenate in the first pass**:
+  every box in every project would re-break, and "only when it overflows" was
+  the user's choice.
 - **Resize and move.** Gestures live only in `canvas/CanvasGestures.kt`. A grip
   hit on the single selected layer starts `Mode.RESIZE`; only the four
   **corner** grips exist (`gripPoints`, `BoxMath.handleAt`) - the edge

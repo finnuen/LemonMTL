@@ -131,6 +131,40 @@ object TextLayoutEngine {
     private const val MAX_FONT_SIZE = 300f
     private const val FITTING_ITERATIONS = 18
 
+    /**
+     * Hyphenation limits (1.180). A word is only split from
+     * [HYPHEN_MIN_WORD] letters, with at least [HYPHEN_MIN_PREFIX] before the
+     * hyphen and [HYPHEN_MIN_SUFFIX] after it, so "understood" becomes
+     * "under-" / "stood" and never "u-nderstood".
+     */
+    private const val HYPHEN_MIN_WORD = 6
+    private const val HYPHEN_MIN_PREFIX = 3
+    private const val HYPHEN_MIN_SUFFIX = 2
+
+    /**
+     * Where a word may be cut for a hyphen: the longest prefix whose glyphs fit
+     * [room], or 0 when the word is too short to split at all. Pure, so the
+     * limits are unit-tested without a Paint.
+     */
+    internal fun hyphenatePrefix(
+        word: String,
+        room: Float,
+        measure: (String) -> Float,
+    ): Int {
+        if (word.length < HYPHEN_MIN_WORD || room <= 0f) return 0
+        var width = 0f
+        var fitted = 0
+        for (index in word.indices) {
+            val advance = measure(word[index].toString())
+            if (width + advance > room) break
+            width += advance
+            fitted = index + 1
+        }
+        if (fitted < HYPHEN_MIN_PREFIX) return 0
+        if (word.length - fitted < HYPHEN_MIN_SUFFIX) return 0
+        return fitted
+    }
+
     fun isCjk(text: String): Boolean = text.any { char ->
         char.code in 0x3040..0x30FF || char.code in 0x4E00..0x9FFF ||
             char.code in 0x3400..0x4DBF || char.code in 0xAC00..0xD7AF ||
@@ -167,31 +201,49 @@ object TextLayoutEngine {
         }
         val minSize = if (typography.autoFit) floor else typography.size
 
-        var low = minSize
-        var high = maxSize
-        var best = if (vertical) {
-            layoutVertical(text, minSize, paint, availableHeight, availableWidth, typography)
-        } else {
-            layoutHorizontal(text, minSize, paint, availableWidth, availableHeight, typography, allowCharBreak = false)
-        }
-
-        if (typography.autoFit) {
-            repeat(FITTING_ITERATIONS) {
-                if (high - low > 0.01f) {
-                    val mid = (low + high) / 2f
-                    val candidate = if (vertical) {
-                        layoutVertical(text, mid, paint, availableHeight, availableWidth, typography)
-                    } else {
-                        layoutHorizontal(text, mid, paint, availableWidth, availableHeight, typography, allowCharBreak = false)
-                    }
-                    if (!candidate.overflow) {
-                        best = candidate
-                        low = mid
-                    } else {
-                        high = mid
+        fun fit(hyphenate: Boolean): TextLayout {
+            var low = minSize
+            var high = maxSize
+            var best = if (vertical) {
+                layoutVertical(text, minSize, paint, availableHeight, availableWidth, typography)
+            } else {
+                layoutHorizontal(
+                    text, minSize, paint, availableWidth, availableHeight, typography,
+                    allowCharBreak = false, hyphenate = hyphenate,
+                )
+            }
+            if (typography.autoFit) {
+                repeat(FITTING_ITERATIONS) {
+                    if (high - low > 0.01f) {
+                        val mid = (low + high) / 2f
+                        val candidate = if (vertical) {
+                            layoutVertical(text, mid, paint, availableHeight, availableWidth, typography)
+                        } else {
+                            layoutHorizontal(
+                                text, mid, paint, availableWidth, availableHeight, typography,
+                                allowCharBreak = false, hyphenate = hyphenate,
+                            )
+                        }
+                        if (!candidate.overflow) {
+                            best = candidate
+                            low = mid
+                        } else {
+                            high = mid
+                        }
                     }
                 }
             }
+            return best
+        }
+
+        // A text that fits whole is laid out exactly as it always was. Only
+        // when it does not fit does a second search allow a long word to be cut
+        // at a hyphen, so a box shrunk for one long word can keep its size
+        // (1.180). The character-by-character pass stays as the last resort.
+        var best = fit(hyphenate = false)
+        if (best.overflow && !vertical) {
+            val hyphenated = fit(hyphenate = true)
+            if (!hyphenated.overflow || hyphenated.totalHeight < best.totalHeight) best = hyphenated
         }
 
         // Words that do not fit even at the readable floor are broken by
@@ -219,21 +271,50 @@ object TextLayoutEngine {
         maxHeight: Float,
         typography: Typography,
         allowCharBreak: Boolean,
+        hyphenate: Boolean = false,
     ): TextLayout {
         paint.textSize = size
         val lineHeight = size * typography.lineHeight
         val paragraphs = text.split('\n')
         val lines = ArrayList<String>()
         var brokeWord = false
+        val hyphenWidth = if (hyphenate) paint.measureText("-") else 0f
+        fun measure(word: String) = paint.measureText(word)
         for (paragraph in paragraphs) {
             var current = StringBuilder()
             var currentWidth = 0f
-            for (token in tokenize(paragraph)) {
-                val tokenWidth = paint.measureText(token)
+            for (rawToken in tokenize(paragraph)) {
+                var token = rawToken
+                var tokenWidth = paint.measureText(token)
                 if (current.isNotEmpty() && currentWidth + tokenWidth > maxWidth) {
-                    lines += current.toString().trimEnd()
-                    current = StringBuilder()
-                    currentWidth = 0f
+                    // With hyphenation on, a word that does not fit the rest of
+                    // the line takes what fits and carries the rest, rather
+                    // than leaving the gap and starting a new line (1.180).
+                    val cut = if (hyphenate && token != " ") {
+                        hyphenatePrefix(token, maxWidth - currentWidth - hyphenWidth, ::measure)
+                    } else {
+                        0
+                    }
+                    if (cut > 0) {
+                        lines += current.toString() + token.substring(0, cut) + "-"
+                        token = token.substring(cut)
+                        tokenWidth = paint.measureText(token)
+                        current = StringBuilder()
+                        currentWidth = 0f
+                    } else {
+                        lines += current.toString().trimEnd()
+                        current = StringBuilder()
+                        currentWidth = 0f
+                    }
+                }
+                // A word still wider than a whole line is cut into fitted
+                // segments, each with a hyphen but the last.
+                while (hyphenate && token != " " && tokenWidth > maxWidth) {
+                    val cut = hyphenatePrefix(token, maxWidth - hyphenWidth, ::measure)
+                    if (cut <= 0) break
+                    lines += token.substring(0, cut) + "-"
+                    token = token.substring(cut)
+                    tokenWidth = paint.measureText(token)
                 }
                 if (tokenWidth > maxWidth && current.isEmpty()) {
                     if (!allowCharBreak) {
