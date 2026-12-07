@@ -546,7 +546,10 @@ the current one and its folder (`data/LogFiles.kt`).
   `translated` mark, which the dialog shows beside the deletion time, and its
   name uses `MiddleEllipsis` because the
   dialog is narrower than the list. The UI says *Recycle bin*; `Trash` is only
-  the folder and code name.
+  the folder and code name. The list's *Recycle bin…* entry is **always shown**
+  and dimmed while the bin is empty (1.167): a hidden entry point made the bin
+  undiscoverable until something had already been deleted. `refreshTrash` runs
+  once in `init`, so the first frame knows which state to draw.
   **Finished projects move to `Archived/`** (1.136): the project row's
   three-dot menu has *Archive* above *Translated*; the folder moves to `Lemon MTL/Archived`
   without being deleted, and *Archived…* beside *New project* restores it or
@@ -1441,9 +1444,20 @@ the current one and its folder (`data/LogFiles.kt`).
   fixed `width` - a `DropdownMenu` beside the row anchors to the row's start
   edge and appeared at the far left of the screen, and a popup's constraints
   are the window's, so a minimum width alone let the menu stretch across it.
+  **The menu is the row's whole action set** (1.167): *Rename*, *Archive*,
+  *Set as translated* and *Delete*, in that order, with Delete in the
+  destructive colour. Three icon buttons beside the tick left no room for a
+  long name, and the batch jobs had to live somewhere; the row keeps the tick
+  and the three-dot alone. Rename is the row's own; the other three act on the
+  ticks when there are any (see *The one control for a batch acts on the
+  ticks*), and `selectionCount`/`selectionTranslated` are what their labels
+  read.
 - **A second tap on a paint tool returns to Select.** `vm.setTool` switches to
   `Tool.SELECT` when the tapped tool is the one already active and is not
-  Select itself; Select stays Select. A paint tool adds its 40 dp strip (size,
+  Select itself; Select stays Select. **Leaving a project drops the tool**
+  (1.167): `closeProject` sets `tool = Tool.SELECT`, because a brush is chosen
+  for the page in hand and coming back to a project must not hand you a brush
+  picked in another one. A paint tool adds its 40 dp strip (size,
   cleanup) above the page bar; the tool row itself does not move, so a second
   tap lands on the same icon.
 - **Selection size bar.** When Select has a text box selected, `EditorScreen`
@@ -1782,19 +1796,27 @@ the current one and its folder (`data/LogFiles.kt`).
   512 is the resolution that makes screentone continue instead of turning white.
   Region crops are square, `max(512, region)`, pasted back only where the mask is
   set.
-- **The delete button already there acts on the ticks.** There is no separate
+- **The one control for a batch acts on the ticks.** There is no separate
   batch button, and there must not be one: each place keeps its single delete
   control, and that control has two jobs. With nothing ticked it deletes its own
   entry, immediately, exactly as before. With a tick or more it deletes whatever
   is ticked and asks first, through `ui/components/DeleteSelectedDialog` — a
   title, a note, and the entries in a `LazyColumn` capped at 260 dp, so a long
-  selection scrolls instead of growing past the screen.
-  - projects - the trash on a project row. `deleteProjects` stops each project's
+  selection scrolls instead of growing past the screen. Its `destructive` flag
+  colours the confirm button: false for Archive, which is a move, not a loss.
+  - projects - *Delete* in a project row's three-dot menu, which reads *Delete N
+    projects* while ticks exist. `deleteProjects` stops each project's
     session on the main thread, then moves its folder to `Trash/` (a page in
     flight would otherwise recreate it; the repository's `deleting` guard is
     the second line of defence) and reports how many failed; the note says the
     folder can be restored from Trash, and the confirm button reads *Move to
-    Trash*.
+    Trash*. **Archive and the translated mark take the same two jobs**
+    (1.167): *Archive N projects* asks first and calls `archiveProjects`, which
+    stops each run, moves each folder and refreshes once; *Set N projects as
+    translated* calls `setProjectsTranslated` with the inverse of the
+    selection's own state (`all { translated }`), so one action can only finish
+    the job and never leaves half of them flipped, and it asks nothing because
+    no page is written. Rename stays the row's own and is not batched.
     Do not add a "Delete selected" row under Export/Run: one was tried in 1.50
     and it was not what the delete button was supposed to mean. The one
     exception is the trash the RunBar carries beside Run (1.68): it acts on the

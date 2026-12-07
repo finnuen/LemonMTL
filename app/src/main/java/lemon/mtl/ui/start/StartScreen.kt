@@ -1,4 +1,4 @@
-﻿package lemon.mtl.ui.start
+package lemon.mtl.ui.start
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -33,8 +32,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.IosShare
@@ -49,8 +46,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +62,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Project
 import lemon.mtl.model.ProjectSort
@@ -136,12 +133,13 @@ fun StartScreen(
     var showExport by remember { mutableStateOf(false) }
     var showRunSheet by remember { mutableStateOf(false) }
     var confirmingDeleteSelected by remember { mutableStateOf(false) }
+    var confirmingArchiveSelected by remember { mutableStateOf(false) }
     var selectingProjects by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
 
-    // The Trash button appears only when there is something to restore, so the
-    // folder is read once when the list opens.
+    // The recycle bin's button is always on screen, dimmed while the bin is
+    // empty, so the folder is read once when the list opens.
     LaunchedEffect(Unit) { vm.refreshTrash() }
 
     // A batch pick imports everything and stays here; a single file opens.
@@ -404,7 +402,7 @@ fun StartScreen(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "Detection, OCR and inpainting run on this phone and can take a while. Start a run " +
-                            "and come back to it â€” the app keeps working in the background.",
+                            "and come back to it — the app keeps working in the background.",
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )
@@ -434,7 +432,7 @@ fun StartScreen(
                         // The same entry point as the pages rail: all, none, or
                         // a range, and a range adds instead of replacing.
                         Text(
-                            "Selectâ€¦",
+                            "Select…",
                             style = LemonType.tiny,
                             color = colors.primary,
                             modifier = Modifier
@@ -444,20 +442,22 @@ fun StartScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                     }
-                    if (state.trash.isNotEmpty()) {
-                        Text(
-                            "Recycle bin\u2026",
-                            style = LemonType.tiny,
-                            color = colors.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable {
-                                    vm.refreshTrash()
-                                    showTrash = true
-                                }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
+                    // Shown even when empty, dimmed: a hidden button made the
+                    // recycle bin undiscoverable until something had already
+                    // been deleted.
+                    val trashReady = state.trash.isNotEmpty()
+                    Text(
+                        "Recycle bin\u2026",
+                        style = LemonType.tiny,
+                        color = if (trashReady) colors.primary else colors.mutedForeground.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = trashReady) {
+                                vm.refreshTrash()
+                                showTrash = true
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
                 }
 
                 if (projects.isEmpty()) {
@@ -485,6 +485,12 @@ fun StartScreen(
                         )
                     }
                 } else {
+                    // The ticked rows, in list order: the batch menu items and
+                    // the translated toggle both read this, so every row's menu
+                    // says the same thing about the same selection.
+                    val tickedProjects = projects.filter { it.id in selected }
+                    val allTickedTranslated =
+                        tickedProjects.isNotEmpty() && tickedProjects.all { it.translated }
                     LazyColumn(
                         Modifier
                             .fillMaxWidth()
@@ -497,11 +503,13 @@ fun StartScreen(
                             ProjectRow(
                                 project = project,
                                 // The row's position as the list is shown: the
-                                // Selectâ€¦ range asks for these numbers.
+                                // Select… range asks for these numbers.
                                 position = index + 1,
                                 ticked = project.id in selected,
                                 runStatus = state.runIndicators[project.id],
                                 dragModifier = Modifier.dragSelectItem(drag, index),
+                                selectionCount = selected.size,
+                                selectionTranslated = allTickedTranslated,
                                 onOpen = { if (!drag.clickMuted) onOpen(project) },
                                 onTick = {
                                     selectedProjects = if (project.id in selected) {
@@ -511,10 +519,9 @@ fun StartScreen(
                                     }
                                 },
                                 onDelete = {
-                                    // One delete button per row, two jobs: with
-                                    // nothing ticked it is that project, with a
-                                    // tick or more it is whatever is ticked â€”
-                                    // and then it asks, listing them.
+                                    // With a tick or more the item deletes
+                                    // whatever is ticked - and then it asks,
+                                    // listing them.
                                     val locked = if (selected.isEmpty()) {
                                         if (project.id in state.readOnlyProjects) project.id else null
                                     } else {
@@ -537,9 +544,35 @@ fun StartScreen(
                                     }
                                 },
                                 onToggleTranslated = {
-                                    vm.setProjectTranslated(project.id, project.name, !project.translated)
+                                    // The same two jobs as delete: the row's
+                                    // mark, or the ticked projects' marks. The
+                                    // batch sets them from the selection's own
+                                    // state, so one action can only ever finish
+                                    // the job rather than flip half of them.
+                                    if (selected.isEmpty()) {
+                                        vm.setProjectTranslated(project.id, project.name, !project.translated)
+                                    } else {
+                                        vm.setProjectsTranslated(selected, !allTickedTranslated)
+                                    }
                                 },
-                                onArchive = { vm.archiveProject(project) },
+                                onArchive = {
+                                    if (selected.isEmpty()) {
+                                        if (project.id in state.readOnlyProjects) {
+                                            vm.warnReadOnly(project.id)
+                                        } else {
+                                            vm.archiveProject(project)
+                                        }
+                                    } else {
+                                        val locked = selected.firstOrNull { it in state.readOnlyProjects }
+                                        if (locked != null) {
+                                            vm.warnReadOnly(locked)
+                                        } else {
+                                            // Moving a batch out of the list
+                                            // asks first, like the batch delete.
+                                            confirmingArchiveSelected = true
+                                        }
+                                    }
+                                },
                                 readOnly = project.id in state.readOnlyProjects,
                             )
                         }
@@ -677,6 +710,24 @@ fun StartScreen(
                 selectedProjects = emptySet()
             },
             onDismiss = { confirmingDeleteSelected = false },
+        )
+    }
+
+    if (confirmingArchiveSelected) {
+        val chosen = projects.filter { it.id in selected }
+        DeleteSelectedDialog(
+            title = "Archive ${pluralize(chosen.size, "project", "projects")}?",
+            note = "Their folders move to Lemon MTL/Archived and leave this list. " +
+                "Restore them from Archived\u2026 beside New project.",
+            confirmLabel = "Archive",
+            destructive = false,
+            items = chosen.map { it.name },
+            onConfirm = {
+                confirmingArchiveSelected = false
+                vm.archiveProjects(selected)
+                selectedProjects = emptySet()
+            },
+            onDismiss = { confirmingArchiveSelected = false },
         )
     }
 
@@ -851,12 +902,12 @@ private fun ModelBanner(
                 Text(
                     if (granted) {
                         "Detection, OCR and inpainting run models that are not in the app yet. " +
-                            "Choose them in Settings â†’ Pipeline; a run downloads what it needs. " +
+                            "Choose them in Settings → Pipeline; a run downloads what it needs. " +
                             "Pages, text boxes, fonts and exports work now."
                     } else {
                         // Without the grant the app cannot see Lemon MTL/Models, so a
                         // returning user would download the models a second time.
-                        "Choose the models in Settings â†’ Pipeline â€” if you have used Lemon MTL " +
+                        "Choose the models in Settings → Pipeline — if you have used Lemon MTL " +
                             "before, grant file access first and they may already be in phone " +
                             "storage. Pages, text boxes, fonts and exports work now."
                     },
@@ -885,7 +936,7 @@ private fun ModelBanner(
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Downloading ${label.ifBlank { "models" }} Â· ${(progress * 100).toInt()}%",
+                    "Downloading ${label.ifBlank { "models" }} · ${(progress * 100).toInt()}%",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                     modifier = Modifier.weight(1f),
@@ -901,7 +952,7 @@ private fun ModelBanner(
             }
         } else {
             OutlineButton(
-                text = "Choose models Â· $size",
+                text = "Choose models · $size",
                 onClick = onDownload,
             )
         }
@@ -915,6 +966,10 @@ private fun ProjectRow(
     ticked: Boolean,
     runStatus: RunStatus?,
     dragModifier: Modifier = Modifier,
+    /** Ticked projects; 0 makes the row's menu act on this row alone. */
+    selectionCount: Int = 0,
+    /** Every ticked project already carries the translated mark. */
+    selectionTranslated: Boolean = false,
     onOpen: () -> Unit,
     onTick: () -> Unit,
     onDelete: () -> Unit,
@@ -937,7 +992,7 @@ private fun ProjectRow(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The same 1-based row number the Selectâ€¦ range counts with. A LazyRow
+            // The same 1-based row number the Select… range counts with. A LazyRow
             // list of projects has no page labels to read a position from, and
             // counting rows by eye is what the range field asked of the user.
             Text(
@@ -960,7 +1015,7 @@ private fun ProjectRow(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 // The chapter number is the end of the name and the part worth
-                // keeping: Backwater Dungeon: â€¦ becomes "Backwater Duâ€¦Me chapter 10".
+                // keeping: Backwater Dungeon: … becomes "Backwater Du…Me chapter 10".
                 Text(
                     project.name,
                     style = LemonType.label,
@@ -971,22 +1026,22 @@ private fun ProjectRow(
                 val running = runStatus != null && runStatus != RunStatus.IDLE
                 val description = buildAnnotatedString {
                     append(pluralize(project.pages.size, "page"))
-                    append(" Â· ")
+                    append(" · ")
                     append(project.targetLanguage)
                     if (project.translated) {
                         withStyle(SpanStyle(color = colors.primary)) {
-                            append(" Â· Translated")
+                            append(" · Translated")
                         }
                     }
                     if (readOnly) {
                         withStyle(SpanStyle(color = colors.primary)) {
-                            append(" Â· Running")
+                            append(" · Running")
                         }
                     }
                     when (runStatus) {
-                        RunStatus.RUNNING -> append(" Â· Running")
-                        RunStatus.PAUSED -> append(" Â· Paused")
-                        RunStatus.QUEUED -> append(" Â· Queued")
+                        RunStatus.RUNNING -> append(" · Running")
+                        RunStatus.PAUSED -> append(" · Paused")
+                        RunStatus.QUEUED -> append(" · Queued")
                         else -> Unit
                     }
                 }
@@ -1003,11 +1058,14 @@ private fun ProjectRow(
                 tint = if (ticked) colors.primary else colors.mutedForeground,
                 onClick = onTick,
             )
-            GhostIconButton(Icons.Filled.Edit, "Rename project", size = 32, tint = colors.mutedForeground, onClick = onRename)
-            GhostIconButton(Icons.Filled.Delete, "Delete project", size = 32, tint = colors.mutedForeground, onClick = onDelete)
-            // The menu is anchored to this button alone, and opens upward from
-            // it: emitted beside the row, a DropdownMenu took the row's start
-            // edge as its anchor and appeared at the far left.
+            // Rename, Archive, Translated and Delete live here: a row that is
+            // read one-handed has no room for three more buttons, and the menu
+            // is also where the batch jobs live. The popup is anchored to this
+            // button alone and opens upward from it - emitted beside the row, a
+            // DropdownMenu took the row's start edge and appeared at the far
+            // left of the screen.
+            val several = selectionCount > 0
+            val many = pluralize(selectionCount, "project", "projects")
             Box {
                 GhostIconButton(
                     Icons.Filled.MoreVert,
@@ -1026,17 +1084,27 @@ private fun ProjectRow(
                             color = colors.popover,
                             shadowElevation = 8.dp,
                             // A width, not just a minimum: inside a popup the
-                            // constraints are the window's, so a min alone let
-                            // the menu stretch across the screen and its
-                            // right-alignment had nothing to align to.
+                            // constraints are the window's, so a minimum alone
+                            // let the menu stretch across the screen.
                             modifier = Modifier
-                                .width(220.dp)
+                                .width(230.dp)
                                 .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
                         ) {
                             Column {
                                 DropdownMenuItem(
+                                    text = { Text("Rename", style = LemonType.body, color = colors.foreground) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onRename()
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = {
-                                        Text("Archive", style = LemonType.body, color = colors.foreground)
+                                        Text(
+                                            if (several) "Archive $many" else "Archive",
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                        )
                                     },
                                     onClick = {
                                         menuOpen = false
@@ -1046,7 +1114,12 @@ private fun ProjectRow(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            if (project.translated) "Set as not translated" else "Set as translated",
+                                            when {
+                                                several && selectionTranslated -> "Set $many as not translated"
+                                                several -> "Set $many as translated"
+                                                project.translated -> "Set as not translated"
+                                                else -> "Set as translated"
+                                            },
                                             style = LemonType.body,
                                             color = colors.foreground,
                                         )
@@ -1054,6 +1127,19 @@ private fun ProjectRow(
                                     onClick = {
                                         menuOpen = false
                                         onToggleTranslated()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (several) "Delete $many" else "Delete",
+                                            style = LemonType.body,
+                                            color = colors.destructive,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onDelete()
                                     },
                                 )
                             }

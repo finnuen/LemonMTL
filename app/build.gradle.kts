@@ -1,4 +1,4 @@
-﻿import java.util.Properties
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -15,7 +15,7 @@ val localKeys = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-val appVersion = "1.166"
+val appVersion = "1.167"
 
 // One number to edit: the version drives the code too, so a release cannot be
 // cut with a stale versionCode. 1.0 -> 10000, 1.2.3 -> 10203.
@@ -28,7 +28,7 @@ val versionCodeOf = appVersion.split('.').let { parts ->
 
 // Release signing. The keystore and its passwords live in keys.properties,
 // which .gitignore keeps out of the repository, and the file itself is kept
-// outside it Ã¢â‚¬â€ losing that key means the next release signs as a different app.
+// outside it — losing that key means the next release signs as a different app.
 val releaseStore = localKeys.getProperty("release.storeFile")?.let { rootProject.file(it) }
 val releaseAlias = localKeys.getProperty("release.keyAlias")
 val releaseStorePassword = localKeys.getProperty("release.storePassword")

@@ -258,6 +258,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // ever shown, and a failure stays silent.
         checkForUpdate()
         refreshProjects()
+        // The recycle bin's entry point is always shown, dimmed while the bin
+        // is empty, so its state has to be known from the first frame.
+        refreshTrash()
+        refreshArchived()
         // A run the process died in becomes a paused session, so the project
         // row says Paused and it can resume from the first unfinished page.
         viewModelScope.launch(Dispatchers.IO) { restoreRuns() }
@@ -810,7 +814,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 saveHistory()
             }
         }
-        _state.value = _state.value.copy(project = null, activePageId = null, selectedPages = emptySet(), selectedTexts = emptySet(), sizeEditing = false)
+        _state.value = _state.value.copy(
+            project = null,
+            activePageId = null,
+            selectedPages = emptySet(),
+            selectedTexts = emptySet(),
+            sizeEditing = false,
+            // A tool is chosen for the page in hand, not for the app: coming
+            // back to a project should not hand you a brush you last picked in
+            // another one.
+            tool = Tool.SELECT,
+        )
         publishRuns()
         history.clear()
         syncHistory()
@@ -1135,6 +1149,70 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     "Marked “$name” as translated"
                 } else {
                     "Marked “$name” as not translated"
+                },
+            )
+        }
+    }
+
+    /**
+     * Archives every project in [ids] in one pass: the same folder move as
+     * [archiveProject], with one refresh and one message at the end.
+     */
+    fun archiveProjects(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        if (blockReadOnly(*ids.toTypedArray())) return
+        val chosen = _state.value.projects.filter { it.id in ids }
+        if (chosen.isEmpty()) return
+        viewModelScope.launch {
+            // A run in flight would write into the folder while it moves.
+            for (project in chosen) sessionFor(project.id)?.let { stopRun(it.id) }
+            var failed = 0
+            withContext(Dispatchers.IO) {
+                for (project in chosen) {
+                    val result = runCatching { projects.archive(project) }
+                    if (result.isFailure) {
+                        failed++
+                        PipelineLog.line("archive: ${project.name} failed (${result.exceptionOrNull()?.message})")
+                    }
+                }
+            }
+            if (_state.value.project?.id in ids) closeProject()
+            refreshProjects()
+            refreshArchived()
+            _state.value = _state.value.copy(
+                message = if (failed == 0) {
+                    "Archived ${pluralize(chosen.size, "project", "projects")}"
+                } else {
+                    "Archived ${chosen.size - failed} of ${chosen.size}; $failed could not be moved"
+                },
+            )
+        }
+    }
+
+    /**
+     * Marks every project in [ids] translated, or not, in one pass. Only the
+     * list's mark changes - no page is written - so this needs no confirmation.
+     */
+    fun setProjectsTranslated(ids: Set<String>, translated: Boolean) {
+        if (ids.isEmpty()) return
+        if (blockReadOnly(*ids.toTypedArray())) return
+        val chosen = _state.value.projects.filter { it.id in ids }
+        if (chosen.isEmpty()) return
+        viewModelScope.launch {
+            var failed = 0
+            withContext(Dispatchers.IO) {
+                for (project in chosen) {
+                    val ok = runCatching { projects.setTranslated(project.id, translated) }
+                        .getOrDefault(false)
+                    if (!ok) failed++
+                }
+            }
+            refreshProjects()
+            _state.value = _state.value.copy(
+                message = when {
+                    failed > 0 -> "Updated ${chosen.size - failed} of ${chosen.size} projects"
+                    translated -> "Marked ${pluralize(chosen.size, "project", "projects")} as translated"
+                    else -> "Marked ${pluralize(chosen.size, "project", "projects")} as not translated"
                 },
             )
         }

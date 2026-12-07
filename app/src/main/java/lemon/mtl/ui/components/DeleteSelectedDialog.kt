@@ -21,7 +21,7 @@ import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
- * The one confirmation for deleting more than one thing.
+ * The one confirmation for acting on more than one thing.
  *
  * It lists what is about to go, because "delete 3 items" is not something a
  * person can check: at this point in the app the only record of what was ticked
@@ -35,6 +35,8 @@ fun DeleteSelectedDialog(
     items: List<String>,
     /** The action's own word: Delete, Move to Trash, … */
     confirmLabel: String = "Delete",
+    /** False for an action that is not a loss, such as Archive. */
+    destructive: Boolean = true,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -65,7 +67,7 @@ fun DeleteSelectedDialog(
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(confirmLabel, color = colors.destructive)
+                Text(confirmLabel, color = if (destructive) colors.destructive else colors.primary)
             }
         },
         dismissButton = {
