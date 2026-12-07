@@ -1582,7 +1582,12 @@ the current one and its folder (`data/LogFiles.kt`).
   crop cannot paint over artwork beside the hole.
 - **Three kinds of hiding.** `UiState.hideAllLayers` is the page-bar eye and a
   pure view state: the composite is built with no text and no cleanup overlay,
-  and the mask layer is hidden with them.
+  and the mask layer is hidden with them. **Holding that eye opens its opacity
+  row, and while the row is open the peek is suspended** (1.172): the page, its
+  text and the cleanup overlay are drawn, even though the eye is still crossed
+  and stays crossed once the row closes. A slider over a blank page was a
+  number that changed nothing - the same reason the open row draws the overlay
+  whether or not `Page.cleanupVisible` says so.
   The Text Layer eye edits every layer's `visible` flag in one undoable step.
   `Page.cleanupVisible` is per page and only the canvas honours it — exports
   keep the overlay. A hidden layer draws no chrome, so no grips float over a

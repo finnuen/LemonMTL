@@ -148,6 +148,14 @@ fun EditorCanvas(
     // Red shows what a fill will take: the eraser, the remove (inpaint) brush
     // and the eye's open opacity row all tint the overlay (1.171).
     val tintCleanup = state.tool == Tool.ERASER || state.tool == Tool.REMOVE || cleanupPreview
+    // Holding the eye opens its opacity row, and the page has to come back for
+    // the slider to mean anything: a crossed eye plus an open row kept the
+    // text and the cleanup hidden, so the number changed over a blank page
+    // (1.172). The peek is still what the eye's state says once the row closes.
+    val hidden = state.hideAllLayers && !cleanupPreview
+    // The row is about the cleanup, so while it is open the overlay is drawn
+    // even if its own eye in Properties is off.
+    val cleanupDrawn = !hidden && (page.cleanupVisible || cleanupPreview)
     // The last page this canvas fitted. Every page switch fits; a height change
     // (the inline editor's keyboard, a sheet) does not.
     var lastFittedPage by remember { mutableStateOf<String?>(null) }
@@ -158,8 +166,9 @@ fun EditorCanvas(
         fontStack,
         textDefaults,
         interaction.hiddenLayerId,
-        state.hideAllLayers,
+        hidden,
         page.cleanupVisible,
+        cleanupDrawn,
         cleanupAlpha,
         tintCleanup,
         fontRevision,
@@ -167,9 +176,8 @@ fun EditorCanvas(
     ) {
         // Hide-all is a peek at the artwork: the composite is built without
         // text and without the cleanup overlay, so nothing else has to know.
-        val hidden = state.hideAllLayers
         val renderPage = if (hidden) page.copy(text = emptyList()) else page
-        val renderCleanup = if (hidden || !page.cleanupVisible) null else cleanup
+        val renderCleanup = if (cleanupDrawn) cleanup else null
         val rendered = withContext(Dispatchers.Default) {
             renderLock.withLock {
                 composite.render(
