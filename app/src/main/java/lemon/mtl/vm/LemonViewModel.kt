@@ -365,7 +365,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             showTextBorders = settings.showTextBorders,
             removeCombinedBoxes = settings.removeCombinedBoxes,
             keepScreenOn = settings.keepScreenOn,
-        cleanupOpacity = settings.cleanupOpacity,
+            cleanupOpacity = settings.cleanupOpacity,
+            cleanupOpacityView = settings.cleanupOpacityView,
             persistHistory = settings.persistHistory,
             exportHistory = settings.exportHistory,
             favoriteFonts = settings.favoriteFontList(),
@@ -4537,6 +4538,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.cleanupOpacity != previous.cleanupOpacity) {
             settings.cleanupOpacity = next.cleanupOpacity
+        }
+        if (next.cleanupOpacityView != previous.cleanupOpacityView) {
+            settings.cleanupOpacityView = next.cleanupOpacityView
         }
         if (next.favoriteFonts != previous.favoriteFonts) {
             settings.favoriteFonts = next.favoriteFonts.joinToString(",")

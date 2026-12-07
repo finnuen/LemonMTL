@@ -114,8 +114,10 @@ fun EditorCanvas(
     brushColor: Long,
     brushSize: Float,
     showBorders: Boolean,
-    /** Opacity of the cleanup overlay on the canvas (a view setting). */
+    /** How strongly a filling tool (eraser, remove brush) draws the cleanup overlay. */
     cleanupOpacity: Float = 1f,
+    /** How strongly the eye's slider draws it; a value of its own (1.170). */
+    cleanupViewOpacity: Float = 1f,
     /** The opacity row is open, so show the cleanup at it whatever the tool. */
     cleanupPreview: Boolean = false,
     /** The Properties mask layer's eye: a tinted wash over the page. */
@@ -133,19 +135,24 @@ fun EditorCanvas(
     val sourceImage = remember(source) { source?.asImageBitmap() }
     // A face that finishes downloading redraws the page in it.
     val fontRevision by FontProvider.revision.collectAsState()
-    // The cleanup layer is drawn at the chosen opacity only while one of the
-    // tools that edits it is in hand. Otherwise it is the page as it exports:
-    // a half-transparent overlay under the brush or the text tool looked like a
-    // rendering fault.
-    val cleanupAlpha = if (
-        cleanupPreview || state.tool == Tool.ERASER || state.tool == Tool.REMOVE
-    ) {
-        cleanupOpacity
-    } else {
-        1f
+    // The cleanup layer is drawn at the slider's own opacity while one of the
+    // tools that edits it is in hand, at the eye's separate value while its
+    // row is open, and as the page exports it (full strength) otherwise. Two
+    // sliders, two values: a fill judged at 70 % and a page inspected at 30 %
+    // must not move each other.
+    val editingCleanup = state.tool == Tool.ERASER || state.tool == Tool.REMOVE
+    val cleanupAlpha = when {
+        cleanupPreview -> cleanupViewOpacity
+        editingCleanup -> cleanupOpacity
+        else -> 1f
     }
-
-    val eraserCleanup = state.tool == Tool.ERASER
+    // Drawn while a slider is open or a filling tool is in hand even if the
+    // eye has hidden the layer: a slider over an invisible overlay is a
+    // control that changes nothing (1.170).
+    val cleanupShown = page.cleanupVisible || cleanupPreview || editingCleanup
+    // Red shows what the fill will take: the eraser used to be the only tool
+    // that had it, and the eye's slider now needs the same outline.
+    val tintCleanup = editingCleanup || cleanupPreview
     // The last page this canvas fitted. Every page switch fits; a height change
     // (the inline editor's keyboard, a sheet) does not.
     var lastFittedPage by remember { mutableStateOf<String?>(null) }
@@ -159,7 +166,9 @@ fun EditorCanvas(
         state.hideAllLayers,
         page.cleanupVisible,
         cleanupAlpha,
-        eraserCleanup,
+        cleanupShown,
+        tintCleanup,
+        cleanupViewOpacity,
         fontRevision,
         mask,
     ) {
@@ -167,7 +176,7 @@ fun EditorCanvas(
         // text and without the cleanup overlay, so nothing else has to know.
         val hidden = state.hideAllLayers
         val renderPage = if (hidden) page.copy(text = emptyList()) else page
-        val renderCleanup = if (hidden || !page.cleanupVisible) null else cleanup
+        val renderCleanup = if (hidden || !cleanupShown) null else cleanup
         val rendered = withContext(Dispatchers.Default) {
             renderLock.withLock {
                 composite.render(
@@ -179,7 +188,7 @@ fun EditorCanvas(
                     interaction.hiddenLayerId,
                     textDefaults,
                     cleanupAlpha,
-                    if (eraserCleanup) ERASER_CLEANUP_TINT else null,
+                    if (tintCleanup) ERASER_CLEANUP_TINT else null,
                     if (hidden) null else mask,
                 )
             }

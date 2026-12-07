@@ -1209,6 +1209,9 @@ the current one and its folder (`data/LogFiles.kt`).
   commits selection, text creation, strokes, resize and rotate on release. A
   slider keeps a local draft and writes the setting in
   `onValueChangeFinished` (`ThresholdRow`) — not while the finger is down. The
+  one exception is the cleanup opacity sliders (1.170): they write on
+  `onValueChange`, because the whole point of a transparency slider is to show
+  the page at each value while the thumb moves. The
   colour picker's square and hue bar only edit the dialog's draft during a drag;
   `Apply` commits. Do not bind an action to `awaitFirstDown`; long-press stays
   reserved for the layer menu, where the hold *is* the gesture.
@@ -1392,26 +1395,32 @@ the current one and its folder (`data/LogFiles.kt`).
   never does both). `CleanupOpacityBar` is a card floating over the bottom of
   the canvas - the progress strip's arrangement, and for the same reason: a
   row in the column takes 40 dp from the canvas, and the page shifts the
-  moment it opens. It is the same `cleanupOpacity` the brush strip edits, in
-  the same
-  slider style (primary thumb and track, muted remainder, 28 dp), and while
-  it is open the canvas draws the cleanup at that alpha for *every* tool - a
-  number that changes nothing on screen is a slider that looks broken.
-- **Cleanup opacity.** `settings.cleanupOpacity` (default 0.8) is how strongly
-  the cleanup overlay is drawn over the artwork, **while the eraser or the
-  remove brush is in hand, or the eye's opacity row is open** - every other
-  tool draws the overlay at full
-  strength, the way an export does, because a half-transparent cleanup under the
-  text tool looked like a rendering fault. **The eraser tints the cleanup bright
-  red** (`PageRenderer.draw(cleanupTint = …)`, never on an export), so the area
-  it will erase is obvious. `BrushBar` shows a divider after the
-  size, then a **Cleanup** slider that takes the rest of the row (weight 1) with
-  its percentage at the end, for those two tools; it writes the setting on
-  release. `EditorCanvas` picks the alpha from the tool and passes it to
-  `CanvasComposite.render`, which hands it to `PageRenderer.draw` as
-  `cleanupAlpha`. An export always draws the overlay at full strength, so the
-  page a reader gets is the page that was cleaned. The slider's draft is local;
-  do not write the setting on every drag.
+  moment it opens. It edits **its own value** (1.170), not the brush strip's,
+  in the same slider style (primary thumb and track, muted remainder, 28 dp),
+  and while it is open the canvas draws the cleanup at that alpha for *every*
+  tool, **with the red tint** - a number that changes nothing on screen is a
+  slider that looks broken. The brush strip's Cleanup slider is hidden while
+  this row is open, so the overlay never has two sliders at once.
+- **Cleanup opacity, two values.** `settings.cleanupOpacity` (default 0.8) is
+  how strongly the cleanup overlay is drawn under a filling tool, and
+  `settings.cleanupOpacityView` (default 0.8) is the eye's own value (1.170):
+  judging a fill at 70 % and inspecting the page at 30 % must not move each
+  other. The overlay is drawn at the tool's value **while the eraser or the
+  remove brush is in hand**, at the view's value **while the eye's row is
+  open**, and at full strength for every other tool, the way an export does,
+  because a half-transparent cleanup under the text tool looked like a
+  rendering fault. **It is drawn while one of those is in hand even if the
+  page says the cleanup layer is hidden** (`Canvas.cleanupShown`): a slider
+  over an invisible overlay is a control that changes nothing. **The eraser,
+  the remove brush and the open slider tint the cleanup bright red**
+  (`PageRenderer.draw(cleanupTint = …)`, never on an export), so the area the
+  fill will take is obvious. `BrushBar` shows a divider after the size, then a
+  **Cleanup** slider that takes the rest of the row (weight 1) with its
+  percentage at the end, for the eraser and the remove brush; both sliders
+  write on `onValueChange` so the page follows the thumb. `EditorCanvas` picks
+  the alpha and passes it to `CanvasComposite.render`, which hands it to
+  `PageRenderer.draw` as `cleanupAlpha`. An export always draws the overlay at
+  full strength, so the page a reader gets is the page that was cleaned.
 - **Multi-select in Properties.** A layer row selects that layer; the tick on
   its left adds or removes it, exactly like a page tick. **Select all** and
   **Deselect all** in the layer list mean "all not ticked -> tick everything,

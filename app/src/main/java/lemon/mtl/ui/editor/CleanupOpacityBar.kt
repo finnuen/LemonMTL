@@ -30,9 +30,11 @@ import lemon.mtl.ui.theme.LocalLemon
  * A card floating over the bottom of the canvas, not a row in the column:
  * a row would take 40 dp from the canvas, and the page would shift the moment
  * the slider opened (the progress strip is an overlay for the same reason).
- * It keeps a local draft and writes the setting on release, like the brush
- * strip's cleanup slider - the two edit the same preference and must look the
- * same.
+ *
+ * It is the *view's* value, separate from the brush strip's (which belongs to
+ * the eraser and the remove brush): judging a fill and looking at the page sit
+ * at different strengths. The slider writes as the finger moves, so the page
+ * darkens with the thumb instead of a frame after it lifts.
  */
 @Composable
 fun CleanupOpacityBar(
@@ -54,8 +56,10 @@ fun CleanupOpacityBar(
         Text("Cleanup", style = LemonType.tiny, color = colors.mutedForeground)
         Slider(
             value = draft,
-            onValueChange = { draft = it },
-            onValueChangeFinished = { onOpacityChange(draft) },
+            onValueChange = {
+                draft = it
+                onOpacityChange(it)
+            },
             valueRange = 0f..1f,
             modifier = Modifier
                 .padding(horizontal = 10.dp)
