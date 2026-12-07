@@ -472,7 +472,10 @@ class SettingsRepository(context: Context) {
 
     var exportQuality: Int
         get() = prefs.getInt("export_quality", 90)
-        set(value) = prefs.edit().putInt("export_quality", value).apply()
+            .coerceIn(lemon.mtl.export.MIN_EXPORT_QUALITY, 100)
+        set(value) = prefs.edit()
+            .putInt("export_quality", value.coerceIn(lemon.mtl.export.MIN_EXPORT_QUALITY, 100))
+            .apply()
 
     /** Write a Comic archive as .zip instead of .cbz; same bytes, different name. */
     var exportArchiveAsZip: Boolean

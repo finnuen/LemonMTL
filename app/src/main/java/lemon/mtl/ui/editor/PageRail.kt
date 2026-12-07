@@ -111,6 +111,8 @@ fun PageRailContent(
     var renaming by remember { mutableStateOf<Page?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var moving by remember { mutableStateOf<Page?>(null) }
+    /** The pages the Move… dialog will move: the ticks, or the row's page. */
+    var movingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var moveValue by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<Page?>(null) }
     var confirmingDeletePages by remember { mutableStateOf(false) }
@@ -266,6 +268,18 @@ fun PageRailContent(
     }
 
     menuFor?.let { page ->
+        // With pages ticked, the moves act on the ticks, like Delete below it
+        // (1.186): a page drawer with three ticked pages moves those three.
+        val ticked = if (state.selectedPages.isEmpty()) {
+            setOf(page.id)
+        } else {
+            state.selectedPages
+        }
+        val tickedLabel = if (state.selectedPages.isEmpty()) {
+            ""
+        } else {
+            " ${pluralize(ticked.size, "selected page", "selected pages")}"
+        }
         AlertDialog(
             onDismissRequest = { menuFor = null },
             title = { Text(page.label, style = LemonType.heading) },
@@ -276,16 +290,19 @@ fun PageRailContent(
                         renaming = page
                         menuFor = null
                     }
-                    MenuRow("Move up", Icons.Filled.ArrowUpward) {
-                        vm.movePage(page.id, -1)
+                    MenuRow("Move$tickedLabel up", Icons.Filled.ArrowUpward) {
+                        vm.movePages(ticked, -1)
                         menuFor = null
                     }
-                    MenuRow("Move down", Icons.Filled.ArrowDownward) {
-                        vm.movePage(page.id, 1)
+                    MenuRow("Move$tickedLabel down", Icons.Filled.ArrowDownward) {
+                        vm.movePages(ticked, 1)
                         menuFor = null
                     }
-                    MenuRow("Move…", Icons.Filled.SwapVert) {
-                        moveValue = (project.pages.indexOfFirst { it.id == page.id } + 1).toString()
+                    MenuRow("Move$tickedLabel…", Icons.Filled.SwapVert) {
+                        movingIds = ticked
+                        moveValue = (
+                            project.pages.indexOfFirst { it.id in ticked } + 1
+                            ).toString()
                         moving = page
                         menuFor = null
                     }
@@ -345,7 +362,12 @@ fun PageRailContent(
     }
 
     moving?.let { page ->
-        val last = project.pages.lastIndex.coerceAtLeast(0)
+        // One page or the whole tick: the dialog says which, and the first of
+        // them is the position it asks for (1.186).
+        val ids = movingIds.ifEmpty { setOf(page.id) }
+        val first = project.pages.firstOrNull { it.id in ids } ?: page
+        val count = project.pages.count { it.id in ids }
+        val firstPosition = project.pages.indexOfFirst { it.id == first.id } + 1
         val moveFocus = remember { FocusRequester() }
         LaunchedEffect(Unit) {
             // The dialog's window is not focus-ready in the first composition.
@@ -353,18 +375,26 @@ fun PageRailContent(
             moveFocus.requestFocus()
         }
         val apply: () -> Unit = {
-            moveValue.toIntOrNull()?.let { wanted ->
-                vm.movePageTo(page.id, (wanted - 1).coerceIn(0, last))
-            }
+            moveValue.toIntOrNull()?.let { wanted -> vm.movePagesTo(ids, wanted - 1) }
             moving = null
         }
         AlertDialog(
             onDismissRequest = { moving = null },
-            title = { Text("Move page", style = LemonType.heading) },
+            title = {
+                Text(
+                    if (count > 1) "Move ${pluralize(count, "page", "pages")}" else "Move page",
+                    style = LemonType.heading,
+                )
+            },
             text = {
                 Column {
                     Text(
-                        "${page.label} is at ${project.pages.indexOfFirst { it.id == page.id } + 1} of ${project.pages.size}.",
+                        if (count > 1) {
+                            "${pluralize(count, "page", "pages")} move together, in their order. " +
+                                "${first.label} is first, at $firstPosition of ${project.pages.size}."
+                        } else {
+                            "${first.label} is at $firstPosition of ${project.pages.size}."
+                        },
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )

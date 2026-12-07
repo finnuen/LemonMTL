@@ -51,6 +51,7 @@ import lemon.mtl.domain.History
 import lemon.mtl.domain.HistoryEntry
 import lemon.mtl.domain.HistorySnapshot
 import lemon.mtl.domain.LayerEdits
+import lemon.mtl.domain.PageOrder
 import lemon.mtl.domain.RunScope
 import lemon.mtl.domain.Untitled
 import lemon.mtl.domain.pluralize
@@ -1766,34 +1767,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         rememberPage(_state.value.activePageId)
     }
 
-    fun movePage(pageId: String, delta: Int) = mutateProject { project ->
-        val pages = project.pages.toMutableList()
-        val index = pages.indexOfFirst { it.id == pageId }
-        val target = index + delta
-        if (index < 0 || target !in pages.indices) return@mutateProject project
-        pages.add(target, pages.removeAt(index))
-        project.copy(pages = pages)
+    /**
+     * Moves every page in [ids] one step in the direction of [delta], as one
+     * undo step (1.186). A run of ticked pages walks up or down together; the
+     * maths is [PageOrder.step], so a page with nowhere to go stays put while
+     * the others move, and the call is a no-op when the order is unchanged.
+     */
+    fun movePages(ids: Set<String>, delta: Int) {
+        val pages = _state.value.project?.pages ?: return
+        val order = PageOrder.step(pages.map { it.id }, ids, delta)
+        if (order == pages.map { it.id }) return
+        val byId = pages.associateBy { it.id }
+        mutateProject { it.copy(pages = order.mapNotNull(byId::get)) }
     }
 
     /**
-     * Moves a page to a 0-based position, clamped to the list.
-     *
-     * The rail's Move up/down is one step at a time, which is how an imported
-     * page at the end of a 38-page chapter had to be walked into place. This
-     * is the same move over any distance, as one undo step, and a no-op when
-     * the page is already there.
+     * Moves every page in [ids] to one place, keeping their order: the first of
+     * them lands at the 0-based [index] and the rest follow ([PageOrder.to]).
+     * That is what "move these pages to 2" means, and it is one undo step.
      */
-    fun movePageTo(pageId: String, index: Int) {
+    fun movePagesTo(ids: Set<String>, index: Int) {
         val pages = _state.value.project?.pages ?: return
-        val from = pages.indexOfFirst { it.id == pageId }
-        if (from < 0) return
-        val to = index.coerceIn(0, pages.lastIndex)
-        if (to == from) return
-        mutateProject { project ->
-            val moved = project.pages.toMutableList()
-            moved.add(to, moved.removeAt(from))
-            project.copy(pages = moved)
-        }
+        val order = PageOrder.to(pages.map { it.id }, ids, index)
+        if (order == pages.map { it.id }) return
+        val byId = pages.associateBy { it.id }
+        mutateProject { it.copy(pages = order.mapNotNull(byId::get)) }
     }
 
     // ---- selection and tools ----------------------------------------------

@@ -58,6 +58,13 @@ enum class ExportImageFormat(val label: String, val extension: String, val mime:
     }
 }
 
+/**
+ * The lowest JPEG/WebP quality on offer (1.186). Below about five percent the
+ * page is unreadable mush, so the field stops there instead of at one - an
+ * install that saved a lower value reads back as this one.
+ */
+const val MIN_EXPORT_QUALITY = 5
+
 /** Which pages an export covers. */
 enum class ExportScope(val label: String) {
     CURRENT_PAGE("Current page"),

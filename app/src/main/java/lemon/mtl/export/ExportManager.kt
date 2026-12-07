@@ -62,7 +62,7 @@ class ExportManager(
         onProgress: (Float) -> Unit = {},
     ): ExportSummary = withContext(Dispatchers.IO) {
         require(pages.isNotEmpty()) { "There is nothing to export." }
-        val q = quality.coerceIn(1, 100)
+        val q = quality.coerceIn(MIN_EXPORT_QUALITY, 100)
         val written = ArrayList<String>()
         val usedNames = HashSet<String>()
         when (format) {

@@ -31,11 +31,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportImageFormat
+import lemon.mtl.export.MIN_EXPORT_QUALITY
 import lemon.mtl.export.ExportLocation
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.DropdownField
@@ -71,13 +73,16 @@ fun ProjectExportSheet(
     onExport: (ExportFormat, ExportImageFormat, Int, Boolean) -> Unit,
 ) {
     val colors = LocalLemon.current
+    // A step starts from the number in the box, not from a draft the field is
+    // still holding (1.186); see ExportSheet.
+    val focus = LocalFocusManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val maxContentHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
         (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height * 0.72f).toDp()
     }
     var format by remember { mutableStateOf(ExportFormat.of(settings.exportFormat)) }
     var imageFormat by remember { mutableStateOf(ExportImageFormat.of(settings.exportImageFormat)) }
-    var quality by remember { mutableIntStateOf(settings.exportQuality.coerceIn(1, 100)) }
+    var quality by remember { mutableIntStateOf(settings.exportQuality) }
     // Only the project archive can carry the undo stacks; remembered like the
     // format and the quality.
     var includeHistory by remember { mutableStateOf(settings.exportHistory) }
@@ -177,19 +182,21 @@ fun ProjectExportSheet(
                         Text("lossless", style = LemonType.tiny, color = colors.mutedForeground)
                     } else {
                         StepButton("<", Modifier.width(30.dp).height(30.dp)) {
-                            quality = (quality - QUALITY_STEP).coerceAtLeast(1)
+                            focus.clearFocus()
+                            quality = (quality - QUALITY_STEP).coerceAtLeast(MIN_EXPORT_QUALITY)
                         }
                         NumberField(
                             value = quality.toFloat(),
-                            onCommit = { quality = it.toInt().coerceIn(1, 100) },
+                            onCommit = { quality = it.toInt().coerceIn(MIN_EXPORT_QUALITY, 100) },
                             modifier = Modifier.width(72.dp),
-                            min = 1f,
+                            min = MIN_EXPORT_QUALITY.toFloat(),
                             max = 100f,
                             // The unit lives in the box, so the row reads
                             // `< 100% >` (1.183).
                             suffix = "%",
                         )
                         StepButton(">", Modifier.width(30.dp).height(30.dp)) {
+                            focus.clearFocus()
                             quality = (quality + QUALITY_STEP).coerceAtMost(100)
                         }
                     }
