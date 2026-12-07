@@ -962,8 +962,16 @@ the current one and its folder (`data/LogFiles.kt`).
   `Process.killProcess`. Closing the app is a **pause**, not a stop: the run log
   stays, so the next launch lists the project as Paused and Resume continues
   from the first unfinished page. Only the explicit Stop buttons take a run out
-  of the log. `EditorScreen`'s `BackHandler` only closes an open drawer; the
-  root handler in `ui/LemonApp.kt` closes the project.
+  of the log. **Back is the last resort, not the first** (1.177): a press on the
+  system back button or gesture unwinds what is open, one step per press, and
+  `ui/LemonApp.kt` closes the project only when nothing is left. The opened
+  text editor (`finishEdit`), the layer menu, the sheets and the drawer each
+  consume it through their own `BackHandler`; `EditorScreen` adds the chain for
+  the states that used to fall straight through - the cleanup opacity row, then
+  the text selection (`vm.clearSelection`, which crops the box it leaves like
+  any deselect), then the page ticks (`vm.clearPageSelection`). Do not let a
+  new transient state close the project on its first press: add it to that
+  chain.
 - **Close Lemon MTL is pinned.** The button is a footer outside the scrolling
   column in `StartScreen`, with `navigationBarsPadding()`, so a long project
   list never scrolls the way out below the navigation bar. The scroll column

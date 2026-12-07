@@ -171,8 +171,7 @@ fun EditorScreen(
         if (editingId == null) return
         commitDraft()
         // The box has its text now, so it can be cut down to it: the editor was
-        // opened on the roomy detection frame, and the translation does not
-        // need that empty space.
+        // opened on the roomy detection frame, and the translation does not        // need that empty space.
         val id = editingId
         val pageId = editingPageId
         if (id != null && pageId != null) vm.tightenTextOnPage(pageId, setOf(id))
@@ -212,6 +211,24 @@ fun EditorScreen(
     }
 
     BackHandler(enabled = editingId != null) { finishEdit() }
+
+    // Back unwinds what is open before it leaves the project (1.177). The
+    // opened text editor, the sheets, the layer menu and the drawer each have
+    // a handler of their own; the states below used to fall straight through
+    // to closing the project, so a selected box or a ticked page cost the
+    // whole editor. One press per step: the opacity row first, then the
+    // selection, then the page ticks, and the project closes after those.
+    BackHandler(
+        enabled = editingId == null &&
+            !drawerState.isOpen &&
+            (cleanupRowOpen || state.selectedTexts.isNotEmpty() || state.selectedPages.isNotEmpty()),
+    ) {
+        when {
+            cleanupRowOpen -> showCleanupOpacity = false
+            state.selectedTexts.isNotEmpty() -> vm.clearSelection()
+            else -> vm.clearPageSelection()
+        }
+    }
 
     // Losing the selection (tap outside, page change, Properties) ends the
     // edit. A tap on the canvas does this on the press, before the tap is
