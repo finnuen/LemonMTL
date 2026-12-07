@@ -84,7 +84,6 @@ class KoharuImport(
                     name = name,
                     createdAt = now,
                     lastUsedAt = now,
-                    modifiedAt = now,
                 )
                 val dir = projects.newFolder(name)
                 projects.register(project, dir)

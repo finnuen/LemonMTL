@@ -812,10 +812,10 @@ private fun projectListHeight(count: Int) = (count.coerceAtMost(6) * 68 + 8).dp
  * One formatter for the list; it is only ever used from composition, on the
  * main thread, which is what makes a shared SimpleDateFormat safe here.
  */
-private val modifiedStamp =
+private val openStamp =
     java.text.SimpleDateFormat("dd-MM-yyyy, HH:mm", java.util.Locale.getDefault())
 
-private fun modifiedLabel(at: Long): String = modifiedStamp.format(java.util.Date(at))
+private fun openLabel(at: Long): String = openStamp.format(java.util.Date(at))
 
 /**
  * The project list's order, as one chip: the current order is the button, and
@@ -1061,11 +1061,11 @@ private fun ProjectRow(
                     style = LemonType.tiny,
                     color = if (running) colors.primary else colors.mutedForeground,
                 )
-                // The scene's own write stamp, not when it was opened: a
-                // project read and closed again keeps the date it was last
-                // changed.
+                // When the project was last opened or written by a run; the
+                // creation date stands in for a scene saved before the stamp
+                // existed (1.179).
                 Text(
-                    "Last modified: ${modifiedLabel(project.modifiedAt.takeIf { it > 0 } ?: project.createdAt)}",
+                    "Last open: ${openLabel(project.lastUsedAt.takeIf { it > 0 } ?: project.createdAt)}",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                 )

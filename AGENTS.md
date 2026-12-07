@@ -565,24 +565,23 @@ the current one and its folder (`data/LogFiles.kt`).
   `restore()` clears it. `deleteProjects` calls `stopRun` on the main thread,
   before its IO block, because that mutates the session list and UI state.
   **The project list's order is a setting** (1.87): `model/ProjectSort.kt` is the
-  one list of orders (newest/oldest, last modified, name A-Z/Z-A, most/fewest
+  one list of orders (newest/oldest, last open, name A-Z/Z-A, most/fewest
   pages), stored in `project_sort` and read through
   `SettingsRepository.projectSort()`.
   `refreshProjects` sorts what it reads and `updateSettings` re-sorts the list
   in hand when the choice changes, so the order applies without a disk reload.
-  **Newest first is the default**, including after 1.127. **Last modified** is
-  an option (1.126, renamed from *Last used* in 1.169):
-  `Project.modifiedAt` is the scene's own write stamp, set by
-  `ProjectRepository.save()` when the scene it is handed differs from the one
-  on disk - a page edit, a run's page save, a rename, the translated mark, an
-  import - and compared with both timestamps ignored, so a save that carries
-  only the open stamp (`touch`) or writes back an untouched scene keeps the
-  old date. Opening a project, or opening and closing it again, therefore does
-  not move it, which is what "last modified" means to a user. A scene written
-  before the field existed has `modifiedAt = 0` and falls back to `createdAt`,
-  so an old project is not dumped at the bottom. The stored order name
-  `LAST_USED` is migrated on read, so an install that had picked it keeps its
-  choice.
+  **Newest first is the default**, including after 1.127. **Last open** is an
+  option (1.126 as *Last used*, renamed in 1.179): `Project.lastUsedAt` is
+  stamped by `ProjectRepository.touch()` when a project is opened and by
+  `savePage`, so a background run counts as use too. A scene written before the
+  stamp existed has `lastUsedAt = 0` and falls back to `createdAt`, so an old
+  project is not dumped at the bottom. Opening a project therefore moves it to
+  the top - which is why this is an option and not the default. **The stamp is
+  the open time, not the edit time** (1.169 tried an edit stamp and 1.179 put it
+  back): a write costs nothing here, no `save()` reads the scene it is about to
+  replace, so a long run pays no per-page decode. The stored order names
+  `LAST_USED` (before 1.126) and `LAST_MODIFIED` (1.169-1.178) are both read as
+  `LAST_OPEN`, so an install keeps the choice it made.
   Names compare case-insensitively with embedded numbers by value, so
   "Chapter 2" precedes "Chapter 10"; ties keep the incoming newest-first order.
   **A project can be marked translated.** `Project.translated` is a manual
@@ -593,9 +592,9 @@ the current one and its folder (`data/LogFiles.kt`).
   saving; it changes no page. The row appends ` · Translated` after the target
   language, in the palette's primary colour. The details are **two lines**
   (1.169): `<n> pages · <language> · Translated` and
-  `Last modified: 30-12-2026, 23:59`, the scene's own write stamp
-  (`modifiedAt`, falling back to `createdAt`) formatted `dd-MM-yyyy, HH:mm` by
-  `modifiedLabel` in `StartScreen`. Both the Archived and Recycle bin
+  `Last open: 08-12-2026, 00:41`, `lastUsedAt` falling back to `createdAt`,
+  formatted `dd-MM-yyyy, HH:mm` by `openLabel` in `StartScreen`. Both the
+  Archived and Recycle bin
   windows show the same mark through `ui/components/ProjectMeta.kt`, as two
   lines: `<n> pages · Translated` and `archived <date>` — Trash says
   `deleted` where Archived uses `archived`. The count and the mark are one

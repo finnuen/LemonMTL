@@ -71,9 +71,13 @@ class SettingsRepository(context: Context) {
 
     fun projectSort(): ProjectSort {
         val stored = projectSortName
-        // "Last used first" became "Last modified" in 1.169; the stored name is
-        // migrated on read so an install that had picked it keeps its choice.
-        val name = if (stored == "LAST_USED") ProjectSort.LAST_MODIFIED.name else stored
+        // "Last used first" became "Last open" in 1.179, and 1.169-1.178 called
+        // it "Last modified" for a while; both stored names are read as the
+        // open order so an install keeps the choice it made.
+        val name = when (stored) {
+            "LAST_USED", "LAST_MODIFIED" -> ProjectSort.LAST_OPEN.name
+            else -> stored
+        }
         return runCatching { ProjectSort.valueOf(name) }.getOrDefault(ProjectSort.NEWEST)
     }
 

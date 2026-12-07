@@ -3,14 +3,13 @@ package lemon.mtl.model
 /**
  * How the project list is ordered. Newest first is what a fresh install shows,
  * because the last project is usually the one being worked on; the rest are a
- * deliberate choice and persist in `project_sort`. Last modified is an option,
- * not the default: it reads the scene's own write stamp, so opening a project
- * and changing nothing does not move it.
+ * deliberate choice and persist in `project_sort`. Last open is an option, not
+ * the default: opening a project reorders the list under the user's finger.
  */
 enum class ProjectSort(val label: String) {
     NEWEST("Newest first"),
     OLDEST("Oldest first"),
-    LAST_MODIFIED("Last modified"),
+    LAST_OPEN("Last open"),
     NAME_ASC("A \u2192 Z"),
     NAME_DESC("Z \u2192 A"),
     PAGES_DESC("Most pages"),
@@ -21,8 +20,8 @@ enum class ProjectSort(val label: String) {
     fun sorted(projects: List<Project>): List<Project> = when (this) {
         // A scene written before the stamp existed falls back to its creation
         // time, so an old project is not dumped at the bottom.
-        LAST_MODIFIED -> projects.sortedByDescending {
-            if (it.modifiedAt > 0) it.modifiedAt else it.createdAt
+        LAST_OPEN -> projects.sortedByDescending {
+            if (it.lastUsedAt > 0) it.lastUsedAt else it.createdAt
         }
 
         NEWEST -> projects.sortedByDescending { it.createdAt }

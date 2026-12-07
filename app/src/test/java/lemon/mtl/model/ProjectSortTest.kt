@@ -10,12 +10,12 @@ class ProjectSortTest {
         name: String,
         createdAt: Long,
         pages: Int = 0,
-        modifiedAt: Long = 0,
+        lastUsedAt: Long = 0,
     ) = Project(
         id = id,
         name = name,
         createdAt = createdAt,
-        modifiedAt = modifiedAt,
+        lastUsedAt = lastUsedAt,
         pages = (1..pages).map { Page("$id-$it", "$it", "$it.png", 100, 200) },
     )
 
@@ -55,31 +55,26 @@ class ProjectSortTest {
     }
 
     @Test
-    fun `last modified prefers the stamp and falls back to creation`() {
-        val editedOld = project("u", "edited", 100, modifiedAt = 500)
-        val newButNeverEdited = project("n", "new", 300)
-        val editedNewer = project("v", "newer", 200, modifiedAt = 600)
-        val list = listOf(newButNeverEdited, editedOld, editedNewer)
+    fun `last open prefers the stamp and falls back to creation`() {
+        val openedOld = project("u", "opened", 100, lastUsedAt = 500)
+        val newButNeverOpened = project("n", "new", 300)
+        val openedNewer = project("v", "newer", 200, lastUsedAt = 600)
+        val list = listOf(newButNeverOpened, openedOld, openedNewer)
         assertEquals(
-            listOf(editedNewer, editedOld, newButNeverEdited),
-            ProjectSort.LAST_MODIFIED.sorted(list),
+            listOf(openedNewer, openedOld, newButNeverOpened),
+            ProjectSort.LAST_OPEN.sorted(list),
         )
     }
 
     @Test
-    fun `an open stamp alone does not reorder the list`() {
-        // lastUsedAt is when a project was opened; only modifiedAt counts.
-        val openedRecently = Project(
-            id = "o",
-            name = "opened",
-            createdAt = 100,
-            lastUsedAt = 9_000,
-            modifiedAt = 400,
-        )
-        val editedLater = project("e", "edited", 200, modifiedAt = 800)
+    fun `opening a project moves it to the top`() {
+        // The stamp is the open time, so merely reading a project reorders it -
+        // that is why this order is an option and not the default.
+        val read = project("r", "read", 100, lastUsedAt = 9_000)
+        val writtenLater = project("w", "written", 800)
         assertEquals(
-            listOf(editedLater, openedRecently),
-            ProjectSort.LAST_MODIFIED.sorted(listOf(openedRecently, editedLater)),
+            listOf(read, writtenLater),
+            ProjectSort.LAST_OPEN.sorted(listOf(writtenLater, read)),
         )
     }
 
@@ -87,7 +82,7 @@ class ProjectSortTest {
     fun `a stored order name still resolves`() {
         // SettingsRepository keeps the name; the enum is the contract.
         assertEquals(ProjectSort.NEWEST, ProjectSort.valueOf(ProjectSort.NEWEST.name))
-        assertEquals(ProjectSort.LAST_MODIFIED, ProjectSort.valueOf(ProjectSort.LAST_MODIFIED.name))
+        assertEquals(ProjectSort.LAST_OPEN, ProjectSort.valueOf(ProjectSort.LAST_OPEN.name))
         assertEquals(ProjectSort.entries.size, 7)
     }
 }
