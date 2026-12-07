@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -187,10 +188,13 @@ fun PageRailContent(
                 Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             ) {
-                items(project.pages, key = { it.id }) { page ->
+                itemsIndexed(project.pages, key = { _, page -> page.id }) { index, page ->
                     PageRow(
                         vm = vm,
                         page = page,
+                        // The row's place in the project: the same 1-based number
+                        // the Select… range and Move… count with.
+                        position = index + 1,
                         active = page.id == state.activePageId,
                         ticked = page.id in state.selectedPages,
                         onClick = {
@@ -394,6 +398,7 @@ private fun MenuRow(text: String, icon: ImageVector, destructive: Boolean = fals
 private fun PageRow(
     vm: LemonViewModel,
     page: Page,
+    position: Int,
     active: Boolean,
     ticked: Boolean,
     onClick: () -> Unit,
@@ -416,6 +421,16 @@ private fun PageRow(
             .padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The page's place, before the thumbnail: the drawer had no number to
+        // match the go-to field, the Select… range or the page bar's n/total.
+        Text(
+            "$position",
+            style = LemonType.tiny,
+            color = if (active) colors.primary else colors.mutedForeground,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(22.dp),
+        )
+        Spacer(Modifier.width(8.dp))
         Box(
             Modifier
                 .size(width = 44.dp, height = 58.dp)

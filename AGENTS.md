@@ -148,7 +148,7 @@ the current one and its folder (`data/LogFiles.kt`).
 | `ui/editor/canvas/` | viewport, gestures, live interaction state, double-buffered composite, selection chrome |
 | `ui/editor/ToolRail.kt` | the bottom bar (tools + zoom) and the brush strip |
 | `ui/editor/ExportSheet.kt` | pages, format, save location, export |
-| `ui/editor/PageRail.kt` | the pages drawer: thumbnails, ticks, page menu; its row summary (`n text layers · Translated/Partially translated · Cleanup layer`) comes from `domain/PageSummary.kt` |
+| `ui/editor/PageRail.kt` | the pages drawer: numbers, thumbnails, ticks, page menu; its row summary (`n text layers · Translated/Partially translated · Cleanup layer`) comes from `domain/PageSummary.kt` |
 | `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export, sort |
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
 | `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |
@@ -1385,8 +1385,9 @@ the current one and its folder (`data/LogFiles.kt`).
   junk token is skipped without losing the rest. **A range adds to the tick,
   it never replaces it** (tick pages 1-3 by hand, ask for 10-20, all six are
   ticked); only *Deselect all* clears anything. Positions are 1-based rows as
-  the list is shown, and the project list draws that same number at the left of
-  every row (`ProjectRow`'s `position`, from `itemsIndexed`), so the range field
+  the list is shown: the pages drawer prints that number before each thumbnail
+  (`PageRow`'s `position`, from `itemsIndexed`) and the project list prints it
+  at the left of every row (`ProjectRow`'s `position`), so the range field
   does not ask the user to count rows. `vm.selectPages` unions and
   `vm.clearPageSelection` is the only clear - keep that asymmetry, because a
   dialog that silently dropped a hand-made selection is what this replaced.
