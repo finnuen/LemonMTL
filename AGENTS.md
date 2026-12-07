@@ -1752,6 +1752,13 @@ the current one and its folder (`data/LogFiles.kt`).
   focused and apply valid values live; an outside change wins via `lastSent`,
   but never over a draft the user has touched while the field is focused
   (`dirty`). Do not re-key the field from the model on every keystroke.
+  **A number outside the field's range falls back to the limit as it is typed**
+  (1.184): a 1-100 field shows `100` the moment `150` is typed, and the value it
+  applies is 100 too; a `0` becomes 1. Only the out-of-range case rewrites the
+  text - an in-range number is never touched mid-edit. Do not turn this back
+  into "keep the digits, apply them on Done": the export button is reachable
+  while the field still holds focus, so the value written was the last in-range
+  prefix (`150` exported at 15 %).
   `NumberField` also takes a `displayValue` for a field whose shown number is
   derived (the font size, where 0 means auto and the shown number is the fitted
   size): it is used while unfocused, focusing shows the stored value, and leaving

@@ -22,9 +22,12 @@ import kotlin.math.roundToInt
  *
  * The old version fed every keystroke back into the model *and* re-keyed the
  * field from it, so "18" was rewritten to "5" after the first character. This
- * one never rewrites the text while focused: a parseable value is applied
- * straight away (so a tap elsewhere cannot lose it), and Done or focus loss
- * clamps and normalises it.
+ * one keeps what was typed: a parseable value is applied straight away (so a
+ * tap elsewhere cannot lose it), and Done or focus loss clamps and normalises
+ * it. **A number outside the range falls back to the limit as it is typed**
+ * (1.184): a 1-100 field shows "100" the moment "150" is reached, and the
+ * value applied is that limit too. Only the out-of-range case rewrites the
+ * text - a number in range is never rewritten from the model.
  */
 @Composable
 fun NumberField(
@@ -99,14 +102,25 @@ fun NumberField(
     LemonTextField(
         value = text,
         onValueChange = { raw ->
-            text = raw
+            val typed = raw.trim().replace(',', '.').toFloatOrNull()
             dirty = true
-            // Apply what is already valid without touching the text, so a
-            // tap outside the field still keeps the value.
-            raw.trim().replace(',', '.').toFloatOrNull()?.let { next ->
-                if (next in min..max) {
-                    lastSent = next
-                    onCommit(next)
+            if (typed != null && (typed < min || typed > max)) {
+                // Out of range: the limit is what is meant, so the text falls
+                // back to it right away and the value goes with it. Leaving
+                // "150" in the box while only "15" had been applied is how an
+                // export ran at 15 % from a field that said 150 (1.184).
+                val clamped = typed.coerceIn(min, max)
+                text = formatNumber(clamped, decimals)
+                lastSent = clamped
+                onCommit(clamped)
+            } else {
+                // In range: apply it without touching the text, so a tap
+                // outside the field still keeps the value and "18" is never
+                // rewritten to "5" mid-typing.
+                text = raw
+                if (typed != null) {
+                    lastSent = typed
+                    onCommit(typed)
                 }
             }
         },
