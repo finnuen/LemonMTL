@@ -12,7 +12,10 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.roundToInt
 import lemon.mtl.model.Box
 import lemon.mtl.ui.theme.LemonColors
 import lemon.mtl.vm.Tool
@@ -95,40 +98,19 @@ fun DrawScope.drawBrushLoupe(
     // bigger glass. A zero brush falls back to a plain magnified sample.
     val zoom = if (brushRadius > 0.5f) inner / brushRadius else 1f
     val half = (outer / (zoom * pageScale)).coerceAtLeast(1f)
-    val span = (half * 2f).toInt().coerceAtLeast(1)
-    val dstOffset = IntOffset((center.x - outer).toInt(), (center.y - outer).toInt())
-    val dstSize = IntSize((outer * 2f).toInt(), (outer * 2f).toInt())
-    var sx = 0
-    var sy = 0
-    if (image != null) {
-        sx = (pagePoint.x - half).toInt().coerceIn(0, (image.width - span).coerceAtLeast(0))
-        sy = (pagePoint.y - half).toInt().coerceIn(0, (image.height - span).coerceAtLeast(0))
-    }
-    // Screen pixels per page pixel inside the disc, for the live stroke.
-    val perPage = (outer * 2f) / span.coerceAtLeast(1)
-    // The finger is not always the disc centre: at a page edge the source
-    // rectangle is clamped, and the brush ring stayed in the middle while the
-    // artwork moved under it. Map the page point through the same source
-    // offset the sample uses, so the ring sits on the brush's real place.
-    val brushCenter = if (image != null) {
-        Offset(
-            dstOffset.x + (pagePoint.x - sx) * perPage,
-            dstOffset.y + (pagePoint.y - sy) * perPage,
-        )
-    } else {
-        center
-    }
+    val perPage = outer / half
+    // The sample window is the page around the finger, unclamped: at a page
+    // edge the page simply stops inside the glass and the background shows
+    // beyond it, so the brush ring stays under the finger. Clamping the window
+    // instead slid the artwork out from beneath the ring.
+    val left = pagePoint.x - half
+    val top = pagePoint.y - half
+    val dstLeft = center.x - outer
+    val dstTop = center.y - outer
     clipPath(disc) {
         drawCircle(colors.canvas, outer, center)
         if (image != null) {
-            drawImage(
-                image = image,
-                srcOffset = IntOffset(sx, sy),
-                srcSize = IntSize(span, span),
-                dstOffset = dstOffset,
-                dstSize = dstSize,
-                filterQuality = FilterQuality.None,
-            )
+            drawWindow(image, left, top, half * 2f, dstLeft, dstTop, perPage)
             // The stroke so far, in the same magnified space: erased lettering
             // disappears from the glass as it disappears from the page.
             val stroke = live
@@ -137,24 +119,17 @@ fun DrawScope.drawBrushLoupe(
                 for ((box, _) in stroke.boxes) {
                     path.addOval(
                         Rect(
-                            dstOffset.x + (box.left - sx) * perPage,
-                            dstOffset.y + (box.top - sy) * perPage,
-                            dstOffset.x + (box.right - sx) * perPage,
-                            dstOffset.y + (box.bottom - sy) * perPage,
+                            dstLeft + (box.left - left) * perPage,
+                            dstTop + (box.top - top) * perPage,
+                            dstLeft + (box.right - left) * perPage,
+                            dstTop + (box.bottom - top) * perPage,
                         ),
                     )
                 }
                 when (stroke.tool) {
                     Tool.ERASER -> stroke.artwork?.let { art ->
                         clipPath(path) {
-                            drawImage(
-                                image = art,
-                                srcOffset = IntOffset(sx, sy),
-                                srcSize = IntSize(span, span),
-                                dstOffset = dstOffset,
-                                dstSize = dstSize,
-                                filterQuality = FilterQuality.None,
-                            )
+                            drawWindow(art, left, top, half * 2f, dstLeft, dstTop, perPage)
                         }
                     }
 
@@ -172,16 +147,63 @@ fun DrawScope.drawBrushLoupe(
     // edge reads on white paper and on black tone alike.
     drawCircle(Color.Black.copy(alpha = 0.5f), outer, center, style = Stroke(5f))
     drawCircle(Color.White, outer, center, style = Stroke(2f))
-    // The brush, at the loupe's magnification and at its mapped place. The
+    // The brush, at the loupe's magnification and centred on the finger: the
     // ring is clipped to the glass so a brush at a page edge does not paint a
     // circle over the canvas outside it.
     val shown = brushRadius * perPage / pageScale
     if (shown > 1f) {
         clipPath(disc) {
-            drawCircle(Color.Black.copy(alpha = 0.55f), shown, brushCenter, style = Stroke(3.5f))
-            drawCircle(Color.White, shown, brushCenter, style = Stroke(1.8f))
+            drawCircle(Color.Black.copy(alpha = 0.55f), shown, center, style = Stroke(3.5f))
+            drawCircle(Color.White, shown, center, style = Stroke(1.8f))
         }
     }
+}
+
+/**
+ * Draws the part of [image] a magnified window covers, and leaves the rest of
+ * the window alone.
+ *
+ * [left] and [top] are the window's corner in page pixels and are deliberately
+ * *not* clamped to the bitmap: a loupe at a page edge shows the page ending and
+ * the canvas colour beyond it, which is what keeps the brush ring and the
+ * eyedropper's crosshair on the pixel they actually address.
+ */
+private fun DrawScope.drawWindow(
+    image: ImageBitmap,
+    left: Float,
+    top: Float,
+    size: Float,
+    dstLeft: Float,
+    dstTop: Float,
+    perPage: Float,
+) {
+    val x0 = left.coerceAtLeast(0f)
+    val y0 = top.coerceAtLeast(0f)
+    val x1 = (left + size).coerceAtMost(image.width.toFloat())
+    val y1 = (top + size).coerceAtMost(image.height.toFloat())
+    if (x1 <= x0 || y1 <= y0) return
+    // Whole source pixels, rounded outwards so no seam shows. The destination
+    // is built from the same rectangle, edge by edge, so its edges land on the
+    // source's and rounding cannot open a one-pixel gap.
+    val sx = floor(x0).toInt()
+    val sy = floor(y0).toInt()
+    val sw = ceil(x1).toInt() - sx
+    val sh = ceil(y1).toInt() - sy
+    val dx = dstLeft + (sx - left) * perPage
+    val dy = dstTop + (sy - top) * perPage
+    val ix = dx.roundToInt()
+    val iy = dy.roundToInt()
+    drawImage(
+        image = image,
+        srcOffset = IntOffset(sx, sy),
+        srcSize = IntSize(sw, sh),
+        dstOffset = IntOffset(ix, iy),
+        dstSize = IntSize(
+            (dx + sw * perPage).roundToInt() - ix,
+            (dy + sh * perPage).roundToInt() - iy,
+        ),
+        filterQuality = FilterQuality.None,
+    )
 }
 
 /**
@@ -217,23 +239,22 @@ fun DrawScope.drawLoupe(
     // Page pixels across the disc: the on-screen radius divided by both the
     // page zoom and the magnification.
     val half = (radius / (LOUPE_ZOOM * pageScale)).coerceAtLeast(1f)
-    val span = (half * 2f).toInt().coerceAtLeast(1)
+    val perPage = radius / half
 
     clipPath(disc) {
         drawCircle(colors.canvas, radius, center)
         if (image != null) {
-            // Keep the source rectangle inside the bitmap; the disc shows a
-            // little less page right at an edge, which is where the pick
-            // returns nothing anyway.
-            val sx = (pagePoint.x - half).toInt().coerceIn(0, (image.width - span).coerceAtLeast(0))
-            val sy = (pagePoint.y - half).toInt().coerceIn(0, (image.height - span).coerceAtLeast(0))
-            drawImage(
+            // The page around the picked pixel, with the background showing at
+            // a page edge: the crosshair, like the brush ring, stays on the
+            // pixel the release reads instead of the page sliding under it.
+            drawWindow(
                 image = image,
-                srcOffset = IntOffset(sx, sy),
-                srcSize = IntSize(span, span),
-                dstOffset = IntOffset((center.x - radius).toInt(), (center.y - radius).toInt()),
-                dstSize = IntSize((radius * 2f).toInt(), (radius * 2f).toInt()),
-                filterQuality = FilterQuality.None,
+                left = pagePoint.x - half,
+                top = pagePoint.y - half,
+                size = half * 2f,
+                dstLeft = center.x - radius,
+                dstTop = center.y - radius,
+                perPage = perPage,
             )
         }
     }

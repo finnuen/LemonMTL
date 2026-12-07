@@ -668,6 +668,24 @@ the current one and its folder (`data/LogFiles.kt`).
   page is already there. The Rename and Move dialogs focus their field on open.
   It exists because an imported page lands last and
   walking it into place with Move up on a 38-page chapter was the only way.
+- **The page a project was left on comes back.** `last_page_<projectId>` in
+  `SettingsRepository` (`lastPage`/`setLastPage`) holds it; `vm.selectPage`
+  writes it - and so do `deletePage`/`deletePages` when they move the canvas off
+  a page that is going - and `openProject` restores it, falling back to the
+  first page when it no longer exists. Positions are not stored: the page id
+  is, so a reordered chapter still opens on the same artwork. It survives the
+  app being closed and, through `SettingsMirror`, an uninstall.
+- **The run sheet's ticks and scope are remembered.** `run_stages` and
+  `run_scope` (`SettingsRepository.runStages`/`runScope`) are read into
+  `UiState` when the view model is built, so a chapter that only needs the fill
+  reopens with just *Inpainting* ticked. A fresh install starts with all five
+  stages and *Current page*. An empty tick set is a real choice and is kept as
+  one - the sheet lets all five be cleared - while a not-yet-chosen install
+  reads as null and gets the defaults. **A text-box scope is never stored**:
+  it describes a selection on the screen, which does not outlive the app, so
+  the last real scope is what returns. `toggleStage` and `setScope` write them
+  directly, not through `updateSettings`, because neither is a Settings-screen
+  field.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap
@@ -2034,9 +2052,15 @@ the current one and its folder (`data/LogFiles.kt`).
   always a quarter of it (`BRUSH_LOUPE_INNER`): the magnification follows the
   brush, so a 16 px brush is enlarged and a 160 px one is shown below 100 %
   instead of turning the disc into a huge one. The disc falls below the finger
-  when there is no room above it. The brush ring is mapped through the same
-  clamped source offset as the artwork, so near a page edge it sits where the
-  brush really is rather than fixed at the disc centre. The size ring is a black under-stroke plus a
+  when there is no room above it. **The sample window is never clamped.** The
+  disc shows the page pixels around the finger and leaves the canvas colour
+  where the page is not, so at a page edge the page simply stops inside the
+  glass and the background shows beyond it; the brush ring stays dead centre
+  under the finger instead of the artwork sliding out from beneath it. The
+  eyedropper's loupe (`drawLoupe`) follows the same rule through
+  `drawWindow`, which is also what keeps its crosshair on the pixel the release
+  reads. Do not reintroduce a clamped source rectangle: it looked like the page
+  moving under a fixed ring. The size ring is a black under-stroke plus a
   white over-stroke, because a white-only ring vanished on paper and a
   colour-only one on black tone. The `+` at the end of the compact row opens the
   full colour box.

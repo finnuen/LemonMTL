@@ -127,7 +127,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var historyDirty = false
 
-    private val _state = MutableStateFlow(UiState())
+    private val _state = MutableStateFlow(
+        // The run sheet's stage ticks and scope are remembered, so a chapter
+        // picked up on the next launch starts on the same settings.
+        UiState(
+            stages = settings.runStages ?: UiState().stages,
+            scope = settings.runScope,
+        ),
+    )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private val _settings = MutableStateFlow(readSettings())
@@ -663,7 +670,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         } || (BackgroundRuns.keepAlive && opened.id in BackgroundRuns.projectIds())
         _state.value = _state.value.copy(
             project = opened,
-            activePageId = opened.pages.firstOrNull()?.id,
+            // Back on the page this project was left on, so a 30-page chapter
+            // resumes where the reading stopped. A page deleted since then
+            // falls back to the first.
+            activePageId = opened.pages.firstOrNull { it.id == settings.lastPage(opened.id) }?.id
+                ?: opened.pages.firstOrNull()?.id,
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
             sizeEditing = false,
@@ -1582,6 +1593,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectPage(pageId: String) {
         _state.value = _state.value.copy(activePageId = pageId, selectedTexts = emptySet())
+        rememberPage(pageId)
+    }
+
+    /**
+     * Remembers the page a project is showing. Opening the project again - now
+     * or after the app is closed - comes back to it, which is what makes a
+     * chapter resumed rather than restarted.
+     */
+    private fun rememberPage(pageId: String?) {
+        val id = pageId ?: return
+        val project = _state.value.project ?: return
+        settings.setLastPage(project.id, id)
     }
 
     fun togglePageSelection(pageId: String) {
@@ -1627,6 +1650,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 _state.value.activePageId
             },
         )
+        rememberPage(_state.value.activePageId)
     }
 
     /**
@@ -1645,6 +1669,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             activePageId = if (active in ids) _state.value.project?.pages?.firstOrNull()?.id else active,
             message = "Deleted ${pluralize(gone, "page", "pages")}",
         )
+        rememberPage(_state.value.activePageId)
     }
 
     fun movePage(pageId: String, delta: Int) = mutateProject { project ->
@@ -1820,6 +1845,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 readSettings()
             }
             _settings.value = restored
+            // The run sheet's ticks and scope belong to the state that was
+            // built before the storage grant, so a mirror restored here has to
+            // reach it too - but only where the install had no answer of its
+            // own, which is what `runStages` being null means.
+            settings.runStages?.let { stages -> _state.update { it.copy(stages = stages) } }
+            _state.update { it.copy(scope = settings.runScope) }
             FontCatalog.update(restored.localFonts)
             withContext(Dispatchers.IO) {
                 // The font library follows the storage grant: faces already
@@ -2174,7 +2205,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setScope(scope: Scope) {
+        if (_state.value.scope == scope) return
         _state.value = _state.value.copy(scope = scope)
+        settings.runScope = scope
     }
 
     fun toggleStage(stage: Stage) {
@@ -2184,7 +2217,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // commands refuse with "Select at least one stage first."
             stages.remove(stage)
         }
-        _state.value = _state.value.copy(stages = stages.sortedBy { it.ordinal }.toSet())
+        val next = stages.sortedBy { it.ordinal }.toSet()
+        _state.value = _state.value.copy(stages = next)
+        // Remembered for the next launch: a chapter that only needs the fill
+        // should not ask for all five stages again.
+        settings.runStages = next
     }
 
     fun selectText(layerId: String?, additive: Boolean = false) {

@@ -11,6 +11,8 @@ import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.ProjectSort
+import lemon.mtl.model.Scope
+import lemon.mtl.model.Stage
 import lemon.mtl.model.TextDefaults
 
 /** The JSON list of user-made endpoints, and the counter behind their ids. */
@@ -344,6 +346,48 @@ class SettingsRepository(context: Context) {
     var arrowStep: Int
         get() = prefs.getInt("arrow_step", 5).coerceIn(1, 50)
         set(value) = prefs.edit().putInt("arrow_step", value.coerceIn(1, 50)).apply()
+
+    /**
+     * The stages ticked in the run sheet; null until one is chosen, so a fresh
+     * install starts with every stage. An empty set is a real choice - the
+     * sheet lets the user clear them all - and is kept as one.
+     */
+    var runStages: Set<Stage>?
+        get() = prefs.getString("run_stages", null)?.let { raw ->
+            raw.split(',').mapNotNullTo(HashSet()) { name ->
+                Stage.entries.firstOrNull { it.name == name }
+            }
+        }
+        set(value) {
+            val editor = prefs.edit()
+            if (value == null) {
+                editor.remove("run_stages")
+            } else {
+                editor.putString("run_stages", value.joinToString(",") { it.name })
+            }
+            editor.apply()
+        }
+
+    /**
+     * The run sheet's scope. A text-box scope is a selection on the screen, not
+     * a setting: it is never stored, so the last real scope is what returns.
+     */
+    var runScope: Scope
+        get() = Scope.entries.firstOrNull {
+            it != Scope.SELECTED_TEXT && it.name == prefs.getString("run_scope", null)
+        } ?: Scope.PAGE
+        set(value) {
+            if (value == Scope.SELECTED_TEXT) return
+            prefs.edit().putString("run_scope", value.name).apply()
+        }
+
+    /** The page a project was last showing, so opening it comes back there. */
+    fun lastPage(projectId: String): String? = prefs.getString("last_page_$projectId", null)
+
+    fun setLastPage(projectId: String, pageId: String) {
+        if (prefs.getString("last_page_$projectId", null) == pageId) return
+        prefs.edit().putString("last_page_$projectId", pageId).apply()
+    }
 
     /** Which balloon model runs after detection; "" is "From the detector". */
     var bubbleModel: String
