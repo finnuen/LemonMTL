@@ -6,7 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -74,6 +76,9 @@ import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.SelectRangeDialog
+import lemon.mtl.ui.components.dragSelectItem
+import lemon.mtl.ui.components.dragSelectSurface
+import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.editor.InferenceSheet
 import lemon.mtl.ui.editor.ProcessingStrip
 import lemon.mtl.domain.pluralize
@@ -145,6 +150,18 @@ fun StartScreen(
 
     // A selection cannot outlive its project: drop ids the list no longer has.
     val selected = selectedProjects intersect projects.map { it.id }.toSet()
+
+    // Long-press a project row and drag: the rows the finger passes take the
+    // anchor's state. The download, selection and range logic is shared with the
+    // pages drawer (ui/components/DragSelect.kt).
+    val projectListState = rememberLazyListState()
+    val drag = rememberDragSelect(
+        itemCount = projects.size,
+        selectedIds = selected,
+        idAt = { projects.getOrNull(it)?.id },
+        onSelection = { selectedProjects = it },
+        scrollBy = { projectListState.scrollBy(it) },
+    )
 
     // The list scrolls; the way out of the app does not. It is pinned above the
     // navigation bar, because at the end of a long project list it used to sink
@@ -463,7 +480,14 @@ fun StartScreen(
                         )
                     }
                 } else {
-                    LazyColumn(Modifier.fillMaxWidth().height(projectListHeight(projects.size))) {
+                    LazyColumn(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(projectListHeight(projects.size))
+                            .dragSelectSurface(drag),
+                        state = projectListState,
+                        userScrollEnabled = !drag.active,
+                    ) {
                         itemsIndexed(projects, key = { _, project -> project.id }) { index, project ->
                             ProjectRow(
                                 project = project,
@@ -472,7 +496,8 @@ fun StartScreen(
                                 position = index + 1,
                                 ticked = project.id in selected,
                                 runStatus = state.runIndicators[project.id],
-                                onOpen = { onOpen(project) },
+                                dragModifier = Modifier.dragSelectItem(drag, index),
+                                onOpen = { if (!drag.clickMuted) onOpen(project) },
                                 onTick = {
                                     selectedProjects = if (project.id in selected) {
                                         selected - project.id
@@ -884,6 +909,7 @@ private fun ProjectRow(
     position: Int,
     ticked: Boolean,
     runStatus: RunStatus?,
+    dragModifier: Modifier = Modifier,
     onOpen: () -> Unit,
     onTick: () -> Unit,
     onDelete: () -> Unit,
@@ -898,13 +924,11 @@ private fun ProjectRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(dragModifier)
                 .background(if (ticked) colors.foreground.copy(alpha = 0.07f) else androidx.compose.ui.graphics.Color.Transparent)
-                .combinedClickable(
-                    onClick = onOpen,
-                    // A hold is the only place a project-level mark lives: it
-                    // is not editing a page, so it stays off the row's buttons.
-                    onLongClick = { menuOpen = true },
-                )
+                // A long press is the drag-select now; the row menu lives on the
+                // three-dot button at the end of the row.
+                .clickable { onOpen() }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -976,6 +1000,12 @@ private fun ProjectRow(
             )
             GhostIconButton(Icons.Filled.Edit, "Rename project", size = 32, tint = colors.mutedForeground, onClick = onRename)
             GhostIconButton(Icons.Filled.Delete, "Delete project", size = 32, tint = colors.mutedForeground, onClick = onDelete)
+            GhostIconButton(
+                Icons.Filled.MoreVert,
+                "Project actions",
+                size = 32,
+                tint = colors.mutedForeground,
+            ) { menuOpen = true }
         }
         DropdownMenu(
             expanded = menuOpen,

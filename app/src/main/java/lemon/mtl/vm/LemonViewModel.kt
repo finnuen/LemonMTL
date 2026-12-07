@@ -1606,6 +1606,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = _state.value.copy(selectedPages = emptySet())
     }
 
+    /** Replaces the ticked pages; what a drag-select gesture hands over. */
+    fun setPageSelection(pageIds: Set<String>) {
+        if (_state.value.selectedPages == pageIds) return
+        _state.value = _state.value.copy(selectedPages = pageIds)
+    }
+
     fun renamePage(pageId: String, label: String) = mutatePage(pageId) { it.copy(label = label) }
 
     fun deletePage(pageId: String) {
@@ -2195,6 +2201,53 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val before = _state.value.selectedTexts
         if (ids == before) return
         changeSelection(ids, before)
+    }
+
+    /** The selection a layer drag started from, so the gesture is one undo step. */
+    private var textSelectionDragBefore: Set<String>? = null
+
+    /**
+     * A drag-select over the layer list starts: one undo entry for the whole
+     * gesture. Updating the selection row by row through [changeSelection]
+     * would record one step and crop one box per row.
+     */
+    fun beginTextSelectionUndo() {
+        val project = _state.value.project
+        textSelectionDragBefore = null
+        if (project == null || isReadOnly(project.id)) return
+        val before = _state.value.selectedTexts
+        textSelectionDragBefore = before
+        record(HistoryEntry(project, before.toList()))
+    }
+
+    /** Live layer selection while the drag runs: no undo entry, no crop. */
+    fun setTextSelection(ids: Set<String>) {
+        if (_state.value.selectedTexts == ids) return
+        _state.value = _state.value.copy(selectedTexts = ids)
+    }
+
+    /** The drag ended: crop the boxes it left, once, the way a tap does. */
+    fun endTextSelectionDrag() {
+        val before = textSelectionDragBefore ?: return
+        textSelectionDragBefore = null
+        val project = _state.value.project ?: return
+        if (isReadOnly(project.id)) return
+        val leaving = before - _state.value.selectedTexts
+        if (leaving.isEmpty()) return
+        val page = _state.value.page ?: return
+        val cropped = TextFit.tighten(
+            getApplication(),
+            page,
+            leaving,
+            settings.fonts(),
+            settings.textDefaults(),
+        )
+        if (cropped === page) return
+        val tightened = project.copy(
+            pages = project.pages.map { if (it.id == page.id) cropped else it },
+        )
+        _state.value = _state.value.copy(project = tightened)
+        scheduleSave(tightened)
     }
 
     /**

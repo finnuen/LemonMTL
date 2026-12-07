@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -68,6 +70,9 @@ import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.SelectRangeDialog
+import lemon.mtl.ui.components.dragSelectItem
+import lemon.mtl.ui.components.dragSelectSurface
+import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.domain.pageLayerSummary
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
@@ -93,6 +98,16 @@ fun PageRailContent(
 ) {
     val colors = LocalLemon.current
     val project = state.project ?: return
+    // Long-press a page row and drag: every row the finger passes takes the
+    // anchor's state, and sliding back restores the ones it left.
+    val listState = rememberLazyListState()
+    val drag = rememberDragSelect(
+        itemCount = project.pages.size,
+        selectedIds = state.selectedPages,
+        idAt = { project.pages.getOrNull(it)?.id },
+        onSelection = { vm.setPageSelection(it) },
+        scrollBy = { listState.scrollBy(it) },
+    )
     var renaming by remember { mutableStateOf<Page?>(null) }
     var renameValue by remember { mutableStateOf("") }
     var moving by remember { mutableStateOf<Page?>(null) }
@@ -185,7 +200,11 @@ fun PageRailContent(
             }
         } else {
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier.fillMaxSize().dragSelectSurface(drag),
+                state = listState,
+                // While the drag runs the list must not scroll under the finger;
+                // the edge loop above scrolls it instead.
+                userScrollEnabled = !drag.active,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             ) {
                 itemsIndexed(project.pages, key = { _, page -> page.id }) { index, page ->
@@ -197,9 +216,12 @@ fun PageRailContent(
                         position = index + 1,
                         active = page.id == state.activePageId,
                         ticked = page.id in state.selectedPages,
+                        dragModifier = Modifier.dragSelectItem(drag, index),
                         onClick = {
-                            vm.selectPage(page.id)
-                            onClose()
+                            if (!drag.clickMuted) {
+                                vm.selectPage(page.id)
+                                onClose()
+                            }
                         },
                         onTick = { vm.togglePageSelection(page.id) },
                         onMenu = { menuFor = page },
@@ -401,6 +423,7 @@ private fun PageRow(
     position: Int,
     active: Boolean,
     ticked: Boolean,
+    dragModifier: Modifier = Modifier,
     onClick: () -> Unit,
     onTick: () -> Unit,
     onMenu: () -> Unit,
@@ -414,6 +437,7 @@ private fun PageRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(dragModifier)
             .padding(vertical = 2.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(background)

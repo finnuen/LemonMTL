@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,6 +57,9 @@ import lemon.mtl.ui.components.CommitTextField
 import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.NoOverscroll
 import lemon.mtl.ui.components.StepButton
+import lemon.mtl.ui.components.dragSelectItem
+import lemon.mtl.ui.components.dragSelectSurface
+import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.GhostIconButton
@@ -93,8 +97,32 @@ fun PropertiesSheet(
     val maxSheetHeight = windowHeight * 0.72f
     val page = state.page
     val selected = state.selectedLayers
-    val primary = selected.firstOrNull()
     val layers = page?.text.orEmpty()
+
+    // The layer list is a plain Column inside this sheet's scroll, so the
+    // gesture hit-tests row bounds and scrolls the sheet at the edges. One undo
+    // point covers the whole drag; the selection itself is updated live.
+    val sheetScroll = rememberScrollState()
+    // The type block reads the layer held at the press while the drag runs. A
+    // selection that changed mid-gesture would insert the type controls above
+    // the list and shift every row out from under the finger.
+    var typeBeforeDrag by remember { mutableStateOf(selected.firstOrNull()) }
+    val layerDrag = rememberDragSelect(
+        itemCount = layers.size,
+        selectedIds = state.selectedTexts,
+        idAt = { layers.getOrNull(it)?.id },
+        onSelection = { vm.setTextSelection(it) },
+        scrollBy = { sheetScroll.scrollBy(it) },
+        onBegin = {
+            typeBeforeDrag = selected.firstOrNull()
+            vm.beginTextSelectionUndo()
+        },
+        onFinish = {
+            vm.endTextSelectionDrag()
+            typeBeforeDrag = null
+        },
+    )
+    val primary = if (layerDrag.active) typeBeforeDrag else selected.firstOrNull()
     // What the box is drawn at right now, floor included. Recomputed on every
     // composition: a remembered value went stale after a box resize or a font
     // download, which is the readout the size fields show.
@@ -121,7 +149,7 @@ fun PropertiesSheet(
                 Modifier
                     .padding(horizontal = 16.dp)
                     .heightIn(max = maxSheetHeight)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(sheetScroll),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Properties", style = LemonType.heading, color = colors.foreground)
@@ -329,29 +357,36 @@ fun PropertiesSheet(
                         )
                     }
                     if (textExpanded) {
-                        page.text.forEachIndexed { index, layer ->
-                            LayerRow(
-                                layer = layer,
-                                index = index,
-                                selected = layer.id in state.selectedTexts,
-                                // The row is a plain select; the tick on its left adds
-                                // the layer to the selection like a page tick.
-                                onSelect = { vm.selectText(layer.id, false) },
-                                onToggle = { vm.selectText(layer.id, true) },
-                                onVisibility = { vm.toggleVisibility(layer.id) },
-                                onDelete = {
-                                    // The row's trash means that row until
-                                    // something is ticked, and the ticks after
-                                    // that — in which case it asks, listing them.
-                                    if (selected.isEmpty()) {
-                                        vm.deleteLayers(setOf(layer.id))
-                                    } else {
-                                        deletingLayers = selected.map { it.id }.toSet()
-                                    }
-                                },
-                                onMoveUp = { vm.reorderLayer(layer.id, 1) },
-                                onMoveDown = { vm.reorderLayer(layer.id, -1) },
-                            )
+                        Column(Modifier.dragSelectSurface(layerDrag)) {
+                            page.text.forEachIndexed { index, layer ->
+                                LayerRow(
+                                    layer = layer,
+                                    index = index,
+                                    selected = layer.id in state.selectedTexts,
+                                    // The row is a plain select; the tick on its left adds
+                                    // the layer to the selection like a page tick.
+                                    dragModifier = Modifier.dragSelectItem(layerDrag, index),
+                                    onSelect = {
+                                        if (!layerDrag.clickMuted) vm.selectText(layer.id, false)
+                                    },
+                                    onToggle = {
+                                        if (!layerDrag.clickMuted) vm.selectText(layer.id, true)
+                                    },
+                                    onVisibility = { vm.toggleVisibility(layer.id) },
+                                    onDelete = {
+                                        // The row's trash means that row until
+                                        // something is ticked, and the ticks after
+                                        // that — in which case it asks, listing them.
+                                        if (selected.isEmpty()) {
+                                            vm.deleteLayers(setOf(layer.id))
+                                        } else {
+                                            deletingLayers = selected.map { it.id }.toSet()
+                                        }
+                                    },
+                                    onMoveUp = { vm.reorderLayer(layer.id, 1) },
+                                    onMoveDown = { vm.reorderLayer(layer.id, -1) },
+                                )
+                            }
                         }
                     }
                 }

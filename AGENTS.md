@@ -153,7 +153,7 @@ the current one and its folder (`data/LogFiles.kt`).
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
 | `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |
 | `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about |
-| `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle |
+| `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
 
 ## What must keep working
@@ -547,8 +547,8 @@ the current one and its folder (`data/LogFiles.kt`).
   name uses `MiddleEllipsis` because the
   dialog is narrower than the list. The UI says *Recycle bin*; `Trash` is only
   the folder and code name.
-  **Finished projects move to `Archived/`** (1.136): the project-row long press
-  has *Archive* above *Translated*; the folder moves to `Lemon MTL/Archived`
+  **Finished projects move to `Archived/`** (1.136): the project row's
+  three-dot menu has *Archive* above *Translated*; the folder moves to `Lemon MTL/Archived`
   without being deleted, and *Archived…* beside *New project* restores it or
   deletes it for good. `archive()` shares the `deleting` late-save guard with
   trash; `archived()` reads the entries, their page counts and the
@@ -578,7 +578,8 @@ the current one and its folder (`data/LogFiles.kt`).
   Names compare case-insensitively with embedded numbers by value, so
   "Chapter 2" precedes "Chapter 10"; ties keep the incoming newest-first order.
   **A project can be marked translated.** `Project.translated` is a manual
-  flag, set from the project list with a long press → *Set as translated* /
+  flag, set from the project list with the row's three-dot menu → *Set as
+  translated* /
   *Set as not translated*. `ProjectRepository.setTranslated` re-reads the scene
   under the same lock as `touch`, so the mark cannot overwrite a page a run is
   saving; it changes no page. The row appends ` · Translated` after the target
@@ -1393,6 +1394,23 @@ the current one and its folder (`data/LogFiles.kt`).
   dialog that silently dropped a hand-made selection is what this replaced.
   The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
+- **A list selects by sliding.** `ui/components/DragSelect.kt` gives the project
+  list, the pages drawer and the layer list the same gesture: long-press a row,
+  then drag up or down, and every row between the anchor and the finger takes
+  the anchor's state - selected if it was not, the reverse if it was. The range
+  is rebuilt from the snapshot taken at the press, so sliding back restores the
+  rows the finger has left, and a fast flick cannot skip one. Rows report their
+  window bounds (`dragSelectItem`), so the helper works on a LazyColumn and on
+  the sheet's plain scrolling Column alike; holding near the top or bottom edge
+  scrolls and re-hit-tests the pointer on every frame. While a drag runs the
+  list's own scroll is off (`userScrollEnabled = !state.active`), and for a
+  moment after it a row click is ignored (`state.clickMuted`) so the release
+  cannot also open or toggle the row. A layer drag records one undo entry at the
+  press and updates `selectedTexts` live (`setTextSelection`), cropping the
+  boxes it left once at the end (`endTextSelectionDrag`); the type block is
+  frozen to the pre-drag layer during the gesture, because inserting it
+  mid-drag would shift every row out from under the finger. The project row's
+  long-press menu moved to a three-dot button (`Project actions`) for this.
 - **A second tap on a paint tool returns to Select.** `vm.setTool` switches to
   `Tool.SELECT` when the tapped tool is the one already active and is not
   Select itself; Select stays Select. A paint tool adds its 40 dp strip (size,

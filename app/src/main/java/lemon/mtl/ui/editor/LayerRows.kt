@@ -39,6 +39,7 @@ fun LayerRow(
     layer: TextLayer,
     index: Int,
     selected: Boolean,
+    dragModifier: Modifier = Modifier,
     onSelect: () -> Unit,
     onToggle: () -> Unit,
     onVisibility: () -> Unit,
@@ -50,6 +51,7 @@ fun LayerRow(
     Row(
         Modifier
             .fillMaxWidth()
+            .then(dragModifier)
             .padding(vertical = 1.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable { onSelect() }
