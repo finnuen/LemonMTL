@@ -708,6 +708,12 @@ the current one and its folder (`data/LogFiles.kt`).
   the frame it lands on (`autoFrame = false`) exactly like a drag. The step is
   *Arrow button step* in Settings → Fonts, above Custom fonts
   (`arrow_step`, 1-50, default 5).
+  **The title bar names the page it is showing** (1.168): `EditorScreen`'s
+  subtitle is `page <n> · <label> · <w>×<h>` — `page 9 · 00149 · 1350×1920` —
+  where `<n>` is the page's place in the project and `<label>` the imported
+  file's name, dropped when a page has none. It used to be the label and the
+  resolution alone, which told the user nothing about which page of the chapter
+  they were on.
 - **Threading.** `ai/Threading.kt` maps High/Medium/Low/Off to a core count
   (capped at six); the LiteRT interpreter and the ONNX sessions take it, and
   the pipeline reopens its engines when the setting changes, at the start of a
@@ -1244,6 +1250,12 @@ the current one and its folder (`data/LogFiles.kt`).
   a frame this tight would land a hair below it; a manual resize still clears
   that and resizes the font, as always. A fixed-size layer (an imported koharu
   block with `fit = none`) keeps its size and only loses the frame.
+  **A balloon-fitted box crops too** (1.168). `bubbleApplied` used to veto the
+  crop so the chosen percentage survived, and that read as "the trim sometimes
+  does nothing": every box the auto-fit pass had touched kept its balloon-sized
+  frame, however much room was left around the text. The fit is a one-time help,
+  so the crop now wins, and `bubbleApplied` stays set: a later run does not fit
+  the balloon again over the crop.
   Trimming is refused for a blank box, a turned box that is not a centred
   horizontal block (the rotation pivots on the frame centre, so a crop that
   moved it would move the text), Latin set vertically
@@ -1441,7 +1453,9 @@ the current one and its folder (`data/LogFiles.kt`).
   long-press menu moved to a three-dot button (`Project actions`) for this; that
   menu is a `Popup` with `DropUpOrDownPosition` (`ui/components/DropUpMenu.kt`)
   emitted inside a `Box` around the button alone, and its surface carries a
-  fixed `width` - a `DropdownMenu` beside the row anchors to the row's start
+  fixed `width` (206 dp, narrowed from 230 in 1.168 - wide enough that the
+  longest label stays on one line, narrow enough to read as the row's own menu)
+  - a `DropdownMenu` beside the row anchors to the row's start
   edge and appeared at the far left of the screen, and a popup's constraints
   are the window's, so a minimum width alone let the menu stretch across it.
   **The menu is the row's whole action set** (1.167): *Rename*, *Archive*,

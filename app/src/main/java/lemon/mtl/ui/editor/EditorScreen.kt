@@ -341,7 +341,19 @@ fun EditorScreen(
         ) {
             TitleBar(
                 projectName = state.project?.name ?: "Lemon MTL",
-                subtitle = page?.let { "${it.label} · ${it.width}×${it.height}" } ?: "Lemon MTL $version",
+                subtitle = page?.let { current ->
+                    // The page's place and its file name, not just the
+                    // resolution: "page 9 · 00149 · 1350×1920" says which
+                    // page of the chapter is on the canvas and where it came
+                    // from. A page with no label (an image with none) drops
+                    // that part, not the number.
+                    val place = state.project?.pages?.indexOfFirst { it.id == current.id } ?: -1
+                    listOfNotNull(
+                        (place + 1).takeIf { it > 0 }?.let { "page $it" },
+                        current.label.takeIf { it.isNotBlank() },
+                        "${current.width}\u00d7${current.height}",
+                    ).joinToString(" \u00b7 ")
+                } ?: "Lemon MTL $version",
                 canUndo = state.canUndo,
                 canRedo = state.canRedo,
                 onPages = { coroutineScope.launch { drawerState.open() } },

@@ -256,8 +256,11 @@ object TextFit {
      * set vertically is left alone, so [page] is returned unchanged when there
      * is nothing to cut. A fixed-size layer
      * (an imported koharu block with `fit = none`) keeps its size and only
-     * loses the frame. A box the auto-fit pass set to a percentage of its
-     * balloon is also left whole: cropping it would undo the percentage.
+     * loses the frame. A box the auto-fit pass fitted to its balloon is cropped
+     * like any other (1.168): the fit is a one-time help, and once the box is
+     * deselected the space around its text is what is in the way. The
+     * `bubbleApplied` flag is left set, so a later run does not fit the balloon
+     * over the crop.
      */
     fun tighten(
         context: Context,
@@ -270,10 +273,6 @@ object TextFit {
         var changed = false
         val layers = page.text.map { layer ->
             if (layer.id !in ids) return@map layer
-            // A box fitted to its balloon keeps the percentage the user chose.
-            // Cropping it back to the glyphs would undo the fit, and the box
-            // would no longer be the "80 % of the bubble" the setting names.
-            if (layer.typography.bubbleApplied) return@map layer
             val box = PageRenderer.tightFrame(context, page, layer, fontStack, defaults)
                 ?: return@map layer
             val current = PageRenderer.frameFor(layer, page)

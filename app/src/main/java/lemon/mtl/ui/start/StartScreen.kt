@@ -1087,7 +1087,7 @@ private fun ProjectRow(
                             // constraints are the window's, so a minimum alone
                             // let the menu stretch across the screen.
                             modifier = Modifier
-                                .width(230.dp)
+                                .width(206.dp)
                                 .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
                         ) {
                             Column {
