@@ -1,4 +1,4 @@
-package lemon.mtl.ui.editor
+﻿package lemon.mtl.ui.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,13 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import lemon.mtl.ai.ModelChoice
 import lemon.mtl.ai.StageModels
@@ -57,6 +52,7 @@ import lemon.mtl.model.Stage
 import lemon.mtl.ui.components.NoOverscroll
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.Divider
+import lemon.mtl.ui.components.DropUpPosition
 import lemon.mtl.ui.components.DropdownField
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.ModelPicker
@@ -279,8 +275,8 @@ fun InferenceSheet(
                 PrimaryButton(
                     text = when {
                         forProjects -> "Run selected stages on ticked projects"
-                        runActive -> "Running…"
-                        state.runStatus == RunStatus.PAUSED -> "Paused — resume from the run bar"
+                        runActive -> "Runningâ€¦"
+                        state.runStatus == RunStatus.PAUSED -> "Paused â€” resume from the run bar"
                         else -> "Run selected stages"
                     },
                     icon = Icons.Filled.PlayArrow,
@@ -338,7 +334,7 @@ fun InferenceSheet(
                 val translators = vm.providersWithKey()
                 if (translators.isEmpty()) {
                     Text(
-                        "No API key yet. Add one in Settings → Provider.",
+                        "No API key yet. Add one in Settings â†’ Provider.",
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )
@@ -379,7 +375,7 @@ fun InferenceSheet(
                 Spacer(Modifier.height(10.dp))
                 FieldLabel("Instructions")
                 Spacer(Modifier.height(5.dp))
-                // The same editor as Settings → Translation: profile button,
+                // The same editor as Settings â†’ Translation: profile button,
                 // then a field that saves itself a second after typing stops.
                 InstructionsEditor(
                     profile = settings.instructionProfile,
@@ -417,7 +413,7 @@ fun InferenceSheet(
  *
  * With *one run* checked the slider is a draft for the next successful fill
  * and is not written to the global setting; unchecked, it edits the global
- * setting Settings → Pipeline shows.
+ * setting Settings â†’ Pipeline shows.
  */
 @Composable
 private fun MaskDilationRuns(vm: LemonViewModel, settings: SettingsState) {
@@ -496,7 +492,7 @@ private fun MaskDilationRuns(vm: LemonViewModel, settings: SettingsState) {
             if (oneRun) {
                 "Used by the next fill, then back to the global value."
             } else {
-                "Writes the global setting, the same one Settings → Pipeline shows."
+                "Writes the global setting, the same one Settings â†’ Pipeline shows."
             },
             style = LemonType.tiny,
             color = colors.mutedForeground,
@@ -508,22 +504,8 @@ private fun MaskDilationRuns(vm: LemonViewModel, settings: SettingsState) {
 /**
  * Pins a menu's bottom edge to the anchor's top edge, so it opens upward even
  * when there is room below. The stage rows sit in a bottom sheet, where every
- * model list belongs above its arrow.
+ * model list belongs above its arrow. Shared with the project row's actions.
  */
-private object DropUpPosition : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-    ): IntOffset {
-        val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
-        val x = (anchorBounds.right - popupContentSize.width).coerceIn(0, maxX)
-        val maxY = (windowSize.height - popupContentSize.height).coerceAtLeast(0)
-        val y = (anchorBounds.top - popupContentSize.height).coerceIn(0, maxY)
-        return IntOffset(x, y)
-    }
-}
 
 @Composable
 private fun StageOption(
@@ -601,7 +583,7 @@ private fun StageOption(
 }
 
 /**
- * `[▼ | Run]`: the arrow switches the stage's model among the ones already
+ * `[â–¼ | Run]`: the arrow switches the stage's model among the ones already
  * downloaded, and Run starts the stage on its own.
  */
 @Composable
@@ -635,7 +617,7 @@ private fun StageRunControl(
             }
             if (open) {
                 // A drop-up, always: the sheet sits at the bottom of the
-                // window, and Compose's DropdownMenu flipped per row — the
+                // window, and Compose's DropdownMenu flipped per row â€” the
                 // second row had enough space below it and opened downward
                 // while the rest opened upward. The popup's bottom edge is
                 // pinned to the arrow's top edge instead.

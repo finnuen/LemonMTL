@@ -1435,7 +1435,12 @@ the current one and its folder (`data/LogFiles.kt`).
   boxes it left once at the end (`endTextSelectionDrag`); the type block is
   frozen to the pre-drag layer during the gesture, because inserting it
   mid-drag would shift every row out from under the finger. The project row's
-  long-press menu moved to a three-dot button (`Project actions`) for this.
+  long-press menu moved to a three-dot button (`Project actions`) for this; that
+  menu is a `Popup` with `DropUpOrDownPosition` (`ui/components/DropUpMenu.kt`)
+  emitted inside a `Box` around the button alone, and its surface carries a
+  fixed `width` - a `DropdownMenu` beside the row anchors to the row's start
+  edge and appeared at the far left of the screen, and a popup's constraints
+  are the window's, so a minimum width alone let the menu stretch across it.
 - **A second tap on a paint tool returns to Select.** `vm.setTool` switches to
   `Tool.SELECT` when the tapped tool is the one already active and is not
   Select itself; Select stays Select. A paint tool adds its 40 dp strip (size,

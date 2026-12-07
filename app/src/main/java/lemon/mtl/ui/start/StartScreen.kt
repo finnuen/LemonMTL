@@ -1,4 +1,4 @@
-package lemon.mtl.ui.start
+﻿package lemon.mtl.ui.start
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,8 +46,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,6 +74,7 @@ import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportImageFormat
 import lemon.mtl.ui.components.CountPill
 import lemon.mtl.ui.components.DeleteSelectedDialog
+import lemon.mtl.ui.components.DropUpOrDownPosition
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
@@ -399,7 +404,7 @@ fun StartScreen(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "Detection, OCR and inpainting run on this phone and can take a while. Start a run " +
-                            "and come back to it — the app keeps working in the background.",
+                            "and come back to it â€” the app keeps working in the background.",
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )
@@ -429,7 +434,7 @@ fun StartScreen(
                         // The same entry point as the pages rail: all, none, or
                         // a range, and a range adds instead of replacing.
                         Text(
-                            "Select…",
+                            "Selectâ€¦",
                             style = LemonType.tiny,
                             color = colors.primary,
                             modifier = Modifier
@@ -492,7 +497,7 @@ fun StartScreen(
                             ProjectRow(
                                 project = project,
                                 // The row's position as the list is shown: the
-                                // Select… range asks for these numbers.
+                                // Selectâ€¦ range asks for these numbers.
                                 position = index + 1,
                                 ticked = project.id in selected,
                                 runStatus = state.runIndicators[project.id],
@@ -508,7 +513,7 @@ fun StartScreen(
                                 onDelete = {
                                     // One delete button per row, two jobs: with
                                     // nothing ticked it is that project, with a
-                                    // tick or more it is whatever is ticked —
+                                    // tick or more it is whatever is ticked â€”
                                     // and then it asks, listing them.
                                     val locked = if (selected.isEmpty()) {
                                         if (project.id in state.readOnlyProjects) project.id else null
@@ -846,12 +851,12 @@ private fun ModelBanner(
                 Text(
                     if (granted) {
                         "Detection, OCR and inpainting run models that are not in the app yet. " +
-                            "Choose them in Settings → Pipeline; a run downloads what it needs. " +
+                            "Choose them in Settings â†’ Pipeline; a run downloads what it needs. " +
                             "Pages, text boxes, fonts and exports work now."
                     } else {
                         // Without the grant the app cannot see Lemon MTL/Models, so a
                         // returning user would download the models a second time.
-                        "Choose the models in Settings → Pipeline — if you have used Lemon MTL " +
+                        "Choose the models in Settings â†’ Pipeline â€” if you have used Lemon MTL " +
                             "before, grant file access first and they may already be in phone " +
                             "storage. Pages, text boxes, fonts and exports work now."
                     },
@@ -880,7 +885,7 @@ private fun ModelBanner(
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Downloading ${label.ifBlank { "models" }} · ${(progress * 100).toInt()}%",
+                    "Downloading ${label.ifBlank { "models" }} Â· ${(progress * 100).toInt()}%",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                     modifier = Modifier.weight(1f),
@@ -896,7 +901,7 @@ private fun ModelBanner(
             }
         } else {
             OutlineButton(
-                text = "Choose models · $size",
+                text = "Choose models Â· $size",
                 onClick = onDownload,
             )
         }
@@ -932,7 +937,7 @@ private fun ProjectRow(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The same 1-based row number the Select… range counts with. A LazyRow
+            // The same 1-based row number the Selectâ€¦ range counts with. A LazyRow
             // list of projects has no page labels to read a position from, and
             // counting rows by eye is what the range field asked of the user.
             Text(
@@ -955,7 +960,7 @@ private fun ProjectRow(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 // The chapter number is the end of the name and the part worth
-                // keeping: Backwater Dungeon: … becomes "Backwater Du…Me chapter 10".
+                // keeping: Backwater Dungeon: â€¦ becomes "Backwater Duâ€¦Me chapter 10".
                 Text(
                     project.name,
                     style = LemonType.label,
@@ -966,22 +971,22 @@ private fun ProjectRow(
                 val running = runStatus != null && runStatus != RunStatus.IDLE
                 val description = buildAnnotatedString {
                     append(pluralize(project.pages.size, "page"))
-                    append(" · ")
+                    append(" Â· ")
                     append(project.targetLanguage)
                     if (project.translated) {
                         withStyle(SpanStyle(color = colors.primary)) {
-                            append(" · Translated")
+                            append(" Â· Translated")
                         }
                     }
                     if (readOnly) {
                         withStyle(SpanStyle(color = colors.primary)) {
-                            append(" · Running")
+                            append(" Â· Running")
                         }
                     }
                     when (runStatus) {
-                        RunStatus.RUNNING -> append(" · Running")
-                        RunStatus.PAUSED -> append(" · Paused")
-                        RunStatus.QUEUED -> append(" · Queued")
+                        RunStatus.RUNNING -> append(" Â· Running")
+                        RunStatus.PAUSED -> append(" Â· Paused")
+                        RunStatus.QUEUED -> append(" Â· Queued")
                         else -> Unit
                     }
                 }
@@ -1000,42 +1005,62 @@ private fun ProjectRow(
             )
             GhostIconButton(Icons.Filled.Edit, "Rename project", size = 32, tint = colors.mutedForeground, onClick = onRename)
             GhostIconButton(Icons.Filled.Delete, "Delete project", size = 32, tint = colors.mutedForeground, onClick = onDelete)
-            GhostIconButton(
-                Icons.Filled.MoreVert,
-                "Project actions",
-                size = 32,
-                tint = colors.mutedForeground,
-            ) { menuOpen = true }
-        }
-        DropdownMenu(
-            expanded = menuOpen,
-            onDismissRequest = { menuOpen = false },
-            modifier = Modifier
-                .background(colors.popover)
-                .widthIn(min = 190.dp),
-        ) {
-            DropdownMenuItem(
-                text = {
-                    Text("Archive", style = LemonType.body, color = colors.foreground)
-                },
-                onClick = {
-                    menuOpen = false
-                    onArchive()
-                },
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        if (project.translated) "Set as not translated" else "Set as translated",
-                        style = LemonType.body,
-                        color = colors.foreground,
-                    )
-                },
-                onClick = {
-                    menuOpen = false
-                    onToggleTranslated()
-                },
-            )
+            // The menu is anchored to this button alone, and opens upward from
+            // it: emitted beside the row, a DropdownMenu took the row's start
+            // edge as its anchor and appeared at the far left.
+            Box {
+                GhostIconButton(
+                    Icons.Filled.MoreVert,
+                    "Project actions",
+                    size = 32,
+                    tint = colors.mutedForeground,
+                ) { menuOpen = true }
+                if (menuOpen) {
+                    Popup(
+                        popupPositionProvider = DropUpOrDownPosition,
+                        onDismissRequest = { menuOpen = false },
+                        properties = PopupProperties(focusable = true),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = colors.popover,
+                            shadowElevation = 8.dp,
+                            // A width, not just a minimum: inside a popup the
+                            // constraints are the window's, so a min alone let
+                            // the menu stretch across the screen and its
+                            // right-alignment had nothing to align to.
+                            modifier = Modifier
+                                .width(220.dp)
+                                .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
+                        ) {
+                            Column {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("Archive", style = LemonType.body, color = colors.foreground)
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onArchive()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (project.translated) "Set as not translated" else "Set as translated",
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onToggleTranslated()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
