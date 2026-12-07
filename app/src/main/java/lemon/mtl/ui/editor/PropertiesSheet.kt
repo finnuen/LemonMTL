@@ -29,8 +29,6 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -53,6 +51,7 @@ import lemon.mtl.domain.textBoxLabel
 import lemon.mtl.model.TextDefaults
 import lemon.mtl.render.FontProvider
 import lemon.mtl.render.PageRenderer
+import lemon.mtl.ui.components.EyeButton
 import lemon.mtl.ui.components.CommitTextField
 import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.NoOverscroll
@@ -328,9 +327,9 @@ fun PropertiesSheet(
                             color = colors.mutedForeground,
                             modifier = Modifier.weight(1f),
                         )
-                        GhostIconButton(
-                            if (anyVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                            if (anyVisible) "Hide all text layers" else "Show all text layers",
+                        EyeButton(
+                            crossed = !anyVisible,
+                            contentDescription = if (anyVisible) "Hide all text layers" else "Show all text layers",
                             size = 28,
                             tint = if (anyVisible) colors.mutedForeground else colors.primary,
                             onClick = { vm.toggleAllTextVisibility() },

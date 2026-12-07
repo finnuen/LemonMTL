@@ -1402,10 +1402,18 @@ the current one and its folder (`data/LogFiles.kt`).
   never does both). `CleanupOpacityBar` is a card floating over the bottom of
   the canvas - the progress strip's arrangement, and for the same reason: a
   row in the column takes 40 dp from the canvas, and the page shifts the
-  moment it opens. **The crossed eye means hidden, and its slash is mirrored**
-  (1.175): `VisibilityOff` is drawn with `graphicsLayer(scaleX = -1f)` so the
-  line runs bottom-left to top-right, the direction the user asked for; only
-  the diagonal flips because the eye itself is symmetric. The content
+  moment it opens. **The eye is one drawn icon, shared by every visibility
+  toggle** (1.176): `ui/components/EyeIcon.kt` paints a lens outline with a
+  filled iris, and when crossed the slash of the reference icon with a
+  transparent gap on both sides of it - the line reads as passing over the eye
+  rather than through it, and the slash runs bottom-left to top-right. It is a
+  `Canvas` rather than an `ImageVector` because that gap is an erase:
+  `BlendMode.Clear` inside an offscreen layer cuts the lens and the iris back
+  to transparent, which a vector's paths cannot do. `EyeButton` is the
+  `GhostIconButton` box around it, so the page bar's eye, the per-layer and
+  cleanup/mask eyes in Properties and the "all text layers" eye are the same
+  glyph at the same proportions; both states share the shape, so toggling a
+  layer does not swap the silhouette. The content
   description names the tap (*Hide all layers* / *Show all layers*). It edits
   **its own value** (`cleanupOpacityView`), not the
   brush strip's, in the same slider style (primary thumb and track, muted

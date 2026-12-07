@@ -30,8 +30,6 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FirstPage
 import androidx.compose.material.icons.filled.LastPage
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -49,7 +47,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -61,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import lemon.mtl.ui.components.EyeIcon
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.theme.LemonType
@@ -127,17 +125,13 @@ fun PageNavBar(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                // Crossed eye = the layers are hidden, the description names
-                // the tap. The glyph is mirrored while crossed: Material's
-                // slash runs the other way, and only the diagonal flips
-                // because the eye itself is symmetric (1.175).
-                imageVector = if (hidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+            // One eye for the whole app: the lens with the gapped slash when
+            // the layers are hidden (1.176).
+            EyeIcon(
+                crossed = hidden,
                 contentDescription = if (hidden) "Show all layers" else "Hide all layers",
                 tint = if (hidden || opacityOpen) colors.primary else colors.mutedForeground,
-                modifier = Modifier
-                    .size(15.dp)
-                    .graphicsLayer(scaleX = if (hidden) -1f else 1f),
+                modifier = Modifier.size(15.dp),
             )
         }
         Row(

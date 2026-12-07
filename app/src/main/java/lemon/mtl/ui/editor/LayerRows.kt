@@ -16,8 +16,6 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.TextRole
+import lemon.mtl.ui.components.EyeButton
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -87,9 +86,9 @@ fun LayerRow(
         }
         GhostIconButton(Icons.Filled.ArrowUpward, "Move up", size = 24, tint = colors.mutedForeground, onClick = onMoveUp)
         GhostIconButton(Icons.Filled.ArrowDownward, "Move down", size = 24, tint = colors.mutedForeground, onClick = onMoveDown)
-        GhostIconButton(
-            if (layer.visible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-            "Visibility",
+        EyeButton(
+            crossed = !layer.visible,
+            contentDescription = "Visibility",
             size = 26,
             tint = colors.mutedForeground,
             onClick = onVisibility,
@@ -129,9 +128,9 @@ fun StaticLayerRow(
         }
         if (onToggleVisible != null) {
             val shown = visible != false
-            GhostIconButton(
-                if (shown) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                if (shown) "Hide $name" else "Show $name",
+            EyeButton(
+                crossed = !shown,
+                contentDescription = if (shown) "Hide $name" else "Show $name",
                 size = 26,
                 tint = if (shown) colors.mutedForeground else colors.primary,
                 onClick = onToggleVisible,
