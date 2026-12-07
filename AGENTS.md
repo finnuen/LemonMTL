@@ -593,7 +593,10 @@ the current one and its folder (`data/LogFiles.kt`).
   language, in the palette's primary colour. The details are **two lines**
   (1.169): `<n> pages · <language> · Translated` and
   `Last open: 08-12-2026, 00:41`, `lastUsedAt` falling back to `createdAt`,
-  formatted `dd-MM-yyyy, HH:mm` by `openLabel` in `StartScreen`. Both the
+  formatted `dd-MM-yyyy, HH:mm` by `openLabel` in `StartScreen`. **The run state
+  sits on that second line** (1.182), after the time: `Last open: … · Running`
+  (or *Paused* / *Queued*), in the primary colour, one label only - a read-only
+  project used to print *Running* twice. Both the
   Archived and Recycle bin
   windows show the same mark through `ui/components/ProjectMeta.kt`, as two
   lines: `<n> pages · Translated` and `archived <date>` — Trash says
@@ -838,7 +841,10 @@ the current one and its folder (`data/LogFiles.kt`).
   `ExportManager.compressFormat` maps WebP to `WEBP_LOSSY` on API 30+ and to the
   deprecated `WEBP` below it, which still writes real WebP. PNG has no quality —
   `Bitmap.compress` ignores the number — so the sheet shows `lossless` there
-  instead of a box that does nothing. File names take the format's extension, so
+  instead of a box that does nothing. The quality reads `<` number `>` with a
+  **5-point step** (1.182), beside a narrower format dropdown; typing a value
+  still commits on done, so 100 is reachable without twenty taps. File names
+  take the format's extension, so
   a chapter can be JPEG without renaming anything. The sheet reopens on the last
   export (`export_format`, `export_image_format`, `export_quality` in
   `SettingsRepository`, written by `LemonViewModel.export`), so a chapter of

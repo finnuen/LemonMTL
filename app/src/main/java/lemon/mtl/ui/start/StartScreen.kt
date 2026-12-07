@@ -1035,6 +1035,14 @@ private fun ProjectRow(
                     overflow = TextOverflow.MiddleEllipsis,
                 )
                 val running = runStatus != null && runStatus != RunStatus.IDLE
+                // One status, one place: the run's state sits with the date on
+                // the second line, after the time, in the primary colour (1.182).
+                val statusLabel = when {
+                    runStatus == RunStatus.PAUSED -> "Paused"
+                    runStatus == RunStatus.QUEUED -> "Queued"
+                    runStatus == RunStatus.RUNNING || readOnly -> "Running"
+                    else -> null
+                }
                 val description = buildAnnotatedString {
                     append(pluralize(project.pages.size, "page"))
                     append(" · ")
@@ -1044,28 +1052,24 @@ private fun ProjectRow(
                             append(" · Translated")
                         }
                     }
-                    if (readOnly) {
-                        withStyle(SpanStyle(color = colors.primary)) {
-                            append(" · Running")
-                        }
-                    }
-                    when (runStatus) {
-                        RunStatus.RUNNING -> append(" · Running")
-                        RunStatus.PAUSED -> append(" · Paused")
-                        RunStatus.QUEUED -> append(" · Queued")
-                        else -> Unit
-                    }
                 }
                 Text(
                     description,
                     style = LemonType.tiny,
-                    color = if (running) colors.primary else colors.mutedForeground,
+                    color = colors.mutedForeground,
                 )
                 // When the project was last opened or written by a run; the
                 // creation date stands in for a scene saved before the stamp
                 // existed (1.179).
                 Text(
-                    "Last open: ${openLabel(project.lastUsedAt.takeIf { it > 0 } ?: project.createdAt)}",
+                    buildAnnotatedString {
+                        append("Last open: ${openLabel(project.lastUsedAt.takeIf { it > 0 } ?: project.createdAt)}")
+                        if (statusLabel != null) {
+                            withStyle(SpanStyle(color = colors.primary)) {
+                                append(" · $statusLabel")
+                            }
+                        }
+                    },
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                 )

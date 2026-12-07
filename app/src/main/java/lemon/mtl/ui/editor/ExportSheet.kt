@@ -47,11 +47,15 @@ import lemon.mtl.ui.components.NoOverscroll
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RadioRow
+import lemon.mtl.ui.components.StepButton
 import lemon.mtl.ui.components.ToggleRow
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.SettingsState
 import lemon.mtl.vm.UiState
+
+/** One tap of the quality stepper, in percent (1.182). */
+private const val QUALITY_STEP = 5
 
 /**
  * Export sheet: which pages, which container, and where it lands. The folder
@@ -197,6 +201,8 @@ fun ExportSheet(
                         DropdownField(
                             value = imageFormat.label,
                             options = ExportImageFormat.entries.map { it to it.label },
+                            // Narrower than the whole row: the 5 % stepper and
+                            // its number sit beside it (1.182).
                             modifier = Modifier.weight(1f),
                             onSelect = { imageFormat = it },
                         )
@@ -210,13 +216,19 @@ fun ExportSheet(
                                 color = colors.mutedForeground,
                             )
                         } else {
+                            StepButton("<", Modifier.width(30.dp).height(30.dp)) {
+                                quality = (quality - QUALITY_STEP).coerceAtLeast(1)
+                            }
                             NumberField(
                                 value = quality.toFloat(),
                                 onCommit = { quality = it.toInt().coerceIn(1, 100) },
-                                modifier = Modifier.width(64.dp),
+                                modifier = Modifier.width(54.dp),
                                 min = 1f,
                                 max = 100f,
                             )
+                            StepButton(">", Modifier.width(30.dp).height(30.dp)) {
+                                quality = (quality + QUALITY_STEP).coerceAtMost(100)
+                            }
                             Text("%", style = LemonType.tiny, color = colors.mutedForeground)
                         }
                     }
