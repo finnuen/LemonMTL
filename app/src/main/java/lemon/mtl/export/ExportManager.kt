@@ -98,7 +98,14 @@ class ExportManager(
                     // A BOM keeps spreadsheets from guessing a legacy encoding;
                     // the importer strips it.
                     output.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-                    output.write(TranslationCsv.write(project, pages, settings.instructions).toByteArray(Charsets.UTF_8))
+                    // The guidance the project itself translates with: its own
+                    // when it wrote one, Settings' otherwise (1.181).
+                    val guidance = if (project.run.instructionsChosen) {
+                        project.instructions
+                    } else {
+                        settings.instructions
+                    }
+                    output.write(TranslationCsv.write(project, pages, guidance).toByteArray(Charsets.UTF_8))
                 }
                 written += name
             }

@@ -63,6 +63,7 @@ import lemon.mtl.export.TranslationCsv
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.ActivityState
 import lemon.mtl.model.Box
+import lemon.mtl.model.EffectiveRun
 import lemon.mtl.model.FontCatalog
 import lemon.mtl.model.FontLibrary
 import lemon.mtl.model.Fonts
@@ -72,8 +73,10 @@ import lemon.mtl.model.Page
 import lemon.mtl.model.PageStatus
 import lemon.mtl.model.Project
 import lemon.mtl.model.RegionKind
+import lemon.mtl.model.RunChoices
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
+import lemon.mtl.model.effectiveRun
 import lemon.mtl.model.TextDefaults
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.TextRole
@@ -128,12 +131,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var historyDirty = false
 
     private val _state = MutableStateFlow(
-        // The run sheet's stage ticks and scope are remembered, so a chapter
-        // picked up on the next launch starts on the same settings.
-        UiState(
-            stages = settings.runStages ?: UiState().stages,
-            scope = settings.runScope,
-        ),
+        // The batch sheet's stage ticks are remembered; the scope is not, so a
+        // launch starts on Current page (1.181). A project's own ticks arrive
+        // with `openProject`.
+        UiState(stages = settings.runStages ?: UiState().stages),
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -680,6 +681,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // falls back to the first.
             activePageId = opened.pages.firstOrNull { it.id == settings.lastPage(opened.id) }?.id
                 ?: opened.pages.firstOrNull()?.id,
+            // The project's own sheet choices: the stage ticks and the models it
+            // runs with, not the last project's (1.181).
+            stages = effectiveRun(opened).stages,
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
             sizeEditing = false,
@@ -689,6 +693,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // resumes it when the new one finishes. Merely opening a project does
         // not disturb anything.
         publishRuns()
+        // The banner counts this project's models now, not Settings' (1.181).
+        refreshModelState()
         syncHistory()
         // A project left earlier in this session comes back with its undo and
         // redo. Leaving a project is not closing the app, and the session's
@@ -830,6 +836,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         history.clear()
         syncHistory()
         refreshProjects()
+        // Back to Settings' models for the list's banner (1.181).
+        refreshModelState()
     }
 
     /**
@@ -1505,7 +1513,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         settings.instructions = loaded.text
         _state.value.project?.let { project ->
             if (project.instructions != loaded.text) {
-                mutateProject { it.copy(instructions = loaded.text) }
+                mutateProject {
+                    it.copy(
+                        instructions = loaded.text,
+                        // The project now carries guidance of its own; the run
+                        // must not fall back to the global default (1.181).
+                        run = it.run.copy(instructionsChosen = true),
+                    )
+                }
             }
         }
     }
@@ -1924,12 +1939,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 readSettings()
             }
             _settings.value = restored
-            // The run sheet's ticks and scope belong to the state that was
-            // built before the storage grant, so a mirror restored here has to
-            // reach it too - but only where the install had no answer of its
-            // own, which is what `runStages` being null means.
+            // The batch sheet's ticks belong to the state that was built before
+            // the storage grant, so a mirror restored here has to reach it too -
+            // but only where the install had no answer of its own, which is what
+            // `runStages` being null means. The scope is not restored: a launch
+            // starts on Current page (1.181).
             settings.runStages?.let { stages -> _state.update { it.copy(stages = stages) } }
-            _state.update { it.copy(scope = settings.runScope) }
             FontCatalog.update(restored.localFonts)
             withContext(Dispatchers.IO) {
                 // The font library follows the storage grant: faces already
@@ -2055,17 +2070,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * The files the selected detection and OCR models need. Read from the
      * settings flow, not the UI copy, so a change made in Settings is in hand
-     * the moment it is written.
+     * the moment it is written - unless the open project chose its own models,
+     * in which case those are the ones a run of it will fetch (1.181).
      */
-    private fun selectedFiles(): List<String> =
-        StageModels.activeFiles(
-            _settings.value.detectorModel,
-            _settings.value.ocrModel,
-            _settings.value.inpaintModel,
-            _settings.value.maskModel,
+    private fun selectedFiles(): List<String> {
+        val run = _state.value.project?.let { effectiveRun(it) }
+        return StageModels.activeFiles(
+            run?.detectorModel ?: _settings.value.detectorModel,
+            run?.ocrModel ?: _settings.value.ocrModel,
+            run?.inpaintModel ?: _settings.value.inpaintModel,
+            run?.maskModel ?: _settings.value.maskModel,
             _settings.value.bubbleModel,
             _settings.value.autoFitToBubble,
         )
+    }
 
     private fun refreshModelState() {
         val missing = ModelLibrary.missing(selectedFiles())
@@ -2232,6 +2250,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         stages: Set<Stage>,
         entry: ActivityEntry,
         isStopped: () -> Boolean = { false },
+        /** The project's own models, when it runs with a choice of its own. */
+        run: EffectiveRun? = null,
     ): Boolean {
         // A banner download already fetching these files finishes first: two
         // transfers of one graph would fight over the same temporary file.
@@ -2239,10 +2259,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (isStopped()) return false
         val wanted = StageModels.filesFor(
             stages,
-            _settings.value.detectorModel,
-            _settings.value.ocrModel,
-            _settings.value.inpaintModel,
-            _settings.value.maskModel,
+            run?.detectorModel ?: _settings.value.detectorModel,
+            run?.ocrModel ?: _settings.value.ocrModel,
+            run?.inpaintModel ?: _settings.value.inpaintModel,
+            run?.maskModel ?: _settings.value.maskModel,
             _settings.value.bubbleModel,
             _settings.value.autoFitToBubble,
         )
@@ -2285,8 +2305,62 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setScope(scope: Scope) {
         if (_state.value.scope == scope) return
+        // A scope is a selection on the screen, not a setting (1.181): it
+        // survives leaving a project and coming back, and starts at Current
+        // page on the next launch.
         _state.value = _state.value.copy(scope = scope)
-        settings.runScope = scope
+    }
+
+    /**
+     * The Processing choices a project will actually run with, Settings filling
+     * in whatever it has not chosen. One place, so the sheet, the model check
+     * and the pipeline cannot disagree (1.181).
+     */
+    fun effectiveRun(project: Project): EffectiveRun {
+        val s = _settings.value
+        return project.effectiveRun(
+            defaultStages = UiState().stages,
+            defaultDetectorModel = s.detectorModel,
+            defaultOcrModel = s.ocrModel,
+            defaultInpaintModel = s.inpaintModel,
+            defaultMaskModel = s.maskModel,
+            defaultProvider = s.provider,
+            defaultModel = s.geminiModel,
+            defaultInstructions = s.instructions,
+        )
+    }
+
+    /** Saves one project's Processing choices; no undo step, like any setting. */
+    fun updateRun(transform: (RunChoices) -> RunChoices) {
+        val project = _state.value.project ?: return
+        if (isReadOnly(project.id)) return
+        val updated = project.copy(run = transform(project.run))
+        if (updated == project) return
+        _state.value = _state.value.copy(project = updated)
+        scheduleSave(updated)
+        refreshModelState()
+    }
+
+    /** The language this project translates into; the row and the CSV show it. */
+    fun setProjectLanguage(language: String) {
+        val project = _state.value.project ?: return
+        if (isReadOnly(project.id) || project.targetLanguage == language) return
+        val updated = project.copy(targetLanguage = language)
+        _state.value = _state.value.copy(project = updated)
+        scheduleSave(updated)
+    }
+
+    /** The guidance this project's translation carries (settings hold the default). */
+    fun setProjectInstructions(text: String) {
+        val project = _state.value.project ?: return
+        if (isReadOnly(project.id)) return
+        val updated = project.copy(
+            instructions = text,
+            run = project.run.copy(instructionsChosen = true),
+        )
+        if (updated == project) return
+        _state.value = _state.value.copy(project = updated)
+        scheduleSave(updated)
     }
 
     fun toggleStage(stage: Stage) {
@@ -2298,9 +2372,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val next = stages.sortedBy { it.ordinal }.toSet()
         _state.value = _state.value.copy(stages = next)
-        // Remembered for the next launch: a chapter that only needs the fill
-        // should not ask for all five stages again.
-        settings.runStages = next
+        // Remembered; per project while one is open, the batch default on the
+        // list - a chapter that only needs the fill should not ask for all five
+        // stages again (1.181).
+        if (_state.value.project != null) {
+            updateRun { it.copy(stages = next.map { stage -> stage.name }, stagesChosen = true) }
+        } else {
+            settings.runStages = next
+        }
     }
 
     fun selectText(layerId: String?, additive: Boolean = false) {
@@ -3206,10 +3285,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A missing key is not a reason to refuse the run: do everything else
         // and say what was skipped.
         var note: String? = null
-        val provider = _settings.value.provider
+        val provider = _state.value.project?.let { effectiveRun(it).provider }
+            ?: _settings.value.provider
         // A custom OpenAI-compatible server (Ollama, LM Studio) usually needs
         // no key at all, so only the hosted services are refused.
-        if (Stage.TRANSLATION in stages && !Providers.isCustom(provider) && _settings.value.geminiKey.isBlank()) {
+        if (Stage.TRANSLATION in stages && !Providers.isCustom(provider) && settings.key(provider).isBlank()) {
             stages = stages - Stage.TRANSLATION
             note = "No usable ${providerLabel(provider)} API key; translation is skipped."
         }
@@ -3222,7 +3302,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         note?.let { _state.value = _state.value.copy(message = it) }
         recordUndo()
         cancelled = false
-        launchRun(listOf(RunPlan(project.id, project.name, pages.map { it.id }, textIds)), stages)
+        launchRun(
+            listOf(
+                RunPlan(
+                    projectId = project.id,
+                    projectName = project.name,
+                    pageIds = pages.map { it.id },
+                    textIds = textIds,
+                    run = effectiveRun(project),
+                ),
+            ),
+            stages,
+        )
     }
 
     // ---- runs -------------------------------------------------------------
@@ -3255,7 +3346,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val stages = validatedStages(_state.value.stages) ?: return
         val plans = projects.list()
             .filter { it.id in projectIds }
-            .map { RunPlan(it.id, it.name, it.pages.map { page -> page.id }) }
+            .map {
+                RunPlan(
+                    projectId = it.id,
+                    projectName = it.name,
+                    pageIds = it.pages.map { page -> page.id },
+                    run = effectiveRun(it),
+                )
+            }
             .filter { it.pageIds.isNotEmpty() }
         if (plans.isEmpty()) {
             _state.value = _state.value.copy(error = "The ticked projects have no pages yet.")
@@ -3273,9 +3371,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "Select at least one stage first.")
             return null
         }
-        val provider = _settings.value.provider
+        val provider = _state.value.project?.let { effectiveRun(it).provider }
+            ?: _settings.value.provider
         var stages = requested
-        if (Stage.TRANSLATION in stages && !Providers.isCustom(provider) && _settings.value.geminiKey.isBlank()) {
+        if (Stage.TRANSLATION in stages && !Providers.isCustom(provider) && settings.key(provider).isBlank()) {
             stages = stages - Stage.TRANSLATION
             if (stages.isEmpty()) {
                 _state.value = _state.value.copy(
@@ -3414,10 +3513,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // first page: wait here, where the engines are untouched.
         if (session.paused) pausePoint(session)
         ProcessingService.start(app, "Lemon MTL · Processing", titleFor(session))
-        if (!ensureModelsFor(session.stages, entry) { session.stopped }) {
-            if (session.stopped) return
-            throw IllegalStateException("Run stopped: the models it needs are not downloaded yet.")
-        }
         val total = session.total.coerceAtLeast(1)
         // Count only pages this run planned: a run over the current page must not
         // be credited with the rest of the project's pages.
@@ -3429,6 +3524,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         for (plan in session.plans) {
             if (session.stopped) return
             val project = loadProject(plan.projectId) ?: continue
+            // Each project can run different models, so the download check is
+            // per plan, not once for the session (1.181).
+            if (!ensureModelsFor(session.stages, entry, { session.stopped }, plan.run)) {
+                if (session.stopped) return
+                throw IllegalStateException("Run stopped: the models it needs are not downloaded yet.")
+            }
+            pipeline.useRun(plan.run ?: effectiveRun(project))
             // A run's pages are its plan's pages. Without this filter a
             // Current-page run processed the whole project: the project's
             // pages were filtered by "not finished" only, so the bar hit
@@ -3855,7 +3957,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 if (stages.isEmpty()) continue
                 val plans = run.plans
                     .filter { it.projectId in known }
-                    .map { RunPlan(it.projectId, it.projectName, it.pages, it.textIds?.toSet()) }
+                    .map { logged ->
+                        RunPlan(
+                            projectId = logged.projectId,
+                            projectName = logged.projectName,
+                            pageIds = logged.pages,
+                            textIds = logged.textIds?.toSet(),
+                            // A resumed run keeps the choices the project has
+                            // now; the log does not carry them, and the
+                            // project is the source of truth (1.181).
+                            run = loadProject(logged.projectId)?.let { p -> effectiveRun(p) },
+                        )
+                    }
                 if (plans.isEmpty()) continue
                 val oneRun = _settings.value.maskDilationOneRun
                 val pending = _settings.value.maskDilationPending.takeIf { oneRun && it >= 0 }
@@ -3953,6 +4066,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         addActivity(entry)
         pageActivityId = entry.id
         _state.value = _state.value.copy(running = true)
+        // A page job runs the project's own inpainting choice, not the one
+        // Settings shows for a different chapter (1.181).
+        pipeline.useRun(effectiveRun(project))
         pageJob = viewModelScope.launch {
             try {
                 val mask = Pipeline.maskFromStrokes(page.width, page.height, boxes)
@@ -3982,6 +4098,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         addActivity(entry)
         pageActivityId = entry.id
         _state.value = _state.value.copy(running = true)
+        pipeline.useRun(effectiveRun(project))
         pageJob = viewModelScope.launch {
             try {
                 val result = runCatching {
@@ -4628,6 +4745,47 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun setProvider(id: String) {
         settings.providerId = id
         _settings.value = readSettings()
+    }
+
+    /**
+     * Lists [provider]'s models for a project that runs through a service other
+     * than the one Settings shows (1.181): its list lives under that provider's
+     * own key, not the global one.
+     */
+    fun listModelsFor(provider: String, onResult: (List<String>, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching {
+                Translation.create(
+                    provider,
+                    settings.key(provider).cleanCredential(),
+                    settings.model(provider),
+                    settings.base(provider).cleanCredential(),
+                    session = settings.opencodeSession(),
+                    local = settings.customEndpoints().firstOrNull { it.id == provider }?.local == true,
+                ).listModels()
+            }
+            result.onSuccess { models ->
+                if (models.isNotEmpty()) settings.setModels(provider, models)
+                onResult(models, null)
+            }.onFailure { error ->
+                onResult(settings.models(provider), error.message ?: "Could not load models")
+            }
+        }
+    }
+
+    /** The stored model names for [provider], for the sheet's model picker. */
+    fun modelsFor(provider: String): List<String> = settings.models(provider)
+
+    /** The model [provider] would run with when the project has not chosen one. */
+    fun modelFor(provider: String): String = settings.model(provider)
+
+    /** The translator this project runs through; "" lets Settings decide. */
+    fun setRunProvider(id: String) {
+        updateRun { it.copy(provider = id, model = "") }
+    }
+
+    fun setRunModel(model: String) {
+        updateRun { it.copy(model = model) }
     }
 
     fun toggleFavoriteModel(model: String) {

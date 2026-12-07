@@ -1,17 +1,21 @@
 package lemon.mtl.vm
 
 import kotlinx.coroutines.Job
+import lemon.mtl.model.EffectiveRun
 import lemon.mtl.model.Stage
 
 /**
- * One project's share of a run: its pages and, for a text-box run, the layers it
- * touches.
+ * One project's share of a run: its pages, the layers a text-box run touches,
+ * and the Processing choices that project runs with (1.181) - a batch can mix
+ * projects that translate into different languages on different models.
  */
 internal class RunPlan(
     val projectId: String,
     val projectName: String,
     val pageIds: List<String>,
     val textIds: Set<String>? = null,
+    /** The project's own choices with Settings filling what it left unset. */
+    val run: EffectiveRun? = null,
 )
 
 /**

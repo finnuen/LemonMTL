@@ -686,17 +686,27 @@ the current one and its folder (`data/LogFiles.kt`).
   first page when it no longer exists. Positions are not stored: the page id
   is, so a reordered chapter still opens on the same artwork. It survives the
   app being closed and, through `SettingsMirror`, an uninstall.
-- **The run sheet's ticks and scope are remembered.** `run_stages` and
-  `run_scope` (`SettingsRepository.runStages`/`runScope`) are read into
-  `UiState` when the view model is built, so a chapter that only needs the fill
-  reopens with just *Inpainting* ticked. A fresh install starts with all five
-  stages and *Current page*. An empty tick set is a real choice and is kept as
-  one - the sheet lets all five be cleared - while a not-yet-chosen install
-  reads as null and gets the defaults. **A text-box scope is never stored**:
-  it describes a selection on the screen, which does not outlive the app, so
-  the last real scope is what returns. `toggleStage` and `setScope` write them
-  directly, not through `updateSettings`, because neither is a Settings-screen
-  field.
+- **The Processing sheet belongs to the project** (1.181). Everything the sheet
+  sets - the stage ticks, the four stage models, the translator, its model, the
+  target language and the instructions - is stored in the project's scene as
+  `Project.run` (`RunChoices`) plus its `targetLanguage`/`instructions`, so a run
+  in one chapter cannot change the next. `Project.effectiveRun(...)` is the one
+  rule: a field the project set wins, anything empty comes from Settings, which
+  stays the place the defaults are chosen (and what the create/import seed from).
+  `instructionsChosen` tells a project whose guidance was deliberately cleared
+  apart from an old one whose empty field means "never set". The sheet writes
+  through `vm.updateRun` / `setProjectLanguage` / `setProjectInstructions` -
+  direct saves, no undo step, like any setting - and the pipeline reads the same
+  object (`Pipeline.useRun`, set before a run and before a page job, because the
+  engines are shared and a project may run a different model than the one
+  Settings shows). `ensureModelsFor` and `selectedFiles` resolve per project, so
+  the download check and the banner count the models that will actually run.
+  **The scope is not a setting**: `UiState.scope` is in-memory, survives leaving
+  a project and coming back, and starts at *Current page* on the next launch
+  (the old `run_scope` preference is gone). The stages ticked on the batch sheet
+  (no project open) are the one global set left, in `run_stages`; a batch runs
+  each project with its own models, language and instructions and shows no
+  Output section at all.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap

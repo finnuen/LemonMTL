@@ -359,7 +359,8 @@ class SettingsRepository(context: Context) {
     /**
      * The stages ticked in the run sheet; null until one is chosen, so a fresh
      * install starts with every stage. An empty set is a real choice - the
-     * sheet lets the user clear them all - and is kept as one.
+     * sheet lets the user clear them all - and is kept as one. This is the
+     * batch sheet's set; a project keeps its own in its scene (1.181).
      */
     var runStages: Set<Stage>?
         get() = prefs.getString("run_stages", null)?.let { raw ->
@@ -375,19 +376,6 @@ class SettingsRepository(context: Context) {
                 editor.putString("run_stages", value.joinToString(",") { it.name })
             }
             editor.apply()
-        }
-
-    /**
-     * The run sheet's scope. A text-box scope is a selection on the screen, not
-     * a setting: it is never stored, so the last real scope is what returns.
-     */
-    var runScope: Scope
-        get() = Scope.entries.firstOrNull {
-            it != Scope.SELECTED_TEXT && it.name == prefs.getString("run_scope", null)
-        } ?: Scope.PAGE
-        set(value) {
-            if (value == Scope.SELECTED_TEXT) return
-            prefs.edit().putString("run_scope", value.name).apply()
         }
 
     /** The page a project was last showing, so opening it comes back there. */

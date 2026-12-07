@@ -11,6 +11,7 @@ import kotlinx.coroutines.withContext
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.data.SettingsRepository
 import lemon.mtl.model.Box
+import lemon.mtl.model.EffectiveRun
 import lemon.mtl.model.Page
 import lemon.mtl.model.PageStatus
 import lemon.mtl.domain.pluralize
@@ -67,6 +68,24 @@ class Pipeline(
     /** Thread count the cached interpreters were opened with; -1 until set. */
     private var engineThreads = -1
 
+    /**
+     * The Processing choices of the project being worked on (1.181). The view
+     * model sets it before a run and before a page job; null means "whatever
+     * Settings says", which is what a project that never opened the sheet wants.
+     * One run at a time touches the engines (`runGate`), so one field is enough.
+     */
+    private var run: EffectiveRun? = null
+
+    /** Points the engines and the translator at [effective]'s choices. */
+    fun useRun(effective: EffectiveRun) {
+        run = effective
+    }
+
+    private fun detectorModel(): String = run?.detectorModel ?: settings.detectorModel
+    private fun ocrModel(): String = run?.ocrModel ?: settings.ocrModel
+    private fun inpaintModel(): String = run?.inpaintModel ?: settings.inpaintModel
+    private fun maskModel(): String = run?.maskModel ?: settings.maskModel
+
 
     /**
      * Threading is read when a run starts. A changed count closes the cached
@@ -101,7 +120,7 @@ class Pipeline(
      * silently keeping the old one.
      */
     private fun detector(): PageDetector {
-        val choice = StageModels.detector(settings.detectorModel)
+        val choice = StageModels.detector(detectorModel())
         val key = "${choice.id}/${settings.textThreshold}/" +
             "${settings.bubbleThreshold}/${settings.panelThreshold}/${settings.removeCombinedBoxes}"
         val current = detector
@@ -172,7 +191,7 @@ class Pipeline(
      * process and closed when the threading changes.
      */
     private fun textMasker(): TextMaskModel? {
-        val choice = StageModels.masker(settings.maskModel)
+        val choice = StageModels.masker(maskModel())
         if (choice.kind != ModelKind.TEXT_MASK) return null
         val key = "${choice.id}/${engineThreads}"
         val current = textMasker
@@ -271,7 +290,7 @@ class Pipeline(
 
     /** The OCR model is read the same way: a different reader is a new instance. */
     private fun ocr(): PageOcr {
-        val choice = StageModels.ocr(settings.ocrModel)
+        val choice = StageModels.ocr(ocrModel())
         val current = ocr
         if (current != null && ocrKey == choice.id) return current
         current?.close()
@@ -312,7 +331,7 @@ class Pipeline(
      * change.
      */
     private fun inpaint(): InpaintEngine {
-        val choice = StageModels.inpaint(settings.inpaintModel)
+        val choice = StageModels.inpaint(inpaintModel())
         val key = choice.id
         val current = inpaint
         if (current != null && inpaintKey == key) return current
@@ -668,7 +687,7 @@ class Pipeline(
     ): Page {
         if (isCancelled()) throw kotlinx.coroutines.CancellationException("Masking stopped")
         val source = projects.pageBitmap(projectId, page) ?: return page
-        val choice = StageModels.masker(settings.maskModel)
+        val choice = StageModels.masker(maskModel())
         val mask = if (choice.kind == ModelKind.TEXT_MASK) {
             val model = textMasker() ?: return page
             val segmented = model.mask(source, page.text, isCancelled) { done, total ->
@@ -733,7 +752,7 @@ class Pipeline(
             stored.recycle()
             return page
         }
-        val choice = StageModels.masker(settings.maskModel)
+        val choice = StageModels.masker(maskModel())
         val boxMask = if (choice.kind == ModelKind.TEXT_MASK) {
             val model = textMasker() ?: run {
                 stored.recycle()
@@ -977,13 +996,13 @@ class Pipeline(
         tight: (Page) -> Boolean = { true },
         onProgress: (String, Float) -> Unit = { _, _ -> },
     ): TranslationResult {
-        val provider = settings.providerId
+        val provider = run?.provider ?: settings.providerId
         val providerName = Providers.labelOf(provider, settings.customEndpoints())
         val local = settings.customEndpoints().firstOrNull { it.id == provider }?.local == true
         val translator = Translation.create(
             provider,
             settings.key(provider),
-            settings.model(provider),
+            run?.model ?: settings.model(provider),
             settings.base(provider),
             session = settings.opencodeSession(),
             local = local,
@@ -1035,8 +1054,8 @@ class Pipeline(
                     answer = translator.translate(
                         texts = chunk.map { it.third },
                         sourceLanguage = settings.sourceLanguage,
-                        targetLanguage = settings.targetLanguage,
-                        instructions = settings.instructions,
+                        targetLanguage = run?.targetLanguage ?: settings.targetLanguage,
+                        instructions = run?.instructions ?: settings.instructions,
                         page = pageImage,
                         reasoning = settings.reasoning(provider),
                         onStream = { chars ->
@@ -1104,6 +1123,11 @@ class Pipeline(
         // Mark every page that received a translation, and only those: a page
         // whose request failed stays unfinished so the resume picks it up.
         updated = updated.copy(
+            // The page's own language and guidance: this is the project's run.
+            // The scene carries the pair an export writes, so a chapter that
+            // runs into French says French in its row and its CSV (1.181).
+            targetLanguage = run?.targetLanguage ?: updated.targetLanguage,
+            instructions = run?.instructions ?: updated.instructions,
             pages = updated.pages.map { page ->
                 if (page.id in translated) {
                     val withMinimum = TextFit.applyMinimumOnce(

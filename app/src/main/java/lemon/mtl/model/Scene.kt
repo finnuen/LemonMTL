@@ -183,6 +183,8 @@ data class Project(
     val sourceLanguage: String = "Japanese",
     val targetLanguage: String = "English",
     val instructions: String = "",
+    /** The Processing sheet's choices for this project (1.181). */
+    val run: RunChoices = RunChoices.EMPTY,
 )
 
 object Fonts {

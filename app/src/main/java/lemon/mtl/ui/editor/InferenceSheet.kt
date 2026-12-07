@@ -86,6 +86,9 @@ fun InferenceSheet(
     onRun: (() -> Unit)? = null,
 ) {
     val colors = LocalLemon.current
+    // The open project's own Processing choices, with Settings filling the
+    // rest; the batch sheet has no project, so it reads the defaults (1.181).
+    val run = state.project?.let { vm.effectiveRun(it) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // A modal sheet measures its content with an unbounded height; cap it so
     // the column can scroll instead of pushing Run off the screen.
@@ -115,10 +118,10 @@ fun InferenceSheet(
         Stage.TRANSLATION -> emptyList()
     }
     fun selectedModelId(stage: Stage): String = when (stage) {
-        Stage.DETECTION -> settings.detectorModel
-        Stage.MASKING -> settings.maskModel
-        Stage.OCR -> settings.ocrModel
-        Stage.INPAINTING -> settings.inpaintModel
+        Stage.DETECTION -> run?.detectorModel ?: settings.detectorModel
+        Stage.MASKING -> run?.maskModel ?: settings.maskModel
+        Stage.OCR -> run?.ocrModel ?: settings.ocrModel
+        Stage.INPAINTING -> run?.inpaintModel ?: settings.inpaintModel
         Stage.TRANSLATION -> ""
     }
     /** The stage's models that are on the phone, plus the selected one. */
@@ -132,6 +135,19 @@ fun InferenceSheet(
         return if (current != null && current !in downloaded) downloaded + current else downloaded
     }
     fun pickModel(stage: Stage, choice: ModelChoice) {
+        if (state.project != null) {
+            // The project's own model, saved with it (1.181).
+            vm.updateRun { choices ->
+                when (stage) {
+                    Stage.DETECTION -> choices.copy(detectorModel = choice.id)
+                    Stage.MASKING -> choices.copy(maskModel = choice.id)
+                    Stage.OCR -> choices.copy(ocrModel = choice.id)
+                    Stage.INPAINTING -> choices.copy(inpaintModel = choice.id)
+                    Stage.TRANSLATION -> choices
+                }
+            }
+            return
+        }
         vm.updateSettings { settings ->
             when (stage) {
                 Stage.DETECTION -> settings.copy(detectorModel = choice.id)
@@ -145,16 +161,24 @@ fun InferenceSheet(
     val runnableStages = if (forProjects) state.stages else RunScope.stages(state.scope, state.stages)
     val runActive = state.runStatus == RunStatus.RUNNING || state.runStatus == RunStatus.QUEUED
     var showInstructionProfiles by remember { mutableStateOf(false) }
+    // What the editor shows: this project's own guidance, or Settings' for a
+    // project that never wrote one (1.181).
+    val shownInstructions = run?.instructions ?: settings.instructions
     // The editor keeps its own draft; this mirror exists only so a Run can save
     // it first. It is read in the click handlers, never during composition, so a
     // keystroke does not recompose the sheet.
-    val instructionsDraft = remember(settings.instructionProfile) {
-        mutableStateOf(settings.instructions)
+    val instructionsDraft = remember(settings.instructionProfile, state.project?.id) {
+        mutableStateOf(shownInstructions)
+    }
+    fun saveInstructions(text: String) {
+        if (state.project != null) {
+            vm.setProjectInstructions(text)
+        } else {
+            vm.updateSettings { it.copy(instructions = text) }
+        }
     }
     fun flushInstructions() {
-        if (instructionsDraft.value != settings.instructions) {
-            vm.updateSettings { it.copy(instructions = instructionsDraft.value) }
-        }
+        if (instructionsDraft.value != shownInstructions) saveInstructions(instructionsDraft.value)
     }
     val canRun = (forProjects || state.runStatus == RunStatus.IDLE) &&
         pagesForScope > 0 && runnableStages.isNotEmpty()
@@ -317,13 +341,22 @@ fun InferenceSheet(
 
                 FieldLabel("Output")
                 Spacer(Modifier.height(6.dp))
+                if (forProjects) {
+                    // A batch runs each project with its own output settings,
+                    // so there is nothing here to set for all of them (1.181).
+                    Text(
+                        "Each project runs with its own language, translator and instructions.",
+                        style = LemonType.small,
+                        color = colors.mutedForeground,
+                    )
+                } else {
                 FieldLabel("Target language")
                 Spacer(Modifier.height(5.dp))
                 DropdownField(
-                    value = settings.targetLanguage,
+                    value = run?.targetLanguage ?: settings.targetLanguage,
                     options = Languages.TARGETS.map { it to it },
                     modifier = Modifier.fillMaxWidth(),
-                    onSelect = { language -> vm.updateSettings { s -> s.copy(targetLanguage = language) } },
+                    onSelect = { language -> vm.setProjectLanguage(language) },
                 )
 
                 Spacer(Modifier.height(10.dp))
@@ -331,6 +364,7 @@ fun InferenceSheet(
                 // is one the run can actually reach.
                 FieldLabel("Translator")
                 Spacer(Modifier.height(5.dp))
+                val providerId = run?.provider ?: settings.provider
                 val translators = vm.providersWithKey()
                 if (translators.isEmpty()) {
                     Text(
@@ -340,30 +374,37 @@ fun InferenceSheet(
                     )
                 } else {
                     DropdownField(
-                        value = Providers.labelOf(settings.provider, settings.customEndpoints),
+                        value = Providers.labelOf(providerId, settings.customEndpoints),
                         options = translators.map {
                             it to Providers.labelOf(it, settings.customEndpoints)
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        onSelect = { id ->
-                            // One provider setting, shared with Settings: switching
-                            // here reloads that service's model, list and key.
-                            if (id != settings.provider) vm.setProvider(id)
-                        },
+                        // The translator is the project's, not a global switch:
+                        // another chapter can run through another service.
+                        onSelect = { id -> vm.setRunProvider(id) },
                     )
                 }
 
                 Spacer(Modifier.height(10.dp))
                 FieldLabel("Translator model")
                 Spacer(Modifier.height(5.dp))
+                // A project on another translator reads that service's own model
+                // list; the global one lives in SettingsState.
+                val otherProvider = providerId != settings.provider
                 ModelPicker(
-                    value = settings.geminiModel,
-                    models = settings.geminiModels,
+                    value = run?.model ?: if (otherProvider) vm.modelFor(providerId) else settings.geminiModel,
+                    models = if (otherProvider) vm.modelsFor(providerId) else settings.geminiModels,
                     favorites = settings.favoriteModels,
                     modifier = Modifier.fillMaxWidth(),
-                    onSelect = { model -> vm.updateSettings { s -> s.copy(geminiModel = model) } },
+                    onSelect = { model -> vm.setRunModel(model) },
                     onToggleFavorite = vm::toggleFavoriteModel,
-                    onRefresh = { vm.listModels { _, _ -> } },
+                    onRefresh = {
+                        if (otherProvider) {
+                            vm.listModelsFor(providerId) { _, _ -> }
+                        } else {
+                            vm.listModels { _, _ -> }
+                        }
+                    },
                 )
                 Text(
                     "The list comes from the translator chosen above.",
@@ -377,10 +418,11 @@ fun InferenceSheet(
                 Spacer(Modifier.height(5.dp))
                 // The same editor as Settings → Translation: profile button,
                 // then a field that saves itself a second after typing stops.
+                // Here the text is the project's own (1.181).
                 InstructionsEditor(
                     profile = settings.instructionProfile,
-                    instructions = settings.instructions,
-                    onSave = { text -> vm.updateSettings { it.copy(instructions = text) } },
+                    instructions = shownInstructions,
+                    onSave = { text -> saveInstructions(text) },
                     onOpenProfiles = {
                         // An empty list means the folder has not been read yet,
                         // not that there are no profiles.
@@ -390,6 +432,7 @@ fun InferenceSheet(
                     minHeight = 64,
                     onDraftChange = { instructionsDraft.value = it },
                 )
+                }
                 Spacer(Modifier.height(28.dp))
             }
         }
