@@ -1110,11 +1110,20 @@ private fun ProjectRow(
                                 .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
                         ) {
                             Column {
+                                // Top to bottom in the order asked for in
+                                // 1.174: the destructive one first, then the
+                                // filing decisions, then the quiet rename.
                                 DropdownMenuItem(
-                                    text = { Text("Rename", style = LemonType.body, color = colors.foreground) },
+                                    text = {
+                                        Text(
+                                            if (several) "Delete $many" else "Delete",
+                                            style = LemonType.body,
+                                            color = colors.destructive,
+                                        )
+                                    },
                                     onClick = {
                                         menuOpen = false
-                                        onRename()
+                                        onDelete()
                                     },
                                 )
                                 DropdownMenuItem(
@@ -1149,16 +1158,10 @@ private fun ProjectRow(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (several) "Delete $many" else "Delete",
-                                            style = LemonType.body,
-                                            color = colors.destructive,
-                                        )
-                                    },
+                                    text = { Text("Rename", style = LemonType.body, color = colors.foreground) },
                                     onClick = {
                                         menuOpen = false
-                                        onDelete()
+                                        onRename()
                                     },
                                 )
                             }

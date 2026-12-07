@@ -24,6 +24,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.RotateLeft
+import androidx.compose.material.icons.filled.RotateRight
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FirstPage
@@ -90,6 +92,8 @@ fun PageNavBar(
     /** Selected text boxes: the bar nudges them instead of changing pages. */
     selectionCount: Int = 0,
     onNudge: (dx: Float, dy: Float) -> Unit = { _, _ -> },
+    /** Turns the selected boxes by this many degrees: the arrows' neighbours. */
+    onRotate: (degrees: Float) -> Unit = {},
 ) {
     if (count <= 0) return
     val colors = LocalLemon.current
@@ -123,7 +127,9 @@ fun PageNavBar(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (hidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                // The icon reads as the state, the description as the action:
+                // a crossed eye means the layers are shown (1.174).
+                imageVector = if (hidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
                 contentDescription = if (hidden) "Show all layers" else "Hide all layers",
                 tint = if (hidden || opacityOpen) colors.primary else colors.mutedForeground,
                 modifier = Modifier.size(15.dp),
@@ -137,8 +143,15 @@ fun PageNavBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selectionCount > 0) {
-                // A text box is selected, so the bar moves it rather than the
-                // page: the arrows take the step from Settings → Fonts.
+                // A text box is selected, so the bar moves and turns it rather
+                // than changing pages: the arrows take the step from
+                // Settings → Fonts, and the rotate buttons sit in the two gaps
+                // they leave, so the movement arrows stay in the middle.
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    NudgeButton(Icons.Filled.RotateLeft, "Rotate selection left") {
+                        onRotate(-ROTATE_STEP)
+                    }
+                }
                 NudgeButton(Icons.AutoMirrored.Filled.ArrowBack, "Move selection left") {
                     onNudge(-1f, 0f)
                 }
@@ -153,6 +166,11 @@ fun PageNavBar(
                 Spacer(Modifier.width(8.dp))
                 NudgeButton(Icons.AutoMirrored.Filled.ArrowForward, "Move selection right") {
                     onNudge(1f, 0f)
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    NudgeButton(Icons.Filled.RotateRight, "Rotate selection right") {
+                        onRotate(ROTATE_STEP)
+                    }
                 }
             } else {
                 HoldPageButton(
@@ -362,6 +380,9 @@ private fun HoldPageButton(
 
 /** How long the first/last buttons must be held. */
 private const val HOLD_MS = 1000L
+
+/** How far one rotate tap turns the selected boxes, in degrees. */
+private const val ROTATE_STEP = 15f
 
 /** A page-step button: the wide inner arrows, on a faint plate so the pair reads
  * as one control in the bar's centre.

@@ -590,6 +590,7 @@ fun EditorScreen(
                         },
                         selectionCount = state.selectedTexts.size,
                         onNudge = vm::nudgeSelection,
+                        onRotate = vm::rotateSelection,
                         hidden = state.hideAllLayers,
                         onToggleHidden = vm::toggleHideAllLayers,
                         opacityOpen = cleanupRowOpen,

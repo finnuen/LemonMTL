@@ -2525,6 +2525,28 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * Turns every selected box by [delta] degrees - the rotate arrows beside
+     * the nudge arrows, with the same one-undo-entry-per-tap rule. The angle
+     * wraps at a full turn (`Rotation.normalize`), and the box keeps its frame:
+     * only the angle changes, exactly like the grip.
+     */
+    fun rotateSelection(delta: Float) {
+        val project = _state.value.project ?: return
+        val page = _state.value.page ?: return
+        val ids = _state.value.selectedTexts
+        if (ids.isEmpty()) return
+        if (blockReadOnly(project.id)) return
+        if (delta == 0f) return
+        mutatePage(page.id) { current ->
+            ids.fold(current) { turned, id ->
+                val layer = turned.text.firstOrNull { it.id == id } ?: return@fold turned
+                LayerEdits.rotate(turned, id, layer.angle + delta)
+            }
+        }
+        saveNow()
+    }
+
+    /**
      * Free rotation with 90° snap points, committed when the grip is released.
      *
      * The box is left exactly where it is: a turned layer lays its text out in

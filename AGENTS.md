@@ -710,13 +710,18 @@ the current one and its folder (`data/LogFiles.kt`).
   circle that was already used. The counter opens the go-to dialog, and a page
   chosen there fits to the screen (that is the one page change that does not
   keep the zoom).
-  **With a text box selected the same strip nudges it.** `PageNavBar` takes
-  `selectionCount`; above zero it draws four arrows (`← ↑ ↓ →`) in place of the
-  page controls, and `vm.nudgeSelection` moves every selected box by
+  **With a text box selected the same strip moves and turns it.** `PageNavBar`
+  takes `selectionCount`; above zero it draws four arrows (`← ↑ ↓ →`) in place
+  of the page controls, and `vm.nudgeSelection` moves every selected box by
   `settings.arrowStep` page pixels. One undo entry per tap, and the box keeps
   the frame it lands on (`autoFrame = false`) exactly like a drag. The step is
   *Arrow button step* in Settings → Fonts, above Custom fonts
-  (`arrow_step`, 1-50, default 5).
+  (`arrow_step`, 1-50, default 5). **The two gaps beside the arrows are the
+  rotate buttons** (1.174): `RotateLeft`/`RotateRight` turn every selected box
+  15° a tap (`vm.rotateSelection`, `ROTATE_STEP`, one undo entry each, the
+  angle wrapping through `Rotation.normalize`). They sit in `Box(weight(1f))`
+  on each side so the movement arrows stay centred in the bar, and they exist
+  only with a selection - the page controls need the whole width.
   **The title bar names the page it is showing** (1.168): `EditorScreen`'s
   subtitle is `page <n> · <label> · <w>×<h>` — `page 9 · 00149 · 1350×1920` —
   where `<n>` is the page's place in the project and `<label>` the imported
@@ -1395,7 +1400,11 @@ the current one and its folder (`data/LogFiles.kt`).
   never does both). `CleanupOpacityBar` is a card floating over the bottom of
   the canvas - the progress strip's arrangement, and for the same reason: a
   row in the column takes 40 dp from the canvas, and the page shifts the
-  moment it opens. It edits **its own value** (`cleanupOpacityView`), not the
+  moment it opens. **The icon reads the state the other way round** (1.174): a
+  crossed eye means the layers are shown and a plain one means they are hidden,
+  while the content description keeps naming the action (*Hide all layers* /
+  *Show all layers*) - do not "fix" one to match the other. It edits
+  **its own value** (`cleanupOpacityView`), not the
   brush strip's, in the same slider style (primary thumb and track, muted
   remainder, 28 dp), and while it is open the canvas draws the cleanup at that
   alpha for *every* tool - a number that changes nothing on screen is a slider
@@ -1496,8 +1505,9 @@ the current one and its folder (`data/LogFiles.kt`).
   - a `DropdownMenu` beside the row anchors to the row's start
   edge and appeared at the far left of the screen, and a popup's constraints
   are the window's, so a minimum width alone let the menu stretch across it.
-  **The menu is the row's whole action set** (1.167): *Rename*, *Archive*,
-  *Set as translated* and *Delete*, in that order, with Delete in the
+  **The menu is the row's whole action set** (1.167): *Delete*, *Archive*,
+  *Set as translated* and *Rename*, in that order (1.174) - the destructive one
+  first, then the filing decisions, then the quiet rename - with Delete in the
   destructive colour. Three icon buttons beside the tick left no room for a
   long name, and the batch jobs had to live somewhere; the row keeps the tick
   and the three-dot alone. Rename is the row's own; the other three act on the
