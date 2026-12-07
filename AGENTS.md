@@ -716,12 +716,14 @@ the current one and its folder (`data/LogFiles.kt`).
   `settings.arrowStep` page pixels. One undo entry per tap, and the box keeps
   the frame it lands on (`autoFrame = false`) exactly like a drag. The step is
   *Arrow button step* in Settings → Fonts, above Custom fonts
-  (`arrow_step`, 1-50, default 5). **The two gaps beside the arrows are the
-  rotate buttons** (1.174): `RotateLeft`/`RotateRight` turn every selected box
-  15° a tap (`vm.rotateSelection`, `ROTATE_STEP`, one undo entry each, the
-  angle wrapping through `Rotation.normalize`). They sit in `Box(weight(1f))`
-  on each side so the movement arrows stay centred in the bar, and they exist
-  only with a selection - the page controls need the whole width.
+  (`arrow_step`, 1-50, default 5). **The rotate buttons are part of the same
+  group** (1.174, tightened in 1.175): `RotateLeft`/`RotateRight` turn every
+  selected box 15° a tap (`vm.rotateSelection`, `ROTATE_STEP`, one undo entry
+  each, the angle wrapping through `Rotation.normalize`). They take an 8 dp
+  spacer like the arrows do and sit in the centred group with them, so the six
+  buttons are evenly spaced and the outer two never reach the eye at the left
+  or the borders button at the right. An earlier pass parked them in
+  `Box(weight(1f))` gaps, which laid them over those two corner buttons.
   **The title bar names the page it is showing** (1.168): `EditorScreen`'s
   subtitle is `page <n> · <label> · <w>×<h>` — `page 9 · 00149 · 1350×1920` —
   where `<n>` is the page's place in the project and `<label>` the imported
@@ -1400,10 +1402,11 @@ the current one and its folder (`data/LogFiles.kt`).
   never does both). `CleanupOpacityBar` is a card floating over the bottom of
   the canvas - the progress strip's arrangement, and for the same reason: a
   row in the column takes 40 dp from the canvas, and the page shifts the
-  moment it opens. **The icon reads the state the other way round** (1.174): a
-  crossed eye means the layers are shown and a plain one means they are hidden,
-  while the content description keeps naming the action (*Hide all layers* /
-  *Show all layers*) - do not "fix" one to match the other. It edits
+  moment it opens. **The crossed eye means hidden, and its slash is mirrored**
+  (1.175): `VisibilityOff` is drawn with `graphicsLayer(scaleX = -1f)` so the
+  line runs bottom-left to top-right, the direction the user asked for; only
+  the diagonal flips because the eye itself is symmetric. The content
+  description names the tap (*Hide all layers* / *Show all layers*). It edits
   **its own value** (`cleanupOpacityView`), not the
   brush strip's, in the same slider style (primary thumb and track, muted
   remainder, 28 dp), and while it is open the canvas draws the cleanup at that

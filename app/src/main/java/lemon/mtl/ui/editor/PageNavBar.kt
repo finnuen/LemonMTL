@@ -49,6 +49,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -127,12 +128,16 @@ fun PageNavBar(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                // The icon reads as the state, the description as the action:
-                // a crossed eye means the layers are shown (1.174).
-                imageVector = if (hidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                // Crossed eye = the layers are hidden, the description names
+                // the tap. The glyph is mirrored while crossed: Material's
+                // slash runs the other way, and only the diagonal flips
+                // because the eye itself is symmetric (1.175).
+                imageVector = if (hidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                 contentDescription = if (hidden) "Show all layers" else "Hide all layers",
                 tint = if (hidden || opacityOpen) colors.primary else colors.mutedForeground,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier
+                    .size(15.dp)
+                    .graphicsLayer(scaleX = if (hidden) -1f else 1f),
             )
         }
         Row(
@@ -144,14 +149,13 @@ fun PageNavBar(
         ) {
             if (selectionCount > 0) {
                 // A text box is selected, so the bar moves and turns it rather
-                // than changing pages: the arrows take the step from
-                // Settings → Fonts, and the rotate buttons sit in the two gaps
-                // they leave, so the movement arrows stay in the middle.
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    NudgeButton(Icons.Filled.RotateLeft, "Rotate selection left") {
-                        onRotate(-ROTATE_STEP)
-                    }
+                // than changing pages: the rotate buttons sit in the same group
+                // as the arrows, spaced like them, so nothing reaches the eye
+                // or the borders button at the ends (1.175).
+                NudgeButton(Icons.Filled.RotateLeft, "Rotate selection left") {
+                    onRotate(-ROTATE_STEP)
                 }
+                Spacer(Modifier.width(8.dp))
                 NudgeButton(Icons.AutoMirrored.Filled.ArrowBack, "Move selection left") {
                     onNudge(-1f, 0f)
                 }
@@ -167,10 +171,9 @@ fun PageNavBar(
                 NudgeButton(Icons.AutoMirrored.Filled.ArrowForward, "Move selection right") {
                     onNudge(1f, 0f)
                 }
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    NudgeButton(Icons.Filled.RotateRight, "Rotate selection right") {
-                        onRotate(ROTATE_STEP)
-                    }
+                Spacer(Modifier.width(8.dp))
+                NudgeButton(Icons.Filled.RotateRight, "Rotate selection right") {
+                    onRotate(ROTATE_STEP)
                 }
             } else {
                 HoldPageButton(
