@@ -389,10 +389,15 @@ fun InferenceSheet(
                 FieldLabel("Translator model")
                 Spacer(Modifier.height(5.dp))
                 // A project on another translator reads that service's own model
-                // list; the global one lives in SettingsState.
+                // list; the global one lives in SettingsState. A blank project
+                // model means "that provider's stored model", not "no model"
+                // (1.187) - otherwise the box showed empty for a choice it had
+                // not made.
                 val otherProvider = providerId != settings.provider
+                val chosenModel = run?.model?.takeIf { it.isNotBlank() }
+                    ?: if (otherProvider) vm.modelFor(providerId) else settings.geminiModel
                 ModelPicker(
-                    value = run?.model ?: if (otherProvider) vm.modelFor(providerId) else settings.geminiModel,
+                    value = chosenModel,
                     models = if (otherProvider) vm.modelsFor(providerId) else settings.geminiModels,
                     favorites = settings.favoriteModels,
                     modifier = Modifier.fillMaxWidth(),

@@ -523,7 +523,7 @@ class ProjectRepository(private val context: Context) {
             )
         }
 
-    fun create(name: String): Project {
+    fun create(name: String, targetLanguage: String = "English"): Project {
         // The folder name is the project's name, so a clash gets " (2)" in both
         // places; two projects with the same display name were otherwise
         // indistinguishable in the list.
@@ -534,6 +534,10 @@ class ProjectRepository(private val context: Context) {
             name = dir.name,
             createdAt = now,
             lastUsedAt = now,
+            // Settings' target language is what a new chapter starts from
+            // (1.187); before this the data class's English won and a user whose
+            // default was French got an English chapter.
+            targetLanguage = targetLanguage,
         )
         folders[project.id] = dir
         save(project)

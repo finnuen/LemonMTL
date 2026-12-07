@@ -52,8 +52,9 @@ usually enough to get one more install.
 
 ### Models are not in the repository
 
-`assets/models` is empty: LaMa, the detection graphs, the OCR graphs and the
-comic text mask are all downloads, so the APK carries no weights at all. The
+`assets/models` carries no weights: LaMa, the detection graphs, the OCR graphs and
+the comic text mask are all downloads. Its only files are the Hayai reader's
+tokenizer and position table (2 MB, bundled). The
 index is `assets/models_remote.json`; every entry uses the shared `base`,
 [huggingface.co/finnuen/lemon-mtl-models](https://huggingface.co/finnuen/lemon-mtl-models)
 - the five AnimeText sizes, both CharSpot readers, the layout model, LaMa, Hayai
@@ -109,7 +110,7 @@ the current one and its folder (`data/LogFiles.kt`).
 | Path | Job |
 |---|---|
 | `app/build.gradle.kts` | version (both fields), Gemini key injection, output name, `noCompress` for models and fonts |
-| `assets/models` | empty: every weight is a download, resolved through `ModelLibrary` and checked by size and SHA-256 |
+| `assets/models` | no weights: every model is a download, resolved through `ModelLibrary` and checked by size and SHA-256; only the Hayai tokenizer and position table live here |
 | `assets/models_remote.json` | the downloaded files' names, sizes and SHA-256, validated by `tools/build_model_manifest.mjs`; each entry may name its own Hugging Face repo (`repo` + `path`) or a mirror (`base`) |
 | `model/ModelLibrary.kt` | downloads those models into `Lemon MTL/Models`, verifies size and hash, reports what is missing |
 | `ai/StageModels.kt` | the selectable detection, bubble, OCR, inpainting and masking models: id, stage, engine kind, files, note, licence; the Settings pickers and the download check read it |
@@ -365,7 +366,7 @@ the current one and its folder (`data/LogFiles.kt`).
     **Its weights are GPL-3.0**, which is why they are downloaded and never
     bundled.
     **It reports a union box now and then** — `鉛筆` and `くるま` inline, plus a
-    third box `鉛筆くるま` over both — so `dropUnions` runs `domain/unionBoxIndices`
+    third box `鉛筆くるま` over both — so `dropDuplicates` runs `domain/unionBoxIndices`
     on the decoded hits before anything downstream sees them (the same rule the
     layout model's `mergeText` uses: two smaller boxes ≥90 % inside, together
     ≥75 % of it). It is `Settings → Pipeline → Remove combined text boxes`
@@ -644,7 +645,11 @@ the current one and its folder (`data/LogFiles.kt`).
   the list for every import, single file included: nothing opens itself.
   `createProject` does the same (`Created <name>` and back to the list), so a
   batch of new or imported projects is a list of rows, not a trip in and out
-  of each one.
+  of each one. **The row is brought into view** (1.187): a row inserted above
+  what the `LazyColumn` is anchored to sits out of view, so
+  `UiState.revealProjectId` names the project just made and `StartScreen`
+  scrolls to it. Without that a create looked like it had done nothing until
+  the list was reopened.
   **An import shows in the strip.** `importProject` adds an `Importing…`
   activity entry before it reads anything and settles it in six seconds, the
   way an import inside a project already did: without it a 38-image batch read
@@ -664,7 +669,7 @@ the current one and its folder (`data/LogFiles.kt`).
   picker's order - a chapter picked as 38 files used to make 38 projects of one
   page each. Its name is `untitled N` from the counter `SettingsRepository`
   keeps (`untitled_counter`, never reset), so the second import is `untitled 2`
-  even after the first was renamed or deleted; `vm.highestUntitled` raises the
+  even after the first was renamed or deleted; `Untitled.highest` raises the
   number past any `untitled N` already on disk. Archives and translation sheets keep their
   own path, so a mixed batch gives one project for the images plus whatever the
   archives are. The empty-project guard still runs: a batch nothing could be read
@@ -717,6 +722,25 @@ the current one and its folder (`data/LogFiles.kt`).
   (no project open) are the one global set left, in `run_stages`; a batch runs
   each project with its own models, language and instructions and shows no
   Output section at all.
+  **Settings stays the defaults a new project starts from** (1.187): a project
+  is created with `settings.targetLanguage` (`ProjectRepository.create(name,
+  targetLanguage)`), because before that the data class's "English" won and a
+  user whose default was French got English chapters. The set a project runs
+  with is also kept out of reach of two other paths: `undo`/`redo` restore the
+  scene through `keepRunSettings`, which carries the language, instructions, run
+  choices, last-open stamp and translated mark over, so undoing an edit does not
+  flip the sheet back; and `applyInstructions` (a profile switch) now only
+  writes Settings - it used to copy the text into the open project and, since
+  1.181, pin it there with `instructionsChosen = true`, which made that chapter
+  stop following the profile. `closeProject` puts `_state.stages` back to the
+  batch set, because the ticks on screen are the open project's and carrying
+  them to the list made a batch of five chapters run only what the last one had
+  ticked. A project on another translator keeps a blank `run.model` to mean
+  "that provider's own model": `Pipeline` resolves it with
+  `settings.model(provider)` and the sheet shows the same, where a blank used to
+  reach a custom endpoint as `"model": ""` and fail every page. Settings →
+  Pipeline's *Download* counts Settings' own pickers (`settingsFiles()`), not the
+  chapter that happens to be open behind the sheet.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap
@@ -1080,9 +1104,9 @@ the current one and its folder (`data/LogFiles.kt`).
   `CharSpotOcr.recognizePage` reports the share of crops done, so the bar keeps
   moving on a page of many boxes. `Pipeline.inpaintPage` gets the engine's own
   fractions: 5 % for
-  the mask, then one equal share per tile. `Pipeline.run` weights the selected
-  stages inside each page equally and
-  keeps the last 12 % of the bar for the batched translation request, so
+  the mask, then one equal share per tile. `Pipeline.run` gives each selected
+  stage a fixed share of the whole bar - the weights listed below, not an equal
+  split - and reserves no part of it for the translation request, so
   `Progress.fraction` is already the run's overall share and the view model uses
   it directly. Keep every callback monotonic or the bar jumps backwards;
   `recognizePage` guards its own shares because a failed batch restarts the
@@ -1767,13 +1791,15 @@ the current one and its folder (`data/LogFiles.kt`).
   focused and apply valid values live; an outside change wins via `lastSent`,
   but never over a draft the user has touched while the field is focused
   (`dirty`). Do not re-key the field from the model on every keystroke.
-  **A number outside the field's range falls back to the limit as it is typed**
-  (1.184): a 1-100 field shows `100` the moment `150` is typed, and the value it
-  applies is 100 too; a `0` becomes 1. Only the out-of-range case rewrites the
-  text - an in-range number is never touched mid-edit. Do not turn this back
-  into "keep the digits, apply them on Done": the export button is reachable
-  while the field still holds focus, so the value written was the last in-range
-  prefix (`150` exported at 15 %).
+  **A number above the maximum falls back to it as it is typed** (1.184): a
+  1-100 field shows `100` the moment `150` is typed, and the value it applies is
+  100 too. **Below the minimum the text is left alone** (1.187): the value
+  applied is the minimum, which keeps `1` typeable as the start of `15` -
+  rewriting it to a floor of 5 made typing `15` produce `55` - and the text is
+  normalised to the minimum on commit. Do not "fix" that into a symmetric clamp,
+  and do not go back to "keep the digits, apply them on Done": the export button
+  is reachable while the field still holds focus, so the value written was the
+  last in-range prefix.
   `NumberField` also takes a `displayValue` for a field whose shown number is
   derived (the font size, where 0 means auto and the shown number is the fitted
   size): it is used while unfocused, focusing shows the stored value, and leaving
@@ -2571,7 +2597,8 @@ composited over it, so two runs are a diff.
 
 ## Do not edit
 
-- `app/src/main/assets/models/` - empty on purpose; every weight is a download.
+- `app/src/main/assets/models/` - no weights on purpose (the Hayai tokenizer and
+  position table are the only files); every model is a download.
 - `app/src/main/assets/models_remote.json` - the model index; validate it with
   `tools/build_model_manifest.mjs`, do not hand-trim it without updating the
   matching `ModelLibrary`/engine name.
@@ -2664,8 +2691,9 @@ composited over it, so two runs are a diff.
   painted a saturated yellow object in the middle of the paper. That is what a
   Places2 GAN does, not a bug in the tensors — the same run kept the inset
   label's frame and tone correctly, so the plumbing was right. **The branch was
-  removed in 1.60** together with the unreachable Hayai OCR engine (and its two
-  assets), so `ModelKind` no longer has MIGAN or HAYAI; re-adding MI-GAN means
+  removed in 1.60**, and `ModelKind` has no MIGAN any more; the Hayai OCR engine
+  was removed with it and came back as a choice in 1.146, which is the `HAYAI`
+  kind. Re-adding MI-GAN means
   writing the branch again, and it is only worth it behind a size guard.
 - **Segmentation is what the mask is worth.** The RF-DETR choice
   (`rfdetr-528`, `layout.tflite`) was hard-wired until 1.40, selectable in
@@ -2734,8 +2762,9 @@ composited over it, so two runs are a diff.
 - `LemonViewModel.kt`, `SettingsScreen.kt` and `Canvas.kt` are long enough that
   an edit can land in the wrong section; split them by job when a change
   already goes into one.
-- `versionCode`/`versionName` are edited by hand; a build-owned bump (with a
-  keep-version flag) is not wired up.
+- Only `appVersion` is edited by hand: `versionCode` and `versionName` are derived
+  from it in `build.gradle.kts`. A build-owned *bump* (with a keep-version flag)
+  is still not wired up.
 - Both sheets open at their content height when the content is shorter than the
   72 % cap, which only happens on a project with almost no layers; an up-swipe
   there has nothing to scroll. Forcing the sheet to the cap would leave a mostly
@@ -2769,3 +2798,17 @@ composited over it, so two runs are a diff.
   default. The graphs are mirrored in `finnuen/lemon-mtl-models` with the same
   SHA-256; `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx` is the source, so
   an upstream change means a re-upload and a new hash.
+
+- **A batch's missing-key check reads Settings' provider, not each plan's.**
+  `validatedStages` runs once per session from `_state.value.stages` and
+  takes the provider from the open project, or from Settings when none is
+  open, while every plan in a batch carries its own `run.provider` (1.181).
+  A batch that mixes translators with and without a key therefore either
+  loses Translation for all of them when Settings' key is blank, or keeps it
+  for a project whose own provider has none, which then fails page by page.
+  The fix is to filter `Stage.TRANSLATION` per plan, which the session's one
+  stage set does not allow yet.
+- `last_page_<projectId>` preferences accumulate: one per project ever
+  opened, never cleared when it is deleted or archived, and the settings
+  mirror copies them, so a deleted chapter's id returns on a fresh install.
+  A few bytes each, but `delete`/`forget`/`archive` should drop them.

@@ -379,13 +379,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     // ---- projects ----------------------------------------------------------
 
     fun refreshProjects() {
+        refreshProjects(also = emptyList())
+    }
+
+    /**
+     * Re-reads the project list, with [also] merged in.
+     *
+     * A folder written a moment ago can be missing from a listing of shared
+     * storage (`/storage/emulated/0` is FUSE, and a `listFiles()` right after
+     * the write sometimes does not see the new directory yet). A project the
+     * caller has just created or imported is therefore put in by hand as well,
+     * so the row is there at once instead of on the next refresh (1.187).
+     */
+    private fun refreshProjects(also: List<Project>) {
         viewModelScope.launch {
             val list = runCatching { withContext(Dispatchers.IO) { projects.list() } }
             _state.update { state ->
+                val loaded = list.getOrElse { state.projects }
+                val merged = if (also.isEmpty()) {
+                    loaded
+                } else {
+                    val ids = also.mapTo(HashSet()) { it.id }
+                    loaded.filterNot { it.id in ids } + also
+                }
                 state.copy(
-                    projects = _settings.value.projectSort.sorted(
-                        list.getOrElse { state.projects },
-                    ),
+                    projects = _settings.value.projectSort.sorted(merged),
                     loading = false,
                     error = list.exceptionOrNull()?.let { "Could not read the project list: ${it.message}" }
                         ?: state.error,
@@ -394,9 +412,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The list has scrolled to the project it was asked to reveal. */
+    fun revealHandled() {
+        if (_state.value.revealProjectId != null) {
+            _state.value = _state.value.copy(revealProjectId = null)
+        }
+    }
+
     fun createProject(name: String) {
         viewModelScope.launch {
-            val project = runCatching { withContext(Dispatchers.IO) { projects.create(name) } }
+            val project = runCatching { withContext(Dispatchers.IO) { projects.create(name, settings.targetLanguage) } }
             val created = project.getOrElse {
                 _state.update { state ->
                     state.copy(error = "Could not create the project: ${it.message}")
@@ -406,9 +431,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // Creating stays on the list, exactly as importing does: a new
             // project is one row to name, fill and run, and being pulled into
             // an empty canvas makes a batch of chapters a trip in and out of
-            // each one.
-            refreshProjects()
-            _state.update { it.copy(message = "Created ${created.name}") }
+            // each one. The row is put in from the project itself rather than
+            // from a re-read: a listing of shared storage right after the write
+            // can still miss the new folder (1.187).
+            _state.update { state ->
+                state.copy(
+                    projects = _settings.value.projectSort.sorted(
+                        state.projects.filterNot { it.id == created.id } + created,
+                    ),
+                    revealProjectId = created.id,
+                    message = "Created ${created.name}",
+                )
+            }
         }
     }
 
@@ -446,6 +480,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     val known = projects.list().toMutableList()
+                    // What this batch created, for the refresh: a listing right
+                    // after the write can miss the new folders (1.187).
+                    val added = mutableListOf<Project>()
                     var imported = 0
                     var applied = 0
                     var translated = 0
@@ -495,6 +532,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         if (archive != null) {
                             imported++
                             known += archive
+                            added += archive
                             continue
                         }
                         images += uri
@@ -509,7 +547,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     // delete never reuses a number.
                     if (images.isNotEmpty()) {
                         val label = "untitled ${settings.nextUntitled(Untitled.highest(known.map { it.name }))}"
-                        val project = projects.create(label)
+                        val project = projects.create(label, settings.targetLanguage)
                         val pageResult = imports.import(project, images)
                         if (pageResult.added == 0) {
                             // Not readable images at all: do not leave an empty
@@ -519,6 +557,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         } else {
                             imported++
                             known += pageResult.project
+                            added += pageResult.project
                         }
                     }
                     ProjectImport(
@@ -527,6 +566,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         translated = translated,
                         skipped = skipped,
                         guidance = guidance,
+                        added = added,
                     )
                 }
             }
@@ -560,8 +600,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 // Always the list, even for a single file: what was imported
                 // is a row to open when the user says so.
-                refreshProjects()
-                _state.value = _state.value.copy(message = parts.joinToString(" · "))
+                refreshProjects(also = outcome.added)
+                _state.value = _state.value.copy(
+                    revealProjectId = outcome.added.firstOrNull()?.id
+                        ?: _state.value.revealProjectId,
+                    message = parts.joinToString(" · "),
+                )
             }.onFailure { error ->
                 _state.value = _state.value.copy(error = error.message ?: "Import failed")
             }
@@ -571,6 +615,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private data class ProjectImport(
         val imported: Int,
+        /** The projects this batch wrote, shown without waiting for a re-read. */
+        val added: List<Project> = emptyList(),
         val applied: Int,
         val translated: Int,
         val skipped: Int,
@@ -828,6 +874,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
             sizeEditing = false,
+            // Back to the batch sheet's own stage ticks: the ticks on screen
+            // are the open project's since `openProject`, and carrying them to
+            // the list made a batch of five chapters run only what the last one
+            // had ticked (1.187).
+            stages = settings.runStages ?: UiState().stages,
             // A tool is chosen for the page in hand, not for the app: coming
             // back to a project should not hand you a brush you last picked in
             // another one.
@@ -1512,18 +1563,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             instructionProfiles = loaded.profiles,
         )
         settings.instructions = loaded.text
-        _state.value.project?.let { project ->
-            if (project.instructions != loaded.text) {
-                mutateProject {
-                    it.copy(
-                        instructions = loaded.text,
-                        // The project now carries guidance of its own; the run
-                        // must not fall back to the global default (1.181).
-                        run = it.run.copy(instructionsChosen = true),
-                    )
-                }
-            }
-        }
+        // The open project is left alone (1.187): a profile switch is a Settings
+        // change, and a project that has not chosen its own guidance follows
+        // `settings.instructions` through `effectiveRun` already. Writing the
+        // text into the scene used to overwrite guidance a project had of its
+        // own, and pinning it there (which 1.181 did) made the chapter stop
+        // following the profile from that moment on.
     }
 
     /**
@@ -2083,12 +2128,30 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /**
+     * The same list from Settings' own pickers, ignoring the open project
+     * (1.187): Settings → Pipeline is drawn over the editor and its rows name
+     * Settings' models, so its Download button must fetch those and not the
+     * chapter's.
+     */
+    private fun settingsFiles(): List<String> = StageModels.activeFiles(
+        _settings.value.detectorModel,
+        _settings.value.ocrModel,
+        _settings.value.inpaintModel,
+        _settings.value.maskModel,
+        _settings.value.bubbleModel,
+        _settings.value.autoFitToBubble,
+    )
+
     private fun refreshModelState() {
         val missing = ModelLibrary.missing(selectedFiles())
+        val settingsMissing = ModelLibrary.missing(settingsFiles())
         val missingAll = ModelLibrary.missing(allModelFiles())
         _state.value = _state.value.copy(
             missingModels = missing.size,
             missingModelBytes = missing.sumOf { it.bytes },
+            settingsMissingModels = settingsMissing.size,
+            settingsMissingBytes = settingsMissing.sumOf { it.bytes },
             missingAllModels = missingAll.size,
             missingAllBytes = missingAll.sumOf { it.bytes },
         )
@@ -2108,11 +2171,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The project page's "Download now": asks first on a metered connection. */
     fun requestModelDownload() {
         if (downloadJob?.isActive == true) return
-        if (ModelLibrary.missing(selectedFiles()).isEmpty()) {
+        // Settings' button, so Settings' own models - the chapter that may be
+        // open behind it is not what its rows list (1.187).
+        if (ModelLibrary.missing(settingsFiles()).isEmpty()) {
             refreshModelState()
             return
         }
-        requestedModels = emptyList()
+        requestedModels = settingsFiles()
         if (metered() && !meteredApproved) {
             promptStartsDownload = true
             _state.value = _state.value.copy(modelPrompt = true)
@@ -4822,7 +4887,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val previous = history.undo(current) ?: return
         historyDirty = true
         _state.value = _state.value.copy(
-            project = previous.project,
+            project = keepRunSettings(previous.project),
             selectedTexts = previous.selected.toSet(),
         )
         syncHistory()
@@ -4836,7 +4901,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val next = history.redo(current) ?: return
         historyDirty = true
         _state.value = _state.value.copy(
-            project = next.project,
+            project = keepRunSettings(next.project),
             selectedTexts = next.selected.toSet(),
         )
         syncHistory()
@@ -4844,6 +4909,27 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- internals --------------------------------------------------------
+
+    /**
+     * A project coming back from the undo stack, with the Processing sheet's
+     * settings kept (1.187).
+     *
+     * The language, the instructions and the run choices are settings: they are
+     * saved outside the undo stack, so undoing an edit must not flip a chapter
+     * back to the language (or the models, or the guidance) it had when that
+     * edit was recorded. The last-open stamp and the translated mark travel
+     * with them for the same reason - neither is part of the scene.
+     */
+    private fun keepRunSettings(restored: Project): Project {
+        val now = _state.value.project ?: return restored
+        return restored.copy(
+            lastUsedAt = now.lastUsedAt,
+            translated = now.translated,
+            targetLanguage = now.targetLanguage,
+            instructions = now.instructions,
+            run = now.run,
+        )
+    }
 
     private fun recordUndo() {
         _state.value.project?.let { record(HistoryEntry(it, _state.value.selectedTexts.toList())) }

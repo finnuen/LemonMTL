@@ -1002,7 +1002,10 @@ class Pipeline(
         val translator = Translation.create(
             provider,
             settings.key(provider),
-            run?.model ?: settings.model(provider),
+            // A project's own model when it named one; otherwise this provider's
+            // stored model - a blank string here used to reach a custom endpoint
+            // as `"model": ""` and fail every page (1.187).
+            run?.model?.takeIf { it.isNotBlank() } ?: settings.model(provider),
             settings.base(provider),
             session = settings.opencodeSession(),
             local = local,

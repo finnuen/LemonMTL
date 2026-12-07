@@ -24,10 +24,11 @@ import kotlin.math.roundToInt
  * field from it, so "18" was rewritten to "5" after the first character. This
  * one keeps what was typed: a parseable value is applied straight away (so a
  * tap elsewhere cannot lose it), and Done or focus loss clamps and normalises
- * it. **A number outside the range falls back to the limit as it is typed**
- * (1.184): a 1-100 field shows "100" the moment "150" is reached, and the
- * value applied is that limit too. Only the out-of-range case rewrites the
- * text - a number in range is never rewritten from the model.
+ * it. **A number above the maximum falls back to it as it is typed** (1.184):
+ * a 1-100 field shows "100" the moment "150" is reached, and the value applied
+ * is that limit too. Below the minimum nothing is rewritten (1.187) - the value
+ * applied is the minimum, which keeps "1" typeable as the start of "15" - and
+ * the text is normalised to the minimum on commit.
  */
 @Composable
 fun NumberField(
@@ -104,23 +105,24 @@ fun NumberField(
         onValueChange = { raw ->
             val typed = raw.trim().replace(',', '.').toFloatOrNull()
             dirty = true
-            if (typed != null && (typed < min || typed > max)) {
-                // Out of range: the limit is what is meant, so the text falls
+            if (typed != null && typed > max) {
+                // Above the top: the limit is what is meant, so the text falls
                 // back to it right away and the value goes with it. Leaving
                 // "150" in the box while only "15" had been applied is how an
                 // export ran at 15 % from a field that said 150 (1.184).
-                val clamped = typed.coerceIn(min, max)
-                text = formatNumber(clamped, decimals)
-                lastSent = clamped
-                onCommit(clamped)
+                text = formatNumber(max, decimals)
+                lastSent = max
+                onCommit(max)
             } else {
-                // In range: apply it without touching the text, so a tap
-                // outside the field still keeps the value and "18" is never
-                // rewritten to "5" mid-typing.
+                // In range, or still below the floor: keep what was typed. A
+                // value under the minimum is applied AS the minimum without
+                // rewriting the text, because "1" is usually the first digit of
+                // "15" - rewriting it to the floor made 15 read as 55 (1.187).
                 text = raw
                 if (typed != null) {
-                    lastSent = typed
-                    onCommit(typed)
+                    val applied = typed.coerceIn(min, max)
+                    lastSent = applied
+                    onCommit(applied)
                 }
             }
         },

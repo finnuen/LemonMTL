@@ -31,6 +31,12 @@ enum class RunStatus { IDLE, QUEUED, RUNNING, PAUSED }
 data class UiState(
     val loading: Boolean = true,
     val projects: List<Project> = emptyList(),
+    /**
+     * A project just created or imported, for the list to scroll to (1.187):
+     * a new row lands above whatever the list was showing, and without this it
+     * is invisible while the banner says it was made.
+     */
+    val revealProjectId: String? = null,
     /** Projects waiting in Trash, newest first; see TrashDialog. */
     val trash: List<ProjectRepository.Trashed> = emptyList(),
     /** Finished projects kept in Archived, newest first; see ArchivedDialog. */
@@ -79,10 +85,16 @@ data class UiState(
     val error: String? = null,
     /**
      * Remote models (detection and OCR) this install still has to download.
-     * Zero when every file is present; the editor works either way.
+     * Zero when every file is present; the editor works either way. With a
+     * project open these are the models *it* runs with; Settings → Pipeline
+     * reads [settingsMissingModels] instead, since it lists Settings' own
+     * pickers (1.187).
      */
     val missingModels: Int = 0,
     val missingModelBytes: Long = 0,
+    /** The same count for Settings' pickers, whatever project is open. */
+    val settingsMissingModels: Int = 0,
+    val settingsMissingBytes: Long = 0,
     /** Every choice in every stage, for the Download all button. */
     val missingAllModels: Int = 0,
     val missingAllBytes: Long = 0,

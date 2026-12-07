@@ -158,6 +158,18 @@ fun StartScreen(
     // anchor's state. The download, selection and range logic is shared with the
     // pages drawer (ui/components/DragSelect.kt).
     val projectListState = rememberLazyListState()
+    // A project just created or imported is inserted above whatever the list
+    // was anchored to, so without this the row sits out of view while the
+    // banner says it was made (1.187). The effect also runs when the list
+    // grows, because an import's row arrives a moment after the message.
+    LaunchedEffect(state.revealProjectId, projects.size) {
+        val id = state.revealProjectId ?: return@LaunchedEffect
+        val index = projects.indexOfFirst { it.id == id }
+        if (index >= 0) {
+            projectListState.animateScrollToItem(index)
+            vm.revealHandled()
+        }
+    }
     val drag = rememberDragSelect(
         itemCount = projects.size,
         selectedIds = selected,
