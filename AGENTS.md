@@ -841,9 +841,10 @@ the current one and its folder (`data/LogFiles.kt`).
   `ExportManager.compressFormat` maps WebP to `WEBP_LOSSY` on API 30+ and to the
   deprecated `WEBP` below it, which still writes real WebP. PNG has no quality —
   `Bitmap.compress` ignores the number — so the sheet shows `lossless` there
-  instead of a box that does nothing. The quality reads `<` number `>` with a
-  **5-point step** (1.182), beside a narrower format dropdown; typing a value
-  still commits on done, so 100 is reachable without twenty taps. File names
+  instead of a box that does nothing. The quality reads `< 100% >` - the unit
+  lives inside the field - with a **5-point step** either side (1.182, tidied
+  into this shape in 1.183), beside a narrower format dropdown; typing a value
+  still commits on done, so a number the steps skip is reachable. File names
   take the format's extension, so
   a chapter can be JPEG without renaming anything. The sheet reopens on the last
   export (`export_format`, `export_image_format`, `export_quality` in

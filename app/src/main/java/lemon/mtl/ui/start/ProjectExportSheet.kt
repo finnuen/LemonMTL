@@ -182,14 +182,16 @@ fun ProjectExportSheet(
                         NumberField(
                             value = quality.toFloat(),
                             onCommit = { quality = it.toInt().coerceIn(1, 100) },
-                            modifier = Modifier.width(54.dp),
+                            modifier = Modifier.width(72.dp),
                             min = 1f,
                             max = 100f,
+                            // The unit lives in the box, so the row reads
+                            // `< 100% >` (1.183).
+                            suffix = "%",
                         )
                         StepButton(">", Modifier.width(30.dp).height(30.dp)) {
                             quality = (quality + QUALITY_STEP).coerceAtMost(100)
                         }
-                        Text("%", style = LemonType.tiny, color = colors.mutedForeground)
                     }
                 }
             }

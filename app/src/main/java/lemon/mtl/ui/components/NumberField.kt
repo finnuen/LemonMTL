@@ -49,6 +49,8 @@ fun NumberField(
     focusDecimals: Int = decimals,
     /** Reports a focus change, so a caller can keep the canvas aimed at the box. */
     onEditingChanged: ((Boolean) -> Unit)? = null,
+    /** A unit drawn inside the field's right edge, such as `%`. */
+    suffix: String = "",
 ) {
     var text by remember { mutableStateOf(formatNumber(displayValue, decimals)) }
     var focused by remember { mutableStateOf(false) }
@@ -114,6 +116,19 @@ fun NumberField(
             keyboardType = if (decimals == 0) KeyboardType.Number else KeyboardType.Decimal,
             imeAction = ImeAction.Done,
         ),
+        // The unit sits inside the box, so a stepper can read `< 100% >` rather
+        // than trailing a `%` after its `>` (1.183).
+        trailing = if (suffix.isBlank()) {
+            null
+        } else {
+            {
+                androidx.compose.material3.Text(
+                    suffix,
+                    style = lemon.mtl.ui.theme.LemonType.tiny,
+                    color = lemon.mtl.ui.theme.LocalLemon.current.mutedForeground,
+                )
+            }
+        },
         keyboardActions = KeyboardActions(
             onDone = {
                 commit()
