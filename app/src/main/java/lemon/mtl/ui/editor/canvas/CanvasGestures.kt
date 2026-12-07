@@ -74,12 +74,12 @@ class CanvasGestureHost(
     var lastTapWasSelected: Boolean = false
     /** Selection before the first tap of a pair, restored when it zooms. */
     var lastTapBeforeSelection: Set<String> = emptySet()
-    /** When the Text tool last created a box: a second tap edits it. */
+    /** When the Text tool last created a box: the next tap types into it. */
     var lastTextTapAt: Long = 0L
     var lastEmptyTapAt: Long = 0L
 }
 
-private enum class Mode { NONE, PAN, DRAG, RESIZE, ROTATE, DRAFT, STROKE, PICK, BLOCK }
+private enum class Mode { NONE, PAN, DRAG, RESIZE, ROTATE, DRAFT, STROKE, PICK }
 
 /** Text is easier to hit than the exact glyph bounds. */
 private const val HIT_SLOP_DP = 10f
@@ -129,7 +129,11 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             interaction.reset()
 
             when (host.tool) {
-                Tool.SELECT -> {
+                // Select and Text press a box the same way (1.185): the rotate
+                // grip, then a corner grip, then the drawn text, then the frame.
+                // The only difference is what an empty canvas does - Select pans,
+                // Text draws a new box there.
+                Tool.SELECT, Tool.TEXT -> {
                     val single = host.selectedTexts.singleOrNull()
                     // The rotate grip sits above the box, so it is checked
                     // before the corner grips and the box itself.
@@ -206,32 +210,16 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                             // known to be a tap, or when a drag/long press
                             // becomes real. Selecting on the press made a double
                             // tap zoom leave the box selected.
-                        } else {
+                        } else if (host.tool == Tool.SELECT) {
                             mode = Mode.PAN
+                        } else {
+                            // Text draws a box on empty canvas. A tap makes a
+                            // readable default box; a drag replaces it with the
+                            // rectangle being drawn.
+                            mode = Mode.DRAFT
+                            draftDragged = false
+                            interaction.draft = defaultTextBox(startPage, host.page)
                         }
-                    }
-                }
-
-                Tool.TEXT -> {
-                    // A box is drawn only on empty canvas: a press on an
-                    // existing box starts no draft and creates nothing over
-                    // it. The tap that pairs with the box the tool just made
-                    // still opens its editor, on release.
-                    val under = Selection.hitTest(
-                        host.page,
-                        startPage.x,
-                        startPage.y,
-                        HIT_SLOP_DP.dp.toPx() / viewport.scale,
-                    )
-                    if (under != null) {
-                        mode = Mode.BLOCK
-                        layerId = under.id
-                    } else {
-                        mode = Mode.DRAFT
-                        draftDragged = false
-                        // A tap makes a readable default box; a drag replaces
-                        // it with the rectangle being drawn.
-                        interaction.draft = defaultTextBox(startPage, host.page)
                     }
                 }
 
@@ -392,9 +380,6 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         // The loupe follows the finger; the release picks the
                         // colour under the crosshair, not under where it began.
                         Mode.PICK -> interaction.pickAt = change.position
-                        // A press on a box under the Text tool: no drafting,
-                        // but the canvas still pans if the finger travels.
-                        Mode.BLOCK -> viewport.panBy(delta)
                         Mode.NONE -> Unit
                     }
                     change.consume()
@@ -431,49 +416,21 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                             // Tap: the default box. Drag: the drawn one, unless
                             // the finger barely moved and it would be a sliver.
                             if (!draftDragged || bigEnough) {
-                                // The first tap creates and selects a box; a
-                                // second tap on that box opens its editor, so
-                                // the Text tool can type without switching to
-                                // Select first.
-                                val now = SystemClock.uptimeMillis()
-                                val selected = host.selectedTexts.singleOrNull()
-                                val hit = if (selected != null) {
-                                    host.textAt(
-                                        startPage.x,
-                                        startPage.y,
-                                        TEXT_HIT_SLOP_DP.dp.toPx() / viewport.scale,
-                                    ) ?: Selection.hitTest(
-                                        host.page,
-                                        startPage.x,
-                                        startPage.y,
-                                        HIT_SLOP_DP.dp.toPx() / viewport.scale,
-                                    )?.id
-                                } else {
-                                    null
-                                }
-                                if (!draftDragged &&
-                                    selected != null &&
-                                    now - host.lastTextTapAt in 1..DOUBLE_TAP_MS &&
-                                    hit == selected
-                                ) {
-                                    host.lastTextTapAt = 0L
-                                    host.onEditText(selected)
-                                } else {
-                                    // A tap that lands on a box creates
-                                    // nothing, even when it began a few
-                                    // pixels off it: the release point is
-                                    // where the finger aimed.
-                                    val releasePage = viewport.toPage(last)
-                                    val onBox = !draftDragged && Selection.hitTest(
-                                        host.page,
-                                        releasePage.x,
-                                        releasePage.y,
-                                        HIT_SLOP_DP.dp.toPx() / viewport.scale,
-                                    ) != null
-                                    if (!onBox) {
-                                        host.lastTextTapAt = now
-                                        host.onCreateText(Box(rect.left, rect.top, rect.right, rect.bottom))
-                                    }
+                                // A tap that lands on a box creates nothing, even
+                                // when it began a few pixels off it: the release
+                                // point is where the finger aimed.
+                                val releasePage = viewport.toPage(last)
+                                val onBox = !draftDragged && Selection.hitTest(
+                                    host.page,
+                                    releasePage.x,
+                                    releasePage.y,
+                                    HIT_SLOP_DP.dp.toPx() / viewport.scale,
+                                ) != null
+                                if (!onBox) {
+                                    // The new box is created selected, so the
+                                    // next tap on it opens its editor.
+                                    host.onCreateText(Box(rect.left, rect.top, rect.right, rect.bottom))
+                                    host.lastTextTapAt = SystemClock.uptimeMillis()
                                 }
                             }
                         }
@@ -482,36 +439,6 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         val boxes = interaction.strokeBoxes
                         if (boxes.isNotEmpty()) {
                             if (host.tool == Tool.REMOVE) host.onRemove(boxes) else host.onPaint(boxes, host.tool == Tool.ERASER)
-                        }
-                    }
-                    Mode.BLOCK -> {
-                        // A single tap on a box under the Text tool opens
-                        // nothing; a double tap opens its editor, so an
-                        // existing box can be typed into without switching to
-                        // Select. The tap that pairs with the box the tool
-                        // just created also opens it, so create-then-type
-                        // stays one extra tap.
-                        val id = layerId
-                        if (id != null && moved < TAP_SLOP_DP.dp.toPx()) {
-                            val now = SystemClock.uptimeMillis()
-                            val justMade = id == host.selectedTexts.singleOrNull() &&
-                                now - host.lastTextTapAt in 1..DOUBLE_TAP_MS
-                            val paired = host.lastTapLayer == id &&
-                                now - host.lastTapAt in 1..DOUBLE_TAP_MS
-                            if (justMade || paired) {
-                                host.lastTextTapAt = 0L
-                                host.lastTapAt = 0L
-                                host.lastTapLayer = null
-                                // The editor belongs to the selection: without
-                                // this the card closes itself on the next
-                                // composition, because EditorScreen ends an
-                                // edit whose box is not selected.
-                                if (id !in host.selectedTexts) host.onSelect(id, false)
-                                host.onEditText(id)
-                            } else {
-                                host.lastTapAt = now
-                                host.lastTapLayer = id
-                            }
                         }
                     }
                     Mode.PICK -> host.sample(viewport.toPage(last))?.let(host.onPickColor)
@@ -555,14 +482,24 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     val now = SystemClock.uptimeMillis()
                     val paired = host.lastTapLayer == tappedLayer &&
                         now - host.lastTapAt in 1..DOUBLE_TAP_MS
-                    if (paired) {
+                    // A box the Text tool just made is already selected, so the
+                    // next tap on it types into it: the same pair as two quick
+                    // taps, without the tap in between that only re-selects.
+                    val fresh = host.tool == Tool.TEXT &&
+                        now - host.lastTextTapAt in 1..DOUBLE_TAP_MS &&
+                        tappedLayer == host.selectedTexts.singleOrNull()
+                    if (paired || fresh) {
                         host.lastTapAt = 0L
                         host.lastTapLayer = null
+                        host.lastTextTapAt = 0L
                         // Editing needs a box that was already selected when
                         // the first tap landed. A double tap on an unselected
                         // box is a zoom, like a map: the first tap selected
                         // it on release, so the zoom puts that selection back.
-                        if (host.lastTapWasSelected) {
+                        // The Text tool is the exception: there a double tap
+                        // on any box types into it, because that is the tool's
+                        // job and it has no zoom-on-tap of its own (1.185).
+                        if (host.lastTapWasSelected || host.tool == Tool.TEXT) {
                             // A tap or drag on the edited box keeps its
                             // editor open, so a second tap must neither
                             // restart it nor take a new viewport snapshot.

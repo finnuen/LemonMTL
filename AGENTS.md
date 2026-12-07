@@ -1203,7 +1203,9 @@ the current one and its folder (`data/LogFiles.kt`).
   first tap** (`lastTapWasSelected`); otherwise it zooms around the finger, and
   the first tap's selection is put back with `onRestoreSelection` (not
   `onSelectMany`): a zoom is not an edit, so restoring the selection must not
-  record an undo step or crop the box the first tap selected.
+  record an undo step or crop the box the first tap selected. The Text tool is
+  the one exception - it has no zoom-on-double-tap, so there any box edits on
+  the second tap (1.185).
   So the edit gesture is: tap to select, then double tap. The second tap often
   begins on a resize/rotate grip (a small box's centre is inside a handle's
   touch radius), so a release that travelled under `TAP_SLOP_DP` counts as a tap
@@ -1216,8 +1218,9 @@ the current one and its folder (`data/LogFiles.kt`).
 - **A box moves only after it is selected.** A press over an *unselected* box
   starts a pan, not a move, so panning across lettering no longer drags the box
   by accident; the release, if it did not travel, still selects the box. Press
-  it again once selected to drag it. `Mode.DRAG` keeps `hitWasSelected` for
-  exactly this rule in both the move loop and the release.
+  it again once selected to drag it. Select and Text alike go through
+  `Mode.DRAG`, which keeps `hitWasSelected` for exactly this rule in both the
+  move loop and the release.
   **The selected box is on top for a press.** Drawn text still wins (the ink
   under the finger is unambiguous), but when it is not on text the selected
   frame is tried first (`Selection.hitTest(prefer = single)`), so an unselected
@@ -2446,22 +2449,21 @@ the current one and its folder (`data/LogFiles.kt`).
   `selectedTexts`). Counts go through `domain/pluralize`: "2 pages", never
   "2 page(s)". A delete confirm uses `colors.destructive`, matching the layer
   and profile deletions.
-- **Text tool.** A tap creates `defaultTextBox`: a rectangle about a quarter of
-  the page's short side wide and half as tall (2:1), centred on the tap. It used
-  to be a square, which was too large; a drag over the tap slop creates the drawn
-  rectangle instead. A second tap on the box the tool just created opens its
-  editor (`lastTextTapAt`), so typing needs no tool switch; a drag still creates
-  a new box, never an edit.
-  **A box is only made on empty canvas.** The press point is tested with
-  `Selection.hitTest` (`HIT_SLOP_DP`), and a hit starts `Mode.BLOCK` instead of
-  a draft: no box is created over another, and a drag from there pans the
-  canvas. The release point is tested the same way for a tap, so a tap that
-  slides onto a box creates nothing either. In `Mode.BLOCK` a **double tap**
-  on the box opens its editor (`lastTapAt` / `lastTapLayer`), and the tap that
-  pairs with the box the tool just made still opens it too (`lastTextTapAt`),
-  so typing into an existing box or a new one never needs a tool switch.
-  Do not drop those paths when tightening the rule, or the Text tool can make
-  a box but never start typing in it.
+- **The Text tool also works on a box** (1.185). A press goes through the same
+  path as Select: the rotate grip, a corner grip, then the drawn text, then the
+  frame - so a box can be selected, moved, resized and rotated without leaving
+  the tool, and a long press opens the layer menu. The rule below still holds:
+  a drag that begins on an *unselected* box pans, and the release selects it.
+  A tap creates `defaultTextBox` only on **empty canvas**: a rectangle about a
+  quarter of the page's short side wide and half as tall (2:1), centred on the
+  tap. A drag over the tap slop creates the drawn rectangle instead; the
+  release point is tested the same way, so a tap that slides onto a box creates
+  nothing. A tap on a box selects it, and a **double tap** opens its editor -
+  the Text tool has no zoom-on-double-tap, so any box edits on the second tap
+  (`host.tool == Tool.TEXT` in the tap pair), and the tap that follows a *new*
+  box edits it too (`lastTextTapAt`), keeping create-then-type at two taps.
+  There is no `Mode.BLOCK` any more; do not bring it back, or a box under the
+  Text tool becomes uncontrollable again.
 
 ## Recipes
 
