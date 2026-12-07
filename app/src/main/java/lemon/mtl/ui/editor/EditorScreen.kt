@@ -110,6 +110,10 @@ fun EditorScreen(
     var showExport by remember { mutableStateOf(false) }
     // Held-open cleanup opacity, from the page bar's eye.
     var showCleanupOpacity by remember { mutableStateOf(false) }
+    // The brush strip carries the cleanup slider for these two tools, so the
+    // eye's floating row steps aside while one of them is in hand (1.173).
+    val fillingTool = state.tool == Tool.ERASER || state.tool == Tool.REMOVE
+    val cleanupRowOpen = showCleanupOpacity && !fillingTool
 
     val page = state.page
     // One viewport per project, not per page: turning the page must keep the
@@ -419,7 +423,8 @@ fun EditorScreen(
                             null
                         },
                         cleanupOpacity = settings.cleanupOpacity,
-                        cleanupPreview = showCleanupOpacity,
+                        cleanupViewOpacity = settings.cleanupOpacityView,
+                        cleanupPreview = cleanupRowOpen,
                         mask = if (state.showMask) maskWash else null,
                         onSelect = { id, additive ->
                             // Commit a typed font size before the selection it
@@ -511,11 +516,11 @@ fun EditorScreen(
                 // Over the canvas, not a row in the column: opening the
                 // slider must not shorten the canvas and shift the page, the
                 // same reason the progress strip floats at the top.
-                if (showCleanupOpacity) {
+                if (cleanupRowOpen) {
                     CleanupOpacityBar(
-                        opacity = settings.cleanupOpacity,
+                        opacity = settings.cleanupOpacityView,
                         onOpacityChange = { value ->
-                            vm.updateSettings { it.copy(cleanupOpacity = value) }
+                            vm.updateSettings { it.copy(cleanupOpacityView = value) }
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -587,8 +592,13 @@ fun EditorScreen(
                         onNudge = vm::nudgeSelection,
                         hidden = state.hideAllLayers,
                         onToggleHidden = vm::toggleHideAllLayers,
-                        opacityOpen = showCleanupOpacity,
-                        onToggleOpacity = { showCleanupOpacity = !showCleanupOpacity },
+                        opacityOpen = cleanupRowOpen,
+                        // While the eraser or the inpaint brush is in hand the
+                        // strip's slider is the one on screen, so the eye's
+                        // hold would open a row that is not drawn.
+                        onToggleOpacity = {
+                            if (!fillingTool) showCleanupOpacity = !showCleanupOpacity
+                        },
                         bordersShown = settings.showTextBorders,
                         onToggleBorders = {
                             vm.updateSettings { it.copy(showTextBorders = !it.showTextBorders) }

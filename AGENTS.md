@@ -1395,27 +1395,40 @@ the current one and its folder (`data/LogFiles.kt`).
   never does both). `CleanupOpacityBar` is a card floating over the bottom of
   the canvas - the progress strip's arrangement, and for the same reason: a
   row in the column takes 40 dp from the canvas, and the page shifts the
-  moment it opens. It is the same `cleanupOpacity` the brush strip edits, in
-  the same
-  slider style (primary thumb and track, muted remainder, 28 dp), and while
-  it is open the canvas draws the cleanup at that alpha for *every* tool - a
-  number that changes nothing on screen is a slider that looks broken.
-- **Cleanup opacity.** `settings.cleanupOpacity` (default 0.8) is how strongly
-  the cleanup overlay is drawn over the artwork, **while the eraser or the
-  remove brush is in hand, or the eye's opacity row is open** - every other
-  tool draws the overlay at full
-  strength, the way an export does, because a half-transparent cleanup under the
-  text tool looked like a rendering fault. **The eraser, the remove brush and
-  the open opacity row tint the cleanup bright red** (1.171;
+  moment it opens. It edits **its own value** (`cleanupOpacityView`), not the
+  brush strip's, in the same slider style (primary thumb and track, muted
+  remainder, 28 dp), and while it is open the canvas draws the cleanup at that
+  alpha for *every* tool - a number that changes nothing on screen is a slider
+  that looks broken.
+  **It is hidden while the eraser or the inpaint brush is in hand** (1.173):
+  those two carry the same control beside the brush size, and two sliders for
+  one overlay is one too many. `EditorScreen` decides with `fillingTool` -
+  `cleanupRowOpen = showCleanupOpacity && !fillingTool` draws the card, gates
+  the eye's hold, and tells the page bar that the row is not open. The flag
+  itself is kept, so switching back to a non-filling tool brings the row back
+  at its own value, which is what "the layers opacity slider shows up again"
+  means to a user.
+- **Cleanup opacity, two values.** `settings.cleanupOpacity` (default 0.8) is
+  how strongly the cleanup overlay is drawn under a filling tool, and
+  `settings.cleanupOpacityView` (default 0.8) is the eye's own value, because
+  judging a fill and inspecting the page sit at different strengths and
+  neither should move the other (1.173). `EditorCanvas` picks the alpha in one
+  order: **the tool's value while the eraser or the remove brush is in hand**,
+  then **the view's value while the eye's row is open**, then full strength for
+  every other tool, the way an export does - a half-transparent cleanup under
+  the text tool looked like a rendering fault. The open row also draws the
+  overlay when `Page.cleanupVisible` is off, and suspends the eye's hide-all
+  peek, so the slider always has something to change. **The eraser, the remove
+  brush and the open opacity row tint the cleanup bright red** (1.171;
   `PageRenderer.draw(cleanupTint = …)`, never on an export), so the area a fill
   will take is obvious. `BrushBar` shows a divider after the
   size, then a **Cleanup** slider that takes the rest of the row (weight 1) with
   its percentage at the end, for those two tools; it writes the setting on
   `onValueChange`, as the eye's slider does, so the page follows the thumb
-  instead of a frame after the release. `EditorCanvas` picks the alpha from the
-  tool and passes it to `CanvasComposite.render`, which hands it to
-  `PageRenderer.draw` as `cleanupAlpha`. An export always draws the overlay at
-  full strength, so the page a reader gets is the page that was cleaned.
+  instead of a frame after the release. `CanvasComposite.render` hands the
+  alpha to `PageRenderer.draw` as `cleanupAlpha`. An export always draws the
+  overlay at full strength, so the page a reader gets is the page that was
+  cleaned.
 - **Multi-select in Properties.** A layer row selects that layer; the tick on
   its left adds or removes it, exactly like a page tick. **Select all** and
   **Deselect all** in the layer list mean "all not ticked -> tick everything,
@@ -1585,7 +1598,10 @@ the current one and its folder (`data/LogFiles.kt`).
   and the mask layer is hidden with them. **Holding that eye opens its opacity
   row, and while the row is open the peek is suspended** (1.172): the page, its
   text and the cleanup overlay are drawn, even though the eye is still crossed
-  and stays crossed once the row closes. A slider over a blank page was a
+  and stays crossed once the row closes. The row itself is not offered under
+  the eraser or the inpaint brush (1.173) - those carry the slider on the brush
+  strip - so the peek stays as it is there.
+  A slider over a blank page was a
   number that changed nothing - the same reason the open row draws the overlay
   whether or not `Page.cleanupVisible` says so.
   The Text Layer eye edits every layer's `visible` flag in one undoable step.

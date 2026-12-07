@@ -114,8 +114,10 @@ fun EditorCanvas(
     brushColor: Long,
     brushSize: Float,
     showBorders: Boolean,
-    /** Opacity of the cleanup overlay on the canvas (a view setting). */
+    /** How strongly a filling tool (eraser, remove brush) draws the cleanup overlay. */
     cleanupOpacity: Float = 1f,
+    /** How strongly the eye's own slider draws it; a value of its own (1.173). */
+    cleanupViewOpacity: Float = 1f,
     /** The opacity row is open, so show the cleanup at it whatever the tool. */
     cleanupPreview: Boolean = false,
     /** The Properties mask layer's eye: a tinted wash over the page. */
@@ -133,21 +135,20 @@ fun EditorCanvas(
     val sourceImage = remember(source) { source?.asImageBitmap() }
     // A face that finishes downloading redraws the page in it.
     val fontRevision by FontProvider.revision.collectAsState()
-    // The cleanup layer is drawn at the chosen opacity only while one of the
-    // tools that edits it is in hand. Otherwise it is the page as it exports:
-    // a half-transparent overlay under the brush or the text tool looked like a
-    // rendering fault.
-    val cleanupAlpha = if (
-        cleanupPreview || state.tool == Tool.ERASER || state.tool == Tool.REMOVE
-    ) {
-        cleanupOpacity
-    } else {
-        1f
+    // Two sliders, two values (1.173): the strip's own while a filling tool is
+    // in hand, the eye's separate one for looking at the page, and the page as
+    // it exports (full strength) under every other tool. The tool's value wins
+    // when both could apply, because that is the slider on screen then.
+    val fillingTool = state.tool == Tool.ERASER || state.tool == Tool.REMOVE
+    val cleanupAlpha = when {
+        fillingTool -> cleanupOpacity
+        cleanupPreview -> cleanupViewOpacity
+        else -> 1f
     }
 
     // Red shows what a fill will take: the eraser, the remove (inpaint) brush
     // and the eye's open opacity row all tint the overlay (1.171).
-    val tintCleanup = state.tool == Tool.ERASER || state.tool == Tool.REMOVE || cleanupPreview
+    val tintCleanup = fillingTool || cleanupPreview
     // Holding the eye opens its opacity row, and the page has to come back for
     // the slider to mean anything: a crossed eye plus an open row kept the
     // text and the cleanup hidden, so the number changed over a blank page
