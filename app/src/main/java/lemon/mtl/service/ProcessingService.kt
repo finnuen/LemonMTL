@@ -206,11 +206,12 @@ class ProcessingService : Service() {
         }
 
         /**
-         * A silent "finished" notification for a run that ended while the app
-         * was in the background. The channel is low-importance, so this makes
-         * no sound; the completion chime has already played.
+         * A silent notice for a run that ended while the app was in the
+         * background - finished or failed. The channel is low-importance, so
+         * this makes no sound: a finished run has already played the completion
+         * chime, and a failed one stays quiet on purpose.
          */
-        fun finished(context: Context, title: String, text: String) {
+        fun notice(context: Context, text: String) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             ensureChannel(context, manager)
             val open = PendingIntent.getActivity(
@@ -222,7 +223,7 @@ class ProcessingService : Service() {
             )
             val notification = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_lemon)
-                .setContentTitle(title)
+                .setContentTitle("Lemon MTL")
                 .setContentText(text)
                 .setContentIntent(open)
                 .setAutoCancel(true)

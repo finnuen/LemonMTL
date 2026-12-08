@@ -2360,7 +2360,11 @@ the current one and its folder (`data/LogFiles.kt`).
   notification as well. `playCompletion` also posts a silent notification
   (ID 42) when `AppVisibility.visible` is false, so a background finish is
   visible even with the chime muted; `MainActivity` sets that flag in
-  `onStart`/`onStop`.
+  `onStart`/`onStop`. **A failed stage gets the same silent notice, not a
+  chime** (1.207): `notifyFailure` posts "Processing failed: <reason>" for a
+  failed run (`finishSession`) and for a page job's inpainting failure, only
+  while the app is not visible. A failure is not a finish, so the chime stays
+  off.
 - **Theme and launch colours.** Palettes live in `ui/theme/Theme.kt`; the
   default palette is **ocean** (`SettingsRepository.palette`, `SettingsState`),
   and an install that already saved a palette keeps it. Lemon's

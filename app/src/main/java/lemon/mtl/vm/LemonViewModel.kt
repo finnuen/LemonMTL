@@ -3993,7 +3993,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             ActivityState.STOPPED -> finishActivity(session.id, ActivityState.STOPPED, "Stopped")
-            else -> finishActivity(session.id, ActivityState.FAILED, detail)
+            else -> {
+                finishActivity(session.id, ActivityState.FAILED, detail)
+                notifyFailure(detail)
+            }
         }
         if (synchronized(sessions) {
                 sessions.none { it.job?.isActive == true && !it.paused && !it.atGate }
@@ -4418,7 +4421,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 result.onSuccess { updated -> applyPage(updated, entry.id); playCompletion("Inpainting finished") }
                     .onFailure { error ->
                         if (error is kotlinx.coroutines.CancellationException) return@onFailure
-                        failActivity(entry.id, error.message ?: "Inpainting failed")
+                        val message = error.message ?: "Inpainting failed"
+                        failActivity(entry.id, message)
+                        notifyFailure(message)
                     }
             } finally {
                 if (pageActivityId == entry.id) pageActivityId = null
@@ -4451,7 +4456,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 result.onSuccess { updated -> applyPage(updated, entry.id); playCompletion("Inpainting finished") }
                     .onFailure { error ->
                         if (error is kotlinx.coroutines.CancellationException) return@onFailure
-                        failActivity(entry.id, error.message ?: "Inpainting failed")
+                        val message = error.message ?: "Inpainting failed"
+                        failActivity(entry.id, message)
+                        notifyFailure(message)
                     }
             } finally {
                 if (pageActivityId == entry.id) pageActivityId = null
@@ -5287,7 +5294,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A background run gets a silent notification too; a muted chime is
         // otherwise the only signal, and there is none.
         if (!AppVisibility.visible) {
-            runCatching { ProcessingService.finished(getApplication(), "Lemon MTL", message) }
+            runCatching { ProcessingService.notice(getApplication(), message) }
+        }
+    }
+
+    /**
+     * A stage that failed while the app was away says so. Silently: no chime,
+     * because a failure is not a finish and a sound cannot say which happened.
+     * The message is the reason the run stopped, which is also the log's line.
+     */
+    private fun notifyFailure(detail: String) {
+        if (AppVisibility.visible) return
+        val reason = detail.trim().ifBlank { "A stage could not finish." }
+        runCatching {
+            ProcessingService.notice(getApplication(), "Processing failed: $reason")
         }
     }
 
