@@ -2409,6 +2409,12 @@ the current one and its folder (`data/LogFiles.kt`).
   and draws it inside the clip at the disc's own pixels-per-page ratio: brush
   fills, remove paints the red highlighter, eraser draws the artwork back - the
   same three cases as the canvas preview, so the two cannot disagree.
+  **The brush's glass leaves the text out** (1.203): for `Tool.BRUSH` the loupe
+  is given the page artwork (`source`) and the cleanup overlay (`drawWindow` at
+  `cleanupAlpha`) instead of the composite, so a translated line does not cover
+  the patch being painted. The eraser and the remove brush keep the composite,
+  because they work on the page as it looks. The mask eye's wash is a composite
+  overlay and is likewise not in the brush's glass.
 - **Settings are mirrored to phone storage.** `data/SettingsMirror.kt` snapshots
   the whole preference map to `Lemon MTL/settings.json` — debounced after a change
   and once at startup — so an uninstall does not take the theme, favourites,

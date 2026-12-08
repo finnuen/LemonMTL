@@ -133,6 +133,7 @@ fun EditorCanvas(
     val renderLock = remember { Mutex() }
     var menu by remember(page.id) { mutableStateOf<LayerMenuState?>(null) }
     val sourceImage = remember(source) { source?.asImageBitmap() }
+    val cleanupImage = remember(cleanup) { cleanup?.asImageBitmap() }
     // A face that finishes downloading redraws the page in it.
     val fontRevision by FontProvider.revision.collectAsState()
     // Two sliders, two values (1.173): the strip's own while a filling tool is
@@ -489,8 +490,13 @@ fun EditorCanvas(
                 (state.tool == Tool.BRUSH || state.tool == Tool.ERASER || state.tool == Tool.REMOVE)
             ) {
                 val pagePoint = viewport.toPage(brushAt)
+                // The brush paints under the words, so its glass shows the
+                // artwork and the cleanup without the text layers (1.203). The
+                // eraser and the remove brush keep the composite: they are
+                // working on the page as it looks.
+                val painting = state.tool == Tool.BRUSH
                 drawBrushLoupe(
-                    image = composite.image,
+                    image = if (painting) sourceImage else composite.image,
                     at = brushAt,
                     pagePoint = pagePoint,
                     pageScale = viewport.scale,
@@ -499,6 +505,8 @@ fun EditorCanvas(
                     live = interaction.strokeBoxes.takeIf { it.isNotEmpty() }?.let { boxes ->
                         LiveStroke(boxes, state.tool, brushColor, HIGHLIGHT_RED, sourceImage)
                     },
+                    cleanup = if (painting && cleanupDrawn) cleanupImage else null,
+                    cleanupAlpha = cleanupAlpha,
                 )
             }
 
