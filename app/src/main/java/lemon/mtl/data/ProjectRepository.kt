@@ -4,10 +4,15 @@ import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.media.MediaScannerConnection
 import android.provider.MediaStore
 import android.util.LruCache
 import kotlinx.serialization.json.Json
+import lemon.mtl.model.Box
 import lemon.mtl.model.Page
 import lemon.mtl.ai.PipelineLog
 import lemon.mtl.domain.StageMerge
@@ -941,6 +946,46 @@ class ProjectRepository(private val context: Context) {
         return File(dir, "$pageId-${System.currentTimeMillis()}.png")
     }
 
+    /**
+     * Writes [page]'s cleanup overlay with [boxes] cleared into [target], so the
+     * artwork under them shows through again (1.200). A deleted text box takes
+     * the areas it was filled in with it. The source overlay is left alone:
+     * undo still points at it. False when the overlay cannot be read or written.
+     */
+    fun clearCleanup(projectId: String, page: Page, boxes: List<Box>, target: File): Boolean {
+        if (boxes.isEmpty()) return false
+        val source = cleanupFile(projectId, page) ?: return false
+        if (!source.isFile) return false
+        val bitmap = runCatching {
+            BitmapFactory.decodeFile(source.absolutePath)?.copy(Bitmap.Config.ARGB_8888, true)
+        }.getOrNull() ?: return false
+        return try {
+            val canvas = Canvas(bitmap)
+            val paint = Paint().apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+                isAntiAlias = false
+            }
+            for (box in boxes) {
+                // The fill's own pad: the mask is trimmed to the boxes plus a
+                // few pixels, so clearing exactly the box leaves a rim.
+                canvas.drawRect(
+                    box.left - CLEANUP_ERASE_PAD,
+                    box.top - CLEANUP_ERASE_PAD,
+                    box.right + CLEANUP_ERASE_PAD,
+                    box.bottom + CLEANUP_ERASE_PAD,
+                    paint,
+                )
+            }
+            val written = runCatching {
+                target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }.getOrDefault(false)
+            if (!written) target.delete()
+            written
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     fun newMaskFile(projectId: String, pageId: String): File {
         val dir = writeDir(projectId, "masks")
         // A fresh name per write, like a cleanup overlay: undo points at the
@@ -1076,6 +1121,13 @@ class ProjectRepository(private val context: Context) {
 
         /** A scene bigger than this is corrupt or hostile; do not read it. */
         private const val MAX_SCENE_BYTES = 32L * 1024 * 1024
+
+        /**
+         * How far outside a deleted box its cleanup is cleared. The fill trims
+         * its mask to the boxes plus a few pixels, so clearing exactly the box
+         * would leave that rim painted over the returned lettering (1.200).
+         */
+        private const val CLEANUP_ERASE_PAD = 6f
 
         /** The profile a fresh install starts in, and the one the old file became. */
         const val DEFAULT_INSTRUCTION_PROFILE = "Default"

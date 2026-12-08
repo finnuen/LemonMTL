@@ -1272,7 +1272,7 @@ class Pipeline(
             onProgress("Nothing to remove in ${pluralize(targets.size, "text box", "text boxes")}", 1f)
             return page
         }
-        return compositeOverlay(projectId, page, overlay)
+        return compositeOverlay(projectId, page, overlay).withCleanupBoxes(ids)
     }
 
     suspend fun inpaintPage(
@@ -1341,8 +1341,25 @@ class Pipeline(
         }
         // A page-level inpaint rebuilds the overlay from scratch; keeping the
         // old one would preserve whatever wrong fill we are re-running to fix.
-        return replaceOverlay(projectId, page, overlay)
+        return replaceOverlay(projectId, page, overlay).withCleanupBoxes()
     }
+
+    /**
+     * Remembers the boxes a fill covered, so deleting the layer can clear the
+     * overlay there later (1.200). The trim after translation shrinks [box], and
+     * the painted area would otherwise be lost. [ids] limits the stamp to the
+     * boxes a text-box-scope fill targeted; null means the whole page.
+     */
+    private fun Page.withCleanupBoxes(ids: Set<String>? = null): Page =
+        copy(
+            text = text.map { layer ->
+                if (ids == null || layer.id in ids) {
+                    layer.copy(cleanupBoxes = (layer.cleanupBoxes + layer.box).distinct())
+                } else {
+                    layer
+                }
+            },
+        )
 
     /** Manual removal: paints the strokes into a mask and inpaints just that. */
     suspend fun removeRegion(

@@ -45,6 +45,7 @@ import lemon.mtl.data.UpdateChecker
 import lemon.mtl.data.UpdateDownloader
 import lemon.mtl.data.UpdateResult
 import lemon.mtl.data.UpdateState
+import lemon.mtl.domain.CleanupAreas
 import lemon.mtl.domain.FontSteps
 import lemon.mtl.domain.Frames
 import lemon.mtl.domain.History
@@ -2864,7 +2865,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * page bar. One undo entry per tap, and the boxes keep the frame they land
      * on (`autoFrame = false`), so a nudge is an edit like a drag.
      */
-    fun nudgeSelection(dx: Float, dy: Float) {
+    fun nudgeSelection(dx: Float, dy: Float) = nudge(dx, dy, record = true)
+
+    /**
+     * One more step of a held arrow (1.200). The whole hold is one undo entry,
+     * so the first step records and these do not; the debounced save writes the
+     * last position once, not twenty scenes.
+     */
+    fun nudgeSelectionHeld(dx: Float, dy: Float) = nudge(dx, dy, record = false)
+
+    private fun nudge(dx: Float, dy: Float, record: Boolean) {
         val project = _state.value.project ?: return
         val page = _state.value.page ?: return
         val ids = _state.value.selectedTexts
@@ -2874,10 +2884,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val x = dx * step
         val y = dy * step
         if (x == 0f && y == 0f) return
-        mutatePage(page.id) { current ->
+        mutateActivePage(live = !record) { current ->
             ids.fold(current) { moved, id -> LayerEdits.move(moved, id, x, y) }
         }
-        saveNow()
     }
 
     /**
@@ -3437,10 +3446,43 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleVisibility(layerId: String) =
         mutateActivePage { LayerEdits.toggleVisibility(it, layerId) }
 
-    fun deleteLayers(ids: Set<String>) {
+    /**
+     * Deletes text boxes. With [withCleanup] a box also takes the cleanup areas
+     * it was filled in with (1.200): the page overlay is rewritten without
+     * them, in the same undo step, so the artwork under the box comes back.
+     */
+    fun deleteLayers(ids: Set<String>, withCleanup: Boolean = false) {
         if (ids.isEmpty()) return
-        mutateActivePage { LayerEdits.delete(it, ids) }
-        _state.value = _state.value.copy(selectedTexts = emptySet())
+        val project = _state.value.project ?: return
+        if (blockReadOnly(project.id)) return
+        val page = _state.value.page ?: return
+        val areas = if (withCleanup) CleanupAreas.forLayers(page.text, ids) else emptyList()
+        if (areas.isEmpty() || page.cleanupFile == null) {
+            mutateActivePage { LayerEdits.delete(it, ids) }
+            _state.value = _state.value.copy(selectedTexts = emptySet())
+            return
+        }
+        // The overlay is page-sized: decode, clear, encode off the main thread,
+        // then remove the boxes and point at the new file together. The box
+        // can wait a moment longer than a plain delete; the undo step cannot.
+        val target = projects.newCleanupFile(project.id, page.id)
+        viewModelScope.launch {
+            val written = withContext(Dispatchers.IO) {
+                projects.clearCleanup(project.id, page, areas, target)
+            }
+            if (_state.value.project?.id != project.id) {
+                PipelineLog.line("cleanup: project changed, ${page.label} left as it was")
+                return@launch
+            }
+            if (!written) {
+                PipelineLog.line("cleanup: could not clear ${page.label}; deleting the box only")
+            }
+            mutatePage(page.id) { current ->
+                val deleted = LayerEdits.delete(current, ids)
+                if (written) deleted.copy(cleanupFile = target.name) else deleted
+            }
+            _state.value = _state.value.copy(selectedTexts = emptySet())
+        }
     }
 
     fun setLayerOpacity(layerId: String, opacity: Float) {

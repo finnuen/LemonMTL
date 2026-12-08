@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -410,6 +411,9 @@ fun EditorScreen(
                 runStatus = state.runStatus,
                 selectedTexts = state.selectedTexts,
                 onDeleteSelected = { vm.deleteLayers(state.selectedTexts) },
+                onDeleteSelectedWithCleanup = {
+                    vm.deleteLayers(state.selectedTexts, withCleanup = true)
+                },
                 onOpenProcessing = { showProcessing = true },
                 onRun = vm::run,
                 onPause = vm::pauseOpenRun,
@@ -607,6 +611,7 @@ fun EditorScreen(
                         },
                         selectionCount = state.selectedTexts.size,
                         onNudge = vm::nudgeSelection,
+                        onNudgeHeld = vm::nudgeSelectionHeld,
                         onRotate = vm::rotateSelection,
                         hidden = state.hideAllLayers,
                         onToggleHidden = vm::toggleHideAllLayers,
@@ -774,6 +779,8 @@ private fun RunBar(
     runStatus: RunStatus,
     selectedTexts: Set<String>,
     onDeleteSelected: () -> Unit,
+    /** A long press on the trash also clears the boxes' cleanup areas (1.200). */
+    onDeleteSelectedWithCleanup: () -> Unit,
     onOpenProcessing: () -> Unit,
     onRun: () -> Unit,
     onPause: () -> Unit,
@@ -839,6 +846,7 @@ private fun RunBar(
             enabled = selectedTexts.isNotEmpty(),
             modifier = Modifier.weight(1f),
             onClick = onDeleteSelected,
+            onLongClick = onDeleteSelectedWithCleanup,
         )
         Spacer(Modifier.width(8.dp))
         RunControl(
@@ -856,12 +864,17 @@ private fun RunBar(
  * The delete button beside Run: the same shape, height and fill weight, in
  * the destructive colour and wide enough for the icon alone. A bare icon
  * between two filled buttons read as an accident.
+ *
+ * A tap deletes the boxes; a 500 ms hold also clears their cleanup areas
+ * (1.200), which brings the artwork back under them.
  */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun TrashControl(
     enabled: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     val colors = LocalLemon.current
     Row(
@@ -869,13 +882,23 @@ private fun TrashControl(
             .height(30.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(if (enabled) colors.destructive.copy(alpha = 0.85f) else colors.muted)
-            .then(if (enabled) Modifier.clickable { onClick() } else Modifier),
+            .then(
+                if (enabled) {
+                    Modifier.combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                        onLongClickLabel = "Delete with cleanup",
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         Icon(
             Icons.Filled.Delete,
-            contentDescription = "Delete the selected text boxes",
+            contentDescription = "Delete the selected text boxes; hold to clear their cleanup",
             tint = if (enabled) Color.White else colors.mutedForeground,
             modifier = Modifier.size(15.dp),
         )

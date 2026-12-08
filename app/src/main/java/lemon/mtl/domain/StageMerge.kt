@@ -102,6 +102,10 @@ object StageMerge {
                     box = fresh.box,
                     autoFrame = fresh.autoFrame,
                     typography = fresh.typography,
+                    // The fill's areas are a layout fact: the trim after a later
+                    // translation shrinks the box, and the delete needs the frame
+                    // the overlay was painted in (1.200).
+                    cleanupBoxes = fresh.cleanupBoxes,
                 )
             }
         }

@@ -830,10 +830,17 @@ the current one and its folder (`data/LogFiles.kt`).
   `settings.arrowStep` page pixels. One undo entry per tap, and the box keeps
   the frame it lands on (`autoFrame = false`) exactly like a drag. The step is
   *Arrow button step* in Settings → Fonts, above Custom fonts
-  (`arrow_step`, 1-50, default 5). **The rotate buttons are part of the same
+  (`arrow_step`, 1-50, default 5). **A held move arrow repeats** (1.200): after
+  500 ms it moves once and then every 60 ms until the release, through
+  `vm.nudgeSelectionHeld`, which does not record - so the whole hold is one undo
+  entry and the debounced save writes the last position, not twenty scenes.
+  `NudgeButton` runs the gesture with `detectTapGestures(onPress = ...)`: a
+  release before the threshold is the tap, acting once on release. **The rotate
+  buttons are part of the same
   group** (1.174, tightened in 1.175): `RotateLeft`/`RotateRight` turn every
   selected box 15° a tap (`vm.rotateSelection`, `ROTATE_STEP`, one undo entry
-  each, the angle wrapping through `Rotation.normalize`). They take an 8 dp
+  each, the angle wrapping through `Rotation.normalize`) and stay tap-only - they
+  pass no repeat. They take an 8 dp
   spacer like the arrows do and sit in the centred group with them, so the six
   buttons are evenly spaced and the outer two never reach the eye at the left
   or the borders button at the right. An earlier pass parked them in
@@ -2092,7 +2099,9 @@ the current one and its folder (`data/LogFiles.kt`).
     exception is the trash the RunBar carries beside Run (1.68): it acts on the
     canvas *selection*, not on the layer ticks, so it is not a second batch
     control where the 1.50 row was - it is the only way to delete a selected box
-    without a gesture, and it is dimmed with nothing selected. It is drawn as
+    without a gesture, and it is dimmed with nothing selected. **A 500 ms hold on
+    it also clears the cleanup areas those boxes were filled in** (1.200): see
+    *A deleted text box takes its cleanup with it* below. It is drawn as
     the Run button's shorter red neighbour (same 30 dp, 8 dp corners, 0.85
     fill) and takes `.weight(1f)`: the scope pill is content-width (1.85),
     since a stretched pill put all its spare room on the right and its right
@@ -2129,6 +2138,22 @@ the current one and its folder (`data/LogFiles.kt`).
   mask, which is what "leave the page alone" means. The log line says how many
   cells went (`inpaint: N mask cell(s) dropped, M box(es) left`), and
   `MaskTrimTest` holds the rule on the JVM.
+- **A deleted text box takes its cleanup with it, on a hold** (1.200). The trim
+  after translation shrinks a box away from the area the fill painted, so the
+  area is remembered on the layer: `TextLayer.cleanupBoxes` holds every box a
+  fill covered, stamped by `Pipeline.inpaintPage` (the whole page) and
+  `inpaintLayers` (the targeted boxes) through `withCleanupBoxes`, and carried
+  into the scene by `StageMerge.layout` (which otherwise copies only box,
+  autoFrame and typography). A tap on the RunBar trash is still a plain delete;
+  a 500 ms hold calls `vm.deleteLayers(ids, withCleanup = true)`, which takes
+  `domain/CleanupAreas.forLayers`, rewrites the page overlay without those
+  rectangles (`ProjectRepository.clearCleanup`, plus `CLEANUP_ERASE_PAD` 6 px for
+  the fill's trim), and sets `page.cleanupFile` to the new file in the same undo
+  step. The overlay is page-sized, so a box owns areas, not a file; the old
+  overlay stays for undo and the sweep removes it later. A layer filled by the
+  remove brush has no boxes and is untouched; a scene from before 1.200 has none
+  until its next fill. The same field is the stored source frame the crop debt
+  asks for, if the mask trim is ever moved onto it.
 - **A text box without an instance mask uses ink.** `TextMask.ink` (and
   `stampBoxInk` for balloon text inside `build`) picks the strokes inside a box:
   the local background is the box border, or for a detected box the ring just

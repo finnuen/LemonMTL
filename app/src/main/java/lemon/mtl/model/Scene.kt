@@ -134,6 +134,14 @@ data class TextLayer(
      * or resize pins [box] as the frame so the drag is what the user sees.
      */
     val autoFrame: Boolean = true,
+    /**
+     * The box as it stood at each fill, in page pixels (1.200): the trim after
+     * translation shrinks [box], so the area the inpainter painted would
+     * otherwise be lost. Deleting the layer clears the cleanup overlay inside
+     * these boxes; a moved box that is filled again adds its new area. Empty
+     * for a layer that was never filled, and for scenes written before 1.200.
+     */
+    val cleanupBoxes: List<Box> = emptyList(),
 ) {
     /**
      * What the canvas draws: the translation only. An untranslated layer stays

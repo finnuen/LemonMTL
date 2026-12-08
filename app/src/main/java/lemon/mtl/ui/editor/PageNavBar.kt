@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +50,10 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -91,6 +95,8 @@ fun PageNavBar(
     /** Selected text boxes: the bar nudges them instead of changing pages. */
     selectionCount: Int = 0,
     onNudge: (dx: Float, dy: Float) -> Unit = { _, _ -> },
+    /** One more step of a held move arrow: the hold is one undo entry (1.200). */
+    onNudgeHeld: (dx: Float, dy: Float) -> Unit = { _, _ -> },
     /** Turns the selected boxes by this many degrees: the arrows' neighbours. */
     onRotate: (degrees: Float) -> Unit = {},
 ) {
@@ -146,29 +152,37 @@ fun PageNavBar(
                 // than changing pages: the rotate buttons sit in the same group
                 // as the arrows, spaced like them, so nothing reaches the eye
                 // or the borders button at the ends (1.175).
-                NudgeButton(Icons.Filled.RotateLeft, "Rotate selection left") {
-                    onRotate(-ROTATE_STEP)
-                }
+                NudgeButton(
+                    Icons.Filled.RotateLeft,
+                    "Rotate selection left",
+                    onClick = { onRotate(-ROTATE_STEP) },
+                )
                 Spacer(Modifier.width(8.dp))
-                NudgeButton(Icons.AutoMirrored.Filled.ArrowBack, "Move selection left") {
-                    onNudge(-1f, 0f)
-                }
+                NudgeButton(Icons.AutoMirrored.Filled.ArrowBack, "Move selection left",
+                    onClick = { onNudge(-1f, 0f) },
+                    onRepeat = { onNudgeHeld(-1f, 0f) },
+                )
                 Spacer(Modifier.width(8.dp))
-                NudgeButton(Icons.Filled.ArrowUpward, "Move selection up") {
-                    onNudge(0f, -1f)
-                }
+                NudgeButton(Icons.Filled.ArrowUpward, "Move selection up",
+                    onClick = { onNudge(0f, -1f) },
+                    onRepeat = { onNudgeHeld(0f, -1f) },
+                )
                 Spacer(Modifier.width(8.dp))
-                NudgeButton(Icons.Filled.ArrowDownward, "Move selection down") {
-                    onNudge(0f, 1f)
-                }
+                NudgeButton(Icons.Filled.ArrowDownward, "Move selection down",
+                    onClick = { onNudge(0f, 1f) },
+                    onRepeat = { onNudgeHeld(0f, 1f) },
+                )
                 Spacer(Modifier.width(8.dp))
-                NudgeButton(Icons.AutoMirrored.Filled.ArrowForward, "Move selection right") {
-                    onNudge(1f, 0f)
-                }
+                NudgeButton(Icons.AutoMirrored.Filled.ArrowForward, "Move selection right",
+                    onClick = { onNudge(1f, 0f) },
+                    onRepeat = { onNudgeHeld(1f, 0f) },
+                )
                 Spacer(Modifier.width(8.dp))
-                NudgeButton(Icons.Filled.RotateRight, "Rotate selection right") {
-                    onRotate(ROTATE_STEP)
-                }
+                NudgeButton(
+                    Icons.Filled.RotateRight,
+                    "Rotate selection right",
+                    onClick = { onRotate(ROTATE_STEP) },
+                )
             } else {
                 HoldPageButton(
                     icon = Icons.Filled.FirstPage,
@@ -378,6 +392,12 @@ private fun HoldPageButton(
 /** How long the first/last buttons must be held. */
 private const val HOLD_MS = 1000L
 
+/** How long a move arrow must be held before it starts repeating (1.200). */
+private const val NUDGE_HOLD_MS = 500L
+
+/** The gap between two auto-repeat steps of a held arrow. */
+private const val NUDGE_REPEAT_MS = 60L
+
 /** How far one rotate tap turns the selected boxes, in degrees. */
 private const val ROTATE_STEP = 15f
 
@@ -415,17 +435,72 @@ private fun PageButton(
 /**
  * A nudge arrow: it moves the selected text boxes by the step set in
  * Settings → Fonts, on the same faint plate as a page button.
+ *
+ * A tap moves once when the finger lifts; holding for [NUDGE_HOLD_MS] starts
+ * moving and keeps going every [NUDGE_REPEAT_MS] until the release (1.200).
+ * The hold is one undo entry: [onRepeat] steps do not record their own. The
+ * rotate arrows pass no [onRepeat] and stay tap-only.
  */
 @Composable
-private fun NudgeButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+private fun NudgeButton(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    onRepeat: (() -> Unit)? = null,
+) {
     val colors = LocalLemon.current
+    val tap = onClick
+    // The lambdas are recreated on every recomposition of the bar, and a
+    // recomposition happens during a hold (the box moves). The gesture must not
+    // restart under the finger, so it reads the newest actions instead of
+    // keying on them.
+    val newestTap by rememberUpdatedState(tap)
+    val newestRepeat by rememberUpdatedState(onRepeat)
+    val gesture = if (onRepeat == null) {
+        Modifier
+            .clickable { newestTap() }
+            .semantics { contentDescription = description }
+    } else {
+        Modifier
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+                onClick(label = description) {
+                    newestTap()
+                    true
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        coroutineScope {
+                            // The repeat starts at the hold threshold, not on the
+                            // press, so a quick tap still acts on the release.
+                            var held = false
+                            val repeat = launch {
+                                delay(NUDGE_HOLD_MS)
+                                held = true
+                                newestTap()
+                                while (true) {
+                                    delay(NUDGE_REPEAT_MS)
+                                    newestRepeat?.invoke()
+                                }
+                            }
+                            val released = tryAwaitRelease()
+                            repeat.cancel()
+                            if (released && !held) newestTap()
+                        }
+                    },
+                )
+            }
+    }
     Box(
         Modifier
             .width(44.dp)
             .height(40.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.foreground.copy(alpha = 0.06f))
-            .clickable { onClick() },
+            .then(gesture),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
