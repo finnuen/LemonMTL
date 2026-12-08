@@ -846,6 +846,12 @@ the current one and its folder (`data/LogFiles.kt`).
   sheet still named Settings' profile. The two notes themselves are skipped
   (`isSceneFolder` plus the scene's `wanted` list): the scene is what is read, so
   a hand-edited `export.txt` cannot change an import.
+  **The translator is left behind** (1.191): the archive writes
+  `run.provider`/`run.model` empty, because a provider id can name a custom
+  endpoint that exists only on this phone and a model name only means something
+  against it. The stage models, the stages, the languages and the guidance still
+  travel, and the history entries are scrubbed the same way, so nothing in the
+  zip mentions the provider.
   The project list's **Import** button goes through `vm.importProject`; a
   non-project ZIP or a plain image becomes a new project named after the file,
   and a file nothing can be read from is removed again. The scene is untrusted:
