@@ -1,7 +1,6 @@
 package lemon.mtl.ui.editor
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -77,7 +76,7 @@ fun TextProperties(
 
     FieldLabel("Font size")
     Spacer(Modifier.height(3.dp))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         DropdownField(
             value = sizeLabel,
             options = listOf(0f to "Auto") + SIZE_STEPS.map { it to it.toInt().toString() },
@@ -88,27 +87,29 @@ fun TextProperties(
                 vm.setFontSize(size)
             },
         )
-        Box(Modifier.width(84.dp)) {
-            NumberField(
-                value = typography.sizeOverride,
-                displayValue = shownSize,
-                min = 0f,
-                max = 300f,
-                decimals = 0,
-                // A legacy size can be 25.5; focusing it must not round it just
-                // by leaving the field.
-                focusDecimals = 1,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = "Auto",
-                // Typing waits for Done or focus loss; a half-typed number
-                // would resize the box once per digit.
-                onCommit = { },
-                onCommitFinished = { size -> vm.setFontSize(size) },
-                onEditingChanged = { focused ->
-                    if (focused) vm.beginSizeEdit() else vm.endSizeEdit()
-                },
-            )
-        }
+        // Four points a tap, the selection bar's step: each selected box steps
+        // from its own drawn size (1.197).
+        StepButton("<", Modifier.width(30.dp).height(34.dp)) { vm.stepFontSize(-1) }
+        NumberField(
+            value = typography.sizeOverride,
+            displayValue = shownSize,
+            min = 0f,
+            max = 300f,
+            decimals = 0,
+            // A legacy size can be 25.5; focusing it must not round it just
+            // by leaving the field.
+            focusDecimals = 1,
+            modifier = Modifier.weight(1f),
+            placeholder = "Auto",
+            // Typing waits for Done or focus loss; a half-typed number
+            // would resize the box once per digit.
+            onCommit = { },
+            onCommitFinished = { size -> vm.setFontSize(size) },
+            onEditingChanged = { focused ->
+                if (focused) vm.beginSizeEdit() else vm.endSizeEdit()
+            },
+        )
+        StepButton(">", Modifier.width(30.dp).height(34.dp)) { vm.stepFontSize(1) }
     }
     Spacer(Modifier.height(6.dp))
 

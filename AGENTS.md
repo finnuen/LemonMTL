@@ -1746,7 +1746,10 @@ the current one and its folder (`data/LogFiles.kt`).
   (`NumberField.onCommitFinished`), so "20" is not resized as "2" then "20"; the
   step buttons and the Properties dropdown commit immediately.
   The Properties sheet's Border width field has the same `<` `>`
-  pair (30 dp, 1 point a tap), sharing `ui/components/StepButton.kt`.
+  pair (30 dp, 1 point a tap), sharing `ui/components/StepButton.kt`; its Font
+  size row wraps the number in the same pair at 4 points a tap
+  (`vm.stepFontSize`, so each box steps from its own drawn size), with the
+  preset dropdown on the left and both fields taking the slack (1.197).
   The separator and the zoom must sit at the same x as in `EditorToolbar`:
   both bars are `[the rest, weight(1f)] [10 dp] [divider] [4 dp] [ZoomControl]`,
   with `ZoomControl` fixed at 108 dp. Give the step buttons the slack inside the
