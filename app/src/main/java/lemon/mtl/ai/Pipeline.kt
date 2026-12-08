@@ -1054,7 +1054,9 @@ class Pipeline(
                 try {
                     answer = translator.translate(
                         texts = chunk.map { it.third },
-                        sourceLanguage = settings.sourceLanguage,
+                        // The chapter's own pair, falling back to Settings for a
+                        // source it never set (1.193).
+                        sourceLanguage = run?.sourceLanguage ?: settings.sourceLanguage,
                         targetLanguage = run?.targetLanguage ?: settings.targetLanguage,
                         instructions = run?.instructions ?: settings.instructions,
                         page = pageImage,

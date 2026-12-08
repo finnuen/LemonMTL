@@ -732,6 +732,13 @@ the current one and its folder (`data/LogFiles.kt`).
   `provider`/`model`; a scene that still carries them (1.181-1.191) decodes with
   them ignored, which is why `HistoryCodec`'s Json is `ignoreUnknownKeys`.
   `Pipeline.translatePages` reads `settings.providerId` / `settings.model(...)`.
+  **The source language is the chapter's too** (1.193): `Project.sourceLanguage`
+  is blank by default and a blank follows Settings, so a chapter translates from
+  its own source once the sheet names one and from the app default until then -
+  the target is always the chapter's, seeded at create. `Project.effectiveRun`
+  resolves the pair, the pipeline uses `run.sourceLanguage`, and the exports name
+  the same: `ExportManager.sourceOf(project)` feeds `export.txt` and a resolved
+  copy goes to the CSV prompt and the `.khr` tag.
   **The scope is not a setting**: `UiState.scope` is in-memory, survives leaving
   a project and coming back, and starts at *Current page* on the next launch
   (the old `run_scope` preference is gone). The stages ticked on the batch sheet
@@ -767,6 +774,11 @@ the current one and its folder (`data/LogFiles.kt`).
   (`selectProjectInstructionProfile`): the chapter takes that profile's text and
   records it, where Settings → Translation keeps `selectInstructionProfile` for
   the app default. A switch made for one chapter must not change another's.
+  **A deleted profile stops being named** (1.193): deleting one the open chapter
+  pointed at clears its `instructionsProfile` (its text stays in the scene), the
+  sheet falls back to Settings' profile for any project whose reference is not in
+  the folder, and `setProjectInstructions` refuses to recreate a missing file -
+  it drops the reference instead.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap
@@ -1096,7 +1108,12 @@ the current one and its folder (`data/LogFiles.kt`).
   touches only its layers and composites its inpaint. A missing key does not
   block the run - the translation stage is dropped, the rest runs, and the
   banner reads "No usable <provider> API key; translation is skipped." It used
-  to name Gemini whatever provider was chosen.
+  to name Gemini whatever provider was chosen. **A missing model skips it the
+  same way** (1.193): a preset falls back to its own default, so a blank model is
+  a custom or local endpoint with none chosen, and every page would be refused -
+  the banner reads "No translator model is selected for <provider>; translation
+  is skipped." When translation was the only stage, either one is an error that
+  names the fix (`Settings → Provider`) instead of a run that does nothing.
   **The scope rule lives in one place.** `domain/RunScope` answers what a scope
   covers and which stages apply; the corner Run, the sheet and `runWith` all use
   it, so a text box scope with nothing selected dims both buttons.

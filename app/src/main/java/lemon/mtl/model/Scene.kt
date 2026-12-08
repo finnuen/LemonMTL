@@ -180,7 +180,7 @@ data class Project(
      */
     val translated: Boolean = false,
     val pages: List<Page> = emptyList(),
-    val sourceLanguage: String = "Japanese",
+    val sourceLanguage: String = "",
     val targetLanguage: String = "English",
     val instructions: String = "",
     /** The Processing sheet's choices for this project (1.181). */

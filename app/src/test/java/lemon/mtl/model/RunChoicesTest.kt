@@ -16,12 +16,14 @@ class RunChoicesTest {
 
     private fun project(
         language: String = "English",
+        source: String = "",
         instructions: String = "",
         run: RunChoices = RunChoices.EMPTY,
     ) = Project(
         id = "p",
         name = "chapter",
         createdAt = 1,
+        sourceLanguage = source,
         targetLanguage = language,
         instructions = instructions,
         run = run,
@@ -33,6 +35,7 @@ class RunChoicesTest {
         defaultOcrModel = "charspot-nano",
         defaultInpaintModel = "hayai-nano",
         defaultMaskModel = "",
+        defaultSourceLanguage = "Japanese",
         defaultInstructions = "global guidance",
     )
 
@@ -41,7 +44,9 @@ class RunChoicesTest {
         val run = resolve(project())
         assertEquals(defaults, run.stages)
         assertEquals("yolo12n", run.detectorModel)
-        // Its own language (set at create), the default guidance (it has none).
+        // The pair: the source follows Settings until the chapter names one,
+        // the target is the chapter's (set at create).
+        assertEquals("Japanese", run.sourceLanguage)
         assertEquals("English", run.targetLanguage)
         assertEquals("global guidance", run.instructions)
     }
@@ -81,10 +86,17 @@ class RunChoicesTest {
             defaultOcrModel = "charspot-nano",
             defaultInpaintModel = "hayai-nano",
             defaultMaskModel = "",
+            defaultSourceLanguage = "Japanese",
             defaultInstructions = "global guidance",
             profileInstructions = "from the profile",
         )
         assertEquals("from the profile", run.instructions)
+    }
+
+    @Test
+    fun `the source language is the chapter's when it names one`() {
+        assertEquals("Japanese", resolve(project()).sourceLanguage)
+        assertEquals("Korean", resolve(project(source = "Korean")).sourceLanguage)
     }
 
     @Test

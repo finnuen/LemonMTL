@@ -87,7 +87,10 @@ class ExportManager(
             ExportFormat.KOHARU -> {
                 val name = "${safeName(project.name)}.khr"
                 writeStream(format, name, KOHARU_MIME) { output ->
-                    KoharuProjectWriter.write(context, projects, settings, project, pages, output)
+                    // The chapter's source is its own when it names one and
+                    // Settings' otherwise, so the tag matches the run (1.193).
+                    val named = project.copy(sourceLanguage = sourceOf(project))
+                    KoharuProjectWriter.write(context, projects, settings, named, pages, output)
                 }
                 written += name
             }
@@ -105,7 +108,8 @@ class ExportManager(
                     } else {
                         settings.instructions
                     }
-                    output.write(TranslationCsv.write(project, pages, guidance).toByteArray(Charsets.UTF_8))
+                    val named = project.copy(sourceLanguage = sourceOf(project))
+                    output.write(TranslationCsv.write(named, pages, guidance).toByteArray(Charsets.UTF_8))
                 }
                 written += name
             }
@@ -186,6 +190,10 @@ class ExportManager(
      * any page's current state, and without them the first undo after an
      * import would paint over a page with a missing file.
      */
+    /** The chapter's source language, with Settings standing in when it is blank. */
+    private fun sourceOf(project: Project): String =
+        project.sourceLanguage.ifBlank { settings.sourceLanguage }
+
     private fun writeProjectArchive(
         project: Project,
         pages: List<Page>,
@@ -277,7 +285,7 @@ class ExportManager(
         }
         val notes = buildString {
             appendLine("Project: ${project.name}")
-            appendLine("Languages: ${project.sourceLanguage} → ${project.targetLanguage}")
+            appendLine("Languages: ${sourceOf(project)} → ${project.targetLanguage}")
             appendLine("Instructions: $instructions")
             appendLine("Pages: $pageCount")
         }

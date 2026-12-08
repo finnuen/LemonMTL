@@ -61,6 +61,7 @@ data class EffectiveRun(
     val ocrModel: String,
     val inpaintModel: String,
     val maskModel: String,
+    val sourceLanguage: String,
     val targetLanguage: String,
     val instructions: String,
 )
@@ -69,6 +70,9 @@ data class EffectiveRun(
  * [project]'s run settings, with [defaults] from Settings for anything the
  * project has not chosen. Pure, so the rule is testable and the view model and
  * the sheet share it.
+ *
+ * The source language is the chapter's when it names one and Settings' when it
+ * is blank (1.193); the target is always the chapter's, seeded at create.
  *
  * [profileInstructions] is the text of the profile the project's own guidance
  * lives in, when it has one (an imported project, 1.189); the caller resolves
@@ -80,6 +84,7 @@ fun Project.effectiveRun(
     defaultOcrModel: String,
     defaultInpaintModel: String,
     defaultMaskModel: String,
+    defaultSourceLanguage: String,
     defaultInstructions: String,
     profileInstructions: String? = null,
 ): EffectiveRun {
@@ -90,6 +95,7 @@ fun Project.effectiveRun(
         ocrModel = choices.ocrModel.ifBlank { defaultOcrModel },
         inpaintModel = choices.inpaintModel.ifBlank { defaultInpaintModel },
         maskModel = choices.maskModel.ifBlank { defaultMaskModel },
+        sourceLanguage = sourceLanguage.ifBlank { defaultSourceLanguage },
         targetLanguage = targetLanguage.ifBlank { "English" },
         instructions = profileInstructions
             ?: if (choices.instructionsChosen) instructions else defaultInstructions,

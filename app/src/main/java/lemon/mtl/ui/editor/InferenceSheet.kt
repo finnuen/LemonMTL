@@ -90,9 +90,11 @@ fun InferenceSheet(
     // rest; the batch sheet has no project, so it reads the defaults (1.181).
     val run = state.project?.let { vm.effectiveRun(it) }
     // The profile this chapter's guidance belongs to: its own when an import
-    // filed one (1.189), otherwise the one Settings has active.
+    // filed one (1.189) and the file is still there, otherwise the one Settings
+    // has active. A deleted profile therefore stops being named (1.193).
     val projectProfile = state.project?.run?.instructionsProfile
-        ?.takeIf { it.isNotBlank() } ?: settings.instructionProfile
+        ?.takeIf { it.isNotBlank() && it in settings.instructionProfiles }
+        ?: settings.instructionProfile
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // A modal sheet measures its content with an unbounded height; cap it so
     // the column can scroll instead of pushing Run off the screen.
@@ -349,11 +351,23 @@ fun InferenceSheet(
                     // A batch runs each project with its own output settings,
                     // so there is nothing here to set for all of them (1.181).
                     Text(
-                        "Each project runs with its own language, translator and instructions.",
+                        "Each project runs with its own languages and instructions.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
                 } else {
+                // The pair belongs to the chapter (1.193): the source follows
+                // Settings until this sheet names one, the target is its own.
+                FieldLabel("Source language")
+                Spacer(Modifier.height(5.dp))
+                DropdownField(
+                    value = run?.sourceLanguage ?: settings.sourceLanguage,
+                    options = Languages.SOURCES.map { it to it },
+                    modifier = Modifier.fillMaxWidth(),
+                    onSelect = { language -> vm.setProjectSourceLanguage(language) },
+                )
+
+                Spacer(Modifier.height(10.dp))
                 FieldLabel("Target language")
                 Spacer(Modifier.height(5.dp))
                 DropdownField(

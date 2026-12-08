@@ -1797,6 +1797,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 _state.value = _state.value.copy(error = "Keep at least one instructions profile.")
             } else {
                 applyInstructions(loaded)
+                // The open chapter may point at one of the deleted files: it
+                // keeps its text and loses the reference, so the sheet stops
+                // naming a profile that is gone (1.193).
+                val open = _state.value.project
+                if (open != null && open.run.instructionsProfile in names) {
+                    val updated = open.copy(run = open.run.copy(instructionsProfile = ""))
+                    _state.value = _state.value.copy(project = updated)
+                    scheduleSave(updated)
+                }
             }
         }
     }
@@ -2463,6 +2472,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             defaultOcrModel = s.ocrModel,
             defaultInpaintModel = s.inpaintModel,
             defaultMaskModel = s.maskModel,
+            defaultSourceLanguage = s.sourceLanguage,
             defaultInstructions = s.instructions,
             profileInstructions = profileText,
         )
@@ -2488,21 +2498,38 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         scheduleSave(updated)
     }
 
+    /** The chapter's source language; a blank field would follow Settings (1.193). */
+    fun setProjectSourceLanguage(language: String) {
+        val project = _state.value.project ?: return
+        if (isReadOnly(project.id) || project.sourceLanguage == language) return
+        val updated = project.copy(sourceLanguage = language)
+        _state.value = _state.value.copy(project = updated)
+        scheduleSave(updated)
+    }
+
     /** The guidance this project's translation carries (settings hold the default). */
     fun setProjectInstructions(text: String) {
         val project = _state.value.project ?: return
         if (isReadOnly(project.id)) return
+        // A profile deleted from the folder takes the chapter's reference with
+        // it: the text stays with the chapter instead of being written into a
+        // name that no longer exists (1.193).
+        val profile = project.run.instructionsProfile
+        val known = profile.isNotBlank() &&
+            synchronized(profileTexts) { profileTexts.containsKey(profile) }
         val updated = project.copy(
             instructions = text,
-            run = project.run.copy(instructionsChosen = true),
+            run = project.run.copy(
+                instructionsChosen = true,
+                instructionsProfile = if (known) profile else "",
+            ),
         )
         if (updated == project) return
         _state.value = _state.value.copy(project = updated)
         scheduleSave(updated)
         // A project whose guidance lives in a profile of its own keeps that file
         // in step: the sheet is where that profile is edited (1.189).
-        val profile = project.run.instructionsProfile
-        if (profile.isNotBlank()) {
+        if (known) {
             synchronized(profileTexts) { profileTexts[profile] = text }
             viewModelScope.launch(Dispatchers.IO) { projects.writeInstructions(profile, text) }
         }
@@ -3450,17 +3477,28 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // and say what was skipped.
         var note: String? = null
         // One translator for the app: a chapter does not pick its own (1.192),
-        // so the key that is checked here is the key the run will use.
+        // so the key and the model checked here are the ones the run will use.
         val provider = _settings.value.provider
         // A custom OpenAI-compatible server (Ollama, LM Studio) usually needs
         // no key at all, so only the hosted services are refused.
-        if (Stage.TRANSLATION in stages && !Providers.isCustom(provider) && settings.key(provider).isBlank()) {
+        val lacking = when {
+            !Providers.isCustom(provider) && settings.key(provider).isBlank() ->
+                "No usable ${providerLabel(provider)} API key"
+            // A preset falls back to its own default model, so a blank model
+            // here is a custom or local endpoint with none chosen, and the
+            // request would be refused on every page (1.193).
+            settings.model(provider).isBlank() ->
+                "No translator model is selected for ${providerLabel(provider)}"
+            else -> null
+        }
+        if (Stage.TRANSLATION in stages && lacking != null) {
             stages = stages - Stage.TRANSLATION
-            note = "No usable ${providerLabel(provider)} API key; translation is skipped."
+            note = "$lacking; translation is skipped."
         }
         if (stages.isEmpty()) {
             _state.value = _state.value.copy(
-                error = "No usable ${providerLabel(provider)} API key, so there is nothing to run. Add one in Settings → Provider.",
+                error = "${lacking ?: "Translation is not ready"}, so there is nothing to run. " +
+                    "Fix it in Settings → Provider.",
             )
             return
         }
@@ -3537,20 +3575,28 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return null
         }
         // One translator for the app: a chapter does not pick its own (1.192),
-        // so the key that is checked here is the key the run will use.
+        // so the key and the model checked here are the ones the run will use.
         val provider = _settings.value.provider
         var stages = requested
-        if (Stage.TRANSLATION in stages && !Providers.isCustom(provider) && settings.key(provider).isBlank()) {
+        // A preset falls back to its own default model, so a blank model here is
+        // a custom or local endpoint with none chosen, and every page would be
+        // refused (1.193).
+        val lacking = when {
+            !Providers.isCustom(provider) && settings.key(provider).isBlank() ->
+                "No usable ${providerLabel(provider)} API key"
+            settings.model(provider).isBlank() ->
+                "No translator model is selected for ${providerLabel(provider)}"
+            else -> null
+        }
+        if (Stage.TRANSLATION in stages && lacking != null) {
             stages = stages - Stage.TRANSLATION
             if (stages.isEmpty()) {
                 _state.value = _state.value.copy(
-                    error = "No usable ${providerLabel(provider)} API key, so there is nothing to run. Add one in Settings → Provider.",
+                    error = "$lacking, so there is nothing to run. Fix it in Settings → Provider.",
                 )
                 return null
             }
-            _state.value = _state.value.copy(
-                message = "No usable ${providerLabel(provider)} API key; translation is skipped.",
-            )
+            _state.value = _state.value.copy(message = "$lacking; translation is skipped.")
         }
         return stages
     }
