@@ -839,9 +839,10 @@ the current one and its folder (`data/LogFiles.kt`).
   step and the repeat is predictable from the first touch. **The rotate
   buttons are part of the same
   group** (1.174, tightened in 1.175): `RotateLeft`/`RotateRight` turn every
-  selected box 15° a tap (`vm.rotateSelection`, `ROTATE_STEP`, one undo entry
-  each, the angle wrapping through `Rotation.normalize`) and stay tap-only - they
-  pass no repeat. They take an 8 dp
+  selected box 5° a step (`vm.rotateSelection`, `ROTATE_STEP`, the angle
+  wrapping through `Rotation.normalize`) and take the identical pressed gesture -
+  `vm.rotateSelectionHeld` for the repeats, one undo per press (1.202). They
+  take an 8 dp
   spacer like the arrows do and sit in the centred group with them, so the six
   buttons are evenly spaced and the outer two never reach the eye at the left
   or the borders button at the right. An earlier pass parked them in

@@ -613,6 +613,7 @@ fun EditorScreen(
                         onNudge = vm::nudgeSelection,
                         onNudgeHeld = vm::nudgeSelectionHeld,
                         onRotate = vm::rotateSelection,
+                        onRotateHeld = vm::rotateSelectionHeld,
                         hidden = state.hideAllLayers,
                         onToggleHidden = vm::toggleHideAllLayers,
                         opacityOpen = cleanupRowOpen,

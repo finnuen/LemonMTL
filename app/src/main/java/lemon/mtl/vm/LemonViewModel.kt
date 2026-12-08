@@ -2895,20 +2895,28 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * wraps at a full turn (`Rotation.normalize`), and the box keeps its frame:
      * only the angle changes, exactly like the grip.
      */
-    fun rotateSelection(delta: Float) {
+    fun rotateSelection(delta: Float) = rotate(delta, record = true)
+
+    /**
+     * One more step of a pressed rotate arrow (1.202): the press is one undo
+     * entry, so the first step records and these do not, and the debounced save
+     * writes the last angle.
+     */
+    fun rotateSelectionHeld(delta: Float) = rotate(delta, record = false)
+
+    private fun rotate(delta: Float, record: Boolean) {
         val project = _state.value.project ?: return
         val page = _state.value.page ?: return
         val ids = _state.value.selectedTexts
         if (ids.isEmpty()) return
         if (blockReadOnly(project.id)) return
         if (delta == 0f) return
-        mutatePage(page.id) { current ->
+        mutateActivePage(live = !record) { current ->
             ids.fold(current) { turned, id ->
                 val layer = turned.text.firstOrNull { it.id == id } ?: return@fold turned
                 LayerEdits.rotate(turned, id, layer.angle + delta)
             }
         }
-        saveNow()
     }
 
     /**
