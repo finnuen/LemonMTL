@@ -625,6 +625,12 @@ the current one and its folder (`data/LogFiles.kt`).
   sheet's Output section share `ui/settings/InstructionsEditor.kt` and
   `InstructionProfilesDialog.kt`, so the two cannot drift - the sheet's copy
   had been a single-line field, which hid everything past the first line.
+  **The two are not the same switch** (1.189): in Settings the profile is the app
+  default (`selectInstructionProfile`), while in a chapter's sheet it is that
+  project's own (`selectProjectInstructionProfile`, which takes the profile's
+  text and records it in `RunChoices.instructionsProfile`). A project that owns a
+  profile - an imported chapter - therefore shows its own name on the button and
+  keeps it when Settings changes.
   **The list is read when the window opens** (1.78): the names load with the
   instructions at startup, so a dialog opened in the first moments of a cold
   start could show nothing until a profile was created, which refreshed it.
@@ -741,6 +747,19 @@ the current one and its folder (`data/LogFiles.kt`).
   reach a custom endpoint as `"model": ""` and fail every page. Settings →
   Pipeline's *Download* counts Settings' own pickers (`settingsFiles()`), not the
   chapter that happens to be open behind the sheet.
+  **An imported chapter's guidance is a profile of its own** (1.189): the
+  archive's scene carries the text, and the import files it as
+  `Instructions/<project name>.txt` (a taken name becomes " (2)"), records it in
+  `RunChoices.instructionsProfile`, and leaves the user's own profiles untouched
+  - the text used to ride in the scene as an invisible override while the sheet
+  still named Settings' profile. `Project.effectiveRun` takes the profile's text
+  through `profileInstructions`, resolved from the view model's `profileTexts`
+  (every profile read when the folder is), so the file is what runs and the
+  scene's copy is a cache; editing the text in the sheet writes the file too.
+  **The sheet's profile switch belongs to the project**
+  (`selectProjectInstructionProfile`): the chapter takes that profile's text and
+  records it, where Settings → Translation keeps `selectInstructionProfile` for
+  the app default. A switch made for one chapter must not change another's.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap
@@ -815,14 +834,18 @@ the current one and its folder (`data/LogFiles.kt`).
   references are extracted. An image ZIP/CBZ still imports as pages. Never
   unroll every entry as a page — masks and cleanup would become pages.
   **The writer adds two notes beside the scene** (1.188): the guidance the
-  project runs with as `<profile>.txt` (or `project.txt` when the project wrote
-  its own), and `export.txt` naming the project, the languages and where the
-  guidance came from. The scene itself only holds guidance a project pinned, so
-  a project following Settings would otherwise leave the text behind. The
-  importer skips them on purpose (`isSceneFolder` plus the scene's `wanted`
-  list), so they are a record for whoever opens the zip, not a second source:
-  a re-imported project still takes its guidance from `project.json` and, when
-  that pins nothing, from the importing install's Settings.
+  project runs with as `<profile>.txt` (the project's own profile when it has
+  one, `project.txt` when it pinned text without a profile, otherwise the active
+  profile's name), and `export.txt` naming the project, the languages and where
+  the guidance came from. The scene itself only holds guidance a project pinned,
+  so a project following Settings would otherwise leave the text behind.
+  **The importer files the guidance as a profile** (1.189): the scene's pinned
+  text becomes `Instructions/<project name>.txt` and `run.instructionsProfile`
+  points at it, so the chapter keeps its guidance without touching a profile the
+  user already has - that is what an invisible override used to do while the
+  sheet still named Settings' profile. The two notes themselves are skipped
+  (`isSceneFolder` plus the scene's `wanted` list): the scene is what is read, so
+  a hand-edited `export.txt` cannot change an import.
   The project list's **Import** button goes through `vm.importProject`; a
   non-project ZIP or a plain image becomes a new project named after the file,
   and a file nothing can be read from is removed again. The scene is untrusted:

@@ -72,6 +72,28 @@ class RunChoicesTest {
     }
 
     @Test
+    fun `a profile of its own beats the stored text`() {
+        // An imported chapter's guidance lives in a profile (1.189); the file's
+        // text is what runs, and the scene's copy is only a cache.
+        val imported = project(
+            run = RunChoices(instructionsChosen = true, instructionsProfile = "chapter 1"),
+            instructions = "stale copy",
+        )
+        val run = imported.effectiveRun(
+            defaultStages = defaults,
+            defaultDetectorModel = "yolo12n",
+            defaultOcrModel = "charspot-nano",
+            defaultInpaintModel = "hayai-nano",
+            defaultMaskModel = "",
+            defaultProvider = "gemini",
+            defaultModel = "gemini-flash",
+            defaultInstructions = "global guidance",
+            profileInstructions = "from the profile",
+        )
+        assertEquals("from the profile", run.instructions)
+    }
+
+    @Test
     fun `another translator keeps its own model`() {
         val run = resolve(project(run = RunChoices(provider = "deepseek", model = "")))
         assertEquals("deepseek", run.provider)

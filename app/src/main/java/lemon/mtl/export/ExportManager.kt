@@ -249,7 +249,15 @@ class ExportManager(
         val own = project.run.instructionsChosen
         val guidance = if (own) project.instructions else settings.instructions
         val profile = settings.instructionProfile.ifBlank { "Default" }
-        val base = if (own) "project" else safeName(profile)
+        // A project that owns a profile (an imported chapter, 1.189) files its
+        // guidance under that name; one that pinned text without a profile, or
+        // that follows Settings, is named for what it is.
+        val ownProfile = project.run.instructionsProfile
+        val base = when {
+            ownProfile.isNotBlank() -> safeName(ownProfile)
+            own -> "project"
+            else -> safeName(profile)
+        }
         val guidanceName = when {
             guidance.isBlank() -> null
             // A profile called "export" would collide with the notes file.
@@ -263,6 +271,7 @@ class ExportManager(
         }
         val instructions = when {
             guidanceName == null -> "none"
+            ownProfile.isNotBlank() -> "$ownProfile, see $guidanceName"
             own -> "this project's own, see $guidanceName"
             else -> "$profile, see $guidanceName"
         }

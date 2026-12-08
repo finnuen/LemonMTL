@@ -89,6 +89,10 @@ fun InferenceSheet(
     // The open project's own Processing choices, with Settings filling the
     // rest; the batch sheet has no project, so it reads the defaults (1.181).
     val run = state.project?.let { vm.effectiveRun(it) }
+    // The profile this chapter's guidance belongs to: its own when an import
+    // filed one (1.189), otherwise the one Settings has active.
+    val projectProfile = state.project?.run?.instructionsProfile
+        ?.takeIf { it.isNotBlank() } ?: settings.instructionProfile
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // A modal sheet measures its content with an unbounded height; cap it so
     // the column can scroll instead of pushing Run off the screen.
@@ -425,7 +429,7 @@ fun InferenceSheet(
                 // then a field that saves itself a second after typing stops.
                 // Here the text is the project's own (1.181).
                 InstructionsEditor(
-                    profile = settings.instructionProfile,
+                    profile = projectProfile,
                     instructions = shownInstructions,
                     onSave = { text -> saveInstructions(text) },
                     onOpenProfiles = {
@@ -446,8 +450,8 @@ fun InferenceSheet(
     if (showInstructionProfiles) {
         InstructionProfilesDialog(
             profiles = settings.instructionProfiles,
-            active = settings.instructionProfile,
-            onSelect = vm::selectInstructionProfile,
+            active = projectProfile,
+            onSelect = vm::selectProjectInstructionProfile,
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfile,
             onNew = vm::newInstructionProfile,

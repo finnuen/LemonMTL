@@ -291,6 +291,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * Every profile's text, keyed by name (1.189): a project can point at a
+     * profile of its own - an imported chapter's guidance lives in one - and the
+     * run needs that text without opening the file on the main thread. Filled
+     * whenever the folder is read; the files are a few hundred bytes each.
+     */
+    private val profileTexts = HashMap<String, String>()
+
+    /**
      * Reads the profiles folder and the active profile's text. Seeds a Default
      * profile from the stored preference when the folder is empty, and falls
      * back to the first profile when the saved one was deleted.
@@ -306,6 +314,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val active = saved.takeIf { it in profiles } ?: profiles.firstOrNull()
             ?: ProjectRepository.DEFAULT_INSTRUCTION_PROFILE
         if (active != saved) settings.instructionProfile = active
+        synchronized(profileTexts) {
+            profileTexts.clear()
+            for (profile in profiles) {
+                profileTexts[profile] = projects.readInstructions(profile) ?: ""
+            }
+        }
         return Instructions(active, projects.readInstructions(active) ?: "", profiles)
     }
 
@@ -531,8 +545,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         val archive = imports.importProject(uri)
                         if (archive != null) {
                             imported++
-                            known += archive
-                            added += archive
+                            val filed = fileImportedGuidance(archive)
+                            known += filed
+                            added += filed
                             continue
                         }
                         images += uri
@@ -611,6 +626,36 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             importing = false
         }
+    }
+
+    /**
+     * An imported project's guidance gets a profile of its own, named after the
+     * project (1.189).
+     *
+     * A project archive carries the guidance the chapter was translated with,
+     * and the scene pins it to the project. Filed here as
+     * `Instructions/<project name>.txt`, it is a profile like any other: the
+     * sheet names it, the folder holds an editable copy, and the user's own
+     * profiles are untouched. A name already in use becomes " (2)".
+     *
+     * Runs on the import's IO block; returns the project to show.
+     */
+    private fun fileImportedGuidance(project: Project): Project {
+        if (!project.run.instructionsChosen) return project
+        val text = project.instructions
+        if (text.isBlank()) return project
+        val name = projects.uniqueProfileName(project.name)
+        projects.writeInstructions(name, text)
+        synchronized(profileTexts) { profileTexts[name] = text }
+        val updated = project.copy(run = project.run.copy(instructionsProfile = name))
+        projects.save(updated)
+        val profiles = _settings.value.instructionProfiles
+        if (name !in profiles) {
+            _settings.value = _settings.value.copy(
+                instructionProfiles = (profiles + name).sortedBy { it.lowercase() },
+            )
+        }
+        return updated
     }
 
     private data class ProjectImport(
@@ -1530,7 +1575,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val profiles = withContext(Dispatchers.IO) {
                 projects.migrateInstructions()
-                projects.instructionProfiles()
+                projects.instructionProfiles().also { names ->
+                    // The texts come along: a project can point at a profile of
+                    // its own, and a file edited on the phone is picked up here
+                    // (1.189).
+                    synchronized(profileTexts) {
+                        profileTexts.clear()
+                        for (name in names) profileTexts[name] = projects.readInstructions(name) ?: ""
+                    }
+                }
             }
             if (profiles.isEmpty()) return@launch
             if (profiles != _settings.value.instructionProfiles) {
@@ -2381,6 +2434,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun effectiveRun(project: Project): EffectiveRun {
         val s = _settings.value
+        val profile = project.run.instructionsProfile
+        val profileText = if (profile.isBlank()) {
+            null
+        } else {
+            synchronized(profileTexts) { profileTexts[profile] }
+        }
         return project.effectiveRun(
             defaultStages = UiState().stages,
             defaultDetectorModel = s.detectorModel,
@@ -2390,6 +2449,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             defaultProvider = s.provider,
             defaultModel = s.geminiModel,
             defaultInstructions = s.instructions,
+            profileInstructions = profileText,
         )
     }
 
@@ -2420,6 +2480,32 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val updated = project.copy(
             instructions = text,
             run = project.run.copy(instructionsChosen = true),
+        )
+        if (updated == project) return
+        _state.value = _state.value.copy(project = updated)
+        scheduleSave(updated)
+        // A project whose guidance lives in a profile of its own keeps that file
+        // in step: the sheet is where that profile is edited (1.189).
+        val profile = project.run.instructionsProfile
+        if (profile.isNotBlank()) {
+            synchronized(profileTexts) { profileTexts[profile] = text }
+            viewModelScope.launch(Dispatchers.IO) { projects.writeInstructions(profile, text) }
+        }
+    }
+
+    /**
+     * The sheet's profile switch applies to the open project (1.189): the
+     * chapter takes that profile's text and records which profile it came from,
+     * so the switch is a choice about this chapter rather than about the app.
+     * Settings keeps its own switch, [selectInstructionProfile].
+     */
+    fun selectProjectInstructionProfile(name: String) {
+        val project = _state.value.project ?: return
+        if (isReadOnly(project.id)) return
+        val text = synchronized(profileTexts) { profileTexts[name] } ?: return
+        val updated = project.copy(
+            instructions = text,
+            run = project.run.copy(instructionsChosen = true, instructionsProfile = name),
         )
         if (updated == project) return
         _state.value = _state.value.copy(project = updated)

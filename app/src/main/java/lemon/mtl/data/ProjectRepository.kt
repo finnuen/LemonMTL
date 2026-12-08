@@ -179,6 +179,20 @@ class ProjectRepository(private val context: Context) {
         runCatching { instructionFile(profile).delete() }
     }
 
+    /**
+     * A profile name free for the taking, starting from [base] (1.189): an
+     * imported project's guidance is filed under its own name, and a second
+     * import of a chapter with the same name gets " (2)".
+     */
+    fun uniqueProfileName(base: String): String {
+        val taken = instructionProfiles().mapTo(HashSet()) { it.lowercase() }
+        val clean = instructionFile(base).nameWithoutExtension
+        if (clean.lowercase() !in taken) return clean
+        var index = 2
+        while ("$clean ($index)".lowercase() in taken) index++
+        return "$clean ($index)"
+    }
+
     /** A profile's file; the name is cleaned so it cannot leave the folder. */
     private fun instructionFile(profile: String): File {
         val name = profile.trim()

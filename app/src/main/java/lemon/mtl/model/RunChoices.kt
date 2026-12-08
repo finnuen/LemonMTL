@@ -29,6 +29,13 @@ data class RunChoices(
     val model: String = "",
     /** True once the sheet wrote this project's [Project.instructions]. */
     val instructionsChosen: Boolean = false,
+    /**
+     * The profile this project's guidance lives in, when it has one of its own
+     * (1.189): an imported project's guidance is filed as
+     * `Instructions/<project name>.txt` so it is a profile like any other
+     * instead of an invisible override, and the sheet names it.
+     */
+    val instructionsProfile: String = "",
 ) {
     /** The stage ticks as this project will run them; null when never chosen. */
     fun chosenStages(): Set<Stage>? = if (stagesChosen) {
@@ -64,6 +71,10 @@ data class EffectiveRun(
  * [project]'s run settings, with [defaults] from Settings for anything the
  * project has not chosen. Pure, so the rule is testable and the view model and
  * the sheet share it.
+ *
+ * [profileInstructions] is the text of the profile the project's own guidance
+ * lives in, when it has one (an imported project, 1.189); the caller resolves
+ * the file, so this function stays pure.
  */
 fun Project.effectiveRun(
     defaultStages: Set<Stage>,
@@ -74,6 +85,7 @@ fun Project.effectiveRun(
     defaultProvider: String,
     defaultModel: String,
     defaultInstructions: String,
+    profileInstructions: String? = null,
 ): EffectiveRun {
     val choices = run
     val provider = choices.provider.ifBlank { defaultProvider }
@@ -92,6 +104,7 @@ fun Project.effectiveRun(
             choices.model
         },
         targetLanguage = targetLanguage.ifBlank { "English" },
-        instructions = if (choices.instructionsChosen) instructions else defaultInstructions,
+        instructions = profileInstructions
+            ?: if (choices.instructionsChosen) instructions else defaultInstructions,
     )
 }
