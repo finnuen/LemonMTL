@@ -43,8 +43,10 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import lemon.mtl.ai.ModelChoice
 import lemon.mtl.ai.StageModels
+import lemon.mtl.model.GuidanceSource
 import lemon.mtl.model.Languages
 import lemon.mtl.model.ModelLibrary
+import lemon.mtl.model.RunChoices
 import lemon.mtl.ai.Providers
 import lemon.mtl.domain.RunScope
 import lemon.mtl.model.Scope
@@ -89,12 +91,18 @@ fun InferenceSheet(
     // The open project's own Processing choices, with Settings filling the
     // rest; the batch sheet has no project, so it reads the defaults (1.181).
     val run = state.project?.let { vm.effectiveRun(it) }
-    // The profile this chapter's guidance belongs to: its own when an import
-    // filed one (1.189) and the file is still there, otherwise the one Settings
-    // has active. A deleted profile therefore stops being named (1.193).
-    val projectProfile = state.project?.run?.instructionsProfile
-        ?.takeIf { it.isNotBlank() && it in settings.instructionProfiles }
-        ?: settings.instructionProfile
+    // The profile the guidance belongs to, derived from the same rule the run
+    // uses (1.194): the chapter's own profile, "This project" for text no
+    // profile holds, or Settings' active one. A deleted profile therefore
+    // cannot leave the label naming one source and the field showing another.
+    val choices = state.project?.run ?: RunChoices.EMPTY
+    val profileKnown = choices.instructionsProfile.isNotBlank() &&
+        choices.instructionsProfile in settings.instructionProfiles
+    val projectProfile = when (choices.guidanceSource(profileKnown)) {
+        GuidanceSource.PROFILE -> choices.instructionsProfile
+        GuidanceSource.OWN -> "This project"
+        GuidanceSource.SETTINGS -> settings.instructionProfile
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // A modal sheet measures its content with an unbounded height; cap it so
     // the column can scroll instead of pushing Run off the screen.
@@ -172,8 +180,9 @@ fun InferenceSheet(
     val shownInstructions = run?.instructions ?: settings.instructions
     // The editor keeps its own draft; this mirror exists only so a Run can save
     // it first. It is read in the click handlers, never during composition, so a
-    // keystroke does not recompose the sheet.
-    val instructionsDraft = remember(settings.instructionProfile, state.project?.id) {
+    // keystroke does not recompose the sheet. Keyed on the guidance source, so a
+    // deleted profile or a new one reseeds it (1.194).
+    val instructionsDraft = remember(projectProfile, state.project?.id) {
         mutableStateOf(shownInstructions)
     }
     fun saveInstructions(text: String) {
@@ -426,7 +435,7 @@ fun InferenceSheet(
                 Spacer(Modifier.height(5.dp))
                 // The same editor as Settings → Translation: profile button,
                 // then a field that saves itself a second after typing stops.
-                // Here the text is the project's own (1.181).
+                // The text and the label come from the same rule (1.194).
                 InstructionsEditor(
                     profile = projectProfile,
                     instructions = shownInstructions,
@@ -453,7 +462,13 @@ fun InferenceSheet(
             onSelect = vm::selectProjectInstructionProfile,
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfiles,
-            onNew = vm::newInstructionProfile,
+            // The sheet's switch is the chapter's, so a new profile belongs to
+            // it and Settings' active profile stays as it was (1.194).
+            onNew = if (state.project != null) {
+                vm::newProjectInstructionProfile
+            } else {
+                vm::newInstructionProfile
+            },
             onDismiss = { showInstructionProfiles = false },
         )
     }

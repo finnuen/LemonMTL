@@ -226,7 +226,7 @@ internal fun InstructionProfilesDialog(
         DeleteSelectedDialog(
             title = "Delete ${pluralize(names.size, "profile", "profiles")}?",
             note = "Their guidance files are removed for good, and Undo does not bring them back. " +
-                "A project that used one keeps the text it already had.",
+                "A project that used one falls back to the profile that takes its place.",
             items = names,
             confirmLabel = "Delete profiles",
             onConfirm = {

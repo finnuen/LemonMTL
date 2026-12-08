@@ -621,6 +621,12 @@ the current one and its folder (`data/LogFiles.kt`).
   later by the sheet's dispose. **The window holds `[+ New profile]`** (switch,
   rename, delete; the last profile cannot be deleted), and creating one saves
   the field into the old profile first.
+  **`[+ New profile]` belongs to the window it was opened from** (1.194): in
+  Settings it starts the next profile for the app default, while in a chapter's
+  sheet `newProjectInstructionProfile` files any text the chapter holds only in
+  its scene as a profile of its own and then points the chapter at the new blank
+  one - Settings' active profile is left alone, because the sheet's switch is the
+  chapter's.
   **The same editor is in two places**: Settings → Translation and the run
   sheet's Output section share `ui/settings/InstructionsEditor.kt` and
   `InstructionProfilesDialog.kt`, so the two cannot drift - the sheet's copy
@@ -631,6 +637,14 @@ the current one and its folder (`data/LogFiles.kt`).
   text and records it in `RunChoices.instructionsProfile`). A project that owns a
   profile - an imported chapter - therefore shows its own name on the button and
   keeps it when Settings changes.
+  **One rule decides the guidance and what the button says** (1.194):
+  `RunChoices.guidanceSource(profileKnown)` answers `PROFILE` (it names a file
+  that is there), `OWN` (text no profile holds - the button reads *This project*)
+  or `SETTINGS` (it chose nothing, or its profile is gone).
+  `Project.effectiveRun` resolves the text with it, `InferenceSheet` labels the
+  button with it, and `ExportManager.guidanceOf` reads the same files, so the
+  field, the button, the run and the exports cannot disagree. Do not compute the
+  label or the text anywhere else.
   **The list is read when the window opens** (1.78): the names load with the
   instructions at startup, so a dialog opened in the first moments of a cold
   start could show nothing until a profile was created, which refreshed it.
@@ -774,11 +788,15 @@ the current one and its folder (`data/LogFiles.kt`).
   (`selectProjectInstructionProfile`): the chapter takes that profile's text and
   records it, where Settings → Translation keeps `selectInstructionProfile` for
   the app default. A switch made for one chapter must not change another's.
-  **A deleted profile stops being named** (1.193): deleting one the open chapter
-  pointed at clears its `instructionsProfile` (its text stays in the scene), the
-  sheet falls back to Settings' profile for any project whose reference is not in
-  the folder, and `setProjectInstructions` refuses to recreate a missing file -
-  it drops the reference instead.
+  **A profile that is gone is not named and not used** (1.194): deleting one the
+  chapter points at clears the reference *and* the pin, so the chapter follows
+  the profile that took its place - label and text together - and a chapter
+  closed at the time reads the same through `guidanceSource`. The button and the
+  field are derived from that one rule (`GuidanceSource`), so the button cannot
+  name Settings' profile while the field holds the chapter's own text;
+  `setProjectInstructions` refuses to recreate a missing file and ignores a save
+  that changes nothing, which is why opening and closing the sheet no longer
+  pins the chapter to a copy of Settings' guidance.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap
@@ -856,8 +874,10 @@ the current one and its folder (`data/LogFiles.kt`).
   project runs with as `<profile>.txt` (the project's own profile when it has
   one, `project.txt` when it pinned text without a profile, otherwise the active
   profile's name), and `export.txt` naming the project, the languages and where
-  the guidance came from. The scene itself only holds guidance a project pinned,
-  so a project following Settings would otherwise leave the text behind.
+  the guidance came from. `ExportManager.guidanceOf` resolves all three with
+  `guidanceSource`, so a chapter whose profile was deleted writes the fallback
+  it now runs with. The scene itself only holds guidance a project pinned, so a
+  project following Settings would otherwise leave the text behind.
   **The importer files the guidance as a profile** (1.189): the scene's pinned
   text becomes `Instructions/<project name>.txt` and `run.instructionsProfile`
   points at it, so the chapter keeps its guidance without touching a profile the

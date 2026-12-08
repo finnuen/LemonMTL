@@ -68,6 +68,7 @@ import lemon.mtl.model.EffectiveRun
 import lemon.mtl.model.FontCatalog
 import lemon.mtl.model.FontLibrary
 import lemon.mtl.model.Fonts
+import lemon.mtl.model.GuidanceSource
 import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.LocalFont
 import lemon.mtl.model.Page
@@ -1789,20 +1790,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 if (settings.instructionProfile in names) {
                     settings.instructionProfile = kept.first()
                 }
-                // A project that pointed at one of these keeps the text it had
-                // (the scene carries a copy), so nothing is lost but the file.
                 loadInstructions()
             }
             if (loaded == null) {
                 _state.value = _state.value.copy(error = "Keep at least one instructions profile.")
             } else {
                 applyInstructions(loaded)
-                // The open chapter may point at one of the deleted files: it
-                // keeps its text and loses the reference, so the sheet stops
-                // naming a profile that is gone (1.193).
+                // The open chapter may point at one of the deleted files. It has
+                // nothing of its own left to keep, so it follows the profile that
+                // took their place - label and text together (1.194).
                 val open = _state.value.project
                 if (open != null && open.run.instructionsProfile in names) {
-                    val updated = open.copy(run = open.run.copy(instructionsProfile = ""))
+                    val updated = open.copy(
+                        run = open.run.copy(instructionsProfile = "", instructionsChosen = false),
+                    )
                     _state.value = _state.value.copy(project = updated)
                     scheduleSave(updated)
                 }
@@ -2511,12 +2512,26 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun setProjectInstructions(text: String) {
         val project = _state.value.project ?: return
         if (isReadOnly(project.id)) return
-        // A profile deleted from the folder takes the chapter's reference with
-        // it: the text stays with the chapter instead of being written into a
-        // name that no longer exists (1.193).
         val profile = project.run.instructionsProfile
         val known = profile.isNotBlank() &&
             synchronized(profileTexts) { profileTexts.containsKey(profile) }
+        val source = project.run.guidanceSource(profileKnown = known)
+        // The editor saves the text it was showing when it closes, so a plain
+        // visit to the sheet arrives here too. When the chapter already follows
+        // Settings, that save must change nothing: pinning a copy of the
+        // profile's text is what made the sheet keep one chapter's guidance
+        // under another profile's name (1.194).
+        if (source == GuidanceSource.SETTINGS && text == _settings.value.instructions) {
+            if (profile.isBlank()) return
+            // The chapter pointed at a profile that is gone: it adopts the
+            // fallback instead of keeping a copy of a file the user deleted.
+            val updated = project.copy(
+                run = project.run.copy(instructionsProfile = "", instructionsChosen = false),
+            )
+            _state.value = _state.value.copy(project = updated)
+            scheduleSave(updated)
+            return
+        }
         val updated = project.copy(
             instructions = text,
             run = project.run.copy(
@@ -2552,6 +2567,63 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (updated == project) return
         _state.value = _state.value.copy(project = updated)
         scheduleSave(updated)
+    }
+
+    /**
+     * "+ New profile" inside the sheet (1.194): a blank profile the open chapter
+     * adopts at once. Same gesture as in Settings, but it leaves Settings' own
+     * active profile alone, because the sheet's switch is the chapter's.
+     *
+     * Guidance the chapter typed itself and no profile holds is filed first,
+     * the way an imported chapter's is (1.189), so adopting a blank profile
+     * cannot throw it away.
+     */
+    fun newProjectInstructionProfile() {
+        val project = _state.value.project
+        if (project == null) {
+            newInstructionProfile()
+            return
+        }
+        if (isReadOnly(project.id)) return
+        viewModelScope.launch {
+            val created = withContext(Dispatchers.IO) {
+                // Only text that lives nowhere but the scene needs a file; a
+                // chapter already on a profile keeps it (and the file stays).
+                val ref = project.run.instructionsProfile
+                val known = ref.isNotBlank() &&
+                    synchronized(profileTexts) { profileTexts.containsKey(ref) }
+                val filed = if (project.run.guidanceSource(profileKnown = known) == GuidanceSource.OWN) {
+                    fileImportedGuidance(project)
+                } else {
+                    project
+                }
+                val taken = projects.instructionProfiles().toSet()
+                var index = taken.size + 1
+                var name = "Profile $index"
+                while (name in taken) {
+                    index++
+                    name = "Profile $index"
+                }
+                projects.writeInstructions(name, "")
+                synchronized(profileTexts) { profileTexts[name] = "" }
+                val updated = filed.copy(
+                    instructions = "",
+                    run = filed.run.copy(instructionsChosen = true, instructionsProfile = name),
+                )
+                projects.save(updated)
+                name to updated
+            }
+            val (name, updated) = created
+            val profiles = _settings.value.instructionProfiles
+            if (name !in profiles) {
+                _settings.value = _settings.value.copy(
+                    instructionProfiles = (profiles + name).sortedBy { it.lowercase() },
+                )
+            }
+            if (_state.value.project?.id == updated.id) {
+                _state.value = _state.value.copy(project = updated)
+            }
+        }
     }
 
     fun toggleStage(stage: Stage) {

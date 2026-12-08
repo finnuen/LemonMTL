@@ -41,10 +41,45 @@ data class RunChoices(
         null
     }
 
+    /**
+     * Where this project's guidance comes from (1.194), given whether the
+     * profile it names still exists.
+     *
+     * A profile that resolves is the truth, even when the scene carries a copy
+     * of its text. A reference nobody can resolve means the file was deleted,
+     * and the chapter follows Settings again rather than keeping a copy of
+     * guidance the user removed - which is also what its label says. Text the
+     * user typed and no profile holds is the chapter's own.
+     */
+    fun guidanceSource(profileKnown: Boolean): GuidanceSource = when {
+        profileKnown -> GuidanceSource.PROFILE
+        instructionsProfile.isNotBlank() -> GuidanceSource.SETTINGS
+        instructionsChosen -> GuidanceSource.OWN
+        else -> GuidanceSource.SETTINGS
+    }
+
     companion object {
         /** The default every fresh project carries. */
         val EMPTY = RunChoices()
     }
+}
+
+/**
+ * Where a project's translation guidance comes from (1.194).
+ *
+ * The label in the sheet and the text the run sends are both derived from this,
+ * so a deleted profile cannot leave the sheet naming one profile while the run
+ * uses another.
+ */
+enum class GuidanceSource {
+    /** The profile named by [RunChoices.instructionsProfile]. */
+    PROFILE,
+
+    /** Text the user typed into the sheet; no profile holds it. */
+    OWN,
+
+    /** Settings' active profile: the project has no guidance of its own. */
+    SETTINGS,
 }
 
 /**
@@ -64,6 +99,8 @@ data class EffectiveRun(
     val sourceLanguage: String,
     val targetLanguage: String,
     val instructions: String,
+    /** Which of the three guidance rules produced [instructions] (1.194). */
+    val guidanceSource: GuidanceSource,
 )
 
 /**
@@ -75,8 +112,10 @@ data class EffectiveRun(
  * is blank (1.193); the target is always the chapter's, seeded at create.
  *
  * [profileInstructions] is the text of the profile the project's own guidance
- * lives in, when it has one (an imported project, 1.189); the caller resolves
- * the file, so this function stays pure.
+ * lives in, when it has one and the file is still there (1.189); the caller
+ * resolves the file, so this function stays pure. A null here for a project
+ * that names a profile means the profile is gone: the chapter follows Settings
+ * (1.194) instead of using the copy its scene kept.
  */
 fun Project.effectiveRun(
     defaultStages: Set<Stage>,
@@ -89,6 +128,7 @@ fun Project.effectiveRun(
     profileInstructions: String? = null,
 ): EffectiveRun {
     val choices = run
+    val source = choices.guidanceSource(profileKnown = profileInstructions != null)
     return EffectiveRun(
         stages = choices.chosenStages() ?: defaultStages,
         detectorModel = choices.detectorModel.ifBlank { defaultDetectorModel },
@@ -97,7 +137,11 @@ fun Project.effectiveRun(
         maskModel = choices.maskModel.ifBlank { defaultMaskModel },
         sourceLanguage = sourceLanguage.ifBlank { defaultSourceLanguage },
         targetLanguage = targetLanguage.ifBlank { "English" },
-        instructions = profileInstructions
-            ?: if (choices.instructionsChosen) instructions else defaultInstructions,
+        instructions = when (source) {
+            GuidanceSource.PROFILE -> profileInstructions ?: ""
+            GuidanceSource.OWN -> instructions
+            GuidanceSource.SETTINGS -> defaultInstructions
+        },
+        guidanceSource = source,
     )
 }

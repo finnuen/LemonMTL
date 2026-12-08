@@ -16,6 +16,7 @@ import lemon.mtl.data.moveIntoPlace
 import lemon.mtl.domain.HistoryEntry
 import lemon.mtl.domain.HistorySnapshot
 import lemon.mtl.data.SettingsRepository
+import lemon.mtl.model.GuidanceSource
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
 import lemon.mtl.render.PageRenderer
@@ -101,13 +102,8 @@ class ExportManager(
                     // A BOM keeps spreadsheets from guessing a legacy encoding;
                     // the importer strips it.
                     output.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
-                    // The guidance the project itself translates with: its own
-                    // when it wrote one, Settings' otherwise (1.181).
-                    val guidance = if (project.run.instructionsChosen) {
-                        project.instructions
-                    } else {
-                        settings.instructions
-                    }
+                    // The guidance the project actually translates with (1.194).
+                    val guidance = guidanceOf(project).text
                     val named = project.copy(sourceLanguage = sourceOf(project))
                     output.write(TranslationCsv.write(named, pages, guidance).toByteArray(Charsets.UTF_8))
                 }
@@ -194,6 +190,31 @@ class ExportManager(
     private fun sourceOf(project: Project): String =
         project.sourceLanguage.ifBlank { settings.sourceLanguage }
 
+    /**
+     * The guidance a project translates with, resolved by the same rule the
+     * sheet shows and the pipeline runs (1.194): its own profile while the file
+     * is there, the text it typed itself, or Settings' active profile. A
+     * deleted profile therefore cannot leave an export quoting guidance the
+     * chapter no longer runs with.
+     */
+    private data class Guidance(
+        val text: String,
+        /** The profile's name when one holds it. */
+        val profile: String?,
+        val source: GuidanceSource,
+    )
+
+    private fun guidanceOf(project: Project): Guidance {
+        val ref = project.run.instructionsProfile
+        val fileText = if (ref.isBlank()) null else projects.readInstructions(ref)
+        return when (project.run.guidanceSource(profileKnown = fileText != null)) {
+            GuidanceSource.PROFILE -> Guidance(fileText.orEmpty(), ref, GuidanceSource.PROFILE)
+            GuidanceSource.OWN -> Guidance(project.instructions, null, GuidanceSource.OWN)
+            GuidanceSource.SETTINGS ->
+                Guidance(settings.instructions, null, GuidanceSource.SETTINGS)
+        }
+    }
+
     private fun writeProjectArchive(
         project: Project,
         pages: List<Page>,
@@ -254,34 +275,33 @@ class ExportManager(
         pageCount: Int,
         written: MutableSet<String>,
     ) {
-        val own = project.run.instructionsChosen
-        val guidance = if (own) project.instructions else settings.instructions
-        val profile = settings.instructionProfile.ifBlank { "Default" }
-        // A project that owns a profile (an imported chapter, 1.189) files its
-        // guidance under that name; one that pinned text without a profile, or
-        // that follows Settings, is named for what it is.
-        val ownProfile = project.run.instructionsProfile
-        val base = when {
-            ownProfile.isNotBlank() -> safeName(ownProfile)
-            own -> "project"
-            else -> safeName(profile)
+        val guidance = guidanceOf(project)
+        val settingsProfile = settings.instructionProfile.ifBlank { "Default" }
+        // A project whose guidance lives in a profile (an imported chapter,
+        // 1.189) files it under that name; one holding its own text is named for
+        // what it is, and one following Settings for the profile it follows.
+        val base = when (guidance.source) {
+            GuidanceSource.PROFILE -> safeName(guidance.profile.orEmpty())
+            GuidanceSource.OWN -> "project"
+            GuidanceSource.SETTINGS -> safeName(settingsProfile)
         }
         val guidanceName = when {
-            guidance.isBlank() -> null
+            guidance.text.isBlank() -> null
             // A profile called "export" would collide with the notes file.
             "$base.txt" == NOTES_ENTRY -> "$base-instructions.txt"
             else -> "$base.txt"
         }
         if (guidanceName != null && written.add(guidanceName)) {
             zip.putNextEntry(ZipEntry(guidanceName))
-            zip.write(guidance.toByteArray(Charsets.UTF_8))
+            zip.write(guidance.text.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
         }
         val instructions = when {
             guidanceName == null -> "none"
-            ownProfile.isNotBlank() -> "$ownProfile, see $guidanceName"
-            own -> "this project's own, see $guidanceName"
-            else -> "$profile, see $guidanceName"
+            guidance.source == GuidanceSource.PROFILE ->
+                "${guidance.profile}, see $guidanceName"
+            guidance.source == GuidanceSource.OWN -> "this project's own, see $guidanceName"
+            else -> "$settingsProfile, see $guidanceName"
         }
         val notes = buildString {
             appendLine("Project: ${project.name}")

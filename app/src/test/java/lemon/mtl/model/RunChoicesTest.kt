@@ -91,6 +91,32 @@ class RunChoicesTest {
             profileInstructions = "from the profile",
         )
         assertEquals("from the profile", run.instructions)
+        assertEquals(GuidanceSource.PROFILE, run.guidanceSource)
+    }
+
+    @Test
+    fun `a profile that is gone falls back to Settings`() {
+        // The file was deleted (or the reference outlived it): the chapter
+        // follows Settings again instead of running on the scene's copy of
+        // guidance the user removed (1.194).
+        val stale = project(
+            run = RunChoices(instructionsChosen = true, instructionsProfile = "chapter 1"),
+            instructions = "copy of a deleted profile",
+        )
+        val run = resolve(stale)
+        assertEquals("global guidance", run.instructions)
+        assertEquals(GuidanceSource.SETTINGS, run.guidanceSource)
+    }
+
+    @Test
+    fun `text no profile holds is the project's own`() {
+        val own = project(
+            run = RunChoices(instructionsChosen = true),
+            instructions = "keep the honorifics",
+        )
+        val run = resolve(own)
+        assertEquals("keep the honorifics", run.instructions)
+        assertEquals(GuidanceSource.OWN, run.guidanceSource)
     }
 
     @Test
