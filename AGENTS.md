@@ -813,8 +813,17 @@ the current one and its folder (`data/LogFiles.kt`).
 - **Project archive import.** A ZIP carrying `project.json` becomes a project:
   page order and layers come from the scene file, and only the files it
   references are extracted. An image ZIP/CBZ still imports as pages. Never
-  unroll every entry as a page — masks and cleanup would become pages. The
-  project list's **Import** button goes through `vm.importProject`; a
+  unroll every entry as a page — masks and cleanup would become pages.
+  **The writer adds two notes beside the scene** (1.188): the guidance the
+  project runs with as `<profile>.txt` (or `project.txt` when the project wrote
+  its own), and `export.txt` naming the project, the languages and where the
+  guidance came from. The scene itself only holds guidance a project pinned, so
+  a project following Settings would otherwise leave the text behind. The
+  importer skips them on purpose (`isSceneFolder` plus the scene's `wanted`
+  list), so they are a record for whoever opens the zip, not a second source:
+  a re-imported project still takes its guidance from `project.json` and, when
+  that pins nothing, from the importing install's Settings.
+  The project list's **Import** button goes through `vm.importProject`; a
   non-project ZIP or a plain image becomes a new project named after the file,
   and a file nothing can be read from is removed again. The scene is untrusted:
   every `imageFile`/`cleanupFile`/`maskFile` must be a bare name (no `/`, `\`,

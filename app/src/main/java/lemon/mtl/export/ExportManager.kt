@@ -201,6 +201,12 @@ class ExportManager(
             zip.closeEntry()
             written += "project.json"
 
+            // The guidance and the languages this project runs with, as files
+            // beside the scene (1.188): the scene only holds guidance a project
+            // wrote for itself, so a project that follows Settings would
+            // otherwise leave the text behind.
+            writeRunNotes(zip, project, pages.size, written)
+
             for (page in pages) {
                 val source = projects.pageFile(project.id, page)
                 // A project deleted or changed during a list export used to
@@ -219,6 +225,57 @@ class ExportManager(
             }
 
             if (!history.isEmpty) writeHistory(zip, project, history, written)
+        }
+    }
+
+    /**
+     * The guidance and the languages the exported project runs with, written
+     * beside the scene as plain text (1.188).
+     *
+     * The file is named after the instructions profile in force - `Default.txt`
+     * - unless the project wrote guidance of its own, which is `project.txt`
+     * then, because the profile's text is not what the project used. `export.txt`
+     * names the languages and says where the guidance came from. Both sit at the
+     * archive root: the importer takes only `pages/`, `cleanup/`, `masks/` and
+     * `history/`, so they are a record for whoever opens the zip, never a second
+     * source the app has to reconcile.
+     */
+    private fun writeRunNotes(
+        zip: ZipOutputStream,
+        project: Project,
+        pageCount: Int,
+        written: MutableSet<String>,
+    ) {
+        val own = project.run.instructionsChosen
+        val guidance = if (own) project.instructions else settings.instructions
+        val profile = settings.instructionProfile.ifBlank { "Default" }
+        val base = if (own) "project" else safeName(profile)
+        val guidanceName = when {
+            guidance.isBlank() -> null
+            // A profile called "export" would collide with the notes file.
+            "$base.txt" == NOTES_ENTRY -> "$base-instructions.txt"
+            else -> "$base.txt"
+        }
+        if (guidanceName != null && written.add(guidanceName)) {
+            zip.putNextEntry(ZipEntry(guidanceName))
+            zip.write(guidance.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        val instructions = when {
+            guidanceName == null -> "none"
+            own -> "this project's own, see $guidanceName"
+            else -> "$profile, see $guidanceName"
+        }
+        val notes = buildString {
+            appendLine("Project: ${project.name}")
+            appendLine("Languages: ${project.sourceLanguage} → ${project.targetLanguage}")
+            appendLine("Instructions: $instructions")
+            appendLine("Pages: $pageCount")
+        }
+        if (written.add(NOTES_ENTRY)) {
+            zip.putNextEntry(ZipEntry(NOTES_ENTRY))
+            zip.write(notes.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
         }
     }
 
@@ -456,6 +513,9 @@ class ExportManager(
 
     private companion object {
         const val EXPORTS = "Exports"
+
+        /** The project archive's note file: languages and where the guidance came from. */
+        const val NOTES_ENTRY = "export.txt"
 
         /** The folder a project folder keeps its undo history in. */
         const val HISTORY_FOLDER = HistoryStore.FOLDER
