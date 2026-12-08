@@ -32,6 +32,10 @@ object StrokePainter {
         val overlay = projects.cleanupBitmap(projectId, page)?.copy(Bitmap.Config.ARGB_8888, true)
             ?: Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(overlay)
+        // A stroke writes a new overlay from the old one. The areas a deleted
+        // box took with it are only hidden at draw time (1.206), so erase them
+        // from this copy or they would come back when the page points here.
+        CleanupOverlay.erase(canvas, page.cleanupCleared)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = if (erase) Color.TRANSPARENT else color.toInt()
             style = Paint.Style.FILL

@@ -41,4 +41,14 @@ class CleanupAreasTest {
         assertTrue(CleanupAreas.forLayers(listOf(layer("a")), setOf("a")).isEmpty())
         assertTrue(CleanupAreas.forLayers(listOf(layer("a")), emptySet()).isEmpty())
     }
+
+    @Test
+    fun `the stored rectangle grows by the fill's own pad`() {
+        val box = Box(10f, 20f, 30f, 40f)
+        assertEquals(
+            listOf(Box(10f - CleanupAreas.PAD, 20f - CleanupAreas.PAD, 30f + CleanupAreas.PAD, 40f + CleanupAreas.PAD)),
+            CleanupAreas.padded(listOf(box)),
+        )
+        assertEquals(listOf(Box(8f, 18f, 32f, 42f)), CleanupAreas.padded(listOf(box), pad = 2f))
+    }
 }

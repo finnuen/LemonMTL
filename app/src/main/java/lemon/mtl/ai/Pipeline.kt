@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import lemon.mtl.data.CleanupOverlay
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.data.SettingsRepository
 import lemon.mtl.model.Box
@@ -640,6 +641,7 @@ class Pipeline(
             // disk because undo may point at it; ProjectRepository.sweep()
             // removes what no page refers to any more.
             cleanupFile = null,
+            cleanupCleared = emptyList(),
             status = PageStatus.DETECTED,
         )
     }
@@ -1395,13 +1397,21 @@ class Pipeline(
             error("The filled page could not be written to ${file.name}.")
         }
         projects.invalidate(page)
-        return page.copy(cleanupFile = file.name, status = PageStatus.CLEANED)
+        return page.copy(
+            cleanupFile = file.name,
+            cleanupCleared = emptyList(),
+            status = PageStatus.CLEANED,
+        )
     }
 
     private fun compositeOverlay(projectId: String, page: Page, overlay: Bitmap): Page {
         val existing = projects.cleanupBitmap(projectId, page)?.copy(Bitmap.Config.ARGB_8888, true)
             ?: Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(existing)
+        // The old fill in a deleted box is hidden by rectangle, not gone from
+        // the file. The new overlay is written from this copy, so erase the
+        // rectangles here or the fill would return with the new list (1.206).
+        CleanupOverlay.erase(canvas, page.cleanupCleared)
         canvas.drawBitmap(overlay, 0f, 0f, Paint())
         overlay.recycle()
         val file = projects.newCleanupFile(projectId, page.id)
@@ -1417,7 +1427,11 @@ class Pipeline(
         // A fresh name makes the canvas reload the overlay immediately. The
         // overlay it replaced stays on disk because undo points at it; the
         // project sweep removes it once nothing refers to it.
-        return page.copy(cleanupFile = file.name, status = PageStatus.CLEANED)
+        return page.copy(
+            cleanupFile = file.name,
+            cleanupCleared = emptyList(),
+            status = PageStatus.CLEANED,
+        )
     }
 
     fun close() {

@@ -2159,14 +2159,21 @@ the current one and its folder (`data/LogFiles.kt`).
   into the scene by `StageMerge.layout` (which otherwise copies only box,
   autoFrame and typography). A tap on the RunBar trash is still a plain delete;
   a 500 ms hold calls `vm.deleteLayers(ids, withCleanup = true)`, which takes
-  `domain/CleanupAreas.forLayers`, rewrites the page overlay without those
-  rectangles (`ProjectRepository.clearCleanup`, plus `CLEANUP_ERASE_PAD` 6 px for
-  the fill's trim), and sets `page.cleanupFile` to the new file in the same undo
-  step. The overlay is page-sized, so a box owns areas, not a file; the old
-  overlay stays for undo and the sweep removes it later. A layer filled by the
-  remove brush has no boxes and is untouched; a scene from before 1.200 has none
-  until its next fill. The same field is the stored source frame the crop debt
-  asks for, if the mask trim is ever moved onto it.
+  `domain/CleanupAreas.forLayers`, grows every box by `CleanupAreas.PAD` (6 px,
+  the fill's own trim), and appends them to `Page.cleanupCleared` in the same
+  undo step. **The overlay image is never rewritten** (1.206): it is one
+  page-sized PNG, and clearing a rectangle used to decode and re-encode the
+  whole page (two 144 MB bitmaps on a 6000 x 6000 page, an OOM). `PageRenderer`
+  clips those rectangles out of the overlay it draws, which covers the canvas,
+  every image export and the `.khr` background, so the stored file stays as it
+  is and the delete is instant. A stroke or a box-scope fill writes a **new**
+  overlay from the old one (`StrokePainter`, `Pipeline.compositeOverlay`), so it
+  must call `data/CleanupOverlay.erase` on the copy and reset the list first;
+  a page-wide fill (`replaceOverlay`), detection and `removeCleanup` reset it
+  too. The list is part of the page, so undo restores the fill with the boxes.
+  A layer filled by the remove brush has no boxes and is untouched; a scene from
+  before 1.200 has none until its next fill. The same field is the stored source
+  frame the crop debt asks for, if the mask trim is ever moved onto it.
 - **A text box without an instance mask uses ink.** `TextMask.ink` (and
   `stampBoxInk` for balloon text inside `build`) picks the strokes inside a box:
   the local background is the box border, or for a detected box the ring just
@@ -2951,19 +2958,19 @@ composited over it, so two runs are a diff.
   mirror copies them, so a deleted chapter's id returns on a fresh install.
   A few bytes each, but `delete`/`forget`/`archive` should drop them.
 
-- **The cleanup delete is an area, not a mask** (1.200, recorded 1.205). Only
-  the 500 ms hold on the RunBar trash carries it; the layer menu, the Properties
-  row trash and the Properties batch trash are plain deletes. `ClearCleanup`
-  erases the fill-time boxes plus `CLEANUP_ERASE_PAD` (6 px) from the overlay, so
-  an overlapping or adjacent box's fill and any remove-brush stroke inside that
-  rectangle go too. A scene from before 1.200, a `.khr` import and a history
-  entry recorded before the fill have no `cleanupBoxes`, so the hold behaves
-  like a plain delete until the box is filled again. The stored mask is not
-  trimmed - its eye still shows the deleted box's cells, and the next fill drops
-  them through the box trim. The whole page overlay is decoded, cleared and
-  re-encoded: a 6000 x 6000 page pauses and peaks at two page-sized ARGB copies
-  (~288 MB), an OOM risk on a low-memory phone that costs the app, not the
-  scene (the delete hasn't run yet).
+- **The cleanup delete is an area, not a mask** (1.200, rewritten in 1.206).
+  Only the 500 ms hold on the RunBar trash carries it; the layer menu, the
+  Properties row trash and the Properties batch trash are plain deletes. The
+  hold appends the fill-time boxes plus `CleanupAreas.PAD` (6 px) to
+  `Page.cleanupCleared`, so an overlapping or adjacent box's fill and any
+  remove-brush stroke inside that rectangle are hidden too. A scene from before
+  1.200, a `.khr` import and a history entry recorded before the fill have no
+  `cleanupBoxes`, so the hold behaves like a plain delete until the box is
+  filled again. The stored mask is not trimmed - its eye still shows the deleted
+  box's cells, and the next fill drops them through the box trim. **The overlay
+  file is never rewritten**, so nothing is decoded or re-encoded and there is no
+  page-sized bitmap in play; the rectangles are scene data, which also means a
+  build older than 1.206 would draw that fill again if it opened the project.
 - **The paint tools hide every text layer from the canvas** (1.204). Brush,
   Eraser and Remove render the composite from `page.copy(text = emptyList())`
   (see *Four kinds of hiding*). The selection chrome stays over the empty frame,

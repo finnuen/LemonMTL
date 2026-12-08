@@ -3456,41 +3456,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Deletes text boxes. With [withCleanup] a box also takes the cleanup areas
-     * it was filled in with (1.200): the page overlay is rewritten without
-     * them, in the same undo step, so the artwork under the box comes back.
+     * it was filled in with (1.200): the areas are recorded on the page and the
+     * renderer stops drawing the fill there, in the same undo step, so the
+     * artwork under the box comes back. The overlay image itself is never
+     * touched (1.206) - rewriting a page-sized PNG was a decode and encode of
+     * the whole page just to erase a rectangle.
      */
     fun deleteLayers(ids: Set<String>, withCleanup: Boolean = false) {
         if (ids.isEmpty()) return
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
         val page = _state.value.page ?: return
-        val areas = if (withCleanup) CleanupAreas.forLayers(page.text, ids) else emptyList()
-        if (areas.isEmpty() || page.cleanupFile == null) {
-            mutateActivePage { LayerEdits.delete(it, ids) }
-            _state.value = _state.value.copy(selectedTexts = emptySet())
-            return
+        mutatePage(page.id) { current ->
+            val deleted = LayerEdits.delete(current, ids)
+            val areas = if (withCleanup) {
+                CleanupAreas.padded(CleanupAreas.forLayers(current.text, ids))
+            } else {
+                emptyList()
+            }
+            if (areas.isEmpty() || current.cleanupFile == null) {
+                deleted
+            } else {
+                deleted.copy(cleanupCleared = (current.cleanupCleared + areas).distinct())
+            }
         }
-        // The overlay is page-sized: decode, clear, encode off the main thread,
-        // then remove the boxes and point at the new file together. The box
-        // can wait a moment longer than a plain delete; the undo step cannot.
-        val target = projects.newCleanupFile(project.id, page.id)
-        viewModelScope.launch {
-            val written = withContext(Dispatchers.IO) {
-                projects.clearCleanup(project.id, page, areas, target)
-            }
-            if (_state.value.project?.id != project.id) {
-                PipelineLog.line("cleanup: project changed, ${page.label} left as it was")
-                return@launch
-            }
-            if (!written) {
-                PipelineLog.line("cleanup: could not clear ${page.label}; deleting the box only")
-            }
-            mutatePage(page.id) { current ->
-                val deleted = LayerEdits.delete(current, ids)
-                if (written) deleted.copy(cleanupFile = target.name) else deleted
-            }
-            _state.value = _state.value.copy(selectedTexts = emptySet())
-        }
+        _state.value = _state.value.copy(selectedTexts = emptySet())
     }
 
     fun setLayerOpacity(layerId: String, opacity: Float) {
@@ -3519,7 +3509,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // written, attaching it to whatever is active would hand it to the
             // wrong page.
             if (_state.value.project?.id == project.id) {
-                mutatePage(page.id) { it.copy(cleanupFile = file) }
+                mutatePage(page.id) { it.copy(cleanupFile = file, cleanupCleared = emptyList()) }
                 saveNow()
             } else {
                 withContext(Dispatchers.IO) {
@@ -3527,7 +3517,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     projects.save(
                         stored.copy(
                             pages = stored.pages.map {
-                                if (it.id == page.id) it.copy(cleanupFile = file) else it
+                                if (it.id == page.id) {
+                                    it.copy(cleanupFile = file, cleanupCleared = emptyList())
+                                } else {
+                                    it
+                                }
                             },
                         ),
                     )
@@ -4486,13 +4480,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** Drops detection results and the cleanup overlay so the page can be re-run. */
     fun clearPageAnalysis(pageId: String) {
         mutatePage(pageId) {
-            it.copy(regions = emptyList(), text = emptyList(), cleanupFile = null, maskFile = null, status = PageStatus.PENDING)
+            it.copy(
+                regions = emptyList(),
+                text = emptyList(),
+                cleanupFile = null,
+                cleanupCleared = emptyList(),
+                maskFile = null,
+                status = PageStatus.PENDING,
+            )
         }
         _state.value = _state.value.copy(selectedTexts = emptySet())
     }
 
     fun removeCleanup(pageId: String) {
-        mutatePage(pageId) { it.copy(cleanupFile = null) }
+        mutatePage(pageId) { it.copy(cleanupFile = null, cleanupCleared = emptyList()) }
     }
 
     // ---- export -----------------------------------------------------------

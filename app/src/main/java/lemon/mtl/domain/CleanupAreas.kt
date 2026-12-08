@@ -13,6 +13,12 @@ import lemon.mtl.model.TextLayer
  */
 object CleanupAreas {
 
+    /**
+     * The fill runs a few pixels past the box, because the mask is trimmed to
+     * the boxes plus a pad; clearing exactly the box leaves a rim (1.200).
+     */
+    const val PAD = 6f
+
     /** Every area of the deleted layers, once each. */
     fun forLayers(layers: List<TextLayer>, ids: Set<String>): List<Box> =
         layers.asSequence()
@@ -20,4 +26,8 @@ object CleanupAreas {
             .flatMap { layer -> layer.cleanupBoxes.asSequence() }
             .distinct()
             .toList()
+
+    /** Grows every area by [pad] so the fill's own margin goes too. */
+    fun padded(boxes: List<Box>, pad: Float = PAD): List<Box> =
+        boxes.map { Box(it.left - pad, it.top - pad, it.right + pad, it.bottom + pad) }
 }

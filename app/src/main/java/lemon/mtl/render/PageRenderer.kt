@@ -82,7 +82,15 @@ object PageRenderer {
                     colorFilter = PorterDuffColorFilter(cleanupTint, PorterDuff.Mode.SRC_IN)
                 }
             }
+            // A deleted box's fill is hidden by rectangle, not by rewriting the
+            // page image (1.206): the stored overlay is untouched and the
+            // canvas, an export and the .khr background all come through here.
+            canvas.save()
+            for (box in page.cleanupCleared) {
+                canvas.clipOutRect(box.left, box.top, box.right, box.bottom)
+            }
             canvas.drawBitmap(cleanup, null, RectF(0f, 0f, page.width.toFloat(), page.height.toFloat()), paint)
+            canvas.restore()
         }
         for (layer in page.text) {
             if (!layer.visible || layer.id == hiddenTextId) continue

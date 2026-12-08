@@ -165,6 +165,16 @@ data class Page(
     val cleanupFile: String? = null,
     /** The overlay can be hidden without throwing it away. */
     val cleanupVisible: Boolean = true,
+    /**
+     * Areas a deleted text box took with it, hidden at draw time (1.206).
+     *
+     * The overlay is one page-sized image, so clearing a rectangle used to
+     * mean decoding, clearing and re-encoding the whole PNG. The rectangles
+     * are recorded here instead and `PageRenderer` skips them, which is the
+     * same picture with no page-sized bitmap in memory. They are cleared
+     * whenever a new overlay replaces the old one.
+     */
+    val cleanupCleared: List<Box> = emptyList(),
     /** Text mask PNG produced by detection, kept for re-inpainting. */
     val maskFile: String? = null,
     val regions: List<Region> = emptyList(),
