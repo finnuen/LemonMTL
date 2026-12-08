@@ -2626,7 +2626,9 @@ the current one and its folder (`data/LogFiles.kt`).
   `InferenceSheet`): the sheet sits at the bottom, and Compose's `DropdownMenu`
   flipped per row, so Masking — the second row, with room below it — opened
   downward while the rest opened upward. Do not go back to `DropdownMenu`
-  here. The menu is 240 dp wide and right-aligned to its arrow, every row
+  here. The menu is as wide as its longest name plus its size (at least 240 dp
+  and capped to the window), so a long model name is not cut off, and it is
+  right-aligned to its arrow; every row
   shows the model's size before the tick, and its `background` colour plus a
   border keeps it distinct from the popover sheet. Above the primary button the
   project-list sheet warns in capitals, on two lines, that a run started from

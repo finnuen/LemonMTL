@@ -37,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -649,6 +651,31 @@ private fun StageRunControl(
 ) {
     val colors = LocalLemon.current
     var open by remember { mutableStateOf(false) }
+    // The menu is as wide as its longest name plus its size, not a fixed 240
+    // dp: a name was cut to "Manga OCR CharSpot sm..." on a 240 dp menu. The
+    // width is measured at the same styles the rows use, kept at least 240 dp
+    // and inside the window.
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val menuWidth = remember(models, measurer, density, windowWidth) {
+        val extra = with(density) { (15.dp + 24.dp + 8.dp + 16.dp).toPx() }
+        val widest = models.maxOfOrNull { choice ->
+            val bytes = ModelLibrary.entriesNamed(choice.files).sumOf { it.bytes }
+            val name = measurer.measure(AnnotatedString(choice.name), style = LemonType.body).size.width
+            val size = if (bytes > 0) {
+                measurer.measure(
+                    AnnotatedString(ModelLibrary.sizeLabel(bytes)),
+                    style = LemonType.small,
+                ).size.width + with(density) { 8.dp.toPx() }
+            } else {
+                0f
+            }
+            name + size
+        } ?: 0f
+        val max = (windowWidth - 24.dp).coerceAtLeast(240.dp)
+        with(density) { (widest + extra).toDp() }.coerceIn(240.dp, max)
+    }
     Row(
         Modifier
             .height(34.dp)
@@ -684,7 +711,7 @@ private fun StageRunControl(
                         color = colors.background,
                         shadowElevation = 8.dp,
                         modifier = Modifier
-                            .width(240.dp)
+                            .width(menuWidth)
                             .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
                     ) {
                         Column {

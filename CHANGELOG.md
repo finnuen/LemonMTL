@@ -66,10 +66,11 @@ and later removed is simply not here. The commit history has the detail.
   Settings → Pipeline are the same choice (1.210).
 - **Model lists open upward** - a stage's arrow lists its downloaded models
   above the row; Masking used to be the one that opened downward.
-- **A model list shows sizes** - the `[▼ | Run]` drop-up is narrower and
-  right-aligned to its arrow, every downloaded model carries its size beside
-  the name with a tick on the current one, and a darker panel keeps it distinct
-  from the run sheet.
+- **A model list shows sizes** - the `[▼ | Run]` drop-up is right-aligned to
+  its arrow, every downloaded model carries its size beside the name with a
+  tick on the current one, and a darker panel keeps it distinct from the run
+  sheet. The panel is as wide as its longest name plus its size needs (at
+  least 240 dp, inside the window), so a name is not cut off.
 - **Deleting one PaddleOCR tier keeps the shared dictionary** - the small and
   medium readers share `paddle_v6_dict_18708.json`; deleting either leaves the
   dictionary for the other, and the last installed tier removes it.
