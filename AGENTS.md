@@ -778,13 +778,17 @@ the current one and its folder (`data/LogFiles.kt`).
   is created with `settings.targetLanguage` (`ProjectRepository.create(name,
   targetLanguage)`), because before that the data class's "English" won and a
   user whose default was French got English chapters. The set a project runs
-  with is also kept out of reach of two other paths: `undo`/`redo` restore the
+  with is also kept out of reach of three other paths: `undo`/`redo` restore the
   scene through `keepRunSettings`, which carries the language, instructions, run
   choices, last-open stamp and translated mark over, so undoing an edit does not
-  flip the sheet back; and `applyInstructions` (a profile switch) now only
-  writes Settings - it used to copy the text into the open project and, since
+  flip the sheet back; `applyInstructions` (a profile switch) only writes
+  Settings - it used to copy the text into the open project and, since
   1.181, pin it there with `instructionsChosen = true`, which made that chapter
-  stop following the profile. `closeProject` puts `_state.stages` back to the
+  stop following the profile; and `updateSettings` no longer copies the
+  instructions either (1.205) - typing in *Settings → Translation* while a
+  chapter is open used to overwrite that chapter's own guidance with the
+  Settings text, and a chapter that follows Settings already resolves it at run
+  time. `closeProject` puts `_state.stages` back to the
   batch set, because the ticks on screen are the open project's and carrying
   them to the list made a batch of five chapters run only what the last one had
   ticked. Settings →
@@ -2946,3 +2950,49 @@ composited over it, so two runs are a diff.
   opened, never cleared when it is deleted or archived, and the settings
   mirror copies them, so a deleted chapter's id returns on a fresh install.
   A few bytes each, but `delete`/`forget`/`archive` should drop them.
+
+- **The cleanup delete is an area, not a mask** (1.200, recorded 1.205). Only
+  the 500 ms hold on the RunBar trash carries it; the layer menu, the Properties
+  row trash and the Properties batch trash are plain deletes. `ClearCleanup`
+  erases the fill-time boxes plus `CLEANUP_ERASE_PAD` (6 px) from the overlay, so
+  an overlapping or adjacent box's fill and any remove-brush stroke inside that
+  rectangle go too. A scene from before 1.200, a `.khr` import and a history
+  entry recorded before the fill have no `cleanupBoxes`, so the hold behaves
+  like a plain delete until the box is filled again. The stored mask is not
+  trimmed - its eye still shows the deleted box's cells, and the next fill drops
+  them through the box trim. The whole page overlay is decoded, cleared and
+  re-encoded: a 6000 x 6000 page pauses and peaks at two page-sized ARGB copies
+  (~288 MB), an OOM risk on a low-memory phone that costs the app, not the
+  scene (the delete hasn't run yet).
+- **The paint tools hide every text layer from the canvas** (1.204). Brush,
+  Eraser and Remove render the composite from `page.copy(text = emptyList())`
+  (see *Four kinds of hiding*). The selection chrome stays over the empty frame,
+  `composite.textHits` is empty while painting so no box can be selected, and
+  every switch into or out of a paint tool re-renders the whole page. Select,
+  Text and the colour picker draw the text; exports always do.
+- **The arrow repeat is press-time** (1.200-1.202). The first step lands on the
+  press, then every 100 ms; the whole press is one undo. The rotate step is 5°
+  since 1.202, so a quarter turn is 18 taps or a ~1.7 s hold, and the arrows lost
+  the ripple because they run `detectTapGestures` instead of `clickable`.
+- **The language marker's edges** (1.199). An explicit English/Japanese choice
+  made in the unpublished 1.181-1.198 builds has no `languagesChosen` and is
+  indistinguishable from the old default, so it follows Settings. A project zip
+  is written with the resolved pair and marked chosen, so importing it pins the
+  pair the export used even if Settings changes later. A hand-edited scene needs
+  `languagesChosen` to pin a language.
+- **A custom endpoint with no base URL is not refused by the run check.** The
+  check tests the key and the model only (`validatedStages` / `runWith`), so a
+  keyless custom endpoint with an empty `base_<id>` passes and fails on every
+  page with a malformed URL. The sheet's translator list excludes it, Settings
+  cannot.
+- **`MainActivity.onStop` can block the main thread for up to ~4 s.**
+  `flushForBackground` waits two `runBlocking` joins of 2 s each and then writes
+  the scene synchronously. Normal writes finish in milliseconds; a slow volume
+  or a large history folder turns Home into a freeze (an ANR in the worst case).
+  It loses nothing.
+- `CompletionSound.choices` never closes the `RingtoneManager` cursor it reads
+  (one per Settings open; the GC eventually reclaims it). `cursor.use { }` is the
+  fix when that picker is next touched.
+- `ProcessingService`'s class comment still says a swiped task stops the service;
+  `onTaskRemoved` keeps it while `BackgroundRuns.executing`. The code and its own
+  comment are right; the class doc is stale.

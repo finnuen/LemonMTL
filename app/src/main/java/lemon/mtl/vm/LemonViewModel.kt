@@ -5040,19 +5040,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch(Dispatchers.IO) { projects.writeFontManifest(fonts) }
         }
         FontCatalog.update(next.localFonts)
-        // The open project follows the instructions, but this is a settings
-        // change, not an edit: it must not land on the undo stack (the
-        // instructions field alone would push one snapshot per keystroke).
-        // The language pair is not copied: it is the chapter's once chosen, and a
-        // chapter that has not chosen one resolves Settings at run time, so an
-        // old project keeps following a changed default (1.199).
-        _state.value.project?.let { project ->
-            if (project.instructions != next.instructions) {
-                val updated = project.copy(instructions = next.instructions)
-                _state.value = _state.value.copy(project = updated)
-                scheduleSave(updated)
-            }
-        }
+        // The open project is not touched: guidance, like the language pair, is
+        // the chapter's once chosen, and a chapter that follows Settings
+        // resolves `settings.instructions` at run time. Copying the Settings
+        // text into the scene here overwrote a chapter that had guidance of its
+        // own with whatever was typed in Settings → Translation (1.205).
     }
 
     /** Writes the active instructions profile now, skipping the typing debounce. */
