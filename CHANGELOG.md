@@ -19,6 +19,10 @@ and later removed is simply not here. The commit history has the detail.
 - **A dozen chapters in one run** - tick any number of projects and run the same
   stages on all of them, in order and in the background: start it, lock the
   phone, go to sleep.
+- **The run sheet belongs to the chapter** - the stages, the on-device model
+  each stage uses, the source and target language and the guidance are saved
+  with the project; Settings holds the defaults a new project starts from. A
+  run in one chapter no longer changes the next.
 - **A failed run resumes instead of starting over** - a process kill or a
   translation that dies leaves the project as a paused run with the stage and
   page it reached. Resume sends only the pages whose stage is still missing, so
@@ -48,8 +52,8 @@ and later removed is simply not here. The commit history has the detail.
   mask; the run sheet's stage 2 rebuilds it with the comic text mask, which
   marks just the letters at about a second a box, or keeps the detector's
   when that is the choice. It runs on boxes already found, so a mask can be
-  changed without detecting again; the pipeline still translates after OCR
-  and fills last.
+  changed without detecting again; the stages run detection, masking,
+  inpainting, OCR, translation, and the bar is weighted by how long each takes.
 - **A single text box can be re-masked and refilled alone** - with a box
   selected and *Masking* ticked, the chosen masker reads just those boxes and
   stamps the answer into the page mask inside their rectangles only, so a
@@ -74,16 +78,19 @@ and later removed is simply not here. The commit history has the detail.
   installed the button stays, dimmed, reading *Selected model is downloaded*
   instead of disappearing; *All models are downloaded* does the same for the
   full catalogue.
+- **Settings' Download fetches the models it lists** - the Pipeline tab counts
+  and downloads the models its own pickers name, even with a chapter open
+  behind it.
 - **The mask follows the lettering** - a caption's dotted frame, a drawn arrow
   and the paper inside a balloon stay, and a page without a mask is rebuilt from
   its boxes instead of painted over.
 - **A fresh install starts small and cool** - the defaults are AnimeText YOLO12N,
   the comic text bubble detector, the detector's own mask, CharSpot nano and
   Threading at one core: a 37 MB download and the quietest first run. The About
-  tab's *Processing* card says
-  which way to turn each knob when a page comes out wrong or a run is slow, and
-  that Android slows a background app: a floating window or split screen can
-  keep the run at full speed because the app stays visible.
+  tab's *Processing* card says which way to turn each knob when a page comes
+  out wrong or a run needs more speed, and that Android slows a background
+  app: a floating window or split screen can keep the run at full speed because
+  the app stays visible.
 - **About reads in the order it is needed** - updates and the processing tips
   first, then the translation service and the workflow, project storage,
   privacy, and the logs last.
@@ -92,9 +99,15 @@ and later removed is simply not here. The commit history has the detail.
   Japanese only), or PaddleOCR PP-OCRv6 finds and reads lines in two sizes,
   small and medium: Chinese, Japanese, English and 46 Latin-script languages.
   Its 6 MB tier is not offered: it has no kana at all.
-- **The run sheet picks the translator** - a provider dropdown between the
-  target language and the model, listing only services that have a key (a
-  custom endpoint with a base URL counts), so what it offers is what can run.
+- **The translator is one app-wide choice** - the service and its model are
+  picked in the run sheet or in Settings → Provider, and every chapter uses
+  them; switching in one chapter switches them for the others too. The sheet
+  lists only services that have a key (a custom endpoint with a base URL
+  counts), so what it offers is what can run.
+- **A translator with no model skips translation** - a custom or local endpoint
+  with no model chosen used to fail on every page; the run drops translation
+  and says why, the way a missing API key does, and names the fix when
+  translation was the only stage.
 - **Any number of custom endpoints** - created from the provider window's
   *+ Custom endpoint*, each with its own base URL, key, model and favourites,
   and each renameable and deletable; the list is favourites first, then the
@@ -117,9 +130,9 @@ and later removed is simply not here. The commit history has the detail.
   colon are removed, while a real time or score (`5:30`, `2:1`) is kept.
 - **Inpainting is the model's job** - every masked pixel goes to LaMa Manga or
   Hayai Inpaint Nano; nothing in between touches the page.
-- **Stages run alone or together** - a run with both translation and
-  inpainting reads and saves every page first, then translates, then fills;
-  detection, masking, OCR and translation each have their own Run too.
+- **Stages run alone or together** - a run walks detection, masking,
+  inpainting, OCR and translation in that order, one stage over every page
+  before the next; each stage has its own Run too.
 
 ## Editor
 
@@ -180,6 +193,9 @@ and later removed is simply not here. The commit history has the detail.
   narrow box crops too: the frame gets exactly the room auto-fit needs to keep
   the drawn size, so a two-line translation in a thin vertical balloon no longer
   keeps its empty space above and below the text.
+- **Long words hyphenate instead of shrinking the text** - when the text does
+  not fit at all, a long word is split with a hyphen and the box keeps its size;
+  a box whose text fits looks exactly as before.
 - **The dashed borders are easy to see** - the dashed-square toggle at the right
   of the page bar draws a 2 dp outline with longer dashes, measured in dp, so the
   box edges stay readable over screentone and in dark mode.
@@ -194,6 +210,8 @@ and later removed is simply not here. The commit history has the detail.
   unrotated frame at the size it already had, then turned with the frame.
 - **A second tap on a paint tool returns to Select** - tap the eraser to paint,
   tap it again to put Select back; Select itself stays Select.
+- **Leaving a project puts the toolbar back on Select** - a brush picked for one
+  page is not in hand in the next project.
 - **Long press says Unselect for a selected box** - and takes it out of the
   selection; an unselected box still offers Select and joins the selection. The
   menu opens just clear of the finger, so lifting after the hold no longer fires
@@ -207,20 +225,15 @@ and later removed is simply not here. The commit history has the detail.
   another box hands the editor over.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
-- **Instructions in the run sheet** - the same editor as Settings (the profile
-  button and the field), so the guidance can be switched and edited where a run
-  is set up; both places share one component, and the sheet's field is finally
-  multi-line like the other.
-- **The instructions save themselves** - no Save button: the text lands a
-  second after typing stops and immediately when you leave the screen, and
-  *+ New profile* moved into the profile window where it belongs.
-- **The profile list is read when the window opens** - a cold start could show
-  it empty until a profile was created; the window now re-reads the folder and
-  says *Reading profiles…* while it does.
-- **Cleanup opacity from the eye** - hold the page bar's eye and a slider floats
-  over the bottom of the canvas, showing the same 80 % the brush strip edits and
-  previewing it on the page without moving it; a tap closes the row, and with
-  it closed a tap still hides and shows the page.
+- **Cleanup opacity from the eye, and from the brush strip** - hold the page
+  bar's eye and a slider floats over the bottom of the canvas; it has a level of
+  its own, so judging a fill and inspecting the page do not move each other. The
+  eraser and the inpaint brush carry a second slider beside the brush size, and
+  only one is on screen at a time: the eye's row is not offered with those two
+  in hand. Both apply while you drag; the two filling tools tint the cleanup red
+  so the area a fill will take is obvious, and an export keeps the real
+  colours. A tap closes the row, and with it closed a tap still hides and shows
+  the page.
 - **The eraser paints the cleanup red** - while the eraser is in hand the cleanup
   overlay is tinted bright red, so the area it will remove is obvious; exports
   keep the real colours.
@@ -245,6 +258,10 @@ and later removed is simply not here. The commit history has the detail.
   The long-press menu's Delete is the other route.
 - **The eraser is only an eraser** - double-tapping a text box no longer deletes
   it; use the long-press menu or the RunBar trash.
+- **A deleted text box can take its cleanup with it** - hold the trash beside
+  Run for half a second: the box goes and the fill under it is hidden, so the
+  original artwork comes back under it. A tap deletes the box alone and leaves
+  the fill; the whole hold is one undo.
 - **The scope pill fits its content** - its right inset now matches its left
   instead of stretching to the bar and leaving a gap; the trash button takes
   the freed room on its left, so the row stays even.
@@ -253,6 +270,10 @@ and later removed is simply not here. The commit history has the detail.
   does not appear in the glass.
 - **The brush loupe is farther and wider** - it magnifies less and sits well
   clear of the finger, so a line can be aimed without the glass crowding it.
+- **The text steps aside while you paint** - with the brush, the eraser or the
+  remove brush in hand, the canvas draws the page without its text layers, so
+  the artwork under a translated line is what you paint. Select, Text and the
+  colour picker bring the words back; an export always keeps them.
 - **Copy and paste inside both text fields** - source and translation each
   carry paste and copy at the field's right edge, so text moves in and out
   without selecting it first.
@@ -271,11 +292,23 @@ and later removed is simply not here. The commit history has the detail.
   points a tap, and the Properties Border width field has the same `<` `>`
   pair. The *Fit to balloon* and *Sound effect* chips are gone; a box keeps
   the frame it was drawn on.
+- **Font size has a stepper in Properties** - the Font size row wraps its
+  number in `<` and `>`, four points a tap, the same step as the bar above the
+  page; the preset list keeps the left half and the steppers the right, so the
+  number is as wide as Border width's and the two pairs line up.
 - **The editor fits the box to 50 % of the canvas** - no 250 % ceiling, and the
   box is shown at a readable share even when it is tiny, with room around it.
 - **Gestures are written down** - the About tab lists them: double tap to edit,
   hold for the layer menu, hold the eye for cleanup opacity, double tap empty
   canvas to zoom, and the page arrows' hold-to-jump.
+- **The arrows move, turn and repeat** - with a box selected, the page bar
+  becomes four arrows that move the selection by the step set in Settings →
+  Fonts, with a rotate button on each side that turns it 5°. Press one: the
+  first step lands at once, then again every tenth of a second until you let go,
+  and one undo puts a whole press back.
+- **Back leaves the editor last** - Back closes one thing per press: the text
+  editor, a menu or a sheet, the cleanup opacity row, a selected text box, the
+  ticked pages; the project closes last.
 - **A half-drawn page can no longer flash** - renders run one at a time and a
   cancelled redraw cannot publish over the page on screen, which is what left
   a white block until the page was reopened.
@@ -283,6 +316,8 @@ and later removed is simply not here. The commit history has the detail.
   position, so an imported page at the end of a chapter no longer has to be
   walked into place one Move up at a time. The Rename and Move dialogs focus
   their field when they open, so the keyboard is ready without another tap.
+- **The title bar says which page you are on** - it names the page, the
+  imported file and the size: `page 9 · 00149 · 1350×1920`.
 - **Undo history survives leaving a project** - going back to the project list
   and reopening a project keeps its undo and redo steps for the rest of the
   session. Only closing the app clears them, unless *Keep undo history* in
@@ -325,10 +360,12 @@ and later removed is simply not here. The commit history has the detail.
   zoom percentage still fits on demand.
 - **A resize previews the snapped size** - the drag draws the whole-point size
   the release stores, so the text no longer shifts when the finger lifts.
-- **The Text tool draws only on empty canvas** - a tap or press on an existing
-  box no longer puts a new box on top of it, and a drag from there pans the
-  page. Double tap a box to open its editor; the tap that follows a box you just
-  made opens that one too.
+- **The Text tool also works on a box** - a tap on an existing box selects it;
+  from there a drag moves it, a corner grip resizes it, the grip above turns it,
+  and a long press opens its menu. A drag that starts on an unselected box still
+  pans, and the release selects it. A tap on empty canvas draws a new box, a
+  drag draws the rectangle, and a double tap opens the box under the finger; the
+  tap that follows a box you just made opens that one too.
 - **Instructions take the caret at the start** - the guidance field starts with
   the caret at the beginning, so focusing it no longer scrolls the whole text to
   the bottom.
@@ -342,6 +379,14 @@ and later removed is simply not here. The commit history has the detail.
 - **Five exports** - images (PNG, JPEG or WebP with a quality), CBZ, koharu
   `.khr`, a project ZIP and a translation CSV, to the app's own tree or a folder
   you pick.
+- **The export quality reads `< 100% >`** - the quality is one field with the
+  number and `%` inside it, a 5 % step on either side, and a narrower format
+  dropdown beside it; typing a value still works.
+- **The lowest export quality is 5 %** - the stepper stops at 5 %, where the page
+  was unreadable anyway; typing a lower number gives 5.
+- **Small numbers can be typed again** - typing 15 in a field with a minimum of
+  5 now gives 15; the floor used to rewrite the text as you typed, so it came
+  out as 55. A number above the maximum still snaps down to it.
 - **A koharu round trip keeps the font and the size** - a library face
   exports as its own family (`BadaBoom BB` no longer becomes CC Wild Words),
   and the block carries the size the app actually draws, not the 24-point
@@ -359,32 +404,60 @@ and later removed is simply not here. The commit history has the detail.
 - **Projects are folders** - plain files in phone storage you can copy or back
   up, kept out of the gallery.
 - **The project list sorts** - newest first (the default), oldest first, last
-  used, A to Z or Z to A, most or fewest pages. Last used is stored on the
-  project, so it survives a restart; an older scene falls back to its creation
-  time. Numbers in a name sort by value ("Chapter 2" before "Chapter 10"), the
-  choice is remembered, and the list re-orders at once.
-- **A project can be marked translated** - long-press its row and choose *Set as
-  translated*; the row then reads `… · English · Translated`, and the same hold
-  clears it.
+  open, A to Z or Z to A, most or fewest pages. The last-open stamp is stored on
+  the project, so it survives a restart; an older scene falls back to its
+  creation time. Numbers in a name sort by value ("Chapter 2" before "Chapter
+  10"), the choice is remembered, and the list re-orders at once.
+- **The project row's menu holds every action** - a row keeps its tick and a
+  three-dot menu: *Delete*, *Archive*, *Set as translated*, *Rename*. With
+  projects ticked, the first three act on all of them, and archiving asks
+  first. A translated project reads `… · English · Translated`, and the menu
+  clears the mark too.
+- **Every project says when it was last opened** - it sits on a second line
+  under the details, and the *Last open* sort orders by it. A background run
+  counts as use, so a chapter left processing moves up too.
+- **A project's run state sits with its date** - *Running*, *Paused* or
+  *Queued* follows the last-open time on that second line instead of sitting on
+  the page count.
+- **A project reopens on the page it was left on** - closing the app no longer
+  sends a chapter back to page 1.
+- **The page moves act on the ticked pages** - with pages ticked, the page menu
+  reads *Move 2 selected pages up*, *Move 2 selected pages down* and *Move…*,
+  and moves all of them together; a page already at the edge stays put while
+  the rest move, and *Move…* puts them at the position you type, in their order.
+- **A new project shows up at once** - creating or importing one scrolls the
+  list to the new row; before, it landed out of view and the button looked like
+  it had done nothing.
+- **A new chapter starts in the language set in Settings** - new projects take
+  the target language from Settings; before, they always started at English.
 - **Long project names keep their ending** - the title is shortened in the
   middle, so `Backwater Dungeon: My Trusted Companions Tried to Kill Me chapter
   10` reads `Backwater Du…Me chapter 10`.
 - **Deleted projects wait in the recycle bin** - the project trash moves the
-  folder to `Lemon MTL/Trash` instead of removing it, and a Recycle bin entry
-  above the list restores it or empties the bin. Each entry shows its page count
-  and its *Translated* mark above the deletion time, and the same middle
-  ellipsis keeps a long name clear of Restore. Android's recycle bin handles
-  media only, so a project folder needs its own.
+  folder to `Lemon MTL/Trash` instead of removing it, and the *Recycle bin* entry
+  above the list is always shown, dimmed while the bin is empty, and restores a
+  project or empties the bin. Each entry shows its page count and its *Translated*
+  mark above the deletion time, and the same middle ellipsis keeps a long name
+  clear of Restore. Android's recycle bin handles media only, so a project
+  folder needs its own.
 - **A returned sheet is named plainly** - the export asks for
   `<project> translated.csv`, with a space instead of the underscore, and a
   returned file in either form still finds its project.
 - **A translation CSV round trip** - the export carries the instructions, and a
   returned sheet is matched by key, page and index, or a unique source; a blank
   translation never overwrites.
-- **Finished projects move to Archived** - long-press a project and choose
-  *Archive*; its folder moves to `Lemon MTL/Archived` and leaves the working
-  list. *Archived…* beside *New project* restores it or deletes it for good, and
-  each entry shows its page count and *Translated* mark above the archive date.
+- **A project archive has no translator in it** - the zip stores the work:
+  stages, per-stage models, languages and guidance. It no longer stores a
+  provider or a model, because the translator is one app-wide choice, so an
+  imported chapter runs through *Settings* like the rest.
+- **A project archive carries the guidance and the languages** - exporting a
+  project writes the guidance beside the scene as `<profile>.txt` (or
+  `project.txt`), plus `export.txt` with the project name, the language pair and
+  where the guidance came from.
+- **Finished projects move to Archived** - the row menu's *Archive* moves the
+  folder to `Lemon MTL/Archived` and leaves the working list. *Archived…* beside
+  *New project* restores it or deletes it for good, and each entry shows its
+  page count and *Translated* mark above the archive date.
 - **The .khr note warns about flattening** - the export sheet now says
   `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED WHEN EXPORTED AS .KHR, DON'T USE
   IT AS BACKUP.`
@@ -404,12 +477,25 @@ and later removed is simply not here. The commit history has the detail.
 
 - **Runs are sessions** - pause, resume and queue; one runs at a time and the
   others wait.
+- **The Processing sheet belongs to the project** - what you pick is saved with
+  the chapter: the stages ticked, the on-device model each stage uses, the
+  source and target language, and the guidance. Settings holds the defaults a
+  new project starts from, and the scope is not saved, so it goes back to
+  *Current page* when the app restarts.
+- **The source language belongs to the chapter** - the sheet has a *Source
+  language* row beside the target; left alone it follows Settings, and the
+  `.csv` prompt, the `.khr` tag and `export.txt` name the same pair the run
+  used. A chapter made before the row existed follows Settings until a
+  language is picked.
 - **Closing the app pauses** - only Stop ends a run, and Stop asks first.
 - **A killed run resumes per stage** - the log remembers which stage finished on
   which page.
 - **A failed run resumes where it stopped** - a translation that dies partway
   leaves the run paused instead of throwing it away, and Resume sends only the
   pages whose translation is still missing, not the ones already saved.
+- **A failed run or page fill is heard** - the chosen completion chime plays,
+  and if the app is in the background a notification carries the reason; the run
+  still waits as *Paused*, so Resume continues from there.
 - **Resume keeps its activity row** - the old failure line's 6-second removal is
   cancelled when the run is resumed, so the strip shows the run it came back to
   instead of disappearing.
@@ -419,6 +505,11 @@ and later removed is simply not here. The commit history has the detail.
 - **A list run is not a backup** - the run sheet started from the project list
   warns in capitals that the run cannot be undone; create a backup if you are
   not sure.
+- **The list's batch run keeps its own stages** - leaving a project no longer
+  hands its stage ticks to the batch sheet, so a batch of five chapters runs
+  what the batch sheet says, not what the last chapter had ticked.
+- **Undo leaves the Processing sheet alone** - undo and redo no longer revert
+  the chapter's language, guidance or run choices.
 - **A stage writes only what it owns** - an edit typed while a run works
   survives.
 - **Background processing and a log** - a foreground service and a wake lock
@@ -446,6 +537,50 @@ and later removed is simply not here. The commit history has the detail.
   is working, and lets it sleep once the work ends. Off by default; turn it on
   for a bulk project, a long chapter, or a run left overnight.
 
+## Translation guidance
+
+- **An imported chapter that owns its guidance keeps it as a profile of its
+  own** - a chapter that wrote its own guidance carries it in the scene; on
+  import it is saved as `Instructions/<project name>.txt`, and the chapter uses
+  that file. Your own profiles are not touched, and editing the file changes
+  the chapter. A chapter that followed Settings or a profile brings the
+  guidance it used as a note beside the archive, not as a new profile.
+- **The profile button in a chapter's sheet is that chapter's** - choosing a
+  profile in the run sheet changes the open project only. *Settings →
+  Translation* still sets the app default.
+- **The sheet no longer pins the chapter's guidance** - switching a profile, or
+  just opening and closing the Processing sheet, used to copy the text into the
+  open project; neither happens now, so a chapter follows the active profile
+  until guidance is written into its own sheet.
+- **Settings no longer overwrites the open chapter's guidance** - editing the
+  field in *Settings → Translation* changes the default only; a chapter that
+  follows Settings picks it up at the next run, and one with its own guidance
+  keeps it.
+- **Profiles can be cleaned in one go** - every profile row has a tick; tick a
+  few and the trash deletes them after asking. A single profile still deletes
+  on its own, and the last profile cannot be deleted. A name too long for its
+  row is cut in the middle, and a chapter that used a deleted profile falls
+  back to the one that takes its place, text and all.
+- **Renaming a profile starts in the name field** - the window opens with the
+  keyboard up and the caret in the name.
+- **A chapter's guidance says where it comes from** - the button above the
+  field names the profile the text belongs to, and the two always match; text
+  typed with no profile of its own reads *This project*.
+- **A new profile in a chapter's sheet belongs to that chapter** - it gives the
+  open project a blank profile and leaves the default in *Settings →
+  Translation* alone. Saved guidance of the chapter's own is filed as a profile
+  first, so nothing is lost.
+- **Instructions in the run sheet** - the same editor as Settings (the profile
+  button and the field), so the guidance can be switched and edited where a run
+  is set up; both places share one component, and the sheet's field is
+  multi-line like the other.
+- **The instructions save themselves** - no Save button: the text lands a
+  second after typing stops and immediately when you leave the screen, and
+  *+ New profile* moved into the profile window where it belongs.
+- **The profile list is read when the window opens** - a cold start no longer
+  shows it empty until a profile is created; the window re-reads the folder and
+  says *Reading profiles…* while it does.
+
 ## App
 
 - **Updates install from inside the app** - a newer release opens a tall window
@@ -458,6 +593,9 @@ and later removed is simply not here. The commit history has the detail.
 
 - **Five palettes, ocean by default** - and the light canvas is a tint of the
   palette, not white.
+- **The eye is one icon, with a gap around its slash** - every show and hide
+  control uses the same eye; when crossed, the slash cuts a transparent gap
+  through it.
 
 ## Documentation
 
