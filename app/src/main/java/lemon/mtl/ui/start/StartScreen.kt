@@ -413,8 +413,8 @@ fun StartScreen(
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Detection, OCR and inpainting run on this phone and can take a while. Start a run " +
-                            "and come back to it — the app keeps working in the background.",
+                        "Detection, OCR and inpainting run on this phone. A run keeps going " +
+                            "in the background while you use the phone.",
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )

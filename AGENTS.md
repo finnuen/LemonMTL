@@ -839,8 +839,8 @@ the current one and its folder (`data/LogFiles.kt`).
   threads keep the default nice value; the native runtimes own their own worker
   threads, which this does not change. The default is Off - one core - since
   1.66: the coolest first run, with
-  the About tab's *Processing* card telling the user to raise it when a run is
-  slow. That card also says Android throttles a background app, so a floating
+  the About tab's *Processing* card telling the user to raise it for more speed.
+  That card also says Android throttles a background app, so a floating
   window or split screen can keep a long run at full speed, and offers the
   battery-optimisation allow-list. Every other
   mode is an explicit choice, so an install that saved High

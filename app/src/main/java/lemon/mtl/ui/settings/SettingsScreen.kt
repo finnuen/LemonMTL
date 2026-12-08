@@ -858,7 +858,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "If results are not great, try a bigger detection, OCR or masking " +
-                                "model. If processing is slow, raise Threading. Both are under " +
+                                "model. For more speed, raise Threading. Both are under " +
                                 "Settings → Pipeline.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
@@ -1007,7 +1007,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "Every run writes to Lemon MTL/logs, one file per launch and the ten " +
-                                "newest kept. A batch that stopped overnight says which stage failed " +
+                                "newest kept. A batch that stopped says which stage failed " +
                                 "and why, even after the banner is gone.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
@@ -1413,8 +1413,8 @@ private fun PipelineSection(
         Spacer(Modifier.height(10.dp))
         ToggleRow(
             title = "Keep screen on while processing",
-            description = "Turn this on when you expect a long job: a bulk project run, a " +
-                "chapter with many pages, or a run left overnight. The display stays awake " +
+            description = "Turn this on when you expect a long job: a bulk project run or a " +
+                "chapter with many pages. The display stays awake " +
                 "only while a run or export is working, and sleeps as usual once it ends.",
             checked = settings.keepScreenOn,
             onCheckedChange = { checked -> update { it.copy(keepScreenOn = checked) } },
