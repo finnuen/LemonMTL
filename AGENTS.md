@@ -2356,15 +2356,18 @@ the current one and its folder (`data/LogFiles.kt`).
   sound through `MediaPlayer` at `SettingsState.notificationVolume`;
   `LemonViewModel.playCompletion()` is called on a run, an inpaint and an
   export, never on import. The progress channel is `IMPORTANCE_LOW` and silent
-  on purpose: the chime is the completion signal, so do not add a sound to the
-  notification as well. `playCompletion` also posts a silent notification
+  on purpose: the chime is the signal, for a finish and for a failure alike,
+  so do not add a sound to the notification as well. `playCompletion` also
+  posts a silent notification
   (ID 42) when `AppVisibility.visible` is false, so a background finish is
   visible even with the chime muted; `MainActivity` sets that flag in
-  `onStart`/`onStop`. **A failed stage gets the same silent notice, not a
-  chime** (1.207): `notifyFailure` posts "Processing failed: <reason>" for a
-  failed run (`finishSession`) and for a page job's inpainting failure, only
-  while the app is not visible. A failure is not a finish, so the chime stays
-  off.
+  `onStart`/`onStop`. **A failed stage chimes, and notifies when the app is
+  away** (1.207, chime since 1.208): `notifyFailure` plays the chosen
+  completion chime on every failure - a run out of reach is exactly the case
+  that needs a sound - and posts "Processing failed: <reason>" for a failed
+  run (`finishSession`) and a page job's inpainting failure, only while the app
+  is not visible. The notice itself is silent and shares the finished channel
+  and ID; the text says which happened, the chime only says to look.
 - **Theme and launch colours.** Palettes live in `ui/theme/Theme.kt`; the
   default palette is **ocean** (`SettingsRepository.palette`, `SettingsState`),
   and an install that already saved a palette keeps it. Lemon's

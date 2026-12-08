@@ -5284,13 +5284,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The chime the user picked in Settings > Theme, played on completion. */
     private fun playCompletion(message: String = "Processing finished") {
-        runCatching {
-            CompletionSound.play(
-                getApplication(),
-                _settings.value.notificationSound,
-                _settings.value.notificationVolume,
-            )
-        }
+        playChime()
         // A background run gets a silent notification too; a muted chime is
         // otherwise the only signal, and there is none.
         if (!AppVisibility.visible) {
@@ -5298,12 +5292,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun playChime() {
+        runCatching {
+            CompletionSound.play(
+                getApplication(),
+                _settings.value.notificationSound,
+                _settings.value.notificationVolume,
+            )
+        }
+    }
+
     /**
-     * A stage that failed while the app was away says so. Silently: no chime,
-     * because a failure is not a finish and a sound cannot say which happened.
-     * The message is the reason the run stopped, which is also the log's line.
+     * A stage that failed says so: the chosen chime always, because a failure
+     * while the phone is out of reach is exactly the case that needs a sound,
+     * and the notice (silent, same channel as a finish) when the app is away.
+     * The text says which happened; the chime only says "look at me".
      */
     private fun notifyFailure(detail: String) {
+        playChime()
         if (AppVisibility.visible) return
         val reason = detail.trim().ifBlank { "A stage could not finish." }
         runCatching {
