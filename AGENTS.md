@@ -2039,8 +2039,16 @@ the current one and its folder (`data/LogFiles.kt`).
     box on the page, and now asks first. Labels are
     `<project> / <page> / <text>` via `domain/textBoxLabel`: translation, else
     source, else `Text N` by position.
-  The note always says whether Undo brings the deletion back, because one of the
-  three does not.
+  - profiles - the trash on a profile row in `InstructionProfilesDialog`, which
+    deletes every ticked profile after `DeleteSelectedDialog` lists them, and
+    refuses a set that names all of them: the editor and every project need one
+    to point at (1.190). The tick is there because an import files each
+    chapter's guidance as a profile of its own (1.189), so a run of imports
+    leaves a list worth cleaning in one go. Its names use
+    `TextOverflow.MiddleEllipsis`, like the project list, because the end of a
+    profile name is what tells two of them apart.
+  The note always says whether Undo brings the deletion back, because one of
+  the four does not.
 - **Deleting a text box leaves that area alone.** The page mask is built once by
   detection and outlives the boxes it was built from, so a page-level inpaint
   used to repaint a box the user had just deleted (ten boxes, two deleted, ten

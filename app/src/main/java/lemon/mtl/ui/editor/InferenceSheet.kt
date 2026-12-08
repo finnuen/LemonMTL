@@ -453,7 +453,7 @@ fun InferenceSheet(
             active = projectProfile,
             onSelect = vm::selectProjectInstructionProfile,
             onRename = vm::renameInstructionProfile,
-            onDelete = vm::deleteInstructionProfile,
+            onDelete = vm::deleteInstructionProfiles,
             onNew = vm::newInstructionProfile,
             onDismiss = { showInstructionProfiles = false },
         )

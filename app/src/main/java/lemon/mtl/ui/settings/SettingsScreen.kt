@@ -1027,7 +1027,7 @@ fun SettingsScreen(
             active = settings.instructionProfile,
             onSelect = vm::selectInstructionProfile,
             onRename = vm::renameInstructionProfile,
-            onDelete = vm::deleteInstructionProfile,
+            onDelete = vm::deleteInstructionProfiles,
             onNew = vm::newInstructionProfile,
             onDismiss = { showInstructionProfiles = false },
         )

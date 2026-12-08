@@ -1745,35 +1745,52 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (clean.isEmpty() || clean == from) return
         val current = _settings.value
         viewModelScope.launch {
-            val loaded = withContext(Dispatchers.IO) {
+            val renamed = withContext(Dispatchers.IO) {
                 if (from == current.instructionProfile) {
                     projects.writeInstructions(from, current.instructions)
                 }
                 val renamed = projects.renameInstructionProfile(from, clean)
                     ?: return@withContext null
                 if (from == current.instructionProfile) settings.instructionProfile = renamed
-                loadInstructions()
+                renamed
             }
-            if (loaded == null) {
+            if (renamed == null) {
                 _state.value = _state.value.copy(
                     error = "Could not rename that profile — the name may already be taken.",
                 )
-            } else {
-                applyInstructions(loaded)
+                return@launch
             }
+            // The open project points at its profile by name (1.189), so the
+            // rename has to follow it or the chapter would fall back to its
+            // cached copy.
+            val open = _state.value.project
+            if (open != null && open.run.instructionsProfile == from) {
+                val updated = open.copy(run = open.run.copy(instructionsProfile = renamed))
+                _state.value = _state.value.copy(project = updated)
+                scheduleSave(updated)
+            }
+            applyInstructions(withContext(Dispatchers.IO) { loadInstructions() })
         }
     }
 
-    /** Removes a profile; the last one stays, so there is always a place to type. */
-    fun deleteInstructionProfile(name: String) {
+    /**
+     * Removes one profile, or every ticked one (1.190). The last profile stays,
+     * so there is always a place to type: a set that names all of them is
+     * refused whole rather than half-applied.
+     */
+    fun deleteInstructionProfiles(names: Set<String>) {
+        if (names.isEmpty()) return
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
-                if (projects.instructionProfiles().size <= 1) return@withContext null
-                projects.deleteInstructionProfile(name)
-                if (settings.instructionProfile == name) {
-                    settings.instructionProfile = projects.instructionProfiles().firstOrNull()
-                        ?: ProjectRepository.DEFAULT_INSTRUCTION_PROFILE
+                val all = projects.instructionProfiles()
+                val kept = all.filterNot { it in names }
+                if (kept.isEmpty()) return@withContext null
+                for (name in names) projects.deleteInstructionProfile(name)
+                if (settings.instructionProfile in names) {
+                    settings.instructionProfile = kept.first()
                 }
+                // A project that pointed at one of these keeps the text it had
+                // (the scene carries a copy), so nothing is lost but the file.
                 loadInstructions()
             }
             if (loaded == null) {

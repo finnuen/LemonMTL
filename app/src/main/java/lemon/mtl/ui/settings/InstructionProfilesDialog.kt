@@ -13,6 +13,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
@@ -29,6 +31,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import lemon.mtl.domain.pluralize
+import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.OutlineButton
@@ -42,6 +46,12 @@ import lemon.mtl.ui.theme.LocalLemon
  * and the run sheet - so a profile made in one appears in the other. Each profile
  * is a file in `Lemon MTL/Instructions/`, which is why renaming and deleting are
  * offered here rather than in a text editor alone.
+ *
+ * **The delete button acts on the ticks** (1.190), the same rule the project
+ * list and the page rail follow: with nothing ticked it deletes its own profile,
+ * with a tick it deletes every ticked one and asks first. The tick is there
+ * because an imported chapter files its guidance as a profile of its own
+ * (1.189), so a run of imports leaves a list worth cleaning in one go.
  */
 @Composable
 internal fun InstructionProfilesDialog(
@@ -49,7 +59,7 @@ internal fun InstructionProfilesDialog(
     active: String,
     onSelect: (String) -> Unit,
     onRename: (String, String) -> Unit,
-    onDelete: (String) -> Unit,
+    onDelete: (Set<String>) -> Unit,
     /** Starts a blank profile; the editor saves its text into the old one first. */
     onNew: () -> Unit,
     onDismiss: () -> Unit,
@@ -58,6 +68,10 @@ internal fun InstructionProfilesDialog(
     var renaming by remember { mutableStateOf<String?>(null) }
     var nameDraft by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<String?>(null) }
+    var ticked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirming by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // The last profile stays: the editor and every project need one to point at.
+    val allTicked = profiles.isNotEmpty() && profiles.all { it in ticked }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -100,15 +114,27 @@ internal fun InstructionProfilesDialog(
                                 onSelect(name)
                                 onDismiss()
                             }
-                            .padding(start = 8.dp),
+                            .padding(start = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        GhostIconButton(
+                            if (name in ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                            if (name in ticked) "Deselect profile" else "Select profile",
+                            size = 32,
+                            tint = if (name in ticked) colors.primary else colors.mutedForeground,
+                            onClick = {
+                                ticked = if (name in ticked) ticked - name else ticked + name
+                            },
+                        )
+                        // A profile name is a file name and can be long; the end
+                        // of it is what tells two of them apart, so the middle
+                        // goes first, as in the project list (1.190).
                         Text(
                             name,
                             style = LemonType.body,
                             color = if (current) colors.primary else colors.foreground,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            overflow = TextOverflow.MiddleEllipsis,
                             modifier = Modifier.weight(1f),
                         )
                         GhostIconButton(Icons.Filled.Edit, "Rename profile", size = 32) {
@@ -117,10 +143,22 @@ internal fun InstructionProfilesDialog(
                         }
                         GhostIconButton(
                             Icons.Filled.Delete,
-                            "Delete profile",
+                            if (ticked.isEmpty()) "Delete profile" else "Delete ticked profiles",
                             size = 32,
-                            enabled = profiles.size > 1,
-                        ) { deleting = name }
+                            // The single delete needs another profile to fall back
+                            // on; a batch that names every profile would leave
+                            // none, so it is refused as a whole (1.190).
+                            enabled = profiles.size > 1 && !allTicked,
+                        ) {
+                            // One profile, or the ticks: the same button, and the
+                            // ticks win when there are any (1.190).
+                            val targets = ticked.ifEmpty { setOf(name) }
+                            if (targets.size == 1 && name !in ticked) {
+                                deleting = name
+                            } else {
+                                confirming = targets
+                            }
+                        }
                     }
                 }
             }
@@ -171,7 +209,8 @@ internal fun InstructionProfilesDialog(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    onDelete(name)
+                    onDelete(setOf(name))
+                    ticked = ticked - name
                     deleting = null
                 }) { Text("Delete profile", color = colors.destructive) }
             },
@@ -179,6 +218,23 @@ internal fun InstructionProfilesDialog(
                 TextButton(onClick = { deleting = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,
+        )
+    }
+
+    if (confirming.isNotEmpty()) {
+        val names = confirming.toList().sortedBy { it.lowercase() }
+        DeleteSelectedDialog(
+            title = "Delete ${pluralize(names.size, "profile", "profiles")}?",
+            note = "Their guidance files are removed for good, and Undo does not bring them back. " +
+                "A project that used one keeps the text it already had.",
+            items = names,
+            confirmLabel = "Delete profiles",
+            onConfirm = {
+                onDelete(confirming)
+                ticked = ticked - confirming
+                confirming = emptySet()
+            },
+            onDismiss = { confirming = emptySet() },
         )
     }
 }
