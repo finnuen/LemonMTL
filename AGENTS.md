@@ -1803,7 +1803,7 @@ the current one and its folder (`data/LogFiles.kt`).
   transparent overlay, so a good previous fill is not replaced by nothing.
   **Only masked pixels are written back**, so a model that returns its whole
   crop cannot paint over artwork beside the hole.
-- **Three kinds of hiding.** `UiState.hideAllLayers` is the page-bar eye and a
+- **Four kinds of hiding.** `UiState.hideAllLayers` is the page-bar eye and a
   pure view state: the composite is built with no text and no cleanup overlay,
   and the mask layer is hidden with them. **Holding that eye opens its opacity
   row, and while the row is open the peek is suspended** (1.172): the page, its
@@ -1820,6 +1820,13 @@ the current one and its folder (`data/LogFiles.kt`).
   blank page. The Properties **Mask** row's eye is `UiState.showMask`, also
   view-only: `maskOverlay` turns the white-on-black mask into a tinted wash
   that the composite draws above the text, and an export never includes it.
+  **The paint tools hide the text** (1.204): while the tool is Brush, Eraser or
+  Remove, `Canvas` builds the composite from `page.copy(text = emptyList())`, so
+  the canvas and the loupe (which samples the composite) show the artwork and the
+  cleanup without the translated words. Select, Text and the colour picker keep
+  them, and the selection chrome still draws. `composite.textHits` is empty while
+  painting, which is harmless because no paint tool selects a box. It is a
+  render-time rule: the scene is untouched and an export keeps the text.
 - **Live preview.** `TextboxPreview` renders the selected layer with
   `PageRenderer.drawTextLayer` into a small bitmap whenever the text or
   typography changes. It is the canvas renderer, not a Compose approximation, so
@@ -2409,12 +2416,6 @@ the current one and its folder (`data/LogFiles.kt`).
   and draws it inside the clip at the disc's own pixels-per-page ratio: brush
   fills, remove paints the red highlighter, eraser draws the artwork back - the
   same three cases as the canvas preview, so the two cannot disagree.
-  **The brush's glass leaves the text out** (1.203): for `Tool.BRUSH` the loupe
-  is given the page artwork (`source`) and the cleanup overlay (`drawWindow` at
-  `cleanupAlpha`) instead of the composite, so a translated line does not cover
-  the patch being painted. The eraser and the remove brush keep the composite,
-  because they work on the page as it looks. The mask eye's wash is a composite
-  overlay and is likewise not in the brush's glass.
 - **Settings are mirrored to phone storage.** `data/SettingsMirror.kt` snapshots
   the whole preference map to `Lemon MTL/settings.json` — debounced after a change
   and once at startup — so an uninstall does not take the theme, favourites,

@@ -76,15 +76,6 @@ fun DrawScope.drawBrushLoupe(
     brushRadius: Float,
     colors: LemonColors,
     live: LiveStroke? = null,
-    /**
-     * The cleanup overlay, drawn over [image] with the same window. The brush's
-     * loupe passes the artwork here and leaves the text out (1.203): painting
-     * under a translated line needs to see the line's artwork, not the words
-     * covering it. The eraser and the remove brush pass the composite instead
-     * and leave this null.
-     */
-    cleanup: ImageBitmap? = null,
-    cleanupAlpha: Float = 1f,
 ) {
     if (pageScale <= 0f) return
     val maxRadius = min(size.width, size.height) * 0.45f
@@ -120,14 +111,6 @@ fun DrawScope.drawBrushLoupe(
         drawCircle(colors.canvas, outer, center)
         if (image != null) {
             drawWindow(image, left, top, half * 2f, dstLeft, dstTop, perPage)
-            // The cleanup under the same window, for the brush's text-less
-            // sample; a composite already carries it and passes null.
-            if (cleanup != null && cleanupAlpha > 0.004f) {
-                drawWindow(
-                    cleanup, left, top, half * 2f, dstLeft, dstTop, perPage,
-                    alpha = cleanupAlpha,
-                )
-            }
             // The stroke so far, in the same magnified space: erased lettering
             // disappears from the glass as it disappears from the page.
             val stroke = live
@@ -193,7 +176,6 @@ private fun DrawScope.drawWindow(
     dstLeft: Float,
     dstTop: Float,
     perPage: Float,
-    alpha: Float = 1f,
 ) {
     val x0 = left.coerceAtLeast(0f)
     val y0 = top.coerceAtLeast(0f)
@@ -221,7 +203,6 @@ private fun DrawScope.drawWindow(
             (dy + sh * perPage).roundToInt() - iy,
         ),
         filterQuality = FilterQuality.None,
-        alpha = alpha,
     )
 }
 

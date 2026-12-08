@@ -133,7 +133,6 @@ fun EditorCanvas(
     val renderLock = remember { Mutex() }
     var menu by remember(page.id) { mutableStateOf<LayerMenuState?>(null) }
     val sourceImage = remember(source) { source?.asImageBitmap() }
-    val cleanupImage = remember(cleanup) { cleanup?.asImageBitmap() }
     // A face that finishes downloading redraws the page in it.
     val fontRevision by FontProvider.revision.collectAsState()
     // Two sliders, two values (1.173): the strip's own while a filling tool is
@@ -158,6 +157,13 @@ fun EditorCanvas(
     // The row is about the cleanup, so while it is open the overlay is drawn
     // even if its own eye in Properties is off.
     val cleanupDrawn = !hidden && (page.cleanupVisible || cleanupPreview)
+    // The paint tools work on the artwork: the text layers step out of the way
+    // while one is in hand, so a translated line does not cover the patch being
+    // painted (1.204). The composite is what the canvas and the loupe both
+    // sample, so the two agree; Select, Text and the picker keep the words.
+    val paintingTool = state.tool == Tool.BRUSH ||
+        state.tool == Tool.ERASER ||
+        state.tool == Tool.REMOVE
     // The last page this canvas fitted. Every page switch fits; a height change
     // (the inline editor's keyboard, a sheet) does not.
     var lastFittedPage by remember { mutableStateOf<String?>(null) }
@@ -169,6 +175,7 @@ fun EditorCanvas(
         textDefaults,
         interaction.hiddenLayerId,
         hidden,
+        paintingTool,
         page.cleanupVisible,
         cleanupDrawn,
         cleanupAlpha,
@@ -178,7 +185,7 @@ fun EditorCanvas(
     ) {
         // Hide-all is a peek at the artwork: the composite is built without
         // text and without the cleanup overlay, so nothing else has to know.
-        val renderPage = if (hidden) page.copy(text = emptyList()) else page
+        val renderPage = if (hidden || paintingTool) page.copy(text = emptyList()) else page
         val renderCleanup = if (cleanupDrawn) cleanup else null
         val rendered = withContext(Dispatchers.Default) {
             renderLock.withLock {
@@ -490,13 +497,8 @@ fun EditorCanvas(
                 (state.tool == Tool.BRUSH || state.tool == Tool.ERASER || state.tool == Tool.REMOVE)
             ) {
                 val pagePoint = viewport.toPage(brushAt)
-                // The brush paints under the words, so its glass shows the
-                // artwork and the cleanup without the text layers (1.203). The
-                // eraser and the remove brush keep the composite: they are
-                // working on the page as it looks.
-                val painting = state.tool == Tool.BRUSH
                 drawBrushLoupe(
-                    image = if (painting) sourceImage else composite.image,
+                    image = composite.image,
                     at = brushAt,
                     pagePoint = pagePoint,
                     pageScale = viewport.scale,
@@ -505,8 +507,6 @@ fun EditorCanvas(
                     live = interaction.strokeBoxes.takeIf { it.isNotEmpty() }?.let { boxes ->
                         LiveStroke(boxes, state.tool, brushColor, HIGHLIGHT_RED, sourceImage)
                     },
-                    cleanup = if (painting && cleanupDrawn) cleanupImage else null,
-                    cleanupAlpha = cleanupAlpha,
                 )
             }
 
