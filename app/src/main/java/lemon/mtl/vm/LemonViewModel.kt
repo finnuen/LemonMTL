@@ -2463,8 +2463,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             defaultOcrModel = s.ocrModel,
             defaultInpaintModel = s.inpaintModel,
             defaultMaskModel = s.maskModel,
-            defaultProvider = s.provider,
-            defaultModel = s.geminiModel,
             defaultInstructions = s.instructions,
             profileInstructions = profileText,
         )
@@ -3451,8 +3449,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A missing key is not a reason to refuse the run: do everything else
         // and say what was skipped.
         var note: String? = null
-        val provider = _state.value.project?.let { effectiveRun(it).provider }
-            ?: _settings.value.provider
+        // One translator for the app: a chapter does not pick its own (1.192),
+        // so the key that is checked here is the key the run will use.
+        val provider = _settings.value.provider
         // A custom OpenAI-compatible server (Ollama, LM Studio) usually needs
         // no key at all, so only the hosted services are refused.
         if (Stage.TRANSLATION in stages && !Providers.isCustom(provider) && settings.key(provider).isBlank()) {
@@ -3537,8 +3536,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "Select at least one stage first.")
             return null
         }
-        val provider = _state.value.project?.let { effectiveRun(it).provider }
-            ?: _settings.value.provider
+        // One translator for the app: a chapter does not pick its own (1.192),
+        // so the key that is checked here is the key the run will use.
+        val provider = _settings.value.provider
         var stages = requested
         if (Stage.TRANSLATION in stages && !Providers.isCustom(provider) && settings.key(provider).isBlank()) {
             stages = stages - Stage.TRANSLATION
@@ -4911,47 +4911,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun setProvider(id: String) {
         settings.providerId = id
         _settings.value = readSettings()
-    }
-
-    /**
-     * Lists [provider]'s models for a project that runs through a service other
-     * than the one Settings shows (1.181): its list lives under that provider's
-     * own key, not the global one.
-     */
-    fun listModelsFor(provider: String, onResult: (List<String>, String?) -> Unit) {
-        viewModelScope.launch {
-            val result = runCatching {
-                Translation.create(
-                    provider,
-                    settings.key(provider).cleanCredential(),
-                    settings.model(provider),
-                    settings.base(provider).cleanCredential(),
-                    session = settings.opencodeSession(),
-                    local = settings.customEndpoints().firstOrNull { it.id == provider }?.local == true,
-                ).listModels()
-            }
-            result.onSuccess { models ->
-                if (models.isNotEmpty()) settings.setModels(provider, models)
-                onResult(models, null)
-            }.onFailure { error ->
-                onResult(settings.models(provider), error.message ?: "Could not load models")
-            }
-        }
-    }
-
-    /** The stored model names for [provider], for the sheet's model picker. */
-    fun modelsFor(provider: String): List<String> = settings.models(provider)
-
-    /** The model [provider] would run with when the project has not chosen one. */
-    fun modelFor(provider: String): String = settings.model(provider)
-
-    /** The translator this project runs through; "" lets Settings decide. */
-    fun setRunProvider(id: String) {
-        updateRun { it.copy(provider = id, model = "") }
-    }
-
-    fun setRunModel(model: String) {
-        updateRun { it.copy(model = model) }
     }
 
     fun toggleFavoriteModel(model: String) {

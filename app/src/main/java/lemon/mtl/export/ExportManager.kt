@@ -193,15 +193,7 @@ class ExportManager(
         history: HistorySnapshot,
     ) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
-        val archive = project.copy(
-            pages = pages,
-            // The translator is this phone's wiring, not the project's: a
-            // provider id can name a custom endpoint that exists only here, and
-            // a model name only means something against that endpoint, so an
-            // archive carries the work and leaves the translator to Settings on
-            // the other side (1.191).
-            run = project.run.copy(provider = "", model = ""),
-        )
+        val archive = project.copy(pages = pages)
         val written = HashSet<String>()
         ZipOutputStream(output.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry("project.json"))
@@ -302,14 +294,8 @@ class ExportManager(
         history: HistorySnapshot,
         written: MutableSet<String>,
     ) {
-        // A snapshot is the whole scene, so it carries the translator too; it is
-        // cleared here for the same reason as the archive's own scene (1.191).
-        val scrubbed = HistorySnapshot(
-            undo = history.undo.map { withoutTranslator(it) },
-            redo = history.redo.map { withoutTranslator(it) },
-        )
-        val undo = scrubbed.undo.map { putHistoryEntry(zip, it, written) }
-        val redo = scrubbed.redo.map { putHistoryEntry(zip, it, written) }
+        val undo = history.undo.map { putHistoryEntry(zip, it, written) }
+        val redo = history.redo.map { putHistoryEntry(zip, it, written) }
         zip.putNextEntry(ZipEntry(historyIndexName()))
         zip.write(HistoryCodec.encodeIndex(undo, redo))
         zip.closeEntry()
@@ -332,13 +318,6 @@ class ExportManager(
     /** The stack index inside the archive, in the shape an imported folder reads. */
     private fun historyIndexName(): String = "$HISTORY_FOLDER/${HistoryCodec.INDEX}"
 
-    /** A snapshot without the provider and model, which belong to the install. */
-    private fun withoutTranslator(entry: HistoryEntry): HistoryEntry =
-        entry.copy(
-            project = entry.project.copy(
-                run = entry.project.run.copy(provider = "", model = ""),
-            ),
-        )
 
     private fun putHistoryEntry(
         zip: ZipOutputStream,

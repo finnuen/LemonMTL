@@ -708,8 +708,8 @@ the current one and its folder (`data/LogFiles.kt`).
   is, so a reordered chapter still opens on the same artwork. It survives the
   app being closed and, through `SettingsMirror`, an uninstall.
 - **The Processing sheet belongs to the project** (1.181). Everything the sheet
-  sets - the stage ticks, the four stage models, the translator, its model, the
-  target language and the instructions - is stored in the project's scene as
+  sets - the stage ticks, the four stage models, the target language and the
+  instructions - is stored in the project's scene as
   `Project.run` (`RunChoices`) plus its `targetLanguage`/`instructions`, so a run
   in one chapter cannot change the next. `Project.effectiveRun(...)` is the one
   rule: a field the project set wins, anything empty comes from Settings, which
@@ -722,6 +722,16 @@ the current one and its folder (`data/LogFiles.kt`).
   engines are shared and a project may run a different model than the one
   Settings shows). `ensureModelsFor` and `selectedFiles` resolve per project, so
   the download check and the banner count the models that will actually run.
+  **The translator is not one of them** (1.192): the service and its model are a
+  single choice for the whole app, held in Settings. The sheet's *Translator* and
+  *Translator model* rows write Settings (`vm.setProvider`,
+  `updateSettings { geminiModel }`), so switching in one chapter changes it for
+  every chapter and for Settings → Provider - which is what a user expects of "the
+  translator", and it also makes the batch's missing-key check correct, since the
+  key it tests is the key the run will use. `RunChoices` no longer has
+  `provider`/`model`; a scene that still carries them (1.181-1.191) decodes with
+  them ignored, which is why `HistoryCodec`'s Json is `ignoreUnknownKeys`.
+  `Pipeline.translatePages` reads `settings.providerId` / `settings.model(...)`.
   **The scope is not a setting**: `UiState.scope` is in-memory, survives leaving
   a project and coming back, and starts at *Current page* on the next launch
   (the old `run_scope` preference is gone). The stages ticked on the batch sheet
@@ -741,10 +751,7 @@ the current one and its folder (`data/LogFiles.kt`).
   stop following the profile. `closeProject` puts `_state.stages` back to the
   batch set, because the ticks on screen are the open project's and carrying
   them to the list made a batch of five chapters run only what the last one had
-  ticked. A project on another translator keeps a blank `run.model` to mean
-  "that provider's own model": `Pipeline` resolves it with
-  `settings.model(provider)` and the sheet shows the same, where a blank used to
-  reach a custom endpoint as `"model": ""` and fail every page. Settings →
+  ticked. Settings →
   Pipeline's *Download* counts Settings' own pickers (`settingsFiles()`), not the
   chapter that happens to be open behind the sheet.
   **An imported chapter's guidance is a profile of its own** (1.189): the
@@ -846,12 +853,11 @@ the current one and its folder (`data/LogFiles.kt`).
   sheet still named Settings' profile. The two notes themselves are skipped
   (`isSceneFolder` plus the scene's `wanted` list): the scene is what is read, so
   a hand-edited `export.txt` cannot change an import.
-  **The translator is left behind** (1.191): the archive writes
-  `run.provider`/`run.model` empty, because a provider id can name a custom
-  endpoint that exists only on this phone and a model name only means something
-  against it. The stage models, the stages, the languages and the guidance still
-  travel, and the history entries are scrubbed the same way, so nothing in the
-  zip mentions the provider.
+  **No translator travels** (1.191, settled in 1.192): the scene has no
+  provider or model any more - they are one app-wide choice in Settings - and a
+  scene written while they were per project (1.181-1.191) decodes with those keys
+  ignored. The stage models, the stages, the languages and the guidance still
+  travel, so the zip holds the work and not the wiring.
   The project list's **Import** button goes through `vm.importProject`; a
   non-project ZIP or a plain image becomes a new project named after the file,
   and a file nothing can be read from is removed again. The scene is untrusted:
@@ -2845,15 +2851,6 @@ composited over it, so two runs are a diff.
   SHA-256; `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx` is the source, so
   an upstream change means a re-upload and a new hash.
 
-- **A batch's missing-key check reads Settings' provider, not each plan's.**
-  `validatedStages` runs once per session from `_state.value.stages` and
-  takes the provider from the open project, or from Settings when none is
-  open, while every plan in a batch carries its own `run.provider` (1.181).
-  A batch that mixes translators with and without a key therefore either
-  loses Translation for all of them when Settings' key is blank, or keeps it
-  for a project whose own provider has none, which then fails page by page.
-  The fix is to filter `Stage.TRANSLATION` per plan, which the session's one
-  stage set does not allow yet.
 - `last_page_<projectId>` preferences accumulate: one per project ever
   opened, never cleared when it is deleted or archived, and the settings
   mirror copies them, so a deleted chapter's id returns on a fresh install.

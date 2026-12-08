@@ -368,7 +368,6 @@ fun InferenceSheet(
                 // is one the run can actually reach.
                 FieldLabel("Translator")
                 Spacer(Modifier.height(5.dp))
-                val providerId = run?.provider ?: settings.provider
                 val translators = vm.providersWithKey()
                 if (translators.isEmpty()) {
                     Text(
@@ -378,42 +377,28 @@ fun InferenceSheet(
                     )
                 } else {
                     DropdownField(
-                        value = Providers.labelOf(providerId, settings.customEndpoints),
+                        value = Providers.labelOf(settings.provider, settings.customEndpoints),
                         options = translators.map {
                             it to Providers.labelOf(it, settings.customEndpoints)
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        // The translator is the project's, not a global switch:
-                        // another chapter can run through another service.
-                        onSelect = { id -> vm.setRunProvider(id) },
+                        // One translator for the whole app (1.192): switching it
+                        // here changes it for every chapter and for Settings.
+                        onSelect = { id -> if (id != settings.provider) vm.setProvider(id) },
                     )
                 }
 
                 Spacer(Modifier.height(10.dp))
                 FieldLabel("Translator model")
                 Spacer(Modifier.height(5.dp))
-                // A project on another translator reads that service's own model
-                // list; the global one lives in SettingsState. A blank project
-                // model means "that provider's stored model", not "no model"
-                // (1.187) - otherwise the box showed empty for a choice it had
-                // not made.
-                val otherProvider = providerId != settings.provider
-                val chosenModel = run?.model?.takeIf { it.isNotBlank() }
-                    ?: if (otherProvider) vm.modelFor(providerId) else settings.geminiModel
                 ModelPicker(
-                    value = chosenModel,
-                    models = if (otherProvider) vm.modelsFor(providerId) else settings.geminiModels,
+                    value = settings.geminiModel,
+                    models = settings.geminiModels,
                     favorites = settings.favoriteModels,
                     modifier = Modifier.fillMaxWidth(),
-                    onSelect = { model -> vm.setRunModel(model) },
+                    onSelect = { model -> vm.updateSettings { s -> s.copy(geminiModel = model) } },
                     onToggleFavorite = vm::toggleFavoriteModel,
-                    onRefresh = {
-                        if (otherProvider) {
-                            vm.listModelsFor(providerId) { _, _ -> }
-                        } else {
-                            vm.listModels { _, _ -> }
-                        }
-                    },
+                    onRefresh = { vm.listModels { _, _ -> } },
                 )
                 Text(
                     "The list comes from the translator chosen above.",

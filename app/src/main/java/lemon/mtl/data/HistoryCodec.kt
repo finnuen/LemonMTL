@@ -31,7 +31,10 @@ object HistoryCodec {
     /** A scene bigger than this on disk is not one of ours; refuse to inflate it. */
     const val MAX_ENTRY_BYTES = 8 * 1024 * 1024
 
-    private val json = Json { encodeDefaults = true }
+    // Unknown keys are tolerated: a scene written by an older build can carry
+    // fields this one no longer has (the per-project translator, 1.181-1.191),
+    // and a history entry that failed to decode would cost the whole stack.
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
     @Serializable
     private data class Stored(

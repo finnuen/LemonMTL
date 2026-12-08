@@ -33,8 +33,6 @@ class RunChoicesTest {
         defaultOcrModel = "charspot-nano",
         defaultInpaintModel = "hayai-nano",
         defaultMaskModel = "",
-        defaultProvider = "gemini",
-        defaultModel = "gemini-flash",
         defaultInstructions = "global guidance",
     )
 
@@ -43,8 +41,6 @@ class RunChoicesTest {
         val run = resolve(project())
         assertEquals(defaults, run.stages)
         assertEquals("yolo12n", run.detectorModel)
-        assertEquals("gemini", run.provider)
-        assertEquals("gemini-flash", run.model)
         // Its own language (set at create), the default guidance (it has none).
         assertEquals("English", run.targetLanguage)
         assertEquals("global guidance", run.instructions)
@@ -85,22 +81,10 @@ class RunChoicesTest {
             defaultOcrModel = "charspot-nano",
             defaultInpaintModel = "hayai-nano",
             defaultMaskModel = "",
-            defaultProvider = "gemini",
-            defaultModel = "gemini-flash",
             defaultInstructions = "global guidance",
             profileInstructions = "from the profile",
         )
         assertEquals("from the profile", run.instructions)
-    }
-
-    @Test
-    fun `another translator keeps its own model`() {
-        val run = resolve(project(run = RunChoices(provider = "deepseek", model = "")))
-        assertEquals("deepseek", run.provider)
-        // Empty lets that client pick its default instead of sending Gemini's.
-        assertEquals("", run.model)
-        val chosen = resolve(project(run = RunChoices(provider = "deepseek", model = "deepseek-chat")))
-        assertEquals("deepseek-chat", chosen.model)
     }
 
     @Test

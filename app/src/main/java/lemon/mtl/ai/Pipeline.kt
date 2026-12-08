@@ -996,16 +996,14 @@ class Pipeline(
         tight: (Page) -> Boolean = { true },
         onProgress: (String, Float) -> Unit = { _, _ -> },
     ): TranslationResult {
-        val provider = run?.provider ?: settings.providerId
+        // One translator for the app (1.192): the project's own is not a thing.
+        val provider = settings.providerId
         val providerName = Providers.labelOf(provider, settings.customEndpoints())
         val local = settings.customEndpoints().firstOrNull { it.id == provider }?.local == true
         val translator = Translation.create(
             provider,
             settings.key(provider),
-            // A project's own model when it named one; otherwise this provider's
-            // stored model - a blank string here used to reach a custom endpoint
-            // as `"model": ""` and fail every page (1.187).
-            run?.model?.takeIf { it.isNotBlank() } ?: settings.model(provider),
+            settings.model(provider),
             settings.base(provider),
             session = settings.opencodeSession(),
             local = local,

@@ -24,9 +24,6 @@ data class RunChoices(
     val ocrModel: String = "",
     val inpaintModel: String = "",
     val maskModel: String = "",
-    /** The translator and model this project runs through; "" is Settings. */
-    val provider: String = "",
-    val model: String = "",
     /** True once the sheet wrote this project's [Project.instructions]. */
     val instructionsChosen: Boolean = false,
     /**
@@ -54,6 +51,9 @@ data class RunChoices(
  * What a run will actually use: the project's choices with the app defaults
  * filled in. Built once per run and read by the pipeline, so the sheet, the
  * downloads and the work itself cannot disagree about a project.
+ *
+ * The translator is not here: it is one choice for the whole app, held in
+ * Settings, so every chapter runs through the service picked last (1.192).
  */
 data class EffectiveRun(
     val stages: Set<Stage>,
@@ -61,8 +61,6 @@ data class EffectiveRun(
     val ocrModel: String,
     val inpaintModel: String,
     val maskModel: String,
-    val provider: String,
-    val model: String,
     val targetLanguage: String,
     val instructions: String,
 )
@@ -82,27 +80,16 @@ fun Project.effectiveRun(
     defaultOcrModel: String,
     defaultInpaintModel: String,
     defaultMaskModel: String,
-    defaultProvider: String,
-    defaultModel: String,
     defaultInstructions: String,
     profileInstructions: String? = null,
 ): EffectiveRun {
     val choices = run
-    val provider = choices.provider.ifBlank { defaultProvider }
     return EffectiveRun(
         stages = choices.chosenStages() ?: defaultStages,
         detectorModel = choices.detectorModel.ifBlank { defaultDetectorModel },
         ocrModel = choices.ocrModel.ifBlank { defaultOcrModel },
         inpaintModel = choices.inpaintModel.ifBlank { defaultInpaintModel },
         maskModel = choices.maskModel.ifBlank { defaultMaskModel },
-        provider = provider,
-        model = if (provider == defaultProvider) {
-            choices.model.ifBlank { defaultModel }
-        } else {
-            // Another translator has its own model; "" lets its client pick the
-            // default instead of sending this provider's model name.
-            choices.model
-        },
         targetLanguage = targetLanguage.ifBlank { "English" },
         instructions = profileInstructions
             ?: if (choices.instructionsChosen) instructions else defaultInstructions,
