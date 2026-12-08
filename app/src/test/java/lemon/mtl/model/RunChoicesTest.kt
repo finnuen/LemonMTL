@@ -5,9 +5,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The Processing sheet's rule (1.210): a project keeps its language pair and
- * its guidance; the stages and models are the app's Settings, shared by every
- * chapter.
+ * The Processing sheet's rule (1.210/1.212): a project keeps its stage ticks,
+ * its language pair and its guidance; the stage models are the app's Settings,
+ * shared by every chapter.
  */
 class RunChoicesTest {
 
@@ -161,5 +161,25 @@ class RunChoicesTest {
         assertEquals("charspot-nano", run.ocrModel)
         assertEquals("hayai-nano", run.inpaintModel)
         assertEquals("", run.maskModel)
+    }
+
+    @Test
+    fun `a project keeps its own stage ticks`() {
+        val chosen = project(
+            run = RunChoices(
+                stages = listOf(Stage.INPAINTING.name, Stage.TRANSLATION.name),
+                stagesChosen = true,
+            ),
+        )
+        assertEquals(
+            setOf(Stage.INPAINTING, Stage.TRANSLATION),
+            resolve(chosen).stages,
+        )
+    }
+
+    @Test
+    fun `clearing every stage is a choice, not the default`() {
+        val cleared = project(run = RunChoices(stagesChosen = true))
+        assertEquals(emptySet<Stage>(), resolve(cleared).stages)
     }
 }

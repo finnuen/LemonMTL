@@ -360,7 +360,8 @@ class SettingsRepository(context: Context) {
      * The stages ticked in the run sheet; null until one is chosen, so a fresh
      * install starts with every stage. An empty set is a real choice - the
      * sheet lets the user clear them all - and is kept as one. This is the
-     * app's one stage set; a project no longer keeps its own (1.210).
+     * batch sheet's set and the default for a chapter that never ticked its own
+     * (1.212); a project keeps its ticks locally, never in an export.
      */
     var runStages: Set<Stage>?
         get() = prefs.getString("run_stages", null)?.let { raw ->

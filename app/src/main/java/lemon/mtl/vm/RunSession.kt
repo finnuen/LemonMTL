@@ -7,8 +7,8 @@ import lemon.mtl.model.Stage
 /**
  * One project's share of a run: its pages, the layers a text-box run touches,
  * and the language pair and guidance that project runs with (1.210) - a batch
- * can translate into different languages, while the stages and models are the
- * app's.
+ * can translate into different languages, while the stage models are the
+ * app's. The stage ticks are the session's: a batch runs what its sheet ticked.
  */
 internal class RunPlan(
     val projectId: String,

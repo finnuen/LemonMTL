@@ -134,8 +134,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var historyDirty = false
 
     private val _state = MutableStateFlow(
-        // The app's stage set is remembered; the scope is not, so a launch
-        // starts on Current page (1.210). A project no longer has its own.
+        // The list's stage ticks are remembered; a project's own arrive with
+        // `openProject` (1.212). The scope is not, so a launch
+        // starts on Current page (1.210).
         UiState(stages = settings.runStages ?: UiState().stages),
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -774,8 +775,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // falls back to the first.
             activePageId = opened.pages.firstOrNull { it.id == settings.lastPage(opened.id) }?.id
                 ?: opened.pages.firstOrNull()?.id,
-            // The app's stage set and models; the project no longer has its own
-            // (1.210).
+            // The chapter's own stage ticks, or the list's default; the models
+            // are the app's (1.212).
             stages = effectiveRun(opened).stages,
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
@@ -920,10 +921,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
             sizeEditing = false,
-            // Back to the batch sheet's own stage ticks: the ticks on screen
-            // are the open project's since `openProject`, and carrying them to
-            // the list made a batch of five chapters run only what the last one
-            // had ticked (1.187).
+            // Back to the list's default ticks: the ticks on screen are the
+            // open chapter's own since `openProject` (1.212).
             stages = settings.runStages ?: UiState().stages,
             // A tool is chosen for the page in hand, not for the app: coming
             // back to a project should not hand you a brush you last picked in
@@ -2065,9 +2064,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // The batch sheet's ticks belong to the state that was built before
             // the storage grant, so a mirror restored here has to reach it too -
             // but only where the install had no answer of its own, which is what
-            // `runStages` being null means. The scope is not restored: a launch
+            // `runStages` being null means, and never over the open chapter's
+            // own ticks (1.212). The scope is not restored: a launch
             // starts on Current page (1.181).
-            settings.runStages?.let { stages -> _state.update { it.copy(stages = stages) } }
+            if (_state.value.project == null) {
+                settings.runStages?.let { stages -> _state.update { it.copy(stages = stages) } }
+            }
             FontCatalog.update(restored.localFonts)
             withContext(Dispatchers.IO) {
                 // The font library follows the storage grant: faces already
@@ -2467,7 +2469,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             synchronized(profileTexts) { profileTexts[profile] }
         }
         return project.effectiveRun(
-            defaultStages = _state.value.stages,
+            // An untouched chapter follows the list's stage ticks, not whatever
+            // the last opened chapter had (1.212).
+            defaultStages = settings.runStages ?: UiState().stages,
             defaultDetectorModel = s.detectorModel,
             defaultOcrModel = s.ocrModel,
             defaultInpaintModel = s.inpaintModel,
@@ -2629,6 +2633,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleStage(stage: Stage) {
+        val project = _state.value.project
+        if (project != null && isReadOnly(project.id)) return
         val stages = _state.value.stages.toMutableSet()
         if (!stages.add(stage)) {
             // The last stage can be unticked too: Run then dims, and the run
@@ -2636,11 +2642,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             stages.remove(stage)
         }
         val next = stages.sortedBy { it.ordinal }.toSet()
-        _state.value = _state.value.copy(stages = next)
-        // One stage set for the app (1.210), like the models and the
-        // translator: a chapter that only needs the fill leaves it off for the
-        // next one too, and Settings' batch sheet shows the same ticks.
-        settings.runStages = next
+        if (project == null) {
+            // The batch sheet's ticks are the app default, remembered so a new
+            // chapter starts from them (1.212).
+            _state.value = _state.value.copy(stages = next)
+            settings.runStages = next
+            return
+        }
+        // The open chapter keeps its own ticks on this phone, and nowhere else:
+        // the project zip leaves them out (1.212).
+        val updated = project.copy(
+            run = project.run.copy(
+                stages = next.map { it.name },
+                stagesChosen = true,
+            ),
+        )
+        _state.value = _state.value.copy(project = updated, stages = next)
+        scheduleSave(updated)
     }
 
     fun selectText(layerId: String?, additive: Boolean = false) {

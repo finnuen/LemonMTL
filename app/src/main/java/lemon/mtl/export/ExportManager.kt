@@ -8,6 +8,8 @@ import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import lemon.mtl.ai.PipelineLog
 import lemon.mtl.data.HistoryCodec
 import lemon.mtl.data.HistoryStore
@@ -223,6 +225,19 @@ class ExportManager(
      * any page's current state, and without them the first undo after an
      * import would paint over a page with a missing file.
      */
+    /**
+     * The scene as a project archive writes it: the pair and the guidance, and
+     * never the chapter's stage ticks. Those are local to the phone (1.212), so
+     * the exported `run` keeps the same three fields 1.211 wrote.
+     */
+    private fun archiveScene(json: Json, project: Project): String {
+        val encoded = json.encodeToString(Project.serializer(), project)
+        val scene = json.parseToJsonElement(encoded).jsonObject
+        val run = scene["run"]?.jsonObject ?: return encoded
+        val trimmed = JsonObject(run - "stages" - "stagesChosen")
+        return json.encodeToString(JsonObject.serializer(), JsonObject(scene + ("run" to trimmed)))
+    }
+
     private fun writeProjectArchive(
         project: Project,
         pages: List<Page>,
@@ -252,7 +267,7 @@ class ExportManager(
         val written = HashSet<String>()
         ZipOutputStream(output.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry("project.json"))
-            zip.write(json.encodeToString(Project.serializer(), archive).toByteArray())
+            zip.write(archiveScene(json, archive).toByteArray())
             zip.closeEntry()
             written += "project.json"
 

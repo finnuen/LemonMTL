@@ -3,18 +3,21 @@ package lemon.mtl.model
 import kotlinx.serialization.Serializable
 
 /**
- * What one project keeps of its own run setup: its language pair and its
- * translation guidance.
+ * What one project keeps of its own run setup: its stage ticks, its language
+ * pair and its translation guidance.
  *
- * The stages, the per-stage models, the translator and the scope are the
- * app's, not a chapter's (1.210): they live in Settings (or in memory, for the
- * scope), so changing a model in one run sheet changes it in Settings too. A
- * project archive therefore carries only the pair and the guidance; the old
- * `stages`/`*Model` fields (1.181-1.209) are dropped from the scene and
- * ignored when an older one is read.
+ * The stage ticks are **local only**: they are saved with the project on this
+ * phone but never written into a project archive, so an export carries only the
+ * pair and the guidance. The stage models are the app's, held in Settings
+ * (1.210), and the provider and scope are app-wide too; none of them is part of
+ * an export.
  */
 @Serializable
 data class RunChoices(
+    /** The stage names ticked for this project; see [stagesChosen]. */
+    val stages: List<String> = emptyList(),
+    /** True once the ticks were chosen; without it an empty list means "all". */
+    val stagesChosen: Boolean = false,
     /** True once the sheet wrote this project's [Project.instructions]. */
     val instructionsChosen: Boolean = false,
     /**
@@ -33,6 +36,13 @@ data class RunChoices(
      */
     val languagesChosen: Boolean = false,
 ) {
+    /** The stage ticks as this project will run them; null when never chosen. */
+    fun chosenStages(): Set<Stage>? = if (stagesChosen) {
+        stages.mapNotNullTo(HashSet()) { name -> Stage.entries.firstOrNull { it.name == name } }
+    } else {
+        null
+    }
+
     /**
      * Where this project's guidance comes from (1.194), given whether the
      * profile it names still exists.
@@ -130,15 +140,16 @@ data class EffectiveRun(
 )
 
 /**
- * [project]'s run settings: its language pair and guidance, with the app's
- * stages and models from Settings. Pure, so the rule is testable and the view
- * model and the sheet share it.
+ * [project]'s run settings: its stage ticks, its language pair and its
+ * guidance, with the app's models from Settings. Pure, so the rule is testable
+ * and the view model and the sheet share it.
  *
  * The language pair is the chapter's once the sheet chose it; a project that
  * never did follows Settings (see [languages], and 1.199 for the legacy
- * defaults). The stages and the four stage models are always [defaultStages]
- * and the `default*Model` values (1.210): they are one choice for the app, not
- * a chapter's.
+ * defaults). The stage ticks are the chapter's once the sheet touched them
+ * (1.212); an untouched chapter starts from [defaultStages]. The four stage
+ * models are always the `default*Model` values (1.210): they are one choice for
+ * the app, not a chapter's.
  *
  * [profileInstructions] is the text of the profile the project's own guidance
  * lives in, when it has one and the file is still there (1.189); the caller
@@ -161,7 +172,9 @@ fun Project.effectiveRun(
     val (sourceLanguage, targetLanguage) =
         languages(defaultSourceLanguage, defaultTargetLanguage)
     return EffectiveRun(
-        stages = defaultStages,
+        // A chapter that never ticked a stage follows the app default; once it
+        // did, its own set wins, empty included (1.212).
+        stages = run.chosenStages() ?: defaultStages,
         detectorModel = defaultDetectorModel,
         ocrModel = defaultOcrModel,
         inpaintModel = defaultInpaintModel,

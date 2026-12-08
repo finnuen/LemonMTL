@@ -120,6 +120,10 @@ class ImportRepository(
         val scene = parsed.copy(
             id = lemon.mtl.model.newId("p"),
             name = if (dir.name != parsed.name) dir.name else parsed.name,
+            // A zip carries the pair and the guidance, never the stage ticks:
+            // those are local to the phone that exported it (1.212). A scene
+            // from 1.181-1.209 may still name them; they are dropped here.
+            run = parsed.run.copy(stages = emptyList(), stagesChosen = false),
             // An imported project was used now, whatever stamp the archive
             // carried; otherwise "last used" would put a fresh import below
             // projects the archive's author touched months ago.

@@ -73,9 +73,9 @@ import lemon.mtl.vm.SettingsState
 import lemon.mtl.vm.UiState
 
 /**
- * Processing settings on one scroll: scope, the app's stages (each with its
+ * Processing settings on one scroll: scope, the chapter's stages (each with its
  * own Run), the chapter's languages and guidance, the app's stage models and
- * translator, a Run-selected button, then the translation output.
+ * provider, a Run-selected button, then the translation output.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -91,9 +91,9 @@ fun InferenceSheet(
     onRun: (() -> Unit)? = null,
 ) {
     val colors = LocalLemon.current
-    // The open project's language pair and guidance; the stages and the models
-    // are Settings (1.210). The batch sheet has no project, so it reads the
-    // defaults.
+    // The open project's language pair, guidance and stage ticks; the models
+    // are Settings (1.210/1.212). The batch sheet has no project, so it reads
+    // the defaults.
     val run = state.project?.let { vm.effectiveRun(it) }
     // The profile the guidance belongs to, derived from the same rule the run
     // uses (1.194): the chapter's own profile, "This project" for text no
