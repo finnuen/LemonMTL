@@ -830,12 +830,13 @@ the current one and its folder (`data/LogFiles.kt`).
   `settings.arrowStep` page pixels. One undo entry per tap, and the box keeps
   the frame it lands on (`autoFrame = false`) exactly like a drag. The step is
   *Arrow button step* in Settings → Fonts, above Custom fonts
-  (`arrow_step`, 1-50, default 5). **A held move arrow repeats** (1.200): after
-  500 ms it moves once and then every 60 ms until the release, through
-  `vm.nudgeSelectionHeld`, which does not record - so the whole hold is one undo
-  entry and the debounced save writes the last position, not twenty scenes.
-  `NudgeButton` runs the gesture with `detectTapGestures(onPress = ...)`: a
-  release before the threshold is the tap, acting once on release. **The rotate
+  (`arrow_step`, 1-50, default 5). **A pressed move arrow repeats** (1.200,
+  immediate since 1.201): it moves once as the finger goes down and then every
+  100 ms until the release, through `vm.nudgeSelectionHeld`, which does not
+  record - so the whole press is one undo entry and the debounced save writes the
+  last position, not twenty scenes. `NudgeButton` runs the gesture with
+  `detectTapGestures(onPress = ...)`: no hold threshold, so a quick tap is one
+  step and the repeat is predictable from the first touch. **The rotate
   buttons are part of the same
   group** (1.174, tightened in 1.175): `RotateLeft`/`RotateRight` turn every
   selected box 15° a tap (`vm.rotateSelection`, `ROTATE_STEP`, one undo entry

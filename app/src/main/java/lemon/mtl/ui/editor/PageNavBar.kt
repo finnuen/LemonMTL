@@ -392,11 +392,8 @@ private fun HoldPageButton(
 /** How long the first/last buttons must be held. */
 private const val HOLD_MS = 1000L
 
-/** How long a move arrow must be held before it starts repeating (1.200). */
-private const val NUDGE_HOLD_MS = 500L
-
-/** The gap between two auto-repeat steps of a held arrow. */
-private const val NUDGE_REPEAT_MS = 60L
+/** The gap between two auto-repeat steps of a pressed move arrow (1.201). */
+private const val NUDGE_REPEAT_MS = 100L
 
 /** How far one rotate tap turns the selected boxes, in degrees. */
 private const val ROTATE_STEP = 15f
@@ -436,10 +433,10 @@ private fun PageButton(
  * A nudge arrow: it moves the selected text boxes by the step set in
  * Settings → Fonts, on the same faint plate as a page button.
  *
- * A tap moves once when the finger lifts; holding for [NUDGE_HOLD_MS] starts
- * moving and keeps going every [NUDGE_REPEAT_MS] until the release (1.200).
- * The hold is one undo entry: [onRepeat] steps do not record their own. The
- * rotate arrows pass no [onRepeat] and stay tap-only.
+ * A press moves once at once and then every [NUDGE_REPEAT_MS] until the
+ * release (1.201), so a quick tap is one step and a hold keeps stepping. The
+ * press is one undo entry: [onRepeat] steps do not record their own. The
+ * rotate arrows pass no [onRepeat] and stay tap-only, on the release.
  */
 @Composable
 private fun NudgeButton(
@@ -474,21 +471,21 @@ private fun NudgeButton(
                 detectTapGestures(
                     onPress = {
                         coroutineScope {
-                            // The repeat starts at the hold threshold, not on the
-                            // press, so a quick tap still acts on the release.
-                            var held = false
+                            // The first step is the press itself, then one every
+                            // NUDGE_REPEAT_MS until the release: predictable from
+                            // the first touch, with no hold threshold (1.201).
+                            newestTap()
                             val repeat = launch {
-                                delay(NUDGE_HOLD_MS)
-                                held = true
-                                newestTap()
                                 while (true) {
                                     delay(NUDGE_REPEAT_MS)
                                     newestRepeat?.invoke()
                                 }
                             }
-                            val released = tryAwaitRelease()
-                            repeat.cancel()
-                            if (released && !held) newestTap()
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                repeat.cancel()
+                            }
                         }
                     },
                 )
