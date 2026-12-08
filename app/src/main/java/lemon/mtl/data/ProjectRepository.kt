@@ -12,6 +12,7 @@ import lemon.mtl.model.Page
 import lemon.mtl.ai.PipelineLog
 import lemon.mtl.domain.StageMerge
 import lemon.mtl.model.Project
+import lemon.mtl.model.RunChoices
 import lemon.mtl.model.Stage
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.newId
@@ -552,6 +553,9 @@ class ProjectRepository(private val context: Context) {
             // (1.187); before this the data class's English won and a user whose
             // default was French got an English chapter.
             targetLanguage = targetLanguage,
+            // A created chapter keeps the target it started with; its source
+            // stays blank and follows Settings until chosen (1.199).
+            run = RunChoices(languagesChosen = true),
         )
         folders[project.id] = dir
         save(project)

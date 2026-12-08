@@ -754,8 +754,20 @@ the current one and its folder (`data/LogFiles.kt`).
   its own source once the sheet names one and from the app default until then -
   the target is always the chapter's, seeded at create. `Project.effectiveRun`
   resolves the pair, the pipeline uses `run.sourceLanguage`, and the exports name
-  the same: `ExportManager.sourceOf(project)` feeds `export.txt` and a resolved
+  the same: `ExportManager.languagesOf(project)` feeds `export.txt` and a resolved
   copy goes to the CSV prompt and the `.khr` tag.
+  **A scene from before the language sheet follows Settings** (1.199): every
+  project written by 1.163 carries `"Japanese"`/`"English"` because those were
+  data-class defaults and `ProjectRepository` writes defaults; the old pipeline
+  never read them. `Project.languages(defaultSource, defaultTarget)` is the one
+  rule - `RunChoices.languagesChosen` keeps a pair the sheet picked, an unmarked
+  scene keeps a value that differs from the legacy default (it can only be a
+  pick), and anything else resolves Settings. `setProjectLanguage` /
+  `setProjectSourceLanguage` set the marker, `ProjectRepository.create` does too
+  (a created chapter keeps the target it started with), a `.khr` import marks a
+  pair its tags name, and neither `updateSettings` nor a run writes the open
+  project's language any more. `ExportManager` writes the resolved pair into the
+  project zip and marks it chosen, so an archive carries the pair it ran with.
   **The scope is not a setting**: `UiState.scope` is in-memory, survives leaving
   a project and coming back, and starts at *Current page* on the next launch
   (the old `run_scope` preference is gone). The stages ticked on the batch sheet

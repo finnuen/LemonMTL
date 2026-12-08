@@ -29,13 +29,18 @@ class RunChoicesTest {
         run = run,
     )
 
-    private fun resolve(project: Project) = project.effectiveRun(
+    private fun resolve(
+        project: Project,
+        defaultSource: String = "Japanese",
+        defaultTarget: String = "English",
+    ) = project.effectiveRun(
         defaultStages = defaults,
         defaultDetectorModel = "yolo12n",
         defaultOcrModel = "charspot-nano",
         defaultInpaintModel = "hayai-nano",
         defaultMaskModel = "",
-        defaultSourceLanguage = "Japanese",
+        defaultSourceLanguage = defaultSource,
+        defaultTargetLanguage = defaultTarget,
         defaultInstructions = "global guidance",
     )
 
@@ -87,6 +92,7 @@ class RunChoicesTest {
             defaultInpaintModel = "hayai-nano",
             defaultMaskModel = "",
             defaultSourceLanguage = "Japanese",
+            defaultTargetLanguage = "English",
             defaultInstructions = "global guidance",
             profileInstructions = "from the profile",
         )
@@ -123,6 +129,38 @@ class RunChoicesTest {
     fun `the source language is the chapter's when it names one`() {
         assertEquals("Japanese", resolve(project()).sourceLanguage)
         assertEquals("Korean", resolve(project(source = "Korean")).sourceLanguage)
+    }
+
+    @Test
+    fun `a scene from before the language sheet follows Settings`() {
+        // 1.163 wrote "English"/"Japanese" into every project and the pipeline
+        // never read them, so an untouched scene has no choice in it (1.199).
+        val old = project(language = "English", source = "Japanese")
+        val run = resolve(old, defaultSource = "Korean", defaultTarget = "French")
+        assertEquals("Korean", run.sourceLanguage)
+        assertEquals("French", run.targetLanguage)
+    }
+
+    @Test
+    fun `a language the sheet chose survives Settings`() {
+        val chosen = project(
+            language = "English",
+            source = "Japanese",
+            run = RunChoices(languagesChosen = true),
+        )
+        val run = resolve(chosen, defaultSource = "Korean", defaultTarget = "French")
+        assertEquals("Japanese", run.sourceLanguage)
+        assertEquals("English", run.targetLanguage)
+    }
+
+    @Test
+    fun `an unmarked language that is not the old default is kept`() {
+        // A scene from the unpublished window may carry a language picked in the
+        // sheet before the marker existed; a non-default value can only be one.
+        val picked = project(language = "French", source = "Korean")
+        val run = resolve(picked, defaultSource = "Japanese", defaultTarget = "English")
+        assertEquals("Korean", run.sourceLanguage)
+        assertEquals("French", run.targetLanguage)
     }
 
     @Test

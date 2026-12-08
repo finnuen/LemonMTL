@@ -33,6 +33,14 @@ data class RunChoices(
      * instead of an invisible override, and the sheet names it.
      */
     val instructionsProfile: String = "",
+    /**
+     * True once the sheet's Source language or Target language row was used
+     * (1.199). Every scene written before that carries the data-class defaults
+     * (`Japanese` / `English`) that the old pipeline never read, so without this
+     * flag a public 1.163 project would be pinned to them instead of following
+     * Settings as it always did.
+     */
+    val languagesChosen: Boolean = false,
 ) {
     /** The stage ticks as this project will run them; null when never chosen. */
     fun chosenStages(): Set<Stage>? = if (stagesChosen) {
@@ -83,6 +91,40 @@ enum class GuidanceSource {
 }
 
 /**
+ * The two values `Project` carried before the run sheet could choose a
+ * language (1.164-1.192). They were data-class defaults the old pipeline
+ * ignored, so a scene that still holds one of them, with [RunChoices
+ * .languagesChosen] false, has no choice in it (1.199).
+ */
+const val LEGACY_SOURCE_LANGUAGE = "Japanese"
+const val LEGACY_TARGET_LANGUAGE = "English"
+
+/**
+ * The language pair this project runs with.
+ *
+ * A scene the user chose a language for keeps both fields. A scene written
+ * before the sheet could choose one - no marker, and a value that is still the
+ * legacy default - follows Settings, exactly as it did on 1.163. A value that
+ * differs from the legacy default can only have been set by hand, so it is
+ * kept even without the marker: this is the migration, and it needs no write
+ * (1.199).
+ */
+fun Project.languages(defaultSource: String, defaultTarget: String): Pair<String, String> {
+    val chosen = run.languagesChosen
+    val source = when {
+        chosen -> sourceLanguage.ifBlank { defaultSource }
+        sourceLanguage.isNotBlank() && sourceLanguage != LEGACY_SOURCE_LANGUAGE -> sourceLanguage
+        else -> defaultSource
+    }
+    val target = when {
+        chosen -> targetLanguage.ifBlank { defaultTarget }
+        targetLanguage.isNotBlank() && targetLanguage != LEGACY_TARGET_LANGUAGE -> targetLanguage
+        else -> defaultTarget
+    }
+    return source to target
+}
+
+/**
  * What a run will actually use: the project's choices with the app defaults
  * filled in. Built once per run and read by the pipeline, so the sheet, the
  * downloads and the work itself cannot disagree about a project.
@@ -108,8 +150,9 @@ data class EffectiveRun(
  * project has not chosen. Pure, so the rule is testable and the view model and
  * the sheet share it.
  *
- * The source language is the chapter's when it names one and Settings' when it
- * is blank (1.193); the target is always the chapter's, seeded at create.
+ * The language pair is the chapter's once the sheet chose it; a project that
+ * never did follows Settings (see [languages], and 1.199 for the legacy
+ * defaults).
  *
  * [profileInstructions] is the text of the profile the project's own guidance
  * lives in, when it has one and the file is still there (1.189); the caller
@@ -124,19 +167,22 @@ fun Project.effectiveRun(
     defaultInpaintModel: String,
     defaultMaskModel: String,
     defaultSourceLanguage: String,
+    defaultTargetLanguage: String,
     defaultInstructions: String,
     profileInstructions: String? = null,
 ): EffectiveRun {
     val choices = run
     val source = choices.guidanceSource(profileKnown = profileInstructions != null)
+    val (sourceLanguage, targetLanguage) =
+        languages(defaultSourceLanguage, defaultTargetLanguage)
     return EffectiveRun(
         stages = choices.chosenStages() ?: defaultStages,
         detectorModel = choices.detectorModel.ifBlank { defaultDetectorModel },
         ocrModel = choices.ocrModel.ifBlank { defaultOcrModel },
         inpaintModel = choices.inpaintModel.ifBlank { defaultInpaintModel },
         maskModel = choices.maskModel.ifBlank { defaultMaskModel },
-        sourceLanguage = sourceLanguage.ifBlank { defaultSourceLanguage },
-        targetLanguage = targetLanguage.ifBlank { "English" },
+        sourceLanguage = sourceLanguage,
+        targetLanguage = targetLanguage,
         instructions = when (source) {
             GuidanceSource.PROFILE -> profileInstructions ?: ""
             GuidanceSource.OWN -> instructions

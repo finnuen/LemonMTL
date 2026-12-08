@@ -100,11 +100,19 @@ class KoharuImport(
                     createdDir = null
                     return null
                 }
+                val sourceLanguage = pick(sourceTags)
+                val targetLanguage = pick(targetTags)
                 val scene = project.copy(
                     name = dir.name,
                     pages = pages,
-                    sourceLanguage = pick(sourceTags) ?: "Japanese",
-                    targetLanguage = pick(targetTags) ?: "English",
+                    // A pair the archive names is its own; one it does not name
+                    // follows Settings, and an archive from before the per-chapter
+                    // languages resolves the same way (1.199).
+                    sourceLanguage = sourceLanguage.orEmpty(),
+                    targetLanguage = targetLanguage.orEmpty(),
+                    run = project.run.copy(
+                        languagesChosen = sourceLanguage != null || targetLanguage != null,
+                    ),
                 )
                 projects.save(scene)
                 createdDir = null

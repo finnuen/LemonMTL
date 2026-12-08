@@ -2474,6 +2474,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             defaultInpaintModel = s.inpaintModel,
             defaultMaskModel = s.maskModel,
             defaultSourceLanguage = s.sourceLanguage,
+            defaultTargetLanguage = s.targetLanguage,
             defaultInstructions = s.instructions,
             profileInstructions = profileText,
         )
@@ -2493,8 +2494,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The language this project translates into; the row and the CSV show it. */
     fun setProjectLanguage(language: String) {
         val project = _state.value.project ?: return
-        if (isReadOnly(project.id) || project.targetLanguage == language) return
-        val updated = project.copy(targetLanguage = language)
+        if (isReadOnly(project.id)) return
+        // Compare against the choice, not the stored field: a scene that still
+        // carries the old default shows Settings' language, and picking that
+        // default must pin it rather than be dropped as "no change" (1.199).
+        if (project.run.languagesChosen && project.targetLanguage == language) return
+        val updated = project.copy(
+            targetLanguage = language,
+            // A pick is the project's own from here on, even when it happens to
+            // be the old default (1.199).
+            run = project.run.copy(languagesChosen = true),
+        )
         _state.value = _state.value.copy(project = updated)
         scheduleSave(updated)
     }
@@ -2502,8 +2512,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The chapter's source language; a blank field would follow Settings (1.193). */
     fun setProjectSourceLanguage(language: String) {
         val project = _state.value.project ?: return
-        if (isReadOnly(project.id) || project.sourceLanguage == language) return
-        val updated = project.copy(sourceLanguage = language)
+        if (isReadOnly(project.id)) return
+        if (project.run.languagesChosen && project.sourceLanguage == language) return
+        val updated = project.copy(
+            sourceLanguage = language,
+            run = project.run.copy(languagesChosen = true),
+        )
         _state.value = _state.value.copy(project = updated)
         scheduleSave(updated)
     }
@@ -4976,15 +4990,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             viewModelScope.launch(Dispatchers.IO) { projects.writeFontManifest(fonts) }
         }
         FontCatalog.update(next.localFonts)
-        // The open project follows the language and instructions, but this is a
-        // settings change, not an edit: it must not land on the undo stack (the
+        // The open project follows the instructions, but this is a settings
+        // change, not an edit: it must not land on the undo stack (the
         // instructions field alone would push one snapshot per keystroke).
+        // The language pair is not copied: it is the chapter's once chosen, and a
+        // chapter that has not chosen one resolves Settings at run time, so an
+        // old project keeps following a changed default (1.199).
         _state.value.project?.let { project ->
-            if (project.targetLanguage != next.targetLanguage || project.instructions != next.instructions) {
-                val updated = project.copy(
-                    targetLanguage = next.targetLanguage,
-                    instructions = next.instructions,
-                )
+            if (project.instructions != next.instructions) {
+                val updated = project.copy(instructions = next.instructions)
                 _state.value = _state.value.copy(project = updated)
                 scheduleSave(updated)
             }

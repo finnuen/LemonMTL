@@ -19,6 +19,7 @@ import lemon.mtl.data.SettingsRepository
 import lemon.mtl.model.GuidanceSource
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
+import lemon.mtl.model.languages
 import lemon.mtl.render.PageRenderer
 import java.io.File
 import java.io.OutputStream
@@ -88,9 +89,10 @@ class ExportManager(
             ExportFormat.KOHARU -> {
                 val name = "${safeName(project.name)}.khr"
                 writeStream(format, name, KOHARU_MIME) { output ->
-                    // The chapter's source is its own when it names one and
-                    // Settings' otherwise, so the tag matches the run (1.193).
-                    val named = project.copy(sourceLanguage = sourceOf(project))
+                    // The pair the run used, not the raw defaults of an old scene
+                    // (1.199).
+                    val (source, target) = languagesOf(project)
+                    val named = project.copy(sourceLanguage = source, targetLanguage = target)
                     KoharuProjectWriter.write(context, projects, settings, named, pages, output)
                 }
                 written += name
@@ -104,7 +106,8 @@ class ExportManager(
                     output.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
                     // The guidance the project actually translates with (1.194).
                     val guidance = guidanceOf(project).text
-                    val named = project.copy(sourceLanguage = sourceOf(project))
+                    val (source, target) = languagesOf(project)
+                    val named = project.copy(sourceLanguage = source, targetLanguage = target)
                     output.write(TranslationCsv.write(named, pages, guidance).toByteArray(Charsets.UTF_8))
                 }
                 written += name
@@ -175,20 +178,13 @@ class ExportManager(
     }
 
     /**
-     * A restore archive, not a reading copy: the scene JSON plus every file the
-     * scene points at. Only the pages being exported are included, so the scope
-     * in the sheet means the same thing for all three formats.
+     * The language pair the project runs with, resolved by the model's single
+     * rule (1.199): a chapter the sheet chose a pair for keeps it, and a scene
+     * from before that follows Settings, as it did on 1.163. The exports name
+     * the pair the run used.
      */
-    /**
-     * The project as one file. [history] is written in when the sheets asked
-     * for it: the entry files a `history/` folder would hold, plus the cleanup
-     * overlays and masks those older snapshots point at - they are no longer
-     * any page's current state, and without them the first undo after an
-     * import would paint over a page with a missing file.
-     */
-    /** The chapter's source language, with Settings standing in when it is blank. */
-    private fun sourceOf(project: Project): String =
-        project.sourceLanguage.ifBlank { settings.sourceLanguage }
+    private fun languagesOf(project: Project): Pair<String, String> =
+        project.languages(settings.sourceLanguage, settings.targetLanguage)
 
     /**
      * The guidance a project translates with, resolved by the same rule the
@@ -215,6 +211,18 @@ class ExportManager(
         }
     }
 
+    /**
+     * A restore archive, not a reading copy: the scene JSON plus every file the
+     * scene points at. Only the pages being exported are included, so the scope
+     * in the sheet means the same thing for all three formats.
+     */
+    /**
+     * The project as one file. [history] is written in when the sheets asked
+     * for it: the entry files a `history/` folder would hold, plus the cleanup
+     * overlays and masks those older snapshots point at - they are no longer
+     * any page's current state, and without them the first undo after an
+     * import would paint over a page with a missing file.
+     */
     private fun writeProjectArchive(
         project: Project,
         pages: List<Page>,
@@ -222,7 +230,16 @@ class ExportManager(
         history: HistorySnapshot,
     ) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
-        val archive = project.copy(pages = pages)
+        // The archive carries the pair the run used and marks it chosen, so an
+        // imported chapter keeps the pair rather than resolving it against the
+        // next device's Settings (1.199).
+        val (source, target) = languagesOf(project)
+        val archive = project.copy(
+            pages = pages,
+            sourceLanguage = source,
+            targetLanguage = target,
+            run = project.run.copy(languagesChosen = true),
+        )
         val written = HashSet<String>()
         ZipOutputStream(output.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry("project.json"))
@@ -305,7 +322,8 @@ class ExportManager(
         }
         val notes = buildString {
             appendLine("Project: ${project.name}")
-            appendLine("Languages: ${sourceOf(project)} → ${project.targetLanguage}")
+            val (source, target) = languagesOf(project)
+            appendLine("Languages: $source → $target")
             appendLine("Instructions: $instructions")
             appendLine("Pages: $pageCount")
         }

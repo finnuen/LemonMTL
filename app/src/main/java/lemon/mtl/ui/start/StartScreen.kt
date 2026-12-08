@@ -67,6 +67,7 @@ import androidx.compose.ui.window.PopupProperties
 import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Project
 import lemon.mtl.model.ProjectSort
+import lemon.mtl.model.languages
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportImageFormat
 import lemon.mtl.ui.components.CountPill
@@ -519,6 +520,13 @@ fun StartScreen(
                                 position = index + 1,
                                 ticked = project.id in selected,
                                 runStatus = state.runIndicators[project.id],
+                                // A chapter's target follows Settings until its
+                                // sheet chose one (1.199), so the row shows what a
+                                // run will use.
+                                language = project.languages(
+                                    settings.sourceLanguage,
+                                    settings.targetLanguage,
+                                ).second,
                                 dragModifier = Modifier.dragSelectItem(drag, index),
                                 selectionCount = selected.size,
                                 selectionTranslated = allTickedTranslated,
@@ -988,6 +996,8 @@ private fun ProjectRow(
     position: Int,
     ticked: Boolean,
     runStatus: RunStatus?,
+    /** The language the chapter runs into now, as the sheet resolves it (1.199). */
+    language: String,
     dragModifier: Modifier = Modifier,
     /** Ticked projects; 0 makes the row's menu act on this row alone. */
     selectionCount: Int = 0,
@@ -1058,7 +1068,7 @@ private fun ProjectRow(
                 val description = buildAnnotatedString {
                     append(pluralize(project.pages.size, "page"))
                     append(" · ")
-                    append(project.targetLanguage)
+                    append(language)
                     if (project.translated) {
                         withStyle(SpanStyle(color = colors.primary)) {
                             append(" · Translated")
