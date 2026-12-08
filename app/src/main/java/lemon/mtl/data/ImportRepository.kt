@@ -246,7 +246,19 @@ class ImportRepository(
                 val entry = HistoryCodec.decode(File(folder, name).readBytes())
                     ?: error("$name is unreadable")
                 val bytes = HistoryCodec.encode(
-                    entry.copy(project = entry.project.copy(id = scene.id, name = scene.name)),
+                    entry.copy(
+                        project = entry.project.copy(
+                            id = scene.id,
+                            name = scene.name,
+                            // A history entry is local state: an archive may
+                            // carry an older build's stage ticks, but they are
+                            // not this phone's and are dropped with the scene's.
+                            run = entry.project.run.copy(
+                                stages = emptyList(),
+                                stagesChosen = false,
+                            ),
+                        ),
+                    ),
                 )
                 val rewritten = HistoryCodec.name(bytes)
                 File(folder, rewritten).writeBytes(bytes)

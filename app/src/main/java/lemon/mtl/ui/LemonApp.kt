@@ -216,8 +216,8 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         version = BuildConfig.VERSION_NAME,
                         projectName = state.project?.name,
                         textCount = state.project?.pages?.sumOf { it.text.size } ?: 0,
-                        // The tab lists Settings' pickers, so it counts those,
-                        // not the models the chapter behind it runs (1.187).
+                        // Settings lists the app-wide models, so it counts the
+                        // same files the editor's banner does (1.210).
                         missingModels = state.settingsMissingModels,
                         missingModelBytes = state.settingsMissingBytes,
                         missingAllModels = state.missingAllModels,

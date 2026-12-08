@@ -35,17 +35,18 @@ A page goes through five stages:
    model finds text, balloons, panels and sound effects together.
 2. **Masking** decides what the inpainter may erase: the detector's own mask
    (the default), or the **comic text mask** that marks just the lettering.
-3. **OCR** reads each box. **Manga OCR CharSpot** is Japanese-only and comes in
-   small and nano (nano by default); **PaddleOCR PP-OCRv6** reads Chinese,
-   Japanese, English and 46 Latin-script languages, in small and medium tiers.
-4. **Translation** sends one page per request, so a slow answer or a dropped
-   connection costs that page and no more. Gemini, OpenAI, DeepSeek,
-   OpenRouter, Groq, Mistral, xAI, Together, OpenCode Go, DeepL, any
-   OpenAI-compatible endpoint, or a local endpoint on your own network.
-5. **Inpainting** paints out the source lettering with **Hayai Inpaint Nano**
+3. **Inpainting** paints out the source lettering with **Hayai Inpaint Nano**
    (the default, 9 MB) or **LaMa Manga** (slower, better on tone and fine
    lines). The fill is the model's answer over the mask; there is no flat-fill
    fallback.
+4. **OCR** reads each box. **Manga OCR CharSpot** is Japanese-only and comes in
+   small and nano (nano by default); **PaddleOCR PP-OCRv6** reads Chinese,
+   Japanese, English and 46 Latin-script languages, in small and medium tiers;
+   **Hayai OCR v2.7 Supernova** reads Japanese, English and Korean (191 MB).
+5. **Translation** sends one page per request, so a slow answer or a dropped
+   connection costs that page and no more. Gemini, OpenAI, DeepSeek,
+   OpenRouter, Groq, Mistral, xAI, Together, OpenCode Go, DeepL, any
+   OpenAI-compatible endpoint, or a local endpoint on your own network.
 
 Then the translation is typeset back into the page with auto-fit text and
 per-layer font, colour, outline, alignment and writing direction.
@@ -59,12 +60,13 @@ or a merged pair can still leave some space. A project can also be marked
 
 ## The editor
 
-- **Project list** — create, import, export and run. A row opens a project; its
-  pencil renames it (and its folder), its trash moves it to the Recycle bin.
-  Sort by newest, oldest, last used, name or page count. Long-press a row to
-  set or clear its **Translated** mark. Long names keep their ending
-  (`Backwater Du…Me chapter 10`). The Recycle bin shows each project's page
-  count and deletion time, with the same middle ellipsis.
+- **Project list** — create, import, export and run. Tap a row to open it. A row
+  keeps its tick and a three-dot menu: *Delete*, *Archive*, *Set as translated*
+  and *Rename*; with projects ticked, the first three act on all of them, and
+  *Delete* and *Archive* ask first. Sort by newest, oldest, last open, name or
+  page count. Long names keep their ending (`Backwater Du…Me chapter 10`). The
+  Recycle bin shows each project's page count and deletion time, with the same
+  middle ellipsis.
 - **Canvas** — pinch to zoom, drag empty space to pan, tap the drawn text to
   select it. A selected box gets a size bar: outline width and font size
   (4-point steps, or a typed exact size; 0 returns to Auto). Drag a box to move
@@ -73,23 +75,27 @@ or a merged pair can still leave some space. A project can also be marked
   Delete. Double-tap empty canvas to zoom around the finger.
 - **Tools** — Select, Text, Brush, Eraser, Colour picker and Remove. The brush,
   eraser and remove tools add a size strip; the brush and picker share the
-  colour row. The eraser shows the cleanup in red while it is in hand. The
-  picker's loupe samples on release. A second tap on a paint tool returns to
-  Select.
+  colour row. The eraser and the remove brush show the cleanup in red while
+  they are in hand. The picker's loupe samples on release. A second tap on a
+  paint tool returns to Select.
 - **Properties** — one scroll: type controls, source and translation, then the
-  layer list with ticks and Select all/Deselect all. It is capped at 72 % of the
-  window. The font dropdown searches koharu's 1,019-face library and lists your
-  imported fonts; Settings → Fonts manages the imported ones.
-- **Processing** — the bar shows the scope and five stages. Tapping the bar
-  opens Scope, Stages (each with Run), Output and **Run selected stages**.
-  The scope can be the current page, the selected text boxes, selected pages or
-  the whole project. Pause keeps the place; Stop does not. A run keeps going in
-  the background, and a swiped task leaves it running in the foreground service.
+  layer list with ticks and the *Select all* / *Deselect all* control. It is
+  capped at 72 % of the window. The font dropdown searches koharu's 1,019-face
+  library and lists your imported fonts; Settings → Fonts manages the imported
+  ones.
+- **Processing** — tap the scope pill in the bar to open Scope, Stages (each
+  with Run), Output and **Run selected stages**. The scope can be the current
+  page, the selected text boxes, selected pages or the whole project. The stage
+  ticks are saved with the chapter on this phone; a chapter that never ticked
+  its own follows the project list's stage set. The stage models and provider
+  are shared by every chapter, and the scope returns to *Current page* on
+  launch. Pause keeps the place; Stop does not. A run keeps going in the
+  background, and a swiped task leaves it running in the foreground service.
 - **Export** — current page, selected pages or all pages; PNG, JPEG or WebP
-  images, a CBZ, a koharu `.khr`, a Lemon MTL project `.zip`, or OCR text as
-  UTF-8 `.csv`. Everything lands in `Lemon MTL/Exports/<format>/`, or in a
-  folder you pick once. The sheet remembers the last format, image format and
-  quality.
+  images, a comic archive (`.cbz`, or `.zip` when Settings → Pipeline asks for
+  it), a koharu `.khr`, a Lemon MTL project `.zip`, or OCR text as UTF-8 `.csv`.
+  Everything lands in `Lemon MTL/Exports/<format>/`, or in a folder you pick
+  once. The sheet remembers the last format, image format and quality.
 - **Import** — images, ZIP/CBZ page archives, a Lemon MTL `.zip`, a koharu
   `.khr`, or a translated `.csv`. The project list can import a whole batch;
   plain images in one batch become one project, and a returned `.csv` is matched
@@ -100,8 +106,9 @@ or a merged pair can still leave some space. A project can also be marked
 
 ## Models
 
-No model ships in the APK. The files download the first time a stage needs
-them, are checked against their SHA-256, and stay in `Lemon MTL/Models`. The
+No model weights ship in the APK; the Hayai reader's 2 MB tokenizer and
+position table are bundled. Every other file downloads the first time a stage
+needs it, is checked against its SHA-256, and stays in `Lemon MTL/Models`. The
 default set is about **37 MB**; a bigger model is a bigger download.
 
 | Stage | Default | Other choices | Default size |
@@ -109,7 +116,7 @@ default set is about **37 MB**; a bigger model is a bigger download.
 | Detection | AnimeText YOLO12N | YOLO12 X/L/M/S, Koharu Layout RF-DETR 2XL | 10 MB |
 | Bubble | Comic text bubble detector | Speech bubble YOLO11n, From the detector | 11 MB |
 | Masking | From the detector | Comic text mask | none |
-| OCR | CharSpot nano | CharSpot small, PaddleOCR small/medium | 7 MB |
+| OCR | CharSpot nano | CharSpot small, PaddleOCR small/medium, Hayai OCR v2.7 Supernova | 7 MB |
 | Inpainting | Hayai Inpaint Nano | LaMa Manga | 9 MB |
 
 Bubble detection runs after detection only while Auto-fit to bubble is on, and
@@ -131,7 +138,7 @@ See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ```
 Lemon MTL/
-  Projects/<name>/        project.json, pages/, cleanup/, masks/
+  Projects/<name>/        project.json, pages/, cleanup/, masks/, history/ (optional)
   Exports/<format>/       Images/, Comic Archive/, Koharu desktop/, ...
   Fonts/                  library faces and imported faces
   Instructions/<name>.txt translation guidance, one file per profile
@@ -142,11 +149,11 @@ Lemon MTL/
 ```
 
 A project is a folder of ordinary files: copy it to back it up, or read it with
-a file manager. **Uninstalling the app does not remove it.** Android 11+ needs
-“All files access” for the shared tree; until then projects live in the app's
-private storage and are copied out on the first grant. A `.nomedia` marker keeps
-pages and overlays out of the gallery. Exports use the same tree, or the folder
-chosen in the export sheet.
+a file manager. Once projects live in the shared tree, uninstalling the app does
+not remove them. Android 11+ needs “All files access” for the shared tree; until
+then projects live in the app's private storage and are copied out on the first
+grant. A `.nomedia` marker keeps pages and overlays out of the gallery. Exports
+use the same tree, or the folder chosen in the export sheet.
 
 ## Requirements
 
@@ -194,8 +201,9 @@ Pages and projects stay on the phone. Translation sends the extracted text —
 and the page image, only if you turn that on — to the provider you pick. Model,
 font and update requests go to Hugging Face and GitHub and carry no identifier.
 API keys live in the app's private preferences and are excluded from
-`settings.json`; the field shows only an indicator, not the whole key, and has no
-Copy or Cut.
+`settings.json`; unfocused, the field shows only an indicator, not the whole
+key. Focusing reveals it for editing, and Copy and Cut are removed from its
+menu.
 
 ## Licence and credits
 

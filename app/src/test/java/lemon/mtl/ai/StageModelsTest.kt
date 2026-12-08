@@ -188,7 +188,8 @@ class StageModelsTest {
     }
     /**
      * What a fresh install runs, which is a product decision worth pinning: the
-     * smallest of each family, so the first run is a 25 MB download on one core.
+     * smallest of each family, with the bubble detector included in the default
+     * set (about 37 MB).
      */
     @Test
     fun `the default pipeline is N, its own mask, CharSpot nano and Hayai`() {

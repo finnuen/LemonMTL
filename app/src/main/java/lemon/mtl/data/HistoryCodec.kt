@@ -19,7 +19,8 @@ import java.util.zip.GZIPOutputStream
  * "delete whatever the index no longer names".
  *
  * Both the project folder and an exported project archive use these bytes, so
- * an exported history reads back exactly as it was written.
+ * an exported history reads back the same way a folder does; the archive writer
+ * drops the local stage ticks before encoding (1.213).
  */
 object HistoryCodec {
 

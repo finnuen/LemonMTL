@@ -329,7 +329,7 @@ fun InferenceSheet(
                             "Runs the selected stages on ${pluralize(projectCount, "project")}, in order."
                         state.running -> "A run is in progress."
                         runnableStages.isEmpty() && state.scope == Scope.SELECTED_TEXT ->
-                            "Detection and masking are not available for a text box; select OCR, Inpainting or Translation."
+                            "Detection is not available for a text box; select Masking, OCR, Inpainting or Translation."
                         runnableStages.isEmpty() -> "Select at least one stage."
                         pagesForScope == 0 && state.scope == Scope.SELECTED_TEXT ->
                             "Select a text box on the canvas or in Properties."
@@ -350,8 +350,9 @@ fun InferenceSheet(
                 FieldLabel("Output")
                 Spacer(Modifier.height(6.dp))
                 if (forProjects) {
-                    // Each project brings its own languages and guidance; the
-                    // stages and models are shared (1.210).
+                    // Each project brings its own languages and guidance; these
+                    // stage ticks and the Settings models apply to the batch
+                    // (1.212).
                     Text(
                         "Each project runs with its own languages and instructions.",
                         style = LemonType.small,

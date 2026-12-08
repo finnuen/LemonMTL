@@ -1,5 +1,6 @@
 package lemon.mtl.model
 
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -181,5 +182,26 @@ class RunChoicesTest {
     fun `clearing every stage is a choice, not the default`() {
         val cleared = project(run = RunChoices(stagesChosen = true))
         assertEquals(emptySet<Stage>(), resolve(cleared).stages)
+    }
+
+    @Test
+    fun `a scene from 1_209 keeps its own stage ticks`() {
+        // The per-project ticks were in the scene from 1.181 to 1.209, then
+        // removed for 1.210 and 1.211. They are read again, and the old model
+        // keys are ignored (1.212/1.213).
+        val decoded = Json { ignoreUnknownKeys = true }.decodeFromString(
+            RunChoices.serializer(),
+            """{"stages":["OCR","TRANSLATION"],"stagesChosen":true,"ocrModel":"old"}""",
+        )
+        assertEquals(setOf(Stage.OCR, Stage.TRANSLATION), decoded.chosenStages())
+    }
+
+    @Test
+    fun `an unknown stage name falls back to the defaults`() {
+        // A stage renamed or removed between builds must not empty the run.
+        val stale = project(
+            run = RunChoices(stages = listOf("REMOVED_STAGE"), stagesChosen = true),
+        )
+        assertEquals(defaults, resolve(stale).stages)
     }
 }

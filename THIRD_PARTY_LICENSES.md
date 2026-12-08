@@ -21,6 +21,7 @@ there is distribution too, so the terms below cover that copy as well. The
 | Comic text mask, 384 px ONNX (`comic_text_mask_384.onnx`) | `TareHimself/comic-text-mask` | MIT |
 | Manga OCR CharSpot small/nano (`charspot_*.onnx` + vocabulary) | `muscgab/manga-ocr-charspot-small` / `-nano` | CC BY-NC-SA 4.0 |
 | PaddleOCR PP-OCRv6 small/medium (detection + recognition + dictionary) | `PaddlePaddle/PP-OCRv6` | Apache-2.0 |
+| Hayai OCR v2.7 Supernova, prefill + decode ONNX (`hayai_prefill_int4.onnx`, `hayai_decode_int8.onnx`) | `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx` | Apache-2.0 |
 | LaMa Manga, 512 px int8 ONNX (`lama_512_int8.onnx`) | `mayocream/lama-manga` weights; ONNX export from `g-ronimo/lama` | MIT weights; Apache-2.0 export (Samsung Research, `advimman/lama`, Apache-2.0) |
 | Hayai Inpaint Nano, 512 px ONNX (`hayai_inpaint_nano_512.onnx`) | `JustANormalTinkerer/hayai-inpaint-nano` | Apache-2.0 |
 

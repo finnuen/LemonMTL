@@ -201,7 +201,7 @@ data class Project(
     val sourceLanguage: String = "",
     val targetLanguage: String = "English",
     val instructions: String = "",
-    /** The project's language and guidance choices (1.210). */
+    /** The project's language, guidance and local stage ticks (1.210/1.212). */
     val run: RunChoices = RunChoices.EMPTY,
 )
 

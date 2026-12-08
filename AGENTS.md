@@ -44,7 +44,7 @@ over a release-signed install. `keys.properties` must be present, so
 `assembleRelease` signs with the same key as every published version; only a
 device with no release build on it may take a debug APK.
 
-The APK is about 105 MB; the device adds whatever the chosen pipeline downloads
+The APK is about 107 MB; the device adds whatever the chosen pipeline downloads
 (about 37 MB for the default set, the 11 MB bubble model included). An emulator
 with a 6 GB data partition can still run out of space after a few reinstalls;
 `adb shell pm trim-caches 1G` is
@@ -109,7 +109,7 @@ the current one and its folder (`data/LogFiles.kt`).
 
 | Path | Job |
 |---|---|
-| `app/build.gradle.kts` | version (both fields), Gemini key injection, output name, `noCompress` for models and fonts |
+| `app/build.gradle.kts` | version (both fields), Gemini key injection, output name, `noCompress` for any embedded weight or font asset |
 | `assets/models` | no weights: every model is a download, resolved through `ModelLibrary` and checked by size and SHA-256; only the Hayai tokenizer and position table live here |
 | `assets/models_remote.json` | the downloaded files' names, sizes and SHA-256, validated by `tools/build_model_manifest.mjs`; each entry may name its own Hugging Face repo (`repo` + `path`) or a mirror (`base`) |
 | `model/ModelLibrary.kt` | downloads those models into `Lemon MTL/Models`, verifies size and hash, reports what is missing |
@@ -324,7 +324,7 @@ the current one and its folder (`data/LogFiles.kt`).
   stroke passes its own mask and a page with no boxes drops the mask entirely.
   **Nothing is bundled:** every weight, LaMa included, is a download, so the
   APK carries no model and a fresh install fetches only the stages it can run
-  (37 MB for the default set; the APK itself is about 105 MB). That is why
+  (37 MB for the default set; the APK itself is about 107 MB). That is why
   `refreshModelState` counts only the **selected** models' files.
   **`isDefault` decides what an unset preference runs**, not "the first entry":
   the detection list is ordered largest first, so the first entry would fetch
@@ -519,9 +519,10 @@ the current one and its folder (`data/LogFiles.kt`).
   renderer uses), scales it about its centre, and auto-fits the text. The
   minimum font size wins: when the requested percentage would draw below it,
   `TextFit.boxForSize` grows the frame past the percentage until it reaches the
-  minimum; a minimum of 0/Auto leaves the fit alone. A fitted box is **not**
-  cropped by `TextFit.tighten` — the percentage is the frame the user asked
-  for, not empty space to trim — and a size changed after the fit stays put.
+  minimum; a minimum of 0/Auto leaves the fit alone. A fitted box is cropped
+  like any other when it leaves the selection (1.168): `bubbleApplied` stays
+  set, so a later run does not fit the balloon over the crop, and a size
+  changed after the fit stays put.
   A shared balloon returns null and is left alone, because fitting two boxes
   to the whole balloon would overlap them. Measured on a 1407x2000 page:
   RT-DETR found 10 balloons in one pass and YOLO11n 7, and at 81 % with a 28 px
@@ -702,8 +703,8 @@ the current one and its folder (`data/LogFiles.kt`).
   A `.csv` there is not a project: `TranslationCsv.projectNameOf` strips
   ` translated` (or the older `_translated`), the name is compared in
   exporter-safe form, and the sheet is applied to the matching project. The
-  rows carry the same tick as the pages rail; the header has Select all /
-  Deselect all; the Export button sits beside Create and Import, dims with
+  rows carry the same tick as the pages rail; the header has *Select…* (all,
+  none, or a range); the Export button sits beside Create and Import, dims with
   nothing ticked, and opens `ui/start/ProjectExportSheet.kt`, which exports
   every ticked project in full with one activity (`vm.exportProjects`).
 - **A page moves by number.** The row's menu has Rename, Move up, Move down and
@@ -733,10 +734,12 @@ the current one and its folder (`data/LogFiles.kt`).
   `languagesChosen`; the four `*Model` fields of 1.181-1.209 are ignored when an
   older scene is read (`ignoreUnknownKeys`). The ticks are **local to the
   phone**: `Project.effectiveRun(...)` takes `run.chosenStages()`, falling back
-  to the list's `settings.runStages` (or all stages on a fresh install), and
+  to the list's `settings.runStages` (or all stages on a fresh install).
   `ExportManager.archiveScene` removes `stages`/`stagesChosen` from the project
-  zip, so an export carries only the pair and the guidance - the shape 1.211
-  wrote. The sheet writes the ticks through `vm.toggleStage` (the open project's
+  zip, and `putHistoryEntry` does the same in an exported history, so an export
+  carries only the pair and the guidance - the shape 1.211 wrote; the importer
+  drops any ticks an older archive still names. The sheet writes the ticks
+  through `vm.toggleStage` (the open project's
   `run` when there is one, `settings.runStages` on the batch sheet), the models
   through `vm.updateSettings`, and the languages and guidance through
   `setProjectLanguage`/`setProjectSourceLanguage`/`setProjectInstructions`;
@@ -744,7 +747,7 @@ the current one and its folder (`data/LogFiles.kt`).
   `_state.stages`, `closeProject` puts the list's back, and
   `restoreSettings` never overwrites an open chapter's ticks. The pipeline reads
   the same effective object (`Pipeline.useRun`), so the engines and the sheet
-  cannot disagree; `ensureModelsFor` and `selectedFiles` count the Settings
+  cannot disagree; `ensureModelsFor` and `settingsFiles` count the Settings
   models. `instructionsChosen` still tells a project whose guidance was
   deliberately cleared apart from an old one whose empty field means "never
   set".
@@ -782,7 +785,8 @@ the current one and its folder (`data/LogFiles.kt`).
   (the old `run_scope` preference is gone). The stage ticks on the batch sheet
   (no project open) are that sheet's own set, in `run_stages`, and the default
   for a chapter that never ticked its own; a batch runs each project with its
-  own models, language and instructions and shows no Output section at all.
+  own languages and guidance and the app's models, and shows no Output section
+  at all.
   **Settings stays the defaults a new project starts from** (1.187): a project
   is created with `settings.targetLanguage` (`ProjectRepository.create(name,
   targetLanguage)`), because before that the data class's "English" won and a
@@ -923,13 +927,13 @@ the current one and its folder (`data/LogFiles.kt`).
   (`isSceneFolder` plus the scene's `wanted` list): the scene is what is read, so
   a hand-edited `export.txt` cannot change an import.
   **Only the languages and guidance travel** (1.191, settled in 1.192, 1.210,
-  1.212): the scene has no provider or model, the writer strips the chapter's
-  stage ticks from `project.json`, and the importer drops any it finds, so a
-  zip carries only the pair and the guidance. The scope is in memory. A scene
-  written while models were per project (1.181-1.209) decodes with those keys
-  ignored, so an old zip runs through the app's current models; its stage ticks
-  are local to the file and are dropped on import. The pair and the guidance
-  still travel; the zip holds the work, not the wiring.
+  1.212, 1.213): the scene has no provider or model, the writer strips the
+  chapter's stage ticks from `project.json`, and the importer drops any it finds,
+  so a zip carries only the pair and the guidance. The scope is in memory. A
+  scene written while models were per project (1.181-1.209) decodes with those
+  keys ignored, so an old zip runs through the app's current models; its stage
+  ticks are local to the file and are dropped on import. The pair and the
+  guidance still travel; the zip holds the work, not the wiring.
   The project list's **Import** button goes through `vm.importProject`; a
   non-project ZIP or a plain image becomes a new project named after the file,
   and a file nothing can be read from is removed again. The scene is untrusted:
@@ -1145,8 +1149,9 @@ the current one and its folder (`data/LogFiles.kt`).
   list never scrolls the way out below the navigation bar. The scroll column
   keeps a matching bottom padding (168 dp) so its last row can still clear the
   footer.
-- **Renaming from the list renames the folder.** The pencil in a project row
-  opens a name dialog whose field is focused when the dialog appears (a
+- **Renaming from the list renames the folder.** *Rename* in the project row's
+  three-dot menu opens a name dialog whose field is focused when the dialog
+  appears (a
   `FocusRequester`), so the keyboard is ready; `vm.renameProject(id, name)` reads
   the project by id,
   saves the new name and lets `ProjectRepository.save()` move the folder (a
@@ -1203,7 +1208,10 @@ the current one and its folder (`data/LogFiles.kt`).
   `stagesForPage: (Page) -> Set<Stage>`; `LemonViewModel.execute` builds it from
   `session.finished`, so a resumed page runs only what is missing there. Do not
   pass the session's whole stage set again: detection would replace the saved
-  boxes and OCR would clear the translations it just read.
+  boxes and OCR would clear the translations it just read. **A session keeps
+  the stages it started with:** changing a chapter's ticks while its run is
+  paused changes the sheet and the next Run, not that paused session; Resume
+  uses the logged set.
   **State from the pipeline is atomic.** Progress callbacks run off the main
   thread, so activity updates go through `_state.update` (a CAS), never a
   read-copy-write that could drop a page edit made at the same moment.
@@ -2088,11 +2096,11 @@ the current one and its folder (`data/LogFiles.kt`).
   flat-fill decision left to make: the mask's components become 512 crops and
   each crop goes through the chosen inpainter. A page that comes out wrong is
   a mask problem or a model problem, and the log says which tiles ran.
-- **LaMa runs through ONNX Runtime at 512.** `InpaintEngine` loads
-  `assets/models/lama_512_int8.onnx` (the fixed-512 export of the desktop
-  weights), copies it once into `filesDir` because ORT takes a path, and feeds
-  one `[1,4,512,512]` tensor: masked RGB in channels 0-2 (masked pixels zeroed)
-  and the mask in channel 3. **The asset is INT8 weight-only, not fp16 and not
+- **LaMa runs through ONNX Runtime at 512.** `InpaintEngine` opens the
+  downloaded `lama_512_int8.onnx` from `ModelLibrary.fileFor(...)` in
+  `Lemon MTL/Models` directly with ORT (no copy), and feeds one
+  `[1,4,512,512]` tensor: masked RGB in channels 0-2 (masked pixels zeroed)
+  and the mask in channel 3. **The file is INT8 weight-only, not fp16 and not
   fp32:** 49.4 M of its 51.7 M parameters are stored uint8 and dequantised
   through 222 `DequantizeLinear` nodes, the other 2.3 M stay float32, and the
   tensor I/O is float32 — so the compute is float, the memory is a quarter of
@@ -2612,11 +2620,11 @@ the current one and its folder (`data/LogFiles.kt`).
   preference is a getter/setter there plus a field in `SettingsState`, or it
   resets on the next launch; `SettingsMirror` picks it up automatically. A new
   field must also be copied in `readSettings` and `updateSettings`.
-- **Models stay uncompressed.** `androidResources.noCompress` must list
-  `tflite`, `onnx`, `otf`, `ttf`; the TFLite detection graph is memory-mapped
-  from the downloaded file, LaMa's ONNX is copied out of the download into
-  `filesDir` once because ORT takes a path, and a font is read from its
-  downloaded file. None of them is an APK asset.
+- **Models stay uncompressed.** `androidResources.noCompress` lists `tflite`,
+  `onnx`, `otf`, `ttf` so a weight or font embedded in a future build is not
+  compressed; today no such file is an APK asset. The TFLite detection graph is
+  memory-mapped from the downloaded file, ORT opens the downloaded LaMa/Hayai
+  graph directly, and a font is read from its downloaded file.
 - **Rendering.** The canvas draws a page-sized bitmap; `CanvasComposite` renders
   into the back buffer and `publish` swaps it on the main thread. The canvas is
   `clipToBounds()` so zoomed artwork cannot paint over the title bar. The

@@ -2064,8 +2064,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // The batch sheet's ticks belong to the state that was built before
             // the storage grant, so a mirror restored here has to reach it too -
             // but only where the install had no answer of its own, which is what
-            // `runStages` being null means, and never over the open chapter's
-            // own ticks (1.212). The scope is not restored: a launch
+            // `runStages` being null means, and never over an open chapter's own
+            // ticks (1.212). The scope is not restored: a launch
             // starts on Current page (1.181).
             if (_state.value.project == null) {
                 settings.runStages?.let { stages -> _state.update { it.copy(stages = stages) } }
@@ -2193,27 +2193,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var requestedModels: List<String> = emptyList()
 
     /**
-     * The files the selected detection and OCR models need. The stages and the
-     * models are the app's Settings (1.210), so the settings flow is the one
-     * source; a run's [EffectiveRun] carries the same values.
-     */
-    private fun selectedFiles(): List<String> {
-        val run = _state.value.project?.let { effectiveRun(it) }
-        return StageModels.activeFiles(
-            run?.detectorModel ?: _settings.value.detectorModel,
-            run?.ocrModel ?: _settings.value.ocrModel,
-            run?.inpaintModel ?: _settings.value.inpaintModel,
-            run?.maskModel ?: _settings.value.maskModel,
-            _settings.value.bubbleModel,
-            _settings.value.autoFitToBubble,
-        )
-    }
-
-    /**
-     * The same list from Settings' own pickers, ignoring the open project
-     * (1.187): Settings → Pipeline is drawn over the editor and its rows name
-     * Settings' models, so its Download button must fetch those and not the
-     * chapter's.
+     * The files the app's selected detection, masking, OCR, inpainting and
+     * bubble models need. The stage models are Settings (1.210), so the editor,
+     * the banner and Settings → Pipeline all read the same list.
      */
     private fun settingsFiles(): List<String> = StageModels.activeFiles(
         _settings.value.detectorModel,
@@ -2225,14 +2207,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     private fun refreshModelState() {
-        val missing = ModelLibrary.missing(selectedFiles())
-        val settingsMissing = ModelLibrary.missing(settingsFiles())
+        val missing = ModelLibrary.missing(settingsFiles())
         val missingAll = ModelLibrary.missing(allModelFiles())
         _state.value = _state.value.copy(
             missingModels = missing.size,
             missingModelBytes = missing.sumOf { it.bytes },
-            settingsMissingModels = settingsMissing.size,
-            settingsMissingBytes = settingsMissing.sumOf { it.bytes },
+            settingsMissingModels = missing.size,
+            settingsMissingBytes = missing.sumOf { it.bytes },
             missingAllModels = missingAll.size,
             missingAllBytes = missingAll.sumOf { it.bytes },
         )
@@ -2252,8 +2233,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The project page's "Download now": asks first on a metered connection. */
     fun requestModelDownload() {
         if (downloadJob?.isActive == true) return
-        // Settings' button, so Settings' own models - the chapter that may be
-        // open behind it is not what its rows list (1.187).
+        // Settings' button, so Settings' own pickers: the models are app-wide
+        // and the open chapter uses the same ones (1.210).
         if (ModelLibrary.missing(settingsFiles()).isEmpty()) {
             refreshModelState()
             return
@@ -2328,7 +2309,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun startModelDownload() {
         if (downloadRunning) return
         val app = getApplication<Application>()
-        val files = requestedModels.ifEmpty { selectedFiles() }
+        val files = requestedModels.ifEmpty { settingsFiles() }
         requestedModels = emptyList()
         val missing = ModelLibrary.missing(files)
         if (missing.isEmpty()) {
@@ -2456,9 +2437,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * The language pair and guidance a project will actually run with, plus the
-     * app's stages and models (1.210). One place, so the sheet, the model check
-     * and the pipeline cannot disagree.
+     * The language pair, guidance and stage ticks a project will actually run
+     * with, plus the app's stage models. One place, so the sheet, the model
+     * check and the pipeline cannot disagree.
      */
     fun effectiveRun(project: Project): EffectiveRun {
         val s = _settings.value
@@ -2469,8 +2450,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             synchronized(profileTexts) { profileTexts[profile] }
         }
         return project.effectiveRun(
-            // An untouched chapter follows the list's stage ticks, not whatever
-            // the last opened chapter had (1.212).
+            // An untouched chapter follows the list's stage ticks; the models
+            // are the app's Settings (1.212).
             defaultStages = settings.runStages ?: UiState().stages,
             defaultDetectorModel = s.detectorModel,
             defaultOcrModel = s.ocrModel,
@@ -2643,8 +2624,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val next = stages.sortedBy { it.ordinal }.toSet()
         if (project == null) {
-            // The batch sheet's ticks are the app default, remembered so a new
-            // chapter starts from them (1.212).
+            // The batch sheet's ticks are only that sheet's, remembered so the
+            // next batch starts from them (1.212). A chapter that never ticked
+            // its own follows this set until it does.
             _state.value = _state.value.copy(stages = next)
             settings.runStages = next
             return
@@ -3867,8 +3849,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         for (plan in session.plans) {
             if (session.stopped) return
             val project = loadProject(plan.projectId) ?: continue
-            // Each project can run different models, so the download check is
-            // per plan, not once for the session (1.181).
+            // The run's models are fixed when its plans are built, so check
+            // each plan's own files rather than only the current Settings.
             if (!ensureModelsFor(session.stages, entry, { session.stopped }, plan.run)) {
                 if (session.stopped) return
                 throw IllegalStateException("Run stopped: the models it needs are not downloaded yet.")

@@ -8,10 +8,10 @@ and later removed is simply not here. The commit history has the detail.
 - **Auto-fit to bubble** - a balloon model of its own runs after detection, and
   the translated text is fitted once to 50-150 % of the balloon. At the default
   90 % with the comic text bubble detector, a chapter needs far less box-by-box
-  resizing after the run. The minimum font size still wins, and a fitted box
-  keeps the percentage instead of being cropped back to its glyphs. A curved
-  outline, a long word or a merged pair can still leave some space, but most
-  balloons are handled.
+  resizing after the run. The minimum font size still wins, and a fitted box is
+  cropped to its text like any other when deselected. A curved outline, a long
+  word or a merged pair can still leave some space, but most balloons are
+  handled.
 - **About 5-10 seconds a page** - the default stages (AnimeText YOLO12N, the
   comic bubble detector, the detector's own mask, CharSpot nano, Hayai Inpaint
   Nano) finish a page in five to ten seconds on a phone, where the earlier
@@ -19,10 +19,10 @@ and later removed is simply not here. The commit history has the detail.
 - **A dozen chapters in one run** - tick any number of projects and run the same
   stages on all of them, in order and in the background: start it, lock the
   phone, go to sleep.
-- **The run sheet belongs to the chapter** - the stages, the on-device model
-  each stage uses, the source and target language and the guidance are saved
-  with the project; Settings holds the defaults a new project starts from. A
-  run in one chapter no longer changes the next.
+- **The run sheet's chapter choices belong to the chapter** - the stage ticks,
+  the source and target language and the guidance are saved with the project;
+  the stage models, provider and scope are app-wide. A run in one chapter no
+  longer changes the next chapter's ticks or languages.
 - **A failed run resumes instead of starting over** - a process kill or a
   translation that dies leaves the project as a paused run with the stage and
   page it reached. Resume sends only the pages whose stage is still missing, so
@@ -109,7 +109,7 @@ and later removed is simply not here. The commit history has the detail.
   is what can run.
 - **The run sheet calls the service Provider** - the row that picks it is
   labelled *Provider*, like *Settings → Provider*, instead of *Translator*.
-- **A translator with no model skips translation** - a custom or local endpoint
+- **A provider with no model skips translation** - a custom or local endpoint
   with no model chosen used to fail on every page; the run drops translation
   and says why, the way a missing API key does, and names the fix when
   translation was the only stage.
@@ -123,9 +123,10 @@ and later removed is simply not here. The commit history has the detail.
   written and the run strip counts the characters received, there is no total
   timeout (ten minutes between bytes is the only limit), a timeout is not
   retried, and Stop cancels the request.
-- **Eleven translation providers** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq,
-  Mistral, xAI, Together, OpenCode Go and DeepL, each with its own key, model
-  and favourites.
+- **Ten translation providers, plus your own** - Gemini, OpenAI, DeepSeek,
+  OpenRouter, Groq, Mistral, xAI, Together, OpenCode Go and DeepL, each with its
+  own key, model and favourites; *+ Custom endpoint* adds any OpenAI-compatible
+  service, including one on your LAN.
 - **Translation is one page per request** - each page's segments go out
   together and its answer is written back before the next page starts, so a
   slow or dropped call costs that page and no more; the .csv export is the
@@ -224,7 +225,7 @@ and later removed is simply not here. The commit history has the detail.
 - **Finished messages sit above the page controls** - the completion banner is
   lifted over the page bar and tool row instead of covering them.
 - **About names the install** - version and build, Android version and device,
-  the four pipeline models, the translator and model, and the storage folder
+  the four pipeline models, the provider and model, and the storage folder
   with the free space beside them.
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on
   another box hands the editor over.
@@ -352,10 +353,11 @@ and later removed is simply not here. The commit history has the detail.
 - **The minimum font size starts at 20 px** - a fresh install (or one that never
   touched the setting) applies at least 20 px instead of Auto; an explicit Auto
   or another size is kept.
-- **Ticks everywhere** - pages, projects and text boxes are ticked, *Select…*
-  takes all, none or a range, and the delete button deletes what is ticked after
-  asking. Project rows carry their 1-based number at the left, so a range is
-  read off the list instead of counted by eye.
+- **Ticks everywhere** - pages and projects are ticked, *Select…* there takes
+  all, none or a range, and the delete button deletes what is ticked after
+  asking; the text-box list in Properties has *Select all* / *Deselect all*.
+  Project rows carry their 1-based number at the left, so a range is read off
+  the list instead of counted by eye.
 - **The range hint shows the real list** - *Select…*'s field reads the real last
   position, `1-15` for a 15-page project or `1-28` for a 28-project list,
   instead of a fixed `10-20`, so the last position never has to be guessed.
@@ -454,10 +456,10 @@ and later removed is simply not here. The commit history has the detail.
 - **A translation CSV round trip** - the export carries the instructions, and a
   returned sheet is matched by key, page and index, or a unique source; a blank
   translation never overwrites.
-- **A project archive has no translator in it** - the zip stores the chapter's
-  languages and guidance; the stage ticks, the stage models, the provider and
-  the scope stay on the phone, so an imported chapter starts with the app's
-  stages and models.
+- **A project archive has no provider in it** - the zip stores the chapter's
+  languages and guidance; the stage ticks stay on the phone, and the stage
+  models, provider and scope are app-wide, so an imported chapter starts with
+  the project list's stages and the app's models.
 - **A project archive carries the guidance and the languages** - exporting a
   project writes the scene with the exact source/target pair and the guidance
   it used, both marked as chosen, and the guidance beside it as `<profile>.txt`
@@ -489,10 +491,11 @@ and later removed is simply not here. The commit history has the detail.
   others wait.
 - **The project keeps its stage ticks, languages and guidance** - what a
   chapter owns is the stages it ticked, its source and target language and its
-  guidance, all saved on this phone. An export leaves the ticks out, so a zip
-  carries only the pair and the guidance. The four stage models, the provider
-  and the scope are the app's (1.210): changing one in a chapter's sheet changes
-  it in Settings too. Settings holds the defaults a new project starts from,
+  guidance, all saved on this phone. A chapter that never ticked its own follows
+  the project list's stage set. An export leaves the ticks out, so a zip carries only
+  the pair and the guidance. The four stage models, the provider and the scope
+  are the app's (1.210): changing one in a chapter's sheet changes it in
+  Settings too. Settings holds the language defaults a new project starts from,
   and the scope is not saved, so it goes back to *Current page* when the app
   restarts.
 - **The source language belongs to the chapter** - the sheet has a *Source

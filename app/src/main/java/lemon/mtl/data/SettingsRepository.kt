@@ -357,11 +357,11 @@ class SettingsRepository(context: Context) {
         set(value) = prefs.edit().putInt("arrow_step", value.coerceIn(1, 50)).apply()
 
     /**
-     * The stages ticked in the run sheet; null until one is chosen, so a fresh
-     * install starts with every stage. An empty set is a real choice - the
-     * sheet lets the user clear them all - and is kept as one. This is the
-     * batch sheet's set and the default for a chapter that never ticked its own
-     * (1.212); a project keeps its ticks locally, never in an export.
+     * The stages ticked on the batch sheet; null until one is chosen, so a fresh
+     * install's batch sheet starts with every stage. An empty set is a real
+     * choice - the sheet lets the user clear them all - and is kept as one. This
+     * is the batch sheet's set and the default for a chapter that never ticked
+     * its own (1.212); a project keeps its ticks locally, never in an export.
      */
     var runStages: Set<Stage>?
         get() = prefs.getString("run_stages", null)?.let { raw ->

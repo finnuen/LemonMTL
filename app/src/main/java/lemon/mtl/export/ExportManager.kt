@@ -394,7 +394,15 @@ class ExportManager(
         entry: HistoryEntry,
         written: MutableSet<String>,
     ): String {
-        val bytes = HistoryCodec.encode(entry)
+        // The archive carries the chapter's pair and guidance, never its local
+        // stage ticks (1.212). Undo/redo keeps the live run in memory anyway,
+        // so the cleanup leaves the scene's behavior unchanged.
+        val archived = entry.copy(
+            project = entry.project.copy(
+                run = entry.project.run.copy(stages = emptyList(), stagesChosen = false),
+            ),
+        )
+        val bytes = HistoryCodec.encode(archived)
         val name = HistoryCodec.name(bytes)
         val path = "$HISTORY_FOLDER/$name"
         if (written.add(path)) {

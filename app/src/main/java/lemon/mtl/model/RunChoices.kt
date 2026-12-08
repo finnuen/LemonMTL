@@ -8,9 +8,9 @@ import kotlinx.serialization.Serializable
  *
  * The stage ticks are **local only**: they are saved with the project on this
  * phone but never written into a project archive, so an export carries only the
- * pair and the guidance. The stage models are the app's, held in Settings
- * (1.210), and the provider and scope are app-wide too; none of them is part of
- * an export.
+ * pair and the guidance. A chapter that never touched them follows the list's
+ * stage set. The stage models are the app's, held in Settings (1.210), and the
+ * provider and scope are app-wide too; none of them is part of an export.
  */
 @Serializable
 data class RunChoices(
@@ -37,10 +37,15 @@ data class RunChoices(
     val languagesChosen: Boolean = false,
 ) {
     /** The stage ticks as this project will run them; null when never chosen. */
-    fun chosenStages(): Set<Stage>? = if (stagesChosen) {
-        stages.mapNotNullTo(HashSet()) { name -> Stage.entries.firstOrNull { it.name == name } }
-    } else {
-        null
+    fun chosenStages(): Set<Stage>? {
+        if (!stagesChosen) return null
+        val known = stages.mapNotNullTo(HashSet()) { name ->
+            Stage.entries.firstOrNull { it.name == name }
+        }
+        // A non-empty list with no name this build knows is a scene from a
+        // renamed stage, not a deliberate clear: follow the defaults instead of
+        // showing no stages at all. An empty list is a real clear.
+        return if (known.isEmpty() && stages.isNotEmpty()) null else known
     }
 
     /**

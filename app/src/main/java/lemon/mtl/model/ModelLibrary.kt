@@ -388,9 +388,8 @@ object ModelLibrary {
      * APK (its name carries another hash) and any `.part` a crash left behind.
      *
      * Only files that are clearly ours go: a partial download, or a file whose
-     * name starts with one of our stems. The folder is shared — InpaintEngine
-     * extracts LaMa's ONNX beside the downloads — and deleting by extension would
-     * throw that 62 MB copy away on every launch.
+     * name starts with one of our stems. Deleting by extension would throw
+     * away a file somebody else put in the shared folder.
      */
     private fun sweep() {
         val folder = dir ?: return

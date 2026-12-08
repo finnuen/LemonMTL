@@ -84,15 +84,14 @@ data class UiState(
     val message: String? = null,
     val error: String? = null,
     /**
-     * Remote models (detection and OCR) this install still has to download.
-     * Zero when every file is present; the editor works either way. With a
-     * project open these are the models *it* runs with; Settings → Pipeline
-     * reads [settingsMissingModels] instead, since it lists Settings' own
-     * pickers (1.187).
+     * Remote models (detection, masking, OCR, inpainting and bubble) this
+     * install still has to download. Zero when every file is present; the
+     * editor works either way. The models are app-wide, so this matches
+     * [settingsMissingModels], which fills the Settings slot.
      */
     val missingModels: Int = 0,
     val missingModelBytes: Long = 0,
-    /** The same count for Settings' pickers, whatever project is open. */
+    /** The same count for Settings' pickers; the models are app-wide (1.210). */
     val settingsMissingModels: Int = 0,
     val settingsMissingBytes: Long = 0,
     /** Every choice in every stage, for the Download all button. */
