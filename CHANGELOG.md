@@ -46,7 +46,8 @@ and later removed is simply not here. The commit history has the detail.
   unchecks and the slider returns to the global setting.
 - **Hayai OCR is back** - the v2.7 INT4 prefill + INT8 decode reader is
   selectable again at 191 MB, about a second a text box: it batches boxes
-  whose crops are alike and decodes with its own tokenizer. Both graphs are
+  whose crops are alike and decodes with its own tokenizer. It reads Korean as
+  well as Japanese, so it is the reader for a Korean chapter; both graphs are
   mirrored in `finnuen/lemon-mtl-models`, so every weight comes from one place.
 - **Masking is its own stage** - detection always builds the detector's own
   mask; the run sheet's stage 2 rebuilds it with the comic text mask, which
@@ -61,8 +62,8 @@ and later removed is simply not here. The commit history has the detail.
   instead of the box's ink.
 - **Every model stage picks its model where it runs** - the run sheet's
   `[▼ | Run]` split lists the models already downloaded for that stage (the
-  current one too), so switching between them no longer means a trip to
-  Settings.
+  current one too), and picking one writes the app's Settings: the sheet and
+  Settings → Pipeline are the same choice (1.210).
 - **Model lists open upward** - a stage's arrow lists its downloaded models
   above the row; Masking used to be the one that opened downward.
 - **A model list shows sizes** - the `[▼ | Run]` drop-up is narrower and
@@ -99,11 +100,14 @@ and later removed is simply not here. The commit history has the detail.
   Japanese only), or PaddleOCR PP-OCRv6 finds and reads lines in two sizes,
   small and medium: Chinese, Japanese, English and 46 Latin-script languages.
   Its 6 MB tier is not offered: it has no kana at all.
-- **The translator is one app-wide choice** - the service and its model are
-  picked in the run sheet or in Settings → Provider, and every chapter uses
-  them; switching in one chapter switches them for the others too. The sheet
-  lists only services that have a key (a custom endpoint with a base URL
-  counts), so what it offers is what can run.
+- **The provider, the stages and the models are one app-wide choice** - the
+  service and its model are picked in the run sheet or in Settings → Provider,
+  and the stages ticked and the four stage models are shared the same way
+  (1.210); every chapter uses them, and only its languages and guidance are its
+  own. The sheet lists only services that have a key (a custom endpoint with a
+  base URL counts), so what it offers is what can run.
+- **The run sheet calls the service Provider** - the row that picks it is
+  labelled *Provider*, like *Settings → Provider*, instead of *Translator*.
 - **A translator with no model skips translation** - a custom or local endpoint
   with no model chosen used to fail on every page; the run drops translation
   and says why, the way a missing API key does, and names the fix when
@@ -327,6 +331,9 @@ and later removed is simply not here. The commit history has the detail.
   exports can carry the same history (*Include undo history*), so an imported
   zip comes with its arrows, and a page-scope zip carries only those pages'
   steps.
+- **Undo and redo step aside while a text box is edited** - with the inline
+  editor open, the title bar's arrows are dimmed, so a stray tap cannot revert
+  the scene under the keyboard. Done, Back or a page change brings them back.
 - **The API key is a small vault, shaped exactly like the Base URL field** - one
   box with paste and X inside its right edge. Tap it while it is empty (or press
   the paste button, or long-press a stored key) to unlock it; while focused the
@@ -446,15 +453,16 @@ and later removed is simply not here. The commit history has the detail.
 - **A translation CSV round trip** - the export carries the instructions, and a
   returned sheet is matched by key, page and index, or a unique source; a blank
   translation never overwrites.
-- **A project archive has no translator in it** - the zip stores the work:
-  stages, per-stage models, languages and guidance. It no longer stores a
-  provider or a model, because the translator is one app-wide choice, so an
-  imported chapter runs through *Settings* like the rest.
+- **A project archive has no translator in it** - the zip stores the chapter's
+  languages and guidance; the stages, the stage models, the provider and the
+  scope are the app's, so an imported chapter runs through *Settings* like the
+  rest.
 - **A project archive carries the guidance and the languages** - exporting a
   project writes the scene with the exact source/target pair and the guidance
   it used, both marked as chosen, and the guidance beside it as `<profile>.txt`
   (or `project.txt`), plus `export.txt` with the project name, the pair and
-  where the guidance came from. An imported chapter keeps both.
+  where the guidance came from. An imported chapter keeps both; the stages,
+  models, provider and scope are not in the zip.
 - **Finished projects move to Archived** - the row menu's *Archive* moves the
   folder to `Lemon MTL/Archived` and leaves the working list. *Archived…* beside
   *New project* restores it or deletes it for good, and each entry shows its
@@ -478,16 +486,18 @@ and later removed is simply not here. The commit history has the detail.
 
 - **Runs are sessions** - pause, resume and queue; one runs at a time and the
   others wait.
-- **The Processing sheet belongs to the project** - what you pick is saved with
-  the chapter: the stages ticked, the on-device model each stage uses, the
-  source and target language, and the guidance. Settings holds the defaults a
-  new project starts from, and the scope is not saved, so it goes back to
+- **The project keeps its languages and guidance** - what a chapter owns is its
+  source and target language and its guidance. The stages ticked, the four
+  stage models, the provider and the scope are the app's (1.210): changing one
+  in a chapter's sheet changes it in Settings too. Settings holds the defaults
+  a new project starts from, and the scope is not saved, so it goes back to
   *Current page* when the app restarts.
 - **The source language belongs to the chapter** - the sheet has a *Source
   language* row beside the target; left alone it follows Settings, and the
   `.csv` prompt, the `.khr` tag and `export.txt` name the same pair the run
   used. A chapter made before the row existed follows Settings until a
-  language is picked.
+  language is picked. A Korean chapter picks Hayai OCR, which reads Hangul;
+  CharSpot and the PaddleOCR tiers do not.
 - **Closing the app pauses** - only Stop ends a run, and Stop asks first.
 - **A killed run resumes per stage** - the log remembers which stage finished on
   which page.
@@ -506,11 +516,11 @@ and later removed is simply not here. The commit history has the detail.
 - **A list run is not a backup** - the run sheet started from the project list
   warns in capitals that the run cannot be undone; create a backup if you are
   not sure.
-- **The list's batch run keeps its own stages** - leaving a project no longer
-  hands its stage ticks to the batch sheet, so a batch of five chapters runs
-  what the batch sheet says, not what the last chapter had ticked.
+- **The batch run uses the app's stages and models** - the project list's sheet
+  and a chapter's sheet show the same ticks and models; each ticked project
+  still runs with its own languages and guidance.
 - **Undo leaves the Processing sheet alone** - undo and redo no longer revert
-  the chapter's language, guidance or run choices.
+  the chapter's language or guidance.
 - **A stage writes only what it owns** - an edit typed while a run works
   survives.
 - **Background processing and a log** - a foreground service and a wake lock

@@ -5,10 +5,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The Processing sheet's rule (1.181): what a project chose wins, and anything
- * it left alone comes from Settings - so a project that never opened the sheet
- * runs exactly as it did before, while another chapter can translate into a
- * different language on a different model.
+ * The Processing sheet's rule (1.210): a project keeps its language pair and
+ * its guidance; the stages and models are the app's Settings, shared by every
+ * chapter.
  */
 class RunChoicesTest {
 
@@ -54,14 +53,6 @@ class RunChoicesTest {
         assertEquals("Japanese", run.sourceLanguage)
         assertEquals("English", run.targetLanguage)
         assertEquals("global guidance", run.instructions)
-    }
-
-    @Test
-    fun `a cleared stage list is a choice, not a default`() {
-        val none = project(run = RunChoices(stages = emptyList(), stagesChosen = true))
-        assertTrue(resolve(none).stages.isEmpty())
-        val onlyOne = project(run = RunChoices(stages = listOf("INPAINTING"), stagesChosen = true))
-        assertEquals(setOf(Stage.INPAINTING), resolve(onlyOne).stages)
     }
 
     @Test
@@ -164,20 +155,11 @@ class RunChoicesTest {
     }
 
     @Test
-    fun `stage models are the project's when set`() {
-        val run = resolve(
-            project(
-                run = RunChoices(
-                    detectorModel = "yolo12x",
-                    ocrModel = "paddle-medium",
-                    inpaintModel = "lama",
-                    maskModel = "comic-mask",
-                ),
-            ),
-        )
-        assertEquals("yolo12x", run.detectorModel)
-        assertEquals("paddle-medium", run.ocrModel)
-        assertEquals("lama", run.inpaintModel)
-        assertEquals("comic-mask", run.maskModel)
+    fun `stage models come from Settings`() {
+        val run = resolve(project(language = "French"))
+        assertEquals("yolo12n", run.detectorModel)
+        assertEquals("charspot-nano", run.ocrModel)
+        assertEquals("hayai-nano", run.inpaintModel)
+        assertEquals("", run.maskModel)
     }
 }

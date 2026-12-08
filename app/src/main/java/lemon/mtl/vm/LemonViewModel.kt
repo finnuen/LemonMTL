@@ -134,9 +134,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var historyDirty = false
 
     private val _state = MutableStateFlow(
-        // The batch sheet's stage ticks are remembered; the scope is not, so a
-        // launch starts on Current page (1.181). A project's own ticks arrive
-        // with `openProject`.
+        // The app's stage set is remembered; the scope is not, so a launch
+        // starts on Current page (1.210). A project no longer has its own.
         UiState(stages = settings.runStages ?: UiState().stages),
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -775,8 +774,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // falls back to the first.
             activePageId = opened.pages.firstOrNull { it.id == settings.lastPage(opened.id) }?.id
                 ?: opened.pages.firstOrNull()?.id,
-            // The project's own sheet choices: the stage ticks and the models it
-            // runs with, not the last project's (1.181).
+            // The app's stage set and models; the project no longer has its own
+            // (1.210).
             stages = effectiveRun(opened).stages,
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
@@ -787,7 +786,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // resumes it when the new one finishes. Merely opening a project does
         // not disturb anything.
         publishRuns()
-        // The banner counts this project's models now, not Settings' (1.181).
+        // The banner counts the app's models (1.210).
         refreshModelState()
         syncHistory()
         // A project left earlier in this session comes back with its undo and
@@ -935,7 +934,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         history.clear()
         syncHistory()
         refreshProjects()
-        // Back to Settings' models for the list's banner (1.181).
+        // Back to Settings' models for the list's banner (1.210).
         refreshModelState()
     }
 
@@ -2192,10 +2191,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var requestedModels: List<String> = emptyList()
 
     /**
-     * The files the selected detection and OCR models need. Read from the
-     * settings flow, not the UI copy, so a change made in Settings is in hand
-     * the moment it is written - unless the open project chose its own models,
-     * in which case those are the ones a run of it will fetch (1.181).
+     * The files the selected detection and OCR models need. The stages and the
+     * models are the app's Settings (1.210), so the settings flow is the one
+     * source; a run's [EffectiveRun] carries the same values.
      */
     private fun selectedFiles(): List<String> {
         val run = _state.value.project?.let { effectiveRun(it) }
@@ -2394,7 +2392,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         stages: Set<Stage>,
         entry: ActivityEntry,
         isStopped: () -> Boolean = { false },
-        /** The project's own models, when it runs with a choice of its own. */
+        /** The run's effective choices; its models are Settings'. */
         run: EffectiveRun? = null,
     ): Boolean {
         // A banner download already fetching these files finishes first: two
@@ -2456,9 +2454,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * The Processing choices a project will actually run with, Settings filling
-     * in whatever it has not chosen. One place, so the sheet, the model check
-     * and the pipeline cannot disagree (1.181).
+     * The language pair and guidance a project will actually run with, plus the
+     * app's stages and models (1.210). One place, so the sheet, the model check
+     * and the pipeline cannot disagree.
      */
     fun effectiveRun(project: Project): EffectiveRun {
         val s = _settings.value
@@ -2469,7 +2467,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             synchronized(profileTexts) { profileTexts[profile] }
         }
         return project.effectiveRun(
-            defaultStages = UiState().stages,
+            defaultStages = _state.value.stages,
             defaultDetectorModel = s.detectorModel,
             defaultOcrModel = s.ocrModel,
             defaultInpaintModel = s.inpaintModel,
@@ -2479,17 +2477,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             defaultInstructions = s.instructions,
             profileInstructions = profileText,
         )
-    }
-
-    /** Saves one project's Processing choices; no undo step, like any setting. */
-    fun updateRun(transform: (RunChoices) -> RunChoices) {
-        val project = _state.value.project ?: return
-        if (isReadOnly(project.id)) return
-        val updated = project.copy(run = transform(project.run))
-        if (updated == project) return
-        _state.value = _state.value.copy(project = updated)
-        scheduleSave(updated)
-        refreshModelState()
     }
 
     /** The language this project translates into; the row and the CSV show it. */
@@ -2650,14 +2637,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val next = stages.sortedBy { it.ordinal }.toSet()
         _state.value = _state.value.copy(stages = next)
-        // Remembered; per project while one is open, the batch default on the
-        // list - a chapter that only needs the fill should not ask for all five
-        // stages again (1.181).
-        if (_state.value.project != null) {
-            updateRun { it.copy(stages = next.map { stage -> stage.name }, stagesChosen = true) }
-        } else {
-            settings.runStages = next
-        }
+        // One stage set for the app (1.210), like the models and the
+        // translator: a chapter that only needs the fill leaves it off for the
+        // next one too, and Settings' batch sheet shows the same ticks.
+        settings.runStages = next
     }
 
     fun selectText(layerId: String?, additive: Boolean = false) {
@@ -4411,8 +4394,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         addActivity(entry)
         pageActivityId = entry.id
         _state.value = _state.value.copy(running = true)
-        // A page job runs the project's own inpainting choice, not the one
-        // Settings shows for a different chapter (1.181).
+        // A page job runs the app's inpainting choice (1.210).
         pipeline.useRun(effectiveRun(project))
         pageJob = viewModelScope.launch {
             try {

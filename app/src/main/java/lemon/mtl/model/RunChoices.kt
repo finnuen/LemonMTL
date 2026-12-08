@@ -3,27 +3,18 @@ package lemon.mtl.model
 import kotlinx.serialization.Serializable
 
 /**
- * The Processing sheet's choices for one project (1.181).
+ * What one project keeps of its own run setup: its language pair and its
+ * translation guidance.
  *
- * Every field is stored as written by the sheet, with an empty string or an
- * empty list meaning "the app default": a project whose sheet was never touched
- * behaves exactly as it did before, and Settings keeps being the place the
- * defaults are chosen. The language and the instructions are the project's own
- * fields (`targetLanguage`, `instructions`), because the project list and the
- * exports already show and use those; [instructionsChosen] is what tells an
- * untouched project - whose `instructions` is empty - apart from one whose
- * guidance the user deliberately cleared.
+ * The stages, the per-stage models, the translator and the scope are the
+ * app's, not a chapter's (1.210): they live in Settings (or in memory, for the
+ * scope), so changing a model in one run sheet changes it in Settings too. A
+ * project archive therefore carries only the pair and the guidance; the old
+ * `stages`/`*Model` fields (1.181-1.209) are dropped from the scene and
+ * ignored when an older one is read.
  */
 @Serializable
 data class RunChoices(
-    /** The stage names ticked in the sheet, in order; see [stagesChosen]. */
-    val stages: List<String> = emptyList(),
-    /** True once the ticks were chosen; without it an empty list means "all". */
-    val stagesChosen: Boolean = false,
-    val detectorModel: String = "",
-    val ocrModel: String = "",
-    val inpaintModel: String = "",
-    val maskModel: String = "",
     /** True once the sheet wrote this project's [Project.instructions]. */
     val instructionsChosen: Boolean = false,
     /**
@@ -42,13 +33,6 @@ data class RunChoices(
      */
     val languagesChosen: Boolean = false,
 ) {
-    /** The stage ticks as this project will run them; null when never chosen. */
-    fun chosenStages(): Set<Stage>? = if (stagesChosen) {
-        stages.mapNotNullTo(HashSet()) { name -> Stage.entries.firstOrNull { it.name == name } }
-    } else {
-        null
-    }
-
     /**
      * Where this project's guidance comes from (1.194), given whether the
      * profile it names still exists.
@@ -146,13 +130,15 @@ data class EffectiveRun(
 )
 
 /**
- * [project]'s run settings, with [defaults] from Settings for anything the
- * project has not chosen. Pure, so the rule is testable and the view model and
- * the sheet share it.
+ * [project]'s run settings: its language pair and guidance, with the app's
+ * stages and models from Settings. Pure, so the rule is testable and the view
+ * model and the sheet share it.
  *
  * The language pair is the chapter's once the sheet chose it; a project that
  * never did follows Settings (see [languages], and 1.199 for the legacy
- * defaults).
+ * defaults). The stages and the four stage models are always [defaultStages]
+ * and the `default*Model` values (1.210): they are one choice for the app, not
+ * a chapter's.
  *
  * [profileInstructions] is the text of the profile the project's own guidance
  * lives in, when it has one and the file is still there (1.189); the caller
@@ -171,16 +157,15 @@ fun Project.effectiveRun(
     defaultInstructions: String,
     profileInstructions: String? = null,
 ): EffectiveRun {
-    val choices = run
-    val source = choices.guidanceSource(profileKnown = profileInstructions != null)
+    val source = run.guidanceSource(profileKnown = profileInstructions != null)
     val (sourceLanguage, targetLanguage) =
         languages(defaultSourceLanguage, defaultTargetLanguage)
     return EffectiveRun(
-        stages = choices.chosenStages() ?: defaultStages,
-        detectorModel = choices.detectorModel.ifBlank { defaultDetectorModel },
-        ocrModel = choices.ocrModel.ifBlank { defaultOcrModel },
-        inpaintModel = choices.inpaintModel.ifBlank { defaultInpaintModel },
-        maskModel = choices.maskModel.ifBlank { defaultMaskModel },
+        stages = defaultStages,
+        detectorModel = defaultDetectorModel,
+        ocrModel = defaultOcrModel,
+        inpaintModel = defaultInpaintModel,
+        maskModel = defaultMaskModel,
         sourceLanguage = sourceLanguage,
         targetLanguage = targetLanguage,
         instructions = when (source) {

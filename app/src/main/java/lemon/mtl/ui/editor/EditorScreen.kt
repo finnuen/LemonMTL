@@ -376,8 +376,8 @@ fun EditorScreen(
                         "${current.width}\u00d7${current.height}",
                     ).joinToString(" \u00b7 ")
                 } ?: "Lemon MTL $version",
-                canUndo = state.canUndo,
-                canRedo = state.canRedo,
+                canUndo = state.canUndo && editingId == null,
+                canRedo = state.canRedo && editingId == null,
                 onPages = { coroutineScope.launch { drawerState.open() } },
                 onUndo = vm::undo,
                 onRedo = vm::redo,

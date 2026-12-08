@@ -425,7 +425,9 @@ the current one and its folder (`data/LogFiles.kt`).
     `hayai-v27`, 191 MB): the INT4 prefill + INT8 decode pair from
     `JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx`, one SigLIP2 NaFlex
     prefill per bubble and a token-by-token decode with a KV cache, about
-    **1 s a box** on the emulator. Up to eight crops with the same patch grid
+    **1 s a box** on the emulator. It reads Korean as well as Japanese, so it
+    is the reader for a Korean chapter (measured on a Korean sample: both
+    lines came back correctly). Up to eight crops with the same patch grid
     run as one batch, so the decode is one call per token rather than one per
     crop; mixed grids stay sequential. The tokenizer and position table are
     bundled (`assets/models/hayai_tokenizer.json`, `pos_embedding.npy`), not
@@ -724,30 +726,32 @@ the current one and its folder (`data/LogFiles.kt`).
   first page when it no longer exists. Positions are not stored: the page id
   is, so a reordered chapter still opens on the same artwork. It survives the
   app being closed and, through `SettingsMirror`, an uninstall.
-- **The Processing sheet belongs to the project** (1.181). Everything the sheet
-  sets - the stage ticks, the four stage models, the target language and the
-  instructions - is stored in the project's scene as
-  `Project.run` (`RunChoices`) plus its `targetLanguage`/`instructions`, so a run
-  in one chapter cannot change the next. `Project.effectiveRun(...)` is the one
-  rule: a field the project set wins, anything empty comes from Settings, which
-  stays the place the defaults are chosen (and what the create/import seed from).
-  `instructionsChosen` tells a project whose guidance was deliberately cleared
-  apart from an old one whose empty field means "never set". The sheet writes
-  through `vm.updateRun` / `setProjectLanguage` / `setProjectInstructions` -
-  direct saves, no undo step, like any setting - and the pipeline reads the same
-  object (`Pipeline.useRun`, set before a run and before a page job, because the
-  engines are shared and a project may run a different model than the one
-  Settings shows). `ensureModelsFor` and `selectedFiles` resolve per project, so
-  the download check and the banner count the models that will actually run.
-  **The translator is not one of them** (1.192): the service and its model are a
-  single choice for the whole app, held in Settings. The sheet's *Translator* and
-  *Translator model* rows write Settings (`vm.setProvider`,
-  `updateSettings { geminiModel }`), so switching in one chapter changes it for
-  every chapter and for Settings → Provider - which is what a user expects of "the
-  translator", and it also makes the batch's missing-key check correct, since the
-  key it tests is the key the run will use. `RunChoices` no longer has
-  `provider`/`model`; a scene that still carries them (1.181-1.191) decodes with
-  them ignored, which is why `HistoryCodec`'s Json is `ignoreUnknownKeys`.
+- **The project keeps its languages and guidance; the run is the app's**
+  (1.210). A chapter owns its source and target language and its guidance. The
+  stage ticks, the four stage models, the provider and the scope are one choice
+  for the app: `Project.run` (`RunChoices`) now only carries
+  `instructionsChosen`, `instructionsProfile` and `languagesChosen`, and the
+  `stages`/`stagesChosen` and four `*Model` fields of 1.181-1.209 are ignored
+  when an older scene is read (`ignoreUnknownKeys`). `Project.effectiveRun(...)`
+  is the one rule: the stages come from the app's set (`_state.stages`), the
+  models from Settings, and only the language pair and guidance from the
+  project. The sheet writes the stages through `vm.toggleStage` (Settings'
+  `run_stages`), the models through `vm.updateSettings`, and the languages and
+  guidance through `setProjectLanguage`/`setProjectSourceLanguage`/
+  `setProjectInstructions`; `vm.updateRun` is gone. The pipeline reads the same
+  effective object (`Pipeline.useRun`), so the engines and the sheet cannot
+  disagree; `ensureModelsFor` and `selectedFiles` count the Settings models.
+  `instructionsChosen` still tells a project whose guidance was deliberately
+  cleared apart from an old one whose empty field means "never set".
+  **The provider is part of that one choice** (1.192, 1.210): the service and
+  its model are held in Settings. The sheet's *Provider* and *Provider model*
+  rows write Settings (`vm.setProvider`, `updateSettings { geminiModel }`), so
+  switching in one chapter changes it for every chapter and for Settings →
+  Provider - which is what a user expects of "the provider", and it also makes
+  the batch's missing-key check correct, since the key it tests is the key the
+  run will use. `RunChoices` no longer has `provider`/`model`; a scene that
+  still carries them (1.181-1.191) decodes with them ignored, which is why
+  `HistoryCodec`'s Json is `ignoreUnknownKeys`.
   `Pipeline.translatePages` reads `settings.providerId` / `settings.model(...)`.
   **The source language is the chapter's too** (1.193): `Project.sourceLanguage`
   is blank by default and a blank follows Settings, so a chapter translates from
@@ -777,23 +781,21 @@ the current one and its folder (`data/LogFiles.kt`).
   **Settings stays the defaults a new project starts from** (1.187): a project
   is created with `settings.targetLanguage` (`ProjectRepository.create(name,
   targetLanguage)`), because before that the data class's "English" won and a
-  user whose default was French got English chapters. The set a project runs
-  with is also kept out of reach of three other paths: `undo`/`redo` restore the
-  scene through `keepRunSettings`, which carries the language, instructions, run
-  choices, last-open stamp and translated mark over, so undoing an edit does not
-  flip the sheet back; `applyInstructions` (a profile switch) only writes
-  Settings - it used to copy the text into the open project and, since
-  1.181, pin it there with `instructionsChosen = true`, which made that chapter
-  stop following the profile; and `updateSettings` no longer copies the
+  user whose default was French got English chapters. The language and guidance
+  a project owns are also kept out of reach of three other paths: `undo`/`redo`
+  restore the scene through `keepRunSettings`, which carries the language,
+  guidance, run choices, last-open stamp and translated mark over, so undoing
+  an edit does not flip the sheet back; `applyInstructions` (a profile switch)
+  only writes Settings - it used to copy the text into the open project and,
+  since 1.181, pin it there with `instructionsChosen = true`, which made that
+  chapter stop following the profile; and `updateSettings` no longer copies the
   instructions either (1.205) - typing in *Settings → Translation* while a
   chapter is open used to overwrite that chapter's own guidance with the
   Settings text, and a chapter that follows Settings already resolves it at run
-  time. `closeProject` puts `_state.stages` back to the
-  batch set, because the ticks on screen are the open project's and carrying
-  them to the list made a batch of five chapters run only what the last one had
-  ticked. Settings →
-  Pipeline's *Download* counts Settings' own pickers (`settingsFiles()`), not the
-  chapter that happens to be open behind the sheet.
+  time. `closeProject` puts `_state.stages` back to Settings' `runStages`, the
+  one stage set the app has (1.210). Settings →
+  Pipeline's *Download* counts Settings' own pickers (`settingsFiles()`), which
+  are the models every run uses.
   **An imported chapter's guidance is a profile of its own** (1.189): the
   archive's scene carries the text, and the import files it as
   `Instructions/<project name>.txt` (a taken name becomes " (2)"), records it in
@@ -915,11 +917,13 @@ the current one and its folder (`data/LogFiles.kt`).
   sheet still named Settings' profile. The two notes themselves are skipped
   (`isSceneFolder` plus the scene's `wanted` list): the scene is what is read, so
   a hand-edited `export.txt` cannot change an import.
-  **No translator travels** (1.191, settled in 1.192): the scene has no
-  provider or model any more - they are one app-wide choice in Settings - and a
-  scene written while they were per project (1.181-1.191) decodes with those keys
-  ignored. The stage models, the stages, the languages and the guidance still
-  travel, so the zip holds the work and not the wiring.
+  **Only the languages and guidance travel** (1.191, settled in 1.192, 1.210):
+  the scene has no provider or model, and since 1.210 it no longer has the
+  stages or the four stage models either - they are all one app-wide choice in
+  Settings, and the scope is in memory. A scene written while they were per
+  project (1.181-1.209) decodes with those keys ignored, so an old zip runs
+  through the app's current stages and models. The pair and the guidance still
+  travel; the zip holds the work, not the wiring.
   The project list's **Import** button goes through `vm.importProject`; a
   non-project ZIP or a plain image becomes a new project named after the file,
   and a file nothing can be read from is removed again. The scene is untrusted:
@@ -1414,7 +1418,11 @@ the current one and its folder (`data/LogFiles.kt`).
   so undo keeps whole sentences); **Done** (right of the field), Back, and a page
   change commit the same draft. Enter is a newline, not
   Done: `KeyboardOptions(imeAction = ImeAction.Default)` and no `onDone`.
-  `finishEdit` restores the snapshot. **A canvas gesture keeps the editor open**:
+  `finishEdit` restores the snapshot. **The title bar steps back while the
+  editor is open** (1.210): `EditorTopBar` gets
+  `canUndo = state.canUndo && editingId == null` and the same for redo, so
+  neither arrow can revert the scene under the keyboard.
+  **A canvas gesture keeps the editor open**:
   dragging pans or moves, pinching and double-tapping zoom, and the card stays
   put; only Done, Back, a page change or leaving the project finish it. A canvas
   tap was treated as "aimed at the zoomed-in view" and closed the editor, which
@@ -2315,13 +2323,16 @@ the current one and its folder (`data/LogFiles.kt`).
   `awaitCancellation`, whose `finally` disconnects the connection. A server
   that ignores `stream` and answers JSON is read as before. Do not give a local
   endpoint the retry policy or the 180 s read timeout of a remote one.
-  **The run sheet picks the translator too** (1.76): between the target
-  language and the model row, listing only providers that can actually
+  **The run sheet picks the provider too** (1.76): between the target
+  language and the model row, labelled *Provider*, listing only providers that
+  can actually
   translate - a shipped service with a key, or a custom endpoint with a key *or*
   a base URL (`vm.providersWithKey`). A service with an empty key is not a
   choice there, so the sheet cannot offer one that would fail on the first
   page. Choosing one switches the shared provider setting, which reloads that
-  service's model, list and key.
+  service's model, list and key. The stage model pickers in the same sheet
+  write Settings' `detector_model`/`mask_model`/`ocr_model`/`inpaint_model`
+  (1.210), so the sheet and Settings → Pipeline are one choice.
   Every client implements `Translator` (`translate`/`listModels`/`test`).
   Keys, models, base URL and favourites are stored **per provider id**
   (`key_<id>`, `model_<id>`, `models_<id>`, `base_<id>`, `fav_models_<id>`;
@@ -2839,7 +2850,8 @@ composited over it, so two runs are a diff.
 - CharSpot is **Japanese only** and has no language field to check against: it
   will read a Korean or Chinese box as confidently as a Japanese one. Its
   reading order is the model's, so a box the detector cut in two comes back as
-  two lines, not one.
+  two lines, not one. A Korean box needs **Hayai OCR**, which reads Hangul;
+  the PaddleOCR tiers do not.
 - AnimeText runs one pass at half the page's longest side (640..1280). It reads
   a 1,600 px page well at 800, but a very large scan loses small print, where
   the layout model's seven tiled passes at 528 still find it. No tiling and no

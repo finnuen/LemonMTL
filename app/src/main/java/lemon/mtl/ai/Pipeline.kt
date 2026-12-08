@@ -70,10 +70,11 @@ class Pipeline(
     private var engineThreads = -1
 
     /**
-     * The Processing choices of the project being worked on (1.181). The view
-     * model sets it before a run and before a page job; null means "whatever
-     * Settings says", which is what a project that never opened the sheet wants.
-     * One run at a time touches the engines (`runGate`), so one field is enough.
+     * The run being worked on: the project's language pair and guidance, and
+     * the app's stages and models (1.210). The view model sets it before a run
+     * and before a page job; null means "whatever Settings says", which is what
+     * a project that never opened the sheet wants. One run at a time touches
+     * the engines (`runGate`), so one field is enough.
      */
     private var run: EffectiveRun? = null
 

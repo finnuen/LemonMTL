@@ -71,8 +71,9 @@ import lemon.mtl.vm.SettingsState
 import lemon.mtl.vm.UiState
 
 /**
- * Processing settings on one scroll: scope, stages (each with its own Run),
- * a Run-selected button, then the translation output.
+ * Processing settings on one scroll: scope, the app's stages (each with its
+ * own Run), the chapter's languages and guidance, the app's stage models and
+ * translator, a Run-selected button, then the translation output.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -88,8 +89,9 @@ fun InferenceSheet(
     onRun: (() -> Unit)? = null,
 ) {
     val colors = LocalLemon.current
-    // The open project's own Processing choices, with Settings filling the
-    // rest; the batch sheet has no project, so it reads the defaults (1.181).
+    // The open project's language pair and guidance; the stages and the models
+    // are Settings (1.210). The batch sheet has no project, so it reads the
+    // defaults.
     val run = state.project?.let { vm.effectiveRun(it) }
     // The profile the guidance belongs to, derived from the same rule the run
     // uses (1.194): the chapter's own profile, "This project" for text no
@@ -132,10 +134,10 @@ fun InferenceSheet(
         Stage.TRANSLATION -> emptyList()
     }
     fun selectedModelId(stage: Stage): String = when (stage) {
-        Stage.DETECTION -> run?.detectorModel ?: settings.detectorModel
-        Stage.MASKING -> run?.maskModel ?: settings.maskModel
-        Stage.OCR -> run?.ocrModel ?: settings.ocrModel
-        Stage.INPAINTING -> run?.inpaintModel ?: settings.inpaintModel
+        Stage.DETECTION -> settings.detectorModel
+        Stage.MASKING -> settings.maskModel
+        Stage.OCR -> settings.ocrModel
+        Stage.INPAINTING -> settings.inpaintModel
         Stage.TRANSLATION -> ""
     }
     /** The stage's models that are on the phone, plus the selected one. */
@@ -149,19 +151,8 @@ fun InferenceSheet(
         return if (current != null && current !in downloaded) downloaded + current else downloaded
     }
     fun pickModel(stage: Stage, choice: ModelChoice) {
-        if (state.project != null) {
-            // The project's own model, saved with it (1.181).
-            vm.updateRun { choices ->
-                when (stage) {
-                    Stage.DETECTION -> choices.copy(detectorModel = choice.id)
-                    Stage.MASKING -> choices.copy(maskModel = choice.id)
-                    Stage.OCR -> choices.copy(ocrModel = choice.id)
-                    Stage.INPAINTING -> choices.copy(inpaintModel = choice.id)
-                    Stage.TRANSLATION -> choices
-                }
-            }
-            return
-        }
+        // One model per stage for the app (1.210), like the translator: a
+        // change here is the change in Settings → Pipeline.
         vm.updateSettings { settings ->
             when (stage) {
                 Stage.DETECTION -> settings.copy(detectorModel = choice.id)
@@ -357,8 +348,8 @@ fun InferenceSheet(
                 FieldLabel("Output")
                 Spacer(Modifier.height(6.dp))
                 if (forProjects) {
-                    // A batch runs each project with its own output settings,
-                    // so there is nothing here to set for all of them (1.181).
+                    // Each project brings its own languages and guidance; the
+                    // stages and models are shared (1.210).
                     Text(
                         "Each project runs with its own languages and instructions.",
                         style = LemonType.small,
@@ -389,7 +380,7 @@ fun InferenceSheet(
                 Spacer(Modifier.height(10.dp))
                 // Only a service with a key is offered: a provider listed here
                 // is one the run can actually reach.
-                FieldLabel("Translator")
+                FieldLabel("Provider")
                 Spacer(Modifier.height(5.dp))
                 val translators = vm.providersWithKey()
                 if (translators.isEmpty()) {
@@ -405,14 +396,14 @@ fun InferenceSheet(
                             it to Providers.labelOf(it, settings.customEndpoints)
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        // One translator for the whole app (1.192): switching it
+                        // One provider for the whole app (1.192): switching it
                         // here changes it for every chapter and for Settings.
                         onSelect = { id -> if (id != settings.provider) vm.setProvider(id) },
                     )
                 }
 
                 Spacer(Modifier.height(10.dp))
-                FieldLabel("Translator model")
+                FieldLabel("Provider model")
                 Spacer(Modifier.height(5.dp))
                 ModelPicker(
                     value = settings.geminiModel,
@@ -424,7 +415,7 @@ fun InferenceSheet(
                     onRefresh = { vm.listModels { _, _ -> } },
                 )
                 Text(
-                    "The list comes from the translator chosen above.",
+                    "The list comes from the provider chosen above.",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(top = 6.dp),
