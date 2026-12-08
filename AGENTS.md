@@ -904,9 +904,11 @@ the current one and its folder (`data/LogFiles.kt`).
   profile's name), and `export.txt` naming the project, the languages and where
   the guidance came from. `ExportManager.guidanceOf` resolves all three with
   `guidanceSource`, so a chapter whose profile was deleted writes the fallback
-  it now runs with. The scene itself only holds guidance a project pinned, so a
-  project following Settings would otherwise leave the text behind.
-  **The importer files the guidance as a profile** (1.189): the scene's pinned
+  it now runs with. **The scene also carries the resolved guidance** (1.209):
+  `writeProjectArchive` pins `guidanceOf`'s text into `instructions`, marks it
+  chosen and clears the profile reference, so a chapter that followed Settings
+  or a profile no longer leaves the text behind on import; the notes stay for
+  reading. **The importer files the guidance as a profile** (1.189): the scene's
   text becomes `Instructions/<project name>.txt` and `run.instructionsProfile`
   points at it, so the chapter keeps its guidance without touching a profile the
   user already has - that is what an invisible override used to do while the

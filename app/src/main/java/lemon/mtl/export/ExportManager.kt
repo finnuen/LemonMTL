@@ -230,15 +230,24 @@ class ExportManager(
         history: HistorySnapshot,
     ) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
-        // The archive carries the pair the run used and marks it chosen, so an
-        // imported chapter keeps the pair rather than resolving it against the
-        // next device's Settings (1.199).
+        // The archive carries the pair and the guidance the run used, both
+        // marked chosen, so an imported chapter keeps them rather than
+        // resolving them against the next device's Settings (1.199, 1.209).
+        // The guidance has to be written into the scene: the notes beside the
+        // scene are a record and are never read back.
         val (source, target) = languagesOf(project)
+        val guidance = guidanceOf(project)
+        val pinned = guidance.text.isNotBlank()
         val archive = project.copy(
             pages = pages,
             sourceLanguage = source,
             targetLanguage = target,
-            run = project.run.copy(languagesChosen = true),
+            instructions = if (pinned) guidance.text else project.instructions,
+            run = project.run.copy(
+                languagesChosen = true,
+                instructionsChosen = if (pinned) true else project.run.instructionsChosen,
+                instructionsProfile = if (pinned) "" else project.run.instructionsProfile,
+            ),
         )
         val written = HashSet<String>()
         ZipOutputStream(output.buffered()).use { zip ->
@@ -247,10 +256,10 @@ class ExportManager(
             zip.closeEntry()
             written += "project.json"
 
-            // The guidance and the languages this project runs with, as files
-            // beside the scene (1.188): the scene only holds guidance a project
-            // wrote for itself, so a project that follows Settings would
-            // otherwise leave the text behind.
+            // The guidance and the languages this project runs with, as readable
+            // notes beside the scene (1.188). The scene now also carries the
+            // resolved guidance (1.209), so an import keeps it; these files say
+            // where it came from.
             writeRunNotes(zip, project, pages.size, written)
 
             for (page in pages) {

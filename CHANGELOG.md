@@ -451,9 +451,10 @@ and later removed is simply not here. The commit history has the detail.
   provider or a model, because the translator is one app-wide choice, so an
   imported chapter runs through *Settings* like the rest.
 - **A project archive carries the guidance and the languages** - exporting a
-  project writes the guidance beside the scene as `<profile>.txt` (or
-  `project.txt`), plus `export.txt` with the project name, the language pair and
-  where the guidance came from.
+  project writes the scene with the exact source/target pair and the guidance
+  it used, both marked as chosen, and the guidance beside it as `<profile>.txt`
+  (or `project.txt`), plus `export.txt` with the project name, the pair and
+  where the guidance came from. An imported chapter keeps both.
 - **Finished projects move to Archived** - the row menu's *Archive* moves the
   folder to `Lemon MTL/Archived` and leaves the working list. *Archived…* beside
   *New project* restores it or deletes it for good, and each entry shows its
@@ -539,12 +540,11 @@ and later removed is simply not here. The commit history has the detail.
 
 ## Translation guidance
 
-- **An imported chapter that owns its guidance keeps it as a profile of its
-  own** - a chapter that wrote its own guidance carries it in the scene; on
-  import it is saved as `Instructions/<project name>.txt`, and the chapter uses
-  that file. Your own profiles are not touched, and editing the file changes
-  the chapter. A chapter that followed Settings or a profile brings the
-  guidance it used as a note beside the archive, not as a new profile.
+- **An imported chapter keeps the guidance it was exported with** - the
+  archive writes the resolved guidance into the scene; on import it is saved as
+  `Instructions/<project name>.txt`, and the chapter uses that file. Your own
+  profiles are not touched, and editing the file changes the chapter. A chapter
+  that followed Settings or a profile now brings that guidance as well.
 - **The profile button in a chapter's sheet is that chapter's** - choosing a
   profile in the run sheet changes the open project only. *Settings →
   Translation* still sets the app default.
