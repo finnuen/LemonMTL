@@ -620,7 +620,10 @@ the current one and its folder (`data/LogFiles.kt`).
   in the same second must be written before the first request, not a frame
   later by the sheet's dispose. **The window holds `[+ New profile]`** (switch,
   rename, delete; the last profile cannot be deleted), and creating one saves
-  the field into the old profile first.
+  the field into the old profile first. **Its rename dialog focuses the name
+  field when it opens** (1.196) - the project rename's 150 ms wait, because the
+  window is not focus-ready in the first composition - so a rename is tap, type,
+  done rather than tap, then tap again.
   **`[+ New profile]` belongs to the window it was opened from** (1.194): in
   Settings it starts the next profile for the app default, while in a chapter's
   sheet `newProjectInstructionProfile` files any text the chapter holds only in
