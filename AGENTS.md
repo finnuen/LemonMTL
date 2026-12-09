@@ -1862,10 +1862,16 @@ the current one and its folder (`data/LogFiles.kt`).
   inset) and scales that by `target / current` about the centre to rebuild the
   drawn frame. The stored box carries no extra margin: adding one at every step
   accumulated, which is why a 70 -> 30 round trip left a wide, short box with the
-  text in the middle. The renderer's layout instead gives a pinned size a 2 %
-  per-side margin (`EXACT_LAYOUT_SLACK`, `prepare`), which is not in the box and
-  cannot accumulate; the drawn frame stays a pure proportional scale. It is
-  enough for per-glyph rounding that previously hyphenated `talking` at 68 pt.
+  text in the middle. A step, a crop and a resize release **keep the lines the
+  text is already on** (1.237): `TextLayer.breakText`/`breakLines` (and
+  `breakVertical`) hold the layout's lines, `PageRenderer.prepare` uses them
+  while `breakText` still matches the drawn text, and `TextLayoutEngine.layout`
+  takes them as `fixedLines`. `stepFontSize`/`setFontSize`, `TextFit.tighten`
+  and `resizeLayerBox` record them from `PageRenderer.linesFor`; a text edit, a
+  font or writing-mode change clears them, and the live resize preview clears
+  them so the drag re-wraps. There is no extra layout margin: the 2 %
+  `EXACT_LAYOUT_SLACK` was removed in 1.237 because turning it on at the first
+  step gave the text 4 % more room and pulled words up a line.
   `insetFor` / `innerFrame` / `scaledFrame` are the one inset formula shared with
   `prepare` and `tightFrame`. The exact size is drawn without a second fit.
   0 clears the exact size and leaves the frame alone. **A manual resize clears

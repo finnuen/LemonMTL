@@ -66,6 +66,7 @@ class CanvasInteraction {
                 frame.bottom + dragDelta.y / scale,
             )
         }
+        val resizing = resizingId != null
         return layer.copy(
             box = box,
             autoFrame = false,
@@ -73,11 +74,16 @@ class CanvasInteraction {
             // A resize hands the font back to the frame; the release clears the
             // exact size for the same reason, so the live preview must do it
             // too or the text stays at the old size until the finger lifts.
-            typography = if (resizingId != null) {
+            typography = if (resizing) {
                 layer.typography.copy(autoFit = true, sizeOverride = 0f)
             } else {
                 layer.typography
             },
+            // The drag must re-wrap live: the lines a previous step or crop
+            // kept belong to the old frame. The release keeps the preview's
+            // lines instead (1.237).
+            breakText = if (resizing) "" else layer.breakText,
+            breakLines = if (resizing) emptyList() else layer.breakLines,
         ) to box
     }
 }

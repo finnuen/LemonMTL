@@ -986,7 +986,13 @@ class Pipeline(
             // A new source makes the old translation wrong, and only the
             // boxes this run targets are touched, so a single-box re-read
             // leaves the rest of the page alone.
-            updated[layer.id] = layer.copy(source = text, translation = "", direction = direction)
+            updated[layer.id] = layer.copy(
+                source = text,
+                translation = "",
+                direction = direction,
+                breakText = "",
+                breakLines = emptyList(),
+            )
         }
         onProgress(1f, "Read $name (${targets.size} boxes)")
         val result = page.copy(
@@ -1356,7 +1362,15 @@ class Pipeline(
                 } else {
                     page.copy(
                         text = page.text.map { layer ->
-                            if (layer.id == layerId) layer.copy(translation = text) else layer
+                            if (layer.id == layerId) {
+                                layer.copy(
+                                    translation = text,
+                                    breakText = "",
+                                    breakLines = emptyList(),
+                                )
+                            } else {
+                                layer
+                            }
                         },
                     )
                 }

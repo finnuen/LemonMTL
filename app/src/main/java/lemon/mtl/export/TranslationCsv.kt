@@ -110,7 +110,9 @@ object TranslationCsv {
         val pages = project.pages.map { page ->
             page.copy(
                 text = page.text.map { layer ->
-                    translations[page.id to layer.id]?.let { layer.copy(translation = it) } ?: layer
+                    translations[page.id to layer.id]?.let {
+                        layer.copy(translation = it, breakText = "", breakLines = emptyList())
+                    } ?: layer
                 },
             )
         }

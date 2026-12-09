@@ -151,6 +151,17 @@ data class TextLayer(
      * for a layer that was never filled, and for scenes written before 1.200.
      */
     val cleanupBoxes: List<Box> = emptyList(),
+    /**
+     * The lines the text was broken into when the user last stepped its size,
+     * resized its box or cropped it (1.237), and the text they belong to.
+     * The renderer uses them only while [breakText] still matches the text it
+     * draws, so an edited translation wraps naturally again. Empty lines mean
+     * the renderer wraps as usual; [breakVertical] says whether they are
+     * upright columns (a vertical layout) or horizontal rows.
+     */
+    val breakText: String = "",
+    val breakLines: List<String> = emptyList(),
+    val breakVertical: Boolean = false,
 ) {
     /**
      * What the canvas draws: the translation only. An untranslated layer stays

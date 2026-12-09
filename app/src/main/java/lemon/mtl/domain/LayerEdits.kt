@@ -64,7 +64,21 @@ object LayerEdits {
         update(page, layerId) { it.copy(source = text) }
 
     fun setTranslation(page: Page, layerId: String, text: String): Page =
-        update(page, layerId) { it.copy(translation = text) }
+        update(page, layerId) {
+            // New words wrap naturally: the old lines belong to the old text.
+            it.copy(translation = text, breakText = "", breakLines = emptyList())
+        }
+
+    /** The lines a layer keeps across a size step, crop or resize (1.237). */
+    fun setBreakLines(
+        page: Page,
+        layerId: String,
+        text: String,
+        lines: List<String>,
+        vertical: Boolean,
+    ): Page = update(page, layerId) {
+        it.copy(breakText = text, breakLines = lines, breakVertical = vertical)
+    }
 
     fun toggleVisibility(page: Page, layerId: String): Page =
         update(page, layerId) { it.copy(visible = !it.visible) }

@@ -329,6 +329,11 @@ and later removed is simply not here. The commit history has the detail.
 - **A held arrow no longer opens the pages drawer** - the drawer's swipe is off
   while a move or rotate key is pressed, so a thumb that drifts sideways during
   a hold only steps the selection. A normal edge swipe still opens the drawer.
+- **A size step, a crop and a resize keep the text on its lines** - a word no
+  longer moves to the next line when the font size is stepped, a corner resize
+  is released or the text editor is closed. The lines are recorded and reused
+  while the words are unchanged; editing the translation, or changing its face
+  or writing direction, wraps it naturally again.
 - **Back leaves the editor last** - Back closes one thing per press: the text
   editor, a menu or a sheet, the cleanup opacity row, a non-Select tool, a
   selected text box; page ticks stay ticked and the project closes last.

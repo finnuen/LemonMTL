@@ -190,6 +190,7 @@ object TextLayoutEngine {
         typography: Typography,
         paint: Paint,
         vertical: Boolean,
+        fixedLines: List<String>? = null,
     ): TextLayout {
         val availableWidth = frame.width.coerceAtLeast(1f)
         val availableHeight = frame.height.coerceAtLeast(1f)
@@ -201,31 +202,29 @@ object TextLayoutEngine {
         }
         val minSize = if (typography.autoFit) floor else typography.size
 
+        fun candidate(size: Float, hyphenate: Boolean): TextLayout = when {
+            fixedLines != null ->
+                layoutFixed(fixedLines, size, frame, typography, paint, vertical)
+            vertical ->
+                layoutVertical(text, size, paint, availableHeight, availableWidth, typography)
+            else ->
+                layoutHorizontal(
+                    text, size, paint, availableWidth, availableHeight, typography,
+                    allowCharBreak = false, hyphenate = hyphenate,
+                )
+        }
+
         fun fit(hyphenate: Boolean): TextLayout {
             var low = minSize
             var high = maxSize
-            var best = if (vertical) {
-                layoutVertical(text, minSize, paint, availableHeight, availableWidth, typography)
-            } else {
-                layoutHorizontal(
-                    text, minSize, paint, availableWidth, availableHeight, typography,
-                    allowCharBreak = false, hyphenate = hyphenate,
-                )
-            }
+            var best = candidate(minSize, hyphenate)
             if (typography.autoFit) {
                 repeat(FITTING_ITERATIONS) {
                     if (high - low > 0.01f) {
                         val mid = (low + high) / 2f
-                        val candidate = if (vertical) {
-                            layoutVertical(text, mid, paint, availableHeight, availableWidth, typography)
-                        } else {
-                            layoutHorizontal(
-                                text, mid, paint, availableWidth, availableHeight, typography,
-                                allowCharBreak = false, hyphenate = hyphenate,
-                            )
-                        }
-                        if (!candidate.overflow) {
-                            best = candidate
+                        val trial = candidate(mid, hyphenate)
+                        if (!trial.overflow) {
+                            best = trial
                             low = mid
                         } else {
                             high = mid
@@ -235,6 +234,9 @@ object TextLayoutEngine {
             }
             return best
         }
+
+        // A fixed-line layout has no wrap to search: the lines are what they are.
+        if (fixedLines != null) return fit(hyphenate = false)
 
         // A text that fits whole is laid out exactly as it always was. Only
         // when it does not fit does a second search allow a long word to be cut
@@ -261,6 +263,54 @@ object TextLayoutEngine {
             if (fallback.overflow.not() || fallback.totalHeight < best.totalHeight) best = fallback
         }
         return best
+    }
+
+    /**
+     * A layout of lines that are already decided (1.237): a size step, a crop
+     * or a resize keeps the words on the lines they were on instead of
+     * wrapping them again at the new frame. An auto-fit layer still searches
+     * for the largest size that fits these lines.
+     */
+    private fun layoutFixed(
+        lines: List<String>,
+        size: Float,
+        frame: Box,
+        typography: Typography,
+        paint: Paint,
+        vertical: Boolean,
+    ): TextLayout {
+        paint.textSize = size
+        if (vertical) {
+            val step = size * 1.02f
+            val columnWidth = size * 1.12f
+            val totalWidth = lines.size * columnWidth
+            val longest = lines.maxOfOrNull { it.length } ?: 0
+            return TextLayout(
+                fontSize = size,
+                lines = lines,
+                maxLineWidth = totalWidth,
+                totalHeight = longest * step,
+                lineHeight = columnWidth,
+                overflow = totalWidth > frame.width + 0.5f ||
+                    longest * step > frame.height + 0.5f,
+                vertical = true,
+                columns = lines,
+            )
+        }
+        val lineHeight = size * typography.lineHeight
+        var widest = 0f
+        for (line in lines) widest = maxOf(widest, paint.measureText(line))
+        val totalHeight = lines.size * lineHeight
+        return TextLayout(
+            fontSize = size,
+            lines = lines,
+            maxLineWidth = widest,
+            totalHeight = totalHeight,
+            lineHeight = lineHeight,
+            overflow = widest > frame.width + 0.5f ||
+                totalHeight > frame.height + 0.5f,
+            vertical = false,
+        )
     }
 
     private fun layoutHorizontal(
@@ -363,7 +413,8 @@ object TextLayoutEngine {
             maxLineWidth = widestTrimmed,
             totalHeight = totalHeight,
             lineHeight = lineHeight,
-            overflow = brokeWord || widestTrimmed > maxWidth + 0.5f || totalHeight > maxHeight + 0.5f,
+            overflow = brokeWord || widestTrimmed > maxWidth + 0.5f ||
+                totalHeight > maxHeight + 0.5f,
             vertical = false,
         )
     }
@@ -396,7 +447,8 @@ object TextLayoutEngine {
             maxLineWidth = totalWidth,
             totalHeight = minOf(characters.size, columnHeight) * step,
             lineHeight = columnWidth,
-            overflow = totalWidth > maxWidth + 0.5f || characters.size > columnHeight * columns.size,
+            overflow = totalWidth > maxWidth + 0.5f ||
+                characters.size > columnHeight * columns.size,
             vertical = true,
             columns = columns,
         )

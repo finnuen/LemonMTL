@@ -202,6 +202,9 @@ object TextFit {
             val probe = layer.copy(
                 box = frame,
                 autoFrame = false,
+                // A balloon fit is a fresh fit; the old lines do not carry over.
+                breakText = "",
+                breakLines = emptyList(),
                 typography = layer.typography.copy(autoFit = true, sizeOverride = 0f),
             )
             val natural = PageRenderer.fittedFontSize(context, page, probe, fontStack, defaults)
@@ -217,6 +220,9 @@ object TextFit {
             val updated = layer.copy(
                 box = box,
                 autoFrame = false,
+                // A balloon fit is a fresh fit; the old lines do not carry over.
+                breakText = "",
+                breakLines = emptyList(),
                 typography = layer.typography.copy(
                     autoFit = true,
                     sizeOverride = 0f,
@@ -283,6 +289,9 @@ object TextFit {
             val fits = box.width <= current.width + 2f && box.height <= current.height + 2f
             if (!narrows || !fits) return@map layer
             changed = true
+            // The crop narrows the frame, not the lines: keep the ones the text
+            // is on now (1.237).
+            val lines = PageRenderer.linesFor(context, page, layer, fontStack, defaults)
             // The size the text is drawn at becomes the box's own size. Auto-fit
             // in a frame this tight would land a hair below it (the engine's
             // fit tolerances), and the point of the crop is that nothing about
@@ -296,7 +305,14 @@ object TextFit {
             } else {
                 layer.typography
             }
-            layer.copy(box = box, autoFrame = false, typography = typography)
+            layer.copy(
+                box = box,
+                autoFrame = false,
+                typography = typography,
+                breakText = lines?.text ?: "",
+                breakLines = lines?.lines ?: emptyList(),
+                breakVertical = lines?.vertical ?: false,
+            )
         }
         return if (changed) page.copy(text = layers) else page
     }

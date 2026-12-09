@@ -27,13 +27,6 @@ import kotlin.math.roundToInt
  */
 object PageRenderer {
 
-    /**
-     * Extra layout room per side for a pinned font size, as a fraction of the
-     * box's inner width. It is not part of the stored frame, so size steps do
-     * not compound it.
-     */
-    private const val EXACT_LAYOUT_SLACK = 0.02f
-
     data class Result(val bitmap: Bitmap, val overflow: Set<String>)
 
     fun render(
@@ -191,27 +184,13 @@ object PageRenderer {
         // outline and a small breathing margin; the text still centres on the
         // frame itself.
         val baseFrame = innerFrame(frame, typography.strokeWidth)
-        // A pinned size (the size control) is laid out with a hair more room
-        // than the box's inner frame. The glyph advances round at the new size,
-        // and a line that exactly filled the old frame can otherwise wrap or
-        // hyphenate. This margin lives only in the layout, not in the stored
-        // box, so repeated size steps cannot accumulate it - which is what made
-        // a 70 -> 30 round trip leave a wide, short box.
-        val exactSlack = if (typography.autoFit && typography.sizeOverride > 0f) {
-            maxOf(0.5f, baseFrame.width * EXACT_LAYOUT_SLACK)
-        } else {
-            0f
-        }
-        val textFrame = if (exactSlack > 0f) {
-            Box(
-                maxOf(frame.left, baseFrame.left - exactSlack),
-                maxOf(frame.top, baseFrame.top - exactSlack),
-                minOf(frame.right, baseFrame.right + exactSlack),
-                minOf(frame.bottom, baseFrame.bottom + exactSlack),
-            )
-        } else {
-            baseFrame
-        }
+        // No extra layout width for a pinned size. A 2 % per-side margin was
+        // tried and made a size step re-wrap: an auto-fit box has no margin,
+        // so turning one on at the first step (or losing it on a resize) gave
+        // the text 4 % more room and pulled words up a line. The glyph
+        // rounding that margin was meant to absorb is handled by the layout's
+        // one-pixel wrap tolerance instead (1.237).
+        val textFrame = baseFrame
         val layoutFrame = when {
             rotateLatin -> transposed(textFrame)
             // A turned layer is laid out in its own frame and then turned with
@@ -230,12 +209,25 @@ object PageRenderer {
         } else {
             typography
         }
+        val layoutVertical = vertical && !rotateLatin
+        // The lines the user last saw, while they still belong to this text:
+        // a step, a crop or a resize keeps the words on the same lines (1.237).
+        val fixedLines = if (
+            layer.breakText == text &&
+            layer.breakLines.isNotEmpty() &&
+            layer.breakVertical == layoutVertical
+        ) {
+            layer.breakLines
+        } else {
+            null
+        }
         val layout = TextLayoutEngine.layout(
             text,
             layoutFrame,
             layoutTypography,
             paint,
-            vertical = vertical && !rotateLatin,
+            vertical = layoutVertical,
+            fixedLines = fixedLines,
         )
         // The fitting search leaves the paint at the last size it tried, which
         // may be one that did not fit; draw at the chosen size.
@@ -264,6 +256,36 @@ object PageRenderer {
         if (text.isBlank()) return layer.typography.size
         return prepare(context, layer, frameFor(layer, page), text, fontStack, defaults)
             .layout.fontSize
+    }
+
+    /** The lines a layer is drawn with, and the text they belong to (1.237). */
+    data class LayerLines(
+        val text: String,
+        val lines: List<String>,
+        val vertical: Boolean,
+        val size: Float,
+    )
+
+    /**
+     * The lines the layer is drawn with right now, for a step, a crop or a
+     * resize to keep them. Null for a blank layer, which has no lines to keep.
+     */
+    fun linesFor(
+        context: Context,
+        page: Page,
+        layer: TextLayer,
+        fontStack: List<String>,
+        defaults: TextDefaults,
+    ): LayerLines? {
+        val text = displayText(layer, defaults)
+        if (text.isBlank()) return null
+        val prepared = prepare(context, layer, frameFor(layer, page), text, fontStack, defaults)
+        return LayerLines(
+            text,
+            prepared.layout.lines,
+            prepared.layout.vertical,
+            prepared.layout.fontSize,
+        )
     }
 
     /**

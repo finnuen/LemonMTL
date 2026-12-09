@@ -1514,7 +1514,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         layer.translation.isBlank() &&
                         incoming.translation.isNotBlank()
                     ) {
-                        layer.copy(translation = incoming.translation)
+                        layer.copy(
+                            translation = incoming.translation,
+                            breakText = "",
+                            breakLines = emptyList(),
+                        )
                     } else {
                         layer
                     }
@@ -3116,21 +3120,38 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     auto
                 } else {
                     // Snap the fitted size to a whole point by scaling the box a
-                    // little about its centre. Scaling keeps the line breaks,
-                    // unlike a fresh fit search, and the size field stops
-                    // showing decimals after a resize.
+                    // little about its centre. The lines the drag preview showed
+                    // are kept across the release (1.237), so the text does not
+                    // re-wrap when the finger lifts.
                     val app = getApplication<Application>()
                     val fonts = settings.fonts()
                     val defaults = settings.textDefaults()
+                    val lines = PageRenderer.linesFor(app, auto, layer, fonts, defaults)
+                    val preview = layer.copy(
+                        breakText = lines?.text ?: "",
+                        breakLines = lines?.lines ?: emptyList(),
+                        breakVertical = lines?.vertical ?: false,
+                    )
                     val snapped = PageRenderer.snapFrame(
                         app,
                         auto,
-                        layer,
-                        PageRenderer.frameFor(layer, auto),
+                        preview,
+                        PageRenderer.frameFor(preview, auto),
                         fonts,
                         defaults,
                     )?.second
-                    if (snapped == null) auto else LayerEdits.resize(auto, layerId, snapped)
+                    val released = if (snapped == null) {
+                        auto
+                    } else {
+                        LayerEdits.resize(auto, layerId, snapped)
+                    }
+                    LayerEdits.setBreakLines(
+                        released,
+                        layerId,
+                        lines?.text ?: "",
+                        lines?.lines ?: emptyList(),
+                        lines?.vertical ?: false,
+                    )
                 }
             } else {
                 resized
@@ -3317,7 +3338,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 pages = current.pages.map { page ->
                     val updated = page.copy(
                         text = page.text.map { layer ->
-                            layer.copy(typography = transform(layer.typography))
+                            val next = layer.copy(typography = transform(layer.typography))
+                            // A new face or writing direction re-wraps (1.237).
+                            if (next.typography.font != layer.typography.font ||
+                                next.typography.writingMode != layer.typography.writingMode
+                            ) {
+                                next.copy(breakText = "", breakLines = emptyList())
+                            } else {
+                                next
+                            }
                         },
                     )
                     // A new face or a thicker outline can make exact sizes
@@ -3375,9 +3404,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val defaults = settings.textDefaults()
         mutateActivePage(live = coalesce) { page ->
             val updated = LayerEdits.typography(page, ids, transform)
+            // A new face or writing direction re-wraps: the old lines belong
+            // to the old one (1.237).
+            val reflowed = updated.copy(
+                text = updated.text.map { layer ->
+                    val before = page.text.firstOrNull { it.id == layer.id }
+                    if (before != null &&
+                        (before.typography.font != layer.typography.font ||
+                            before.typography.writingMode != layer.typography.writingMode)
+                    ) {
+                        layer.copy(breakText = "", breakLines = emptyList())
+                    } else {
+                        layer
+                    }
+                },
+            )
             // A wider face or a writing-direction change can make an exact
             // size overflow; keep the no-overflow rule here too.
-            TextFit.ensureExactBoxes(app, updated, fonts, defaults, ids)
+            TextFit.ensureExactBoxes(app, reflowed, fonts, defaults, ids)
         }
         ensurePageFonts()
     }
@@ -3446,14 +3490,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val fonts = settings.fonts()
         val defaults = settings.textDefaults()
         val boxes = HashMap<String, Box>()
-        if (exact > 0f) {
-            for (layer in page.text) {
-                if (layer.id !in ids) continue
-                val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
-                if (kotlin.math.abs(exact - current) < 0.2f) continue
-                fontBox(app, page, layer, exact, fonts, defaults)
-                    ?.let { boxes[layer.id] = it }
-            }
+        // The lines the text is on now, kept across the size change (1.237).
+        val breaks = HashMap<String, PageRenderer.LayerLines>()
+        for (layer in page.text) {
+            if (layer.id !in ids) continue
+            PageRenderer.linesFor(app, page, layer, fonts, defaults)?.let { breaks[layer.id] = it }
+            if (exact <= 0f) continue
+            val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
+            if (kotlin.math.abs(exact - current) < 0.2f) continue
+            fontBox(app, page, layer, exact, fonts, defaults)
+                ?.let { boxes[layer.id] = it }
         }
         val now = System.currentTimeMillis()
         val coalesce = now - lastTypographyUndo < 900
@@ -3469,11 +3515,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             sizeOverride = exact,
                             minApplied = true,
                         )
+                        val lines = breaks[layer.id]
                         val box = boxes[layer.id]
                         if (box == null) {
-                            layer.copy(typography = typography)
+                            layer.copy(
+                                typography = typography,
+                                breakText = lines?.text ?: "",
+                                breakLines = lines?.lines ?: emptyList(),
+                                breakVertical = lines?.vertical ?: false,
+                            )
                         } else {
-                            layer.copy(box = box, autoFrame = false, typography = typography)
+                            layer.copy(
+                                box = box,
+                                autoFrame = false,
+                                typography = typography,
+                                breakText = lines?.text ?: "",
+                                breakLines = lines?.lines ?: emptyList(),
+                                breakVertical = lines?.vertical ?: false,
+                            )
                         }
                     }
                 },
@@ -3497,8 +3556,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val defaults = settings.textDefaults()
         val sizes = HashMap<String, Float>()
         val boxes = HashMap<String, Box>()
+        // The lines the text is on now, kept across the size change (1.237).
+        val breaks = HashMap<String, PageRenderer.LayerLines>()
         for (layer in page.text) {
             if (layer.id !in ids) continue
+            PageRenderer.linesFor(app, page, layer, fonts, defaults)?.let { breaks[layer.id] = it }
             val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
             val next = if (direction > 0) FontSteps.up(current) else FontSteps.down(current)
             val exact = if (next > 0f) maxOf(next, 9f) else 0f
@@ -3521,11 +3583,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         sizeOverride = exact,
                         minApplied = true,
                     )
+                    val lines = breaks[layer.id]
                     val box = boxes[layer.id]
                     if (box == null) {
-                        layer.copy(typography = typography)
+                        layer.copy(
+                            typography = typography,
+                            breakText = lines?.text ?: "",
+                            breakLines = lines?.lines ?: emptyList(),
+                            breakVertical = lines?.vertical ?: false,
+                        )
                     } else {
-                        layer.copy(box = box, autoFrame = false, typography = typography)
+                        layer.copy(
+                            box = box,
+                            autoFrame = false,
+                            typography = typography,
+                            breakText = lines?.text ?: "",
+                            breakLines = lines?.lines ?: emptyList(),
+                            breakVertical = lines?.vertical ?: false,
+                        )
                     }
                 },
             )
