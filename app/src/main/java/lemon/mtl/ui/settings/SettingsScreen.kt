@@ -617,6 +617,8 @@ fun SettingsScreen(
                                 vm.refreshInstructionProfiles()
                                 showInstructionProfiles = true
                             },
+                            pendingImports = settings.instructionImportPending,
+                            onRetryImports = vm::retryInstructionImports,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(

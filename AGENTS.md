@@ -694,7 +694,9 @@ the current one and its folder (`data/LogFiles.kt`).
   private file is in public; each file is copied to `<name>.txt.part` and
   renamed into place, retried twice. `migrateInstructions` returns the names it
   could not copy, `SettingsState.instructionImportPending` carries them, and
-  the profiles window shows one line with *Retry* and *Dismiss* (session only).
+  the profiles window and the instructions card (Settings → Translation and the
+  run sheet's Output, 1.232) show one line with *Retry* (the window also has
+  *Dismiss*, session only).
   The next launch tries once more; there is no permanent skip. `InstructionCopy`
   holds the copy, `domain/InstructionMigration` the state. The pass is
   serialized (`migrationLock`), and before the grant the old single
@@ -2979,6 +2981,21 @@ asking; a perfect round trip would need koharu to share this app's layout.
   and the run is not in the undo stack; the user accepts that, since a redo is
   cheap. Do not "fix" `inpaintLayers`/`withCleanupBoxes` without the user
   asking.
+
+### Guidance copy, accepted (reviewed 1.232)
+
+- **One copy attempt per process.** The instructions card's *Retry* forces
+  another; a profile switch not retrying is deliberate, so a failing disk does
+  not pause every switch.
+- **A persistent failure stays pending.** There is no permanent skip, so
+  freeing space and retrying still works.
+- **~400 ms on a failed load.** Two attempts with a 200 ms pause, on IO,
+  serialized; rare and not worth changing.
+- **`.part` cleanup removes any `*.part` in `Instructions/`.** The folder is the
+  app's; a user file with that suffix is unlikely.
+- **The failure UI is not device-tested.** The line is one composable and both
+  call sites pass the state; faking a pending copy would need more machinery
+  than the line.
 
 ## Known debts
 

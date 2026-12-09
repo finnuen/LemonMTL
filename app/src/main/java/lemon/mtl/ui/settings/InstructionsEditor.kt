@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -13,10 +15,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.OutlineButton
+import lemon.mtl.ui.theme.LemonType
+import lemon.mtl.ui.theme.LocalLemon
 
 /**
  * The translation guidance: the profile button, then the field. No Save.
@@ -43,6 +49,9 @@ internal fun InstructionsEditor(
      * same second would otherwise read the previous text.
      */
     onDraftChange: (String) -> Unit = {},
+    /** Guidance files the first-grant copy could not move (1.232). */
+    pendingImports: List<String> = emptyList(),
+    onRetryImports: () -> Unit = {},
 ) {
     // Keyed on the profile: switching one replaces the whole editor's state.
     var draft by remember(profile) { mutableStateOf(instructions) }
@@ -100,5 +109,24 @@ internal fun InstructionsEditor(
             startCaret = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (pendingImports.isNotEmpty()) {
+            // A guidance file the first-grant copy could not move out of
+            // private storage. The profiles window has the same notice; this
+            // one is where the guidance is edited, so it is reachable without
+            // opening that window (1.232).
+            val colors = LocalLemon.current
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Could not copy ${pluralize(pendingImports.size, "guidance file")}: " +
+                    pendingImports.joinToString(", "),
+                style = LemonType.small,
+                color = colors.destructive,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            TextButton(onClick = onRetryImports) {
+                Text("Retry", color = colors.primary)
+            }
+        }
     }
 }
