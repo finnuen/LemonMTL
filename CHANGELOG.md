@@ -136,9 +136,10 @@ and later removed is simply not here. The commit history has the detail.
   colon are removed, while a real time or score (`5:30`, `2:1`) is kept.
 - **Inpainting is the model's job** - every masked pixel goes to LaMa Manga or
   Hayai Inpaint Nano; nothing in between touches the page.
-- **Stages run alone or together** - a run walks detection, masking,
-  inpainting, OCR and translation in that order, one stage over every page
-  before the next; each stage has its own Run too.
+- **Stages run alone or together** - a run walks one page at a time through
+  detection, masking, inpainting, OCR and translation, so a chapter finishes
+  page by page and a stop leaves the earlier pages whole; each stage has its
+  own Run too.
 
 ## Editor
 
@@ -502,6 +503,10 @@ and later removed is simply not here. The commit history has the detail.
 
 - **Runs are sessions** - pause, resume and queue; one runs at a time and the
   others wait.
+- **A chapter finishes page by page** - one page goes through detection,
+  masking, inpainting, OCR and translation before the next page starts. A stop
+  leaves the pages before it whole, translation included, and the progress bar
+  is weighted per page and still only moves forward.
 - **The notification names the page, not the file** - the progress line reads
   `Detecting page 4` for a one-page run, and `Detecting page 1 of 3` when the
   run covers more (a selected range or the whole chapter), counting the pages

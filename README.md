@@ -49,7 +49,8 @@ A page goes through five stages:
    OpenAI-compatible endpoint, or a local endpoint on your own network.
 
 Then the translation is typeset back into the page with auto-fit text and
-per-layer font, colour, outline, alignment and writing direction.
+per-layer font, colour, outline, alignment and writing direction. A run works
+one page at a time through all five stages, so a chapter finishes page by page.
 
 **Auto-fit to bubble** is on by default at 90 %: after a translation, a box
 inside a balloon is fitted once to that share of the balloon's inner frame, and

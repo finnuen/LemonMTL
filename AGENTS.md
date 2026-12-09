@@ -1259,8 +1259,8 @@ the current one and its folder (`data/LogFiles.kt`).
   moving on a page of many boxes. `Pipeline.inpaintPage` gets the engine's own
   fractions: 5 % for
   the mask, then one equal share per tile. `Pipeline.run` gives each selected
-  stage a fixed share of the whole bar - the weights listed below, not an equal
-  split - and reserves no part of it for the translation request, so
+  stage a fixed share of its page's slice - the weights listed below, not an
+  equal split - and reserves no part of it for the translation request, so
   `Progress.fraction` is already the run's overall share and the view model uses
   it directly. Keep every callback monotonic or the bar jumps backwards;
   `recognizePage` guards its own shares because a failed batch restarts the
@@ -1281,11 +1281,10 @@ the current one and its folder (`data/LogFiles.kt`).
   still drives the notification, and a stage change snaps the strip down. Do not
   move the smoothing into the view model or the run will report fake progress to
   everything else.
-- **Translation is one page per request.** `Pipeline.run` finishes every
-  earlier stage (detection, masking, inpainting, OCR) for every page, then calls
-  `translatePages`, which sends
-  each page's segments as its own request, in project order, and writes the
-  answers back by page and layer. Nothing larger is allowed: a whole project
+- **Translation is one page per request.** Each page is translated in its own
+  turn of the run (1.224): `translatePages` sends that page's segments as one
+  request and writes
+  the answers back by page and layer. Nothing larger is allowed: a whole project
   in one request (342 segments from 38 pages, measured) ran past the read
   timeout without an answer, and a single completion that long also risks the
   provider's output ceiling - two full-project runs failed that way. A page's
@@ -1294,25 +1293,28 @@ the current one and its folder (`data/LogFiles.kt`).
   timeout (`ChatTranslator`). **Handing a whole project over in one go is the
   .csv export's job** (`export/TranslationCsv`), not the pipeline's; do not
   reintroduce a cross-page batch here. Each request reports **Sending to
-  <provider> (i/n)**, **Translating <page> (i/n)** and **Applied x/y**, so the
+  <provider>**, **Translating page 4** and **Applied x/y**, so the
   strip moves while the provider works.
-  **One order, everywhere** (1.169): detection → masking → inpainting → OCR →
-  translation. `Stage` is declared in that order, so the run sheet's numbers,
-  the run bar's dots, Settings → Pipeline's model rows and the work itself all
-  agree; `Pipeline.run` walks `Stage.entries` and does one stage over every page
-  before the next, which keeps the bar climbing once instead of jumping between
-  stages per page. Inpainting before OCR is safe because OCR reads the page's
-  own artwork (`ProjectRepository.pageBitmap`), not the composite with the
-  cleanup overlay the fill writes. **The bar is weighted, not equal**: each
-  selected stage owns a share sized by how long it usually takes (detect 22,
-  mask 8, fill 50, read 10, translate 10 from 100), normalised over the stages
-  that are ticked, so a single-stage run owns the whole bar and the percentage
-  never goes backwards. Until 1.168 translation ran before the fill (the words
+  **One order, everywhere, one page at a time** (1.169; page-major since
+  1.224): detection → masking → inpainting → OCR → translation. `Stage` is
+  declared in that order, so the run sheet's numbers, the run bar's dots,
+  Settings → Pipeline's model rows and the work itself all agree.
+  `Pipeline.run` runs a page's stages before it moves to the next page, so a
+  chapter finishes page by page: a stop leaves the pages before it complete,
+  translation included, instead of every page half-done. Inpainting before OCR
+  is safe because OCR reads the page's own artwork
+  (`ProjectRepository.pageBitmap`), not the composite with the cleanup overlay
+  the fill writes. **The bar is weighted per page**: each stage owns a share of
+  its page's slice sized by how long it usually takes (detect 22, mask 8,
+  fill 50, read 10, translate 10 from 100), the pages' slices are laid end to
+  end, and a resumed page carries only the stages it still runs, so a
+  single-stage run owns the whole bar and the percentage never goes backwards.
+  Until 1.168 translation ran before the fill (the words
   were saved before the slow half) and OCR came before inpainting; do not
   reintroduce that special case, the order above is what the app shows the user.
   A run stopped mid-way keeps whatever stages already finished - the per-stage
-  resume keys make that safe - but a fill now comes before the reading and the
-  words, so a stop in the middle costs the translation of the pages filled.
+  resume keys make that safe - and because the order is page-major, the pages
+  before the one it stopped on are whole, translation included.
   **A page that dies costs that page, not the chapter.** A failed request is
   retried twice (2 s then 4 s) when it looks like the network - an I/O failure
   such as `Software caused connection abort`, a 408, a 429 or a 5xx; a 400 or a

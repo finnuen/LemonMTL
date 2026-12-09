@@ -29,13 +29,15 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Runs the five stages over the selected pages: detection, masking, OCR,
- * translation, and inpainting last when both it and translation are selected.
+ * Runs the five stages over the selected pages, one page at a time (1.224):
+ * detection (with the bubble model), masking, inpainting, OCR, then
+ * translation, before the next page starts.
  *
- * Order and skip rules follow the desktop pipeline: detection feeds OCR and
- * inpainting, translation needs OCR text, a page that already has text regions
- * is not re-detected, and a page that already has a cleanup layer is not
- * re-inpainted.
+ * A page's stages depend on what it still needs: a resumed page runs only the
+ * stages the run log has not marked finished, and a page with no source text
+ * is not translated. A stage that fails on a page skips that page's later
+ * stages and the run continues with the next page, unless *Skip failed pages*
+ * is off.
  */
 class Pipeline(
     private val context: Context,
@@ -371,9 +373,9 @@ class Pipeline(
         /** A stage failed on one page; the run may skip it and carry on. */
         onPageFailed: (page: Page, stage: Stage, message: String) -> Unit = { _, _, _ -> },
         /**
-         * Called where the run may stop safely — before each page and before the
-         * translation pass. Suspends while the run is paused; the native
-         * engines are never held across it.
+         * Called where the run may stop safely — before each page and before
+         * each page's translation request. Suspends while the run is paused;
+         * the native engines are never held across it.
          */
         onPausePoint: suspend () -> Unit = {},
     ): Project = withContext(Threading.cpu) {
@@ -390,10 +392,9 @@ class Pipeline(
         fun pageName(page: Page): String =
             pageProgressName(project, page, ordered.indexOfFirst { it.id == page.id } + 1, ordered.size)
         // One order for the whole app: detection, masking, inpainting, OCR,
-        // translation. Each selected stage owns a share of the bar sized by how
-        // long it usually takes, so the bar climbs once and never goes
-        // backwards whichever subset is ticked - a stage on its own owns the
-        // whole bar.
+        // translation. Each stage owns a share of its page's slice sized by how
+        // long it usually takes, so a run that ticks one stage still owns the
+        // whole bar and the bar never goes backwards.
         val weights = mapOf(
             Stage.DETECTION to 0.22f,
             Stage.MASKING to 0.08f,
@@ -401,35 +402,41 @@ class Pipeline(
             Stage.OCR to 0.10f,
             Stage.TRANSLATION to 0.10f,
         )
-        val runStages = Stage.entries.filter { it in stages }
-        val spans = HashMap<Stage, ClosedFloatingPointRange<Float>>()
-        val totalWeight = runStages.sumOf { (weights[it] ?: 0.1f).toDouble() }
-            .toFloat()
-            .coerceAtLeast(0.0001f)
-        var edge = 0f
-        for (stage in runStages) {
-            val next = edge + (weights[stage] ?: 0.1f) / totalWeight
-            spans[stage] = edge..next
-            edge = next
+        // Page-major (1.224): each page runs its own stages in order, so the
+        // bar is weighted per page. A page a resume has partly finished carries
+        // only the stages it still runs, which keeps the denominator honest.
+        val pageStages: Map<String, List<Stage>> = ordered.associate { page ->
+            page.id to Stage.entries.filter { it in stages && it in stagesForPage(page) }
+        }
+        val pageWeights: Map<String, Float> = pageStages.mapValues { (_, list) ->
+            list.sumOf { (weights[it] ?: 0.1f).toDouble() }.toFloat()
+        }
+        val totalWeight = pageWeights.values.sum().coerceAtLeast(0.0001f)
+        // How much of the bar the pages before this one own, so a page's share
+        // starts where the previous page's ended and the bar never goes back.
+        val weightBefore = HashMap<String, Float>(ordered.size)
+        var walked = 0f
+        for (page in ordered) {
+            weightBefore[page.id] = walked
+            walked += pageWeights[page.id] ?: 0f
         }
         fun report(index: Int, stage: Stage, message: String, fraction: Float) {
-            val clamped = fraction.coerceIn(0f, 1f)
-            val span = spans[stage] ?: (0f..1f)
-            val within = if (stage == Stage.TRANSLATION) {
-                // One request covers many pages, so the pass reports its own
-                // fraction rather than a page index.
-                clamped
-            } else {
-                (index + clamped) / ordered.size.coerceAtLeast(1)
-            }
-            val overall = span.start + (span.endInclusive - span.start) * within
+            val page = ordered.getOrNull(index) ?: return
+            val list = pageStages[page.id] ?: emptyList()
+            // A stage the page does not run has no slice to report into; an
+            // unexpected callback must not push the bar past the next page.
+            if (stage !in list) return
+            val offset = list.takeWhile { it != stage }
+                .sumOf { (weights[it] ?: 0.1f).toDouble() }
+                .toFloat()
+            val share = weights[stage] ?: 0.1f
+            val overall = (
+                (weightBefore[page.id] ?: 0f) +
+                    offset +
+                    share * fraction.coerceIn(0f, 1f)
+                ) / totalWeight
             onProgress(Progress(stage, message, overall.coerceIn(0f, 1f)))
         }
-
-        // A page that failed an earlier stage is not fed to the later ones: an
-        // unread page must not be translated, and a failed detection must not
-        // be masked or filled from stale boxes.
-        val failedPages = HashSet<String>()
 
         suspend fun inpaintOne(index: Int, working: Page): Page =
             if (textIds != null) {
@@ -541,71 +548,73 @@ class Pipeline(
             onPageUpdated(filled, Stage.INPAINTING, before)
         }
 
+        /** Pages whose translation arrived in this run, for the failure text. */
+        var translatedPages = 0
+
         /**
-         * The words, after every page has its boxes and its mask. One page per
-         * request: a provider counts requests, so a chapter costs one per page -
-         * the price of an answer that fits the read timeout and an output
-         * ceiling, and of a failure that costs one page.
+         * The words for one page, after its own boxes, mask and fill. One page
+         * per request: a provider counts requests, so a chapter costs one per
+         * page - the price of an answer that fits the read timeout and an
+         * output ceiling, and of a failure that costs one page.
          */
-        suspend fun translatePass() {
-            onPausePoint()
-            val targets = ordered.mapNotNull { page -> current.pages.firstOrNull { it.id == page.id } }
-                .filter { page ->
-                    page.id !in failedPages &&
-                        Stage.TRANSLATION in stagesForPage(page) &&
-                        page.text.any { it.source.isNotBlank() && (textIds == null || it.id in textIds) }
-                }
-            if (targets.isEmpty()) return
-            val label = if (targets.size == 1) {
-                "Translating ${pageProgressName(project, targets.first(), 1, targets.size)}"
-            } else {
-                "Translating ${targets.size} pages"
+        suspend fun translateOn(index: Int, page: Page) {
+            val working = current.pages.firstOrNull { it.id == page.id } ?: return
+            if (Stage.TRANSLATION !in stagesForPage(working) || isCancelled()) return
+            val hasText = working.text.any {
+                it.source.isNotBlank() && (textIds == null || it.id in textIds)
             }
-            report(0, Stage.TRANSLATION, label, 0f)
-            // The pages as they were before the answer arrived, per page: a
-            // translation typed while the request was in flight is the user's,
-            // and the commit must leave it alone.
-            val beforeTranslation = current.pages.associateBy { it.id }
+            if (!hasText) return
+            report(index, Stage.TRANSLATION, "Translating ${pageName(working)}", 0f)
+            // The page as it was before the answer arrived: a translation typed
+            // while the request was in flight is the user's, and the commit
+            // must leave it alone.
+            val before = working
             val batch = translatePages(
                 project.id,
                 current,
-                targets,
+                listOf(working),
                 textIds,
+                translatedBefore = translatedPages,
             ) { message, fraction ->
-                report(0, Stage.TRANSLATION, message, fraction)
+                report(index, Stage.TRANSLATION, message, fraction)
             }
             current = batch.project
-            for (page in targets) {
-                // Only a page whose translation really arrived is committed
-                // for the stage; the rest stay unfinished for a resume.
-                if (page.id !in batch.translated) continue
+            if (page.id in batch.translated) {
+                // Only a page whose translation really arrived is committed for
+                // the stage; a failed one stays unfinished for a resume.
                 current.pages.firstOrNull { it.id == page.id }?.let {
-                    onPageUpdated(it, Stage.TRANSLATION, beforeTranslation[it.id])
+                    onPageUpdated(it, Stage.TRANSLATION, before)
                 }
+                translatedPages += batch.translated.size
             }
             for (failed in batch.failures) {
-                val page = current.pages.firstOrNull { it.id == failed.page.id } ?: failed.page
-                onPageFailed(page, Stage.TRANSLATION, failed.message)
+                val failedPage = current.pages.firstOrNull { it.id == failed.page.id } ?: failed.page
+                onPageFailed(failedPage, Stage.TRANSLATION, failed.message)
             }
-            // The finished pages are already on disk: failing here keeps the
-            // work and names the request that stopped the batch.
-            batch.failure?.let { throw IllegalStateException(it) }
+            // A provider-wide failure stops the run; the pages already saved
+            // keep their work.
+            batch.failure?.let { throw RunStopped(it) }
         }
 
-        // One stage over every page before the next, in the order the stages
-        // are numbered: boxes, mask, fill, read, then the words. A page at a
-        // time made the bar jump between stages; this way it climbs once.
-        for (stage in Stage.entries) {
-            if (stage !in stages || isCancelled()) continue
-            if (stage == Stage.TRANSLATION) {
-                translatePass()
-                continue
-            }
-            for ((index, page) in ordered.withIndex()) {
-                if (isCancelled()) break
-                if (page.id in failedPages) continue
-                onPausePoint()
-                try {
+        // Page-major (1.224): one page at a time, its stages in the order the
+        // list shows - boxes, mask, fill, read, then the words. A chapter now
+        // finishes page by page, so a stop leaves whole pages done, and the
+        // progress bar is weighted per page rather than per stage.
+        for ((index, page) in ordered.withIndex()) {
+            if (isCancelled()) break
+            onPausePoint()
+            var stage = Stage.DETECTION
+            try {
+                for (next in Stage.entries) {
+                    stage = next
+                    if (stage !in stages || isCancelled()) continue
+                    if (stage == Stage.TRANSLATION) {
+                        // Pausing before the request keeps a pause from waiting
+                        // on a provider call; no native engine is held here.
+                        onPausePoint()
+                        translateOn(index, page)
+                        continue
+                    }
                     when (stage) {
                         Stage.DETECTION -> detectOn(index, page)
                         Stage.MASKING -> maskOn(index, page)
@@ -613,18 +622,22 @@ class Pipeline(
                         Stage.OCR -> readOn(index, page)
                         else -> Unit
                     }
-                } catch (cancel: kotlinx.coroutines.CancellationException) {
-                    throw cancel
-                } catch (error: Exception) {
-                    if (!settings.skipFailedPages) throw error
-                    failedPages += page.id
-                    val reason = error.message?.take(200) ?: "unknown error"
-                    val message = "${stage.label} failed on ${page.label}: $reason"
-                    PipelineLog.line("run: $message")
-                    report(index, stage, "${stage.label} failed", 1f)
-                    val currentPage = current.pages.firstOrNull { it.id == page.id } ?: page
-                    onPageFailed(currentPage, stage, message)
                 }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (stop: RunStopped) {
+                throw stop
+            } catch (error: Exception) {
+                if (!settings.skipFailedPages) throw error
+                // The page's later stages are skipped: an unread page must not
+                // be translated, and a failed detection must not be masked or
+                // filled from stale boxes. The run continues with the next page.
+                val reason = error.message?.take(200) ?: "unknown error"
+                val message = "${stage.label} failed on ${page.label}: $reason"
+                PipelineLog.line("run: $message")
+                report(index, stage, "${stage.label} failed", 1f)
+                val currentPage = current.pages.firstOrNull { it.id == page.id } ?: page
+                onPageFailed(currentPage, stage, message)
             }
         }
         current
@@ -1026,18 +1039,6 @@ class Pipeline(
     }
 
     /**
-     * Translates every targeted segment in [pages], **one page per request**,
-     * and writes the answers back in the same order.
-     *
-     * The queue is built page by page in project order and consumed the same
-     * way, so a provider that returns a reordered or short array cannot move a
-     * translation onto another box. A page is the largest unit a request may
-     * carry: a chapter batched into one request was measured never to come back
-     * inside the read timeout, and a single answer for a whole project also
-     * risks the provider's output ceiling. Handing a whole project to a chatbot
-     * in one go is the .csv export's job, not this client's.
-     */
-    /**
      * What a translation batch produced, and what stopped it.
      *
      * [translated] is the pages whose answer really arrived; a request that died
@@ -1057,11 +1058,33 @@ class Pipeline(
         val failures: List<TranslationFailure> = emptyList(),
     )
 
+    /**
+     * A provider-wide translation failure (401/403/404, or a run of failures the
+     * provider will repeat): the run stops rather than skipping the page, even
+     * with *Skip failed pages* on. It is thrown past the per-page catch in
+     * [run].
+     */
+    private class RunStopped(message: String) : Exception(message)
+
+    /**
+     * Translates every targeted segment in [pages], **one page per request**,
+     * and writes the answers back in the same order.
+     *
+     * The queue is built page by page in project order and consumed the same
+     * way, so a provider that returns a reordered or short array cannot move a
+     * translation onto another box. A page is the largest unit a request may
+     * carry: a chapter batched into one request was measured never to come back
+     * inside the read timeout, and a single answer for a whole project also
+     * risks the provider's output ceiling. Handing a whole project to a chatbot
+     * in one go is the .csv export's job, not this client's.
+     */
     private suspend fun translatePages(
         projectId: String,
         project: Project,
         pages: List<Page>,
         ids: Set<String>? = null,
+        /** Pages this run translated before this call, for the failure text. */
+        translatedBefore: Int = 0,
         /** Crop each translated box to its text; false while a fill still needs the roomy frame. */
         tight: (Page) -> Boolean = { true },
         onProgress: (String, Float) -> Unit = { _, _ -> },
@@ -1114,8 +1137,14 @@ class Pipeline(
             // one page in the run keeps its project number, several read `n of m`.
             val name = pageProgressName(project, page, index + 1, batches.size)
             val share = 0.05f + 0.75f * index / batches.size
-            onProgress("Sending to $providerName (${index + 1}/${batches.size})", share)
-            onProgress("Translating $name", share + 0.01f)
+            onProgress(
+                if (batches.size == 1) {
+                    "Sending to $providerName"
+                } else {
+                    "Sending to $providerName (${index + 1}/${batches.size})"
+                },
+                share,
+            )
             val pageImage = if (withImage) projects.pageBitmap(projectId, page) else null
             // A page dying to a dropped connection must cost that page, not the
             // chapter: the 1.72 log ends with 'Software caused connection abort'
@@ -1181,9 +1210,9 @@ class Pipeline(
                     failures += TranslationFailure(page, message)
                     continue
                 }
-                failure = "Translation stopped at ${page.label} ($reason). The " +
-                    "${translated.size} page(s) translated so far are saved; resume " +
-                    "from the run bar to finish the rest."
+                failure = "Translation stopped at $name ($reason). The " +
+                    "${translatedBefore + translated.size} page(s) translated so far " +
+                    "are saved; resume from the run bar to finish the rest."
                 PipelineLog.line("translate: ${page.label} gave up: $reason")
                 break
             }
@@ -1203,8 +1232,8 @@ class Pipeline(
                     continue
                 }
                 failure = "The translator returned ${translations.size} segment(s) for " +
-                    "${chunk.size} on ${page.label}; that page was not applied, and " +
-                    "the ${translated.size} page(s) before it are saved."
+                    "${chunk.size} on $name; that page was not applied, and " +
+                    "the ${translatedBefore + translated.size} page(s) before it are saved."
                 PipelineLog.line("translate: ${page.label} answered ${translations.size}/${chunk.size}")
                 break
             }
@@ -1291,7 +1320,11 @@ class Pipeline(
             when {
                 failure != null -> "Applied $applied of $targets"
                 failedCount > 0 -> "Applied $applied of $targets; $failedCount failed"
-                else -> "Applied to ${batches.size} page(s)"
+                batches.size == 1 -> {
+                    val only = batches.first().first
+                    "Applied to ${pageProgressName(project, only, 1, 1)}"
+                }
+                else -> "Applied to ${batches.size} pages"
             },
             1f,
         )
