@@ -2440,7 +2440,11 @@ the current one and its folder (`data/LogFiles.kt`).
   (`key_<id>`, `model_<id>`, `models_<id>`, `base_<id>`, `fav_models_<id>`;
   Gemini keeps the old `gemini_*` names so an existing key survives).
   `SettingsState.geminiKey`/`geminiModel`/`geminiModels` therefore mean "the
-  selected provider's", and `setProvider` reloads them. DeepL ignores the
+  selected provider's", and `setProvider` reloads them. It also carries the
+  runtime instruction state over (the profile list, its trash and the pending
+  copy line, 1.234): `readSettings` builds a fresh state from preferences and
+  does not read those files, so without the copy a provider switch emptied them
+  until the profiles window was opened. DeepL ignores the
   model, the prompt instructions and the page image. The page image is off by
   default (`sendPageImage` starts `false`); enabling it only affects Gemini.
   `ChatTranslator` leaves out `temperature` for reasoning models (o1/o3/o4,

@@ -641,6 +641,10 @@ and later removed is simply not here. The commit history has the detail.
   profile list and the pending copy show the files, not the older stored text;
   an external edit is not replaced by saving the preference. A resume's reload
   also notices a changed pending list.
+- **Switching provider keeps the profile state** - the profile list, its
+  recycle bin and the pending copy line survive a provider switch; before,
+  rebuilding the settings state reset them until the profiles window was
+  opened.
 - **A rename to a taken name gets a number** - renaming a profile to a name
   another profile holds appends ` (2)`, ` (3)` …, like a project rename,
   instead of refusing the rename. A full-length (60-character) name keeps its

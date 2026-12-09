@@ -5252,7 +5252,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** Switches provider and loads that provider's key, model and favourites. */
     fun setProvider(id: String) {
         settings.providerId = id
-        _settings.value = readSettings()
+        // readSettings builds a fresh state from preferences; the instruction
+        // profile list, its trash and the pending copy are runtime state read
+        // from the files, not preferences, so carry them over (1.234).
+        val previous = _settings.value
+        _settings.value = readSettings().copy(
+            instructionProfiles = previous.instructionProfiles,
+            instructionTrash = previous.instructionTrash,
+            instructionImportPending = previous.instructionImportPending,
+            instructionImportDismissed = previous.instructionImportDismissed,
+        )
     }
 
     fun toggleFavoriteModel(model: String) {
