@@ -15,6 +15,7 @@ import lemon.mtl.model.Box
 import lemon.mtl.model.EffectiveRun
 import lemon.mtl.model.Page
 import lemon.mtl.model.PageStatus
+import lemon.mtl.domain.maskFrames
 import lemon.mtl.domain.pageProgressName
 import lemon.mtl.domain.pluralize
 import lemon.mtl.model.Project
@@ -703,7 +704,11 @@ class Pipeline(
         // applied here: the text is still blank, so it is applied once OCR or
         // translation fills it (see applyMinimumOnce).
         val defaults = settings.textDefaults()
-        val linked = texts.map { it.copy(typography = it.typography.withDefaults(defaults)) }
+        val linked = texts.map {
+            // The mask below is built from these boxes, so they are the frames
+            // a later crop must not lose (1.226).
+            it.copy(typography = it.typography.withDefaults(defaults), maskBox = it.box)
+        }
         return page.copy(
             regions = regions,
             text = linked,
@@ -798,7 +803,12 @@ class Pipeline(
             return page
         }
         val name = saveMask(projectId, page.id, mask) ?: return page
-        return page.copy(maskFile = name)
+        // The mask was built from these boxes; keep them as the frames a later
+        // crop must not lose (1.226).
+        return page.copy(
+            maskFile = name,
+            text = page.text.map { it.copy(maskBox = it.box) },
+        )
     }
 
     /**
@@ -890,7 +900,12 @@ class Pipeline(
         val patched = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         patched.setPixels(pixels, 0, width, 0, 0, width, height)
         val name = saveMask(projectId, page.id, patched) ?: return page
-        return page.copy(maskFile = name)
+        // The patch covers the selected boxes; their frames are what the mask
+        // was built from (1.226).
+        return page.copy(
+            maskFile = name,
+            text = page.text.map { if (it.id in ids) it.copy(maskBox = it.box) else it },
+        )
     }
 
     private suspend fun recognize(
@@ -1451,7 +1466,7 @@ class Pipeline(
         val effective = if (extraCells > 0) TextMask.dilate(mask, extraCells) else mask
         val bubbles = page.regions.filter { it.kind == RegionKind.BUBBLE }.map { it.polygon }
         val panels = page.regions.filter { it.kind == RegionKind.PANEL }.map { it.box }
-        val boxes = page.text.map { it.box }
+        val boxes = maskFrames(page)
         val angles = page.text.map { it.angle }
         val overlay = inpaint().inpaint(
             InpaintEngine.Request(

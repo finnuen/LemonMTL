@@ -616,9 +616,15 @@ class ProjectRepository(private val context: Context) {
             // A new analysis also clears every older failure.
             Stage.DETECTION -> incoming.copy(failedStages = emptyList())
 
-            // Masking owns the page mask, and nothing else.
+            // Masking owns the page mask, and nothing else. The frames the mask
+            // was built from come with it (1.226), so a later crop does not
+            // strand the source ink.
             Stage.MASKING -> current.copy(
                 maskFile = incoming.maskFile,
+                text = current.text.map { layer ->
+                    val fresh = incoming.text.firstOrNull { it.id == layer.id }
+                    if (fresh?.maskBox != null) layer.copy(maskBox = fresh.maskBox) else layer
+                },
                 failedStages = current.failedStages - Stage.MASKING.name,
             )
 

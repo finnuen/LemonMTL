@@ -122,6 +122,15 @@ data class TextLayer(
     val source: String = "",
     val translation: String = "",
     val box: Box,
+    /**
+     * The box the page mask was built from, in page pixels (1.226). The mask
+     * outlives [box]: a crop shrinks the frame to the translated text, and a
+     * page-level fill trims the stored mask to the boxes, which would drop the
+     * source ink outside the crop. The trim keeps this frame as well, so the
+     * fill still erases the lettering the mask was made for. Null for a scene
+     * written before 1.226; the trim then falls back to [box].
+     */
+    val maskBox: Box? = null,
     val angle: Float = 0f,
     val typography: Typography = Typography(),
     val visible: Boolean = true,

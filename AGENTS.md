@@ -2229,13 +2229,19 @@ the current one and its folder (`data/LogFiles.kt`).
   detection and outlives the boxes it was built from, so a page-level inpaint
   used to repaint a box the user had just deleted (ten boxes, two deleted, ten
   filled). `Pipeline.inpaintPage` sets `keepInsideBoxes` and `InpaintEngine`
-  trims the mask with `domain/MaskTrim.keepInside` — every cell no box claims,
-  grown by `MASK_BOX_PAD` (4 px) so the mask's own dilation is not clipped off,
-  is dropped before any fill runs. The brush paths (`removeRegion`) pass their
+  trims the mask with `domain/MaskTrim.keepInside` - every cell no frame
+  claims, grown by `MASK_BOX_PAD` (4 px) so the mask's own dilation is not
+  clipped off, is dropped before any fill runs. The frames are
+  `domain/maskFrames(page)`: each layer's current box **and** the box its mask
+  was built from (`TextLayer.maskBox`, 1.226), so a crop that shrinks the box
+  does not strand the source ink outside it. `maskBox` is stamped by detection,
+  masking, box-scope masking and the `.khr` import; a crop leaves it alone; a
+  deleted layer takes its frame with it. Scenes from before 1.226 have none and
+  fall back to the current box. The brush paths (`removeRegion`) pass their
   own mask and leave the flag false, and a page with no boxes drops the whole
   mask, which is what "leave the page alone" means. The log line says how many
   cells went (`inpaint: N mask cell(s) dropped, M box(es) left`), and
-  `MaskTrimTest` holds the rule on the JVM.
+  `MaskTrimTest` and `MaskFramesTest` hold the rule on the JVM.
 - **A deleted text box takes its cleanup with it, on a hold** (1.200). The trim
   after translation shrinks a box away from the area the fill painted, so the
   area is remembered on the layer: `TextLayer.cleanupBoxes` holds every box a
@@ -2913,6 +2919,22 @@ debts*; fix one only when its area is next touched:
 - `MainActivity.onStop` can block the main thread for up to ~4 s (two 2 s
   joins and a synchronous write); it loses nothing.
 
+### `.khr` losses, accepted (reviewed 1.225)
+
+The `.khr` export is koharu's format, not a backup; the project zip is the
+lossless path and the export sheet says so. Do not "fix" these without the user
+asking; a perfect round trip would need koharu to share this app's layout.
+
+- **A crop-pinned box returns fixed.** `fit` has `shrink`/`none`, no "auto-fit
+  at this size"; a crop writes `none` and reads back as a fixed layer.
+- **An arbitrary angle returns 0°.** `transform` snaps to a quarter turn
+  within 0.5°; a 5° box is written with an identity matrix.
+- **The text can re-wrap and move inside the same frame.** The translation is
+  one string; the app's auto-wrapped breaks are not stored, and koharu lays the
+  text out with its own metrics, line height and shaping. `style.align` is
+  written, so horizontal alignment survives; the vertical placement can shift
+  with the line count.
+
 ## Known debts
 
 - **`minSize` from 1.82-1.92 cannot be told apart from today's exact size.**
@@ -2921,12 +2943,6 @@ debts*; fix one only when its area is next touched:
   1.93, and treating them as exact pins a box that was only ever a floor. The
   migration needs a schema field shipped *before* the next semantic change;
   until then, do not "fix" it on read.
-- **A crop can strand source ink for a later inpaint.** Translation-only (or a
-  deselect) cuts a box to its translated text; an inpaint-only run then trims
-  the stored mask with `MaskTrim.keepInside` against the cropped boxes, so
-  source glyphs outside them are dropped and can be left behind. The fix is a
-  stored source frame per layer (or rebuilding the mask from it), not a wider
-  pad, which would keep a deleted neighbour's letters.
 - **`.khr` cannot express "auto-fit box pinned by a crop".** The writer maps
   any `sizeOverride` to `fit = none`, and the reader maps `none` back to a fixed
   layer, so a crop round-trips as a fixed box and stops re-fitting. A user's

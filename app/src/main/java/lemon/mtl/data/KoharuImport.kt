@@ -220,7 +220,13 @@ class KoharuImport(
             cleanupFile = cleanupFile,
             maskFile = maskFile,
             regions = regions,
-            text = layers,
+            // The mask was built from the blocks' frames, so they are the
+            // frames a later crop must not lose (1.226).
+            text = if (maskFile != null) {
+                layers.map { it.copy(maskBox = it.box) }
+            } else {
+                layers
+            },
             status = status,
         )
     }

@@ -205,6 +205,10 @@ and later removed is simply not here. The commit history has the detail.
   narrow box crops too: the frame gets exactly the room auto-fit needs to keep
   the drawn size, so a two-line translation in a thin vertical balloon no longer
   keeps its empty space above and below the text.
+- **A cropped box keeps the frame its mask was built from** - a later
+  inpaint-only run still erases the source lettering outside the crop, because
+  the layer remembers the box the mask was made for; deleting the box still
+  drops its area, and a scene from before 1.226 falls back to the current box.
 - **Long words hyphenate instead of shrinking the text** - when the text does
   not fit at all, a long word is split with a hyphen and the box keeps its size;
   a box whose text fits looks exactly as before.
