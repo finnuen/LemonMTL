@@ -373,9 +373,9 @@ class Pipeline(
         /** A stage failed on one page; the run may skip it and carry on. */
         onPageFailed: (page: Page, stage: Stage, message: String) -> Unit = { _, _, _ -> },
         /**
-         * Called where the run may stop safely — before each page and before
-         * each page's translation request. Suspends while the run is paused;
-         * the native engines are never held across it.
+         * Called where the run may stop safely - before every stage of every
+         * page, the translation request included. Suspends while the run is
+         * paused; the native engines are never held across it.
          */
         onPausePoint: suspend () -> Unit = {},
     ): Project = withContext(Threading.cpu) {
@@ -602,16 +602,16 @@ class Pipeline(
         // progress bar is weighted per page rather than per stage.
         for ((index, page) in ordered.withIndex()) {
             if (isCancelled()) break
-            onPausePoint()
             var stage = Stage.DETECTION
             try {
                 for (next in Stage.entries) {
                     stage = next
                     if (stage !in stages || isCancelled()) continue
+                    // A pause is honored at every stage boundary, so a press
+                    // during detection does not wait for the page's fill and
+                    // reading too. No native engine is held here.
+                    onPausePoint()
                     if (stage == Stage.TRANSLATION) {
-                        // Pausing before the request keeps a pause from waiting
-                        // on a provider call; no native engine is held here.
-                        onPausePoint()
                         translateOn(index, page)
                         continue
                     }

@@ -1087,7 +1087,8 @@ the current one and its folder (`data/LogFiles.kt`).
   runs and any number may stay paused. Starting or resuming takes `runGate` and
   pauses the session that is running, so only one calls into the shared
   `Pipeline` at a time; a paused session waits at the pipeline's `onPausePoint`
-  (the top of each page and before the translation request), never inside a
+  (the top of every stage of every page, the translation request included),
+  never inside a
   native inference. `closeProject()` stops the page job and the export but
   leaves sessions alone: leaving a project keeps its run, and opening another
   project does too. Starting or resuming a run marks the one that was running
