@@ -3995,7 +3995,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // removing it here made the failure message ("the saved pages stay")
         // true on disk but left no Resume, so a new run re-sent every page. It
         // waits as a paused session instead; Stop still throws it away.
-        val resumable = state == ActivityState.FAILED && !session.stopped
+        // A run that skipped pages is the same: it finished its pass, but the
+        // skipped stages are unfinished, so Resume retries them.
+        val failedPages = session.failedPages.size
+        val pausedWithFailures = state == ActivityState.DONE && failedPages > 0
+        val resumable = (state == ActivityState.FAILED || pausedWithFailures) && !session.stopped
         if (!resumable) {
             val removed = synchronized(sessions) { sessions.remove(session) }
             if (!removed) return
@@ -4006,23 +4010,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         persistRuns()
         when (state) {
             ActivityState.DONE -> {
-                if (session.oneRunDilation && Stage.INPAINTING in session.stages) {
-                    consumeOneRunDilation()
+                if (pausedWithFailures) {
+                    finishActivity(
+                        session.id,
+                        ActivityState.PAUSED,
+                        "${pluralize(failedPages, "page")} failed; resume to retry",
+                    )
+                    playCompletion("Processing paused")
+                    _state.value = _state.value.copy(
+                        message = "Paused; ${pluralize(failedPages, "page")} failed. " +
+                            "Resume to retry them.",
+                    )
+                } else {
+                    if (session.oneRunDilation && Stage.INPAINTING in session.stages) {
+                        consumeOneRunDilation()
+                    }
+                    finishActivity(session.id, ActivityState.DONE, "")
+                    playCompletion("Processing finished")
+                    _state.value = _state.value.copy(message = "Processing finished")
                 }
-                val failed = session.failedPages.size
-                finishActivity(
-                    session.id,
-                    ActivityState.DONE,
-                    if (failed > 0) "${pluralize(failed, "page")} failed" else "",
-                )
-                playCompletion("Processing finished")
-                _state.value = _state.value.copy(
-                    message = if (failed > 0) {
-                        "Processing finished; ${pluralize(failed, "page")} failed. See the pages list."
-                    } else {
-                        "Processing finished"
-                    },
-                )
             }
 
             ActivityState.STOPPED -> finishActivity(session.id, ActivityState.STOPPED, "Stopped")
@@ -4106,6 +4112,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 runGate.withLock {
                     pauseActive(session.id)
                     if (session.stopped) return@withLock
+                    // The skipped pages from the pass just finished are retried
+                    // now; a page that fails again adds itself back.
+                    session.failedPages.clear()
                     session.paused = false
                     activeSessionId = session.id
                     reviveActivity(session.id, ActivityState.RUNNING)
@@ -4130,6 +4139,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         session.stopped = false
         session.paused = false
         session.autoPaused = false
+        session.failedPages.clear()
         session.job = BackgroundRuns.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 startWhenFree(session)

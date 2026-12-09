@@ -94,7 +94,8 @@ or a merged pair can still leave some space. A project can also be marked
   going in the background, and a swiped task leaves it running in the foreground
   service.
   **Skip failed pages** is on by default: a failed page is marked in red in the
-  pages drawer and the run moves on; Settings → Pipeline has the switch.
+  pages drawer and the run moves on; if any page was skipped, the run ends
+  *Paused* so Resume retries them. Settings → Pipeline has the switch.
 - **Export** — current page, selected pages or all pages; PNG, JPEG or WebP
   images, a comic archive (`.cbz`, or `.zip` when Settings → Pipeline asks for
   it), a koharu `.khr`, a Lemon MTL project `.zip`, or OCR text as UTF-8 `.csv`.

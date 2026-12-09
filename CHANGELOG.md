@@ -516,7 +516,8 @@ and later removed is simply not here. The commit history has the detail.
 - **A failed page is skipped, not fatal** - Skip failed pages is on by default.
   A stage that fails on one page is recorded there, the later stages for that
   page are skipped, and the run continues with the next page. The pages drawer
-  prints `<stages> stage failed` in red under the resolution; a provider-wide
+  prints `<stages> stage failed` in red under the resolution. If any page was
+  skipped, the run ends *Paused*, so Resume retries those pages. A provider-wide
   401/403/404 still stops the run. Settings → Pipeline can turn the switch off.
 - **A failed run or page fill is heard** - the chosen completion chime plays,
   and if the app is in the background a notification carries the reason; the run

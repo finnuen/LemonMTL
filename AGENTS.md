@@ -1309,8 +1309,10 @@ the current one and its folder (`data/LogFiles.kt`).
   `ui/editor/PageRail` prints them in red under the resolution as
   `<stages> stage failed`. Translation failures use the same path: a network
   error, a 400, or a short answer skips that page, while a provider-wide
-  401/403/404 still stops the run. `RunSession.failedPages` feeds the completion
-  message. With the switch off, the first failure stops the run as before.
+  401/403/404 still stops the run. When the pass ends with any failed page,
+  `finishSession` keeps the session and shows *Paused* instead of *Done*;
+  Resume clears `RunSession.failedPages` and retries only the unfinished
+  stages. With the switch off, the first failure stops the run as before.
   **An echoed segment number is stripped.** The prompt numbers its segments
   (`0: …`), and some models - the Hunyuan-MT finetunes such as Hy-MT2 among
   them - answer with the number still in the string (`"5: Everyone was

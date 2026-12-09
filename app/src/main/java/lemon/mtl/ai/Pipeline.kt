@@ -1249,8 +1249,13 @@ class Pipeline(
                 }
             },
         )
+        val failedCount = failures.size
         onProgress(
-            if (failure == null) "Applied to ${batches.size} page(s)" else "Applied $applied of $targets",
+            when {
+                failure != null -> "Applied $applied of $targets"
+                failedCount > 0 -> "Applied $applied of $targets; $failedCount failed"
+                else -> "Applied to ${batches.size} page(s)"
+            },
             1f,
         )
         return TranslationResult(updated, translated, failure, failures)
