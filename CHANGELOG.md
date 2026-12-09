@@ -229,9 +229,9 @@ and later removed is simply not here. The commit history has the detail.
   with the free space beside them.
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on
   another box hands the editor over.
-- **Tap the translation to copy it** - while the inline editor is open, a tap on
-  the translation field copies the draft and shows a short confirmation; the
-  caret and keyboard keep working.
+- **Tap the source text to copy it** - while the inline editor is open, the
+  header reads *Source text:* and tapping the source line copies it. The
+  translation field stays editable.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
 - **Cleanup opacity from the eye, and from the brush strip** - hold the page

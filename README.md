@@ -72,7 +72,7 @@ or a merged pair can still leave some space. A project can also be marked
   (4-point steps, or a typed exact size; 0 returns to Auto). Drag a box to move
   it, a corner grip to resize it, the round grip to rotate it. Double-tap a
   selected box to edit on the page; while the inline editor is open, tapping the
-  translation copies it. Long-press for Select/Unselect, Hide or Delete.
+  source text copies it. Long-press for Select/Unselect, Hide or Delete.
   Double-tap empty canvas to zoom around the finger.
 - **Tools** — Select, Text, Brush, Eraser, Colour picker and Remove. The brush,
   eraser and remove tools add a size strip; the brush and picker share the

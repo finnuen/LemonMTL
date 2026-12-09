@@ -1450,10 +1450,10 @@ the current one and its folder (`data/LogFiles.kt`).
   editor is open** (1.210): `EditorTopBar` gets
   `canUndo = state.canUndo && editingId == null` and the same for redo, so
   neither arrow can revert the scene under the keyboard.
-  **A tap on the translation copies it.** `InlineTextEditor` watches the field's
-  pointer events at `PointerEventPass.Final` without consuming them, so the
-  caret and keyboard still work; a release under the touch slop writes the draft
-  to the clipboard and shows a Toast. There is no separate copy button.
+  **A tap on the source text copies it.** The card's header reads
+  *Source text:* followed by the OCR line; tapping that line writes it to the
+  clipboard and shows a Toast. The translation field below stays editable, and
+  there is no separate copy button.
   **A canvas gesture keeps the editor open**:
   dragging pans or moves, pinching and double-tapping zoom, and the card stays
   put; only Done, Back, a page change or leaving the project finish it. A canvas
