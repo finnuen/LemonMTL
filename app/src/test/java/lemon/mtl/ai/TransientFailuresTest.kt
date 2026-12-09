@@ -31,4 +31,13 @@ class TransientFailuresTest {
         assertFalse(isTransientTranslationFailure(IllegalStateException("no code in here")))
         assertFalse(isTransientTranslationFailure(IllegalStateException()))
     }
+
+    @Test
+    fun `a provider-wide failure is not skipped per page`() {
+        assertTrue(isProviderWideTranslationFailure(IllegalStateException("401 invalid key")))
+        assertTrue(isProviderWideTranslationFailure(IllegalStateException("403 forbidden")))
+        assertTrue(isProviderWideTranslationFailure(IllegalStateException("404 model not found")))
+        assertFalse(isProviderWideTranslationFailure(IllegalStateException("400 bad request")))
+        assertFalse(isProviderWideTranslationFailure(IOException("connection reset")))
+    }
 }

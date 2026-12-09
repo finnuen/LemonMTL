@@ -15,3 +15,14 @@ internal fun isTransientTranslationFailure(error: Throwable): Boolean {
         ?: return false
     return code == 408 || code == 429 || code in 500..599
 }
+
+/**
+ * A failure that is about the provider, not the page: a wrong key, a missing
+ * model or a forbidden request fails every page the same way. Skipping pages
+ * would only send the same request again and again, so it still stops the run.
+ */
+internal fun isProviderWideTranslationFailure(error: Throwable): Boolean {
+    val code = error.message?.trim()?.takeWhile { it.isDigit() }?.toIntOrNull()
+        ?: return false
+    return code == 401 || code == 403 || code == 404
+}

@@ -37,6 +37,8 @@ internal class RunSession(
     @Volatile var autoPaused: Boolean = false,
     var job: Job? = null,
     val finished: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
+    /** Pages that failed a stage and were skipped in this run. */
+    val failedPages: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
     /** The mask dilation this run fills with, fixed when it starts. */
     val maskDilation: Int,
     /** True when that value came from the run sheet's one-run draft. */

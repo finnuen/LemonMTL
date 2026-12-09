@@ -1,5 +1,8 @@
 package lemon.mtl.ui.editor
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -19,11 +22,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +63,16 @@ fun InlineTextEditor(
     val colors = LocalLemon.current
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+    val clipboard = remember(context) { context.getSystemService(ClipboardManager::class.java) }
+    val latestValue by rememberUpdatedState(value)
     var focused by remember { mutableStateOf(false) }
+    val copyTranslation = {
+        if (latestValue.isNotBlank()) {
+            clipboard?.setPrimaryClip(ClipData.newPlainText("Translation", latestValue))
+            Toast.makeText(context, "Translation copied", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     // The card is laid out in the same frame it appears, and a focus request
     // made before the field is attached is dropped. Retry briefly instead of
@@ -108,7 +125,31 @@ fun InlineTextEditor(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                 modifier = Modifier
                     .weight(1f)
-                    .heightIn(max = 120.dp),
+                    .heightIn(max = 120.dp)
+                    .pointerInput(Unit) {
+                        // Watch the field's events after they are dispatched,
+                        // without consuming them: the caret and keyboard keep
+                        // working, and a tap also copies the translation.
+                        awaitPointerEventScope {
+                            var down: Offset? = null
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Final)
+                                for (change in event.changes) {
+                                    val start = down
+                                    if (change.pressed && start == null) {
+                                        down = change.position
+                                    } else if (!change.pressed && start != null) {
+                                        if ((change.position - start).getDistance() <=
+                                            viewConfiguration.touchSlop
+                                        ) {
+                                            copyTranslation()
+                                        }
+                                        down = null
+                                    }
+                                }
+                            }
+                        }
+                    },
             )
             Spacer(Modifier.width(6.dp))
             TextButton(

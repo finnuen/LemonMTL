@@ -180,6 +180,11 @@ data class Page(
     val regions: List<Region> = emptyList(),
     val text: List<TextLayer> = emptyList(),
     val status: PageStatus = PageStatus.PENDING,
+    /**
+     * Stages that failed on this page, by name. The pages drawer shows them in
+     * red; a successful run of that stage removes it again.
+     */
+    val failedStages: List<String> = emptyList(),
 ) {
     val hasText: Boolean get() = text.isNotEmpty()
 }

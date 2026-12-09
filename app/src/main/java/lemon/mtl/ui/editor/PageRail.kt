@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import lemon.mtl.model.Page
+import lemon.mtl.model.Stage
 import lemon.mtl.ui.components.CountPill
 import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.Divider
@@ -509,6 +510,15 @@ private fun PageRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text("${page.width} × ${page.height}", style = LemonType.tiny, color = colors.mutedForeground)
+            if (page.failedStages.isNotEmpty()) {
+                Text(
+                    failedStageLabel(page),
+                    style = LemonType.tiny,
+                    color = colors.destructive,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         GhostIconButton(
             if (ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
@@ -519,6 +529,13 @@ private fun PageRow(
         )
         GhostIconButton(Icons.Filled.MoreVert, "Page actions", size = 30, tint = colors.mutedForeground, onClick = onMenu)
     }
+}
+
+private fun failedStageLabel(page: Page): String {
+    val labels = page.failedStages.map { name ->
+        Stage.entries.firstOrNull { it.name == name }?.label ?: name
+    }
+    return "${labels.joinToString(", ")} stage failed"
 }
 
 @Composable

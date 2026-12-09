@@ -229,6 +229,9 @@ and later removed is simply not here. The commit history has the detail.
   with the free space beside them.
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on
   another box hands the editor over.
+- **Tap the translation to copy it** - while the inline editor is open, a tap on
+  the translation field copies the draft and shows a short confirmation; the
+  caret and keyboard keep working.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
 - **Cleanup opacity from the eye, and from the brush strip** - hold the page
@@ -313,8 +316,8 @@ and later removed is simply not here. The commit history has the detail.
   first step lands at once, then again every tenth of a second until you let go,
   and one undo puts a whole press back.
 - **Back leaves the editor last** - Back closes one thing per press: the text
-  editor, a menu or a sheet, the cleanup opacity row, a selected text box, the
-  ticked pages; the project closes last.
+  editor, a menu or a sheet, the cleanup opacity row, a non-Select tool, a
+  selected text box; page ticks stay ticked and the project closes last.
 - **A half-drawn page can no longer flash** - renders run one at a time and a
   cancelled redraw cannot publish over the page on screen, which is what left
   a white block until the page was reopened.
@@ -510,6 +513,11 @@ and later removed is simply not here. The commit history has the detail.
 - **A failed run resumes where it stopped** - a translation that dies partway
   leaves the run paused instead of throwing it away, and Resume sends only the
   pages whose translation is still missing, not the ones already saved.
+- **A failed page is skipped, not fatal** - Skip failed pages is on by default.
+  A stage that fails on one page is recorded there, the later stages for that
+  page are skipped, and the run continues with the next page. The pages drawer
+  prints `<stages> stage failed` in red under the resolution; a provider-wide
+  401/403/404 still stops the run. Settings → Pipeline can turn the switch off.
 - **A failed run or page fill is heard** - the chosen completion chime plays,
   and if the app is in the background a notification carries the reason; the run
   still waits as *Paused*, so Resume continues from there.

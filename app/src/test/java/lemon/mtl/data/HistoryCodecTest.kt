@@ -25,6 +25,7 @@ class HistoryCodecTest {
                 imageFile = "pg1.jpg",
                 width = 800,
                 height = 1200,
+                failedStages = listOf("OCR", "TRANSLATION"),
                 text = listOf(
                     TextLayer(
                         id = "t1",

@@ -435,6 +435,14 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean("keep_screen_on", false)
         set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()
 
+    /**
+     * Keep going when a stage fails on one page; on by default. The page is
+     * marked and left unfinished, and the rest of the run continues.
+     */
+    var skipFailedPages: Boolean
+        get() = prefs.getBoolean("skip_failed_pages", true)
+        set(value) = prefs.edit().putBoolean("skip_failed_pages", value).apply()
+
     /** The project archive's "include undo history", so the sheet reopens as it was left. */
     var exportHistory: Boolean
         get() = prefs.getBoolean("export_history", false)

@@ -218,6 +218,11 @@ data class SettingsState(
     val removeCombinedBoxes: Boolean = true,
     /** Hold the display awake while a run or export is working. Off by default. */
     val keepScreenOn: Boolean = false,
+    /**
+     * Keep going when a stage fails on one page: mark that page and run the
+     * next one. On by default; off makes the first failure stop the run.
+     */
+    val skipFailedPages: Boolean = true,
     /** How strongly the cleanup overlay is drawn under a filling tool; 0.8 by default. */
     val cleanupOpacity: Float = 0.8f,
     /** How strongly the eye's own slider draws the cleanup layer; 0.8 by default. */

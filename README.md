@@ -71,8 +71,9 @@ or a merged pair can still leave some space. A project can also be marked
   select it. A selected box gets a size bar: outline width and font size
   (4-point steps, or a typed exact size; 0 returns to Auto). Drag a box to move
   it, a corner grip to resize it, the round grip to rotate it. Double-tap a
-  selected box to edit on the page. Long-press for Select/Unselect, Hide or
-  Delete. Double-tap empty canvas to zoom around the finger.
+  selected box to edit on the page; while the inline editor is open, tapping the
+  translation copies it. Long-press for Select/Unselect, Hide or Delete.
+  Double-tap empty canvas to zoom around the finger.
 - **Tools** — Select, Text, Brush, Eraser, Colour picker and Remove. The brush,
   eraser and remove tools add a size strip; the brush and picker share the
   colour row. The eraser and the remove brush show the cleanup in red while
@@ -91,6 +92,8 @@ or a merged pair can still leave some space. A project can also be marked
   are shared by every chapter, and the scope returns to *Current page* on
   launch. Pause keeps the place; Stop does not. A run keeps going in the
   background, and a swiped task leaves it running in the foreground service.
+  **Skip failed pages** is on by default: a failed page is marked in red in the
+  pages drawer and the run moves on; Settings → Pipeline has the switch.
 - **Export** — current page, selected pages or all pages; PNG, JPEG or WebP
   images, a comic archive (`.cbz`, or `.zip` when Settings → Pipeline asks for
   it), a koharu `.khr`, a Lemon MTL project `.zip`, or OCR text as UTF-8 `.csv`.

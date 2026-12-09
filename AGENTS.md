@@ -149,7 +149,7 @@ the current one and its folder (`data/LogFiles.kt`).
 | `ui/editor/canvas/` | viewport, gestures, live interaction state, double-buffered composite, selection chrome |
 | `ui/editor/ToolRail.kt` | the bottom bar (tools + zoom) and the brush strip |
 | `ui/editor/ExportSheet.kt` | pages, format, save location, export |
-| `ui/editor/PageRail.kt` | the pages drawer: numbers, thumbnails, ticks, page menu; its row summary (`n text layers · Translated/Partially translated · Cleanup layer`) comes from `domain/PageSummary.kt` |
+| `ui/editor/PageRail.kt` | the pages drawer: numbers, thumbnails, ticks, page menu; its row summary (`n text layers · Translated/Partially translated · Cleanup layer`) comes from `domain/PageSummary.kt`, and a red `<stages> stage failed` line follows the resolution when `Page.failedStages` is set |
 | `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export, sort |
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
 | `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |
@@ -1139,11 +1139,12 @@ the current one and its folder (`data/LogFiles.kt`).
   `ui/LemonApp.kt` closes the project only when nothing is left. The opened
   text editor (`finishEdit`), the layer menu, the sheets and the drawer each
   consume it through their own `BackHandler`; `EditorScreen` adds the chain for
-  the states that used to fall straight through - the cleanup opacity row, then
-  the text selection (`vm.clearSelection`, which crops the box it leaves like
-  any deselect), then the page ticks (`vm.clearPageSelection`). Do not let a
-  new transient state close the project on its first press: add it to that
-  chain.
+  the states that used to fall straight through - the cleanup opacity row, a
+  non-Select tool (`vm.setTool(Tool.SELECT)`), then the text selection
+  (`vm.clearSelection`, which crops the box it leaves like any deselect). Page
+  ticks are deliberately left alone: closing the drawer leaves them ticked, and
+  the next press leaves the project. Do not let a new transient state close the
+  project on its first press: add it to that chain.
 - **Close Lemon MTL is pinned.** The button is a footer outside the scrolling
   column in `StartScreen`, with `navigationBarsPadding()`, so a long project
   list never scrolls the way out below the navigation bar. The scroll column
@@ -1284,19 +1285,32 @@ the current one and its folder (`data/LogFiles.kt`).
   such as `Software caused connection abort`, a 408, a 429 or a 5xx; a 400 or a
   401 goes straight to the report (`ai/TransientFailures.kt`). Each page's
   answer is applied as it arrives, and the caller commits **only the pages
-  whose translation really arrived** (`TranslationResult.translated`), so a
-  batch that stops at page 7 of 12 leaves the first six on disk and the run
-  fails with *"Translation stopped at <page> (…). The N page(s) translated so
-  far are saved; resume from the run bar to finish the rest."*; the run waits
-  as a paused session, and Resume sends only the pages whose translation is
-  still missing. Before 1.73 the whole batch was returned in one piece, so one
-  dropped connection threw away ten minutes of paid requests (the 1.72 log:
-  38 pages, 12 requests, seven minutes in, `Software caused connection abort`).
+  whose translation really arrived** (`TranslationResult.translated`). With
+  skipping off, or on a provider-wide failure, a batch that stops at page 7 of
+  12 leaves the first six on disk and the run fails with *"Translation stopped
+  at <page> (…). The N page(s) translated so far are saved; resume from the run
+  bar to finish the rest."*; the run waits as a paused session, and Resume sends
+  only the pages whose translation is still missing. Before 1.73 the whole batch
+  was returned in one piece, so one dropped connection threw away ten minutes of
+  paid requests (the 1.72 log: 38 pages, 12 requests, seven minutes in,
+  `Software caused connection abort`).
   **A short answer is an error.** When the provider returns a number of strings
   different from the segments sent, that page fails with both counts; it used
   to put the source text into the translation, which looked translated and was
   not. A failed run logs `run failed: …` through `PipelineLog` before the
   banner, so the reason survives in logcat after the banner fades.
+  **A failed page is skipped by default.** `settings.skipFailedPages`
+  (`skip_failed_pages`, Settings → Pipeline, on) makes `Pipeline.run` catch a
+  stage's exception per page, call `onPageFailed`, and continue with the next
+  page. The page is not fed to the later stages: a failed detection is not
+  masked or filled, and a failed OCR is not translated. `Page.failedStages`
+  stores the stage names; `ProjectRepository.markStageFailed` writes them and
+  `mergeStage` clears a stage on its next success (detection clears all).
+  `ui/editor/PageRail` prints them in red under the resolution as
+  `<stages> stage failed`. Translation failures use the same path: a network
+  error, a 400, or a short answer skips that page, while a provider-wide
+  401/403/404 still stops the run. `RunSession.failedPages` feeds the completion
+  message. With the switch off, the first failure stops the run as before.
   **An echoed segment number is stripped.** The prompt numbers its segments
   (`0: …`), and some models - the Hunyuan-MT finetunes such as Hy-MT2 among
   them - answer with the number still in the string (`"5: Everyone was
@@ -1436,6 +1450,10 @@ the current one and its folder (`data/LogFiles.kt`).
   editor is open** (1.210): `EditorTopBar` gets
   `canUndo = state.canUndo && editingId == null` and the same for redo, so
   neither arrow can revert the scene under the keyboard.
+  **A tap on the translation copies it.** `InlineTextEditor` watches the field's
+  pointer events at `PointerEventPass.Final` without consuming them, so the
+  caret and keyboard still work; a release under the touch slop writes the draft
+  to the clipboard and shows a Toast. There is no separate copy button.
   **A canvas gesture keeps the editor open**:
   dragging pans or moves, pinching and double-tapping zoom, and the card stays
   put; only Done, Back, a page change or leaving the project finish it. A canvas

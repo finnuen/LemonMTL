@@ -367,6 +367,8 @@ class Pipeline(
          * the stage ran from the stage's own change.
          */
         onPageUpdated: (page: Page, stage: Stage, previous: Page?) -> Unit = { _, _, _ -> },
+        /** A stage failed on one page; the run may skip it and carry on. */
+        onPageFailed: (page: Page, stage: Stage, message: String) -> Unit = { _, _, _ -> },
         /**
          * Called where the run may stop safely — before each page and before the
          * translation pass. Suspends while the run is paused; the native
@@ -413,6 +415,11 @@ class Pipeline(
             val overall = span.start + (span.endInclusive - span.start) * within
             onProgress(Progress(stage, message, overall.coerceIn(0f, 1f)))
         }
+
+        // A page that failed an earlier stage is not fed to the later ones: an
+        // unread page must not be translated, and a failed detection must not
+        // be masked or filled from stale boxes.
+        val failedPages = HashSet<String>()
 
         suspend fun inpaintOne(index: Int, working: Page): Page =
             if (textIds != null) {
@@ -516,7 +523,8 @@ class Pipeline(
             onPausePoint()
             val targets = ordered.mapNotNull { page -> current.pages.firstOrNull { it.id == page.id } }
                 .filter { page ->
-                    Stage.TRANSLATION in stagesForPage(page) &&
+                    page.id !in failedPages &&
+                        Stage.TRANSLATION in stagesForPage(page) &&
                         page.text.any { it.source.isNotBlank() && (textIds == null || it.id in textIds) }
                 }
             if (targets.isEmpty()) return
@@ -547,6 +555,10 @@ class Pipeline(
                     onPageUpdated(it, Stage.TRANSLATION, beforeTranslation[it.id])
                 }
             }
+            for (failed in batch.failures) {
+                val page = current.pages.firstOrNull { it.id == failed.page.id } ?: failed.page
+                onPageFailed(page, Stage.TRANSLATION, failed.message)
+            }
             // The finished pages are already on disk: failing here keeps the
             // work and names the request that stopped the batch.
             batch.failure?.let { throw IllegalStateException(it) }
@@ -563,13 +575,27 @@ class Pipeline(
             }
             for ((index, page) in ordered.withIndex()) {
                 if (isCancelled()) break
+                if (page.id in failedPages) continue
                 onPausePoint()
-                when (stage) {
-                    Stage.DETECTION -> detectOn(index, page)
-                    Stage.MASKING -> maskOn(index, page)
-                    Stage.INPAINTING -> fillOn(index, page)
-                    Stage.OCR -> readOn(index, page)
-                    else -> Unit
+                try {
+                    when (stage) {
+                        Stage.DETECTION -> detectOn(index, page)
+                        Stage.MASKING -> maskOn(index, page)
+                        Stage.INPAINTING -> fillOn(index, page)
+                        Stage.OCR -> readOn(index, page)
+                        else -> Unit
+                    }
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (error: Exception) {
+                    if (!settings.skipFailedPages) throw error
+                    failedPages += page.id
+                    val reason = error.message?.take(200) ?: "unknown error"
+                    val message = "${stage.label} failed on ${page.label}: $reason"
+                    PipelineLog.line("run: $message")
+                    report(index, stage, "${stage.label} failed", 1f)
+                    val currentPage = current.pages.firstOrNull { it.id == page.id } ?: page
+                    onPageFailed(currentPage, stage, message)
                 }
             }
         }
@@ -985,10 +1011,16 @@ class Pipeline(
      * the others up. [failure] is what the run has to report, or null when every
      * page landed.
      */
+    private data class TranslationFailure(
+        val page: Page,
+        val message: String,
+    )
+
     private data class TranslationResult(
         val project: Project,
         val translated: Set<String> = emptySet(),
         val failure: String? = null,
+        val failures: List<TranslationFailure> = emptyList(),
     )
 
     private suspend fun translatePages(
@@ -1041,6 +1073,7 @@ class Pipeline(
         var applied = 0
         val translated = HashSet<String>()
         var failure: String? = null
+        val failures = ArrayList<TranslationFailure>()
         for ((index, batch) in batches.withIndex()) {
             val (page, chunk) = batch
             val share = 0.05f + 0.75f * index / batches.size
@@ -1052,7 +1085,7 @@ class Pipeline(
             // seven minutes in, with ten requests already paid for.
             var attempt = 0
             var answer: List<String>? = null
-            var lastError: Throwable? = null
+            var lastError: Exception? = null
             while (answer == null) {
                 attempt++
                 try {
@@ -1079,7 +1112,7 @@ class Pipeline(
                     )
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
-                } catch (error: Throwable) {
+                } catch (error: Exception) {
                     lastError = error
                     // A local endpoint is not retried: a timeout means the
                     // server is slow or gone, and waiting another ten minutes
@@ -1100,6 +1133,17 @@ class Pipeline(
             val translations = answer
             if (translations == null) {
                 val reason = lastError?.message?.take(200) ?: "no answer"
+                val fatal = lastError?.let { isProviderWideTranslationFailure(it) } == true
+                if (settings.skipFailedPages && !fatal) {
+                    val message = "Translation failed on ${page.label} ($reason)"
+                    PipelineLog.line("translate: $message")
+                    onProgress(
+                        "Translation failed on ${page.label} (${index + 1}/${batches.size})",
+                        0.05f + 0.75f * (index + 1) / batches.size,
+                    )
+                    failures += TranslationFailure(page, message)
+                    continue
+                }
                 failure = "Translation stopped at ${page.label} ($reason). The " +
                     "${translated.size} page(s) translated so far are saved; resume " +
                     "from the run bar to finish the rest."
@@ -1110,6 +1154,17 @@ class Pipeline(
             // source text into the translation, which looked translated but was
             // not; an extra one would shift every following line.
             if (translations.size != chunk.size) {
+                if (settings.skipFailedPages) {
+                    val message = "Translation failed on ${page.label}: the translator " +
+                        "returned ${translations.size} segment(s) for ${chunk.size}."
+                    PipelineLog.line("translate: $message")
+                    onProgress(
+                        "Translation failed on ${page.label} (${index + 1}/${batches.size})",
+                        0.05f + 0.75f * (index + 1) / batches.size,
+                    )
+                    failures += TranslationFailure(page, message)
+                    continue
+                }
                 failure = "The translator returned ${translations.size} segment(s) for " +
                     "${chunk.size} on ${page.label}; that page was not applied, and " +
                     "the ${translated.size} page(s) before it are saved."
@@ -1198,7 +1253,7 @@ class Pipeline(
             if (failure == null) "Applied to ${batches.size} page(s)" else "Applied $applied of $targets",
             1f,
         )
-        return TranslationResult(updated, translated, failure)
+        return TranslationResult(updated, translated, failure, failures)
     }
 
 

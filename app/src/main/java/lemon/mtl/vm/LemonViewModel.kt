@@ -383,6 +383,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             showTextBorders = settings.showTextBorders,
             removeCombinedBoxes = settings.removeCombinedBoxes,
             keepScreenOn = settings.keepScreenOn,
+            skipFailedPages = settings.skipFailedPages,
             cleanupOpacity = settings.cleanupOpacity,
             cleanupOpacityView = settings.cleanupOpacityView,
             persistHistory = settings.persistHistory,
@@ -3937,6 +3938,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 },
+                onPageFailed = { page, stage, _ ->
+                    // A skipped page keeps its old data; only the failure mark
+                    // is written, so the drawer can name the stage in red.
+                    val marked = projects.markStageFailed(plan.projectId, page.id, stage)
+                    if (marked == null) {
+                        PipelineLog.line("run: ${page.label} ${stage.label} failure was not saved")
+                    } else {
+                        session.failedPages += page.id
+                    }
+                    val open = _state.value.project
+                    if (marked != null && open != null && open.id == plan.projectId) {
+                        _state.update { state ->
+                            val current = state.project
+                            if (current == null || current.id != plan.projectId) {
+                                state
+                            } else {
+                                state.copy(
+                                    project = current.copy(
+                                        pages = current.pages.map { if (it.id == marked.id) marked else it },
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                },
                 onPausePoint = { pausePoint(session) },
             )
             done += pages.size
@@ -3970,9 +3996,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 if (session.oneRunDilation && Stage.INPAINTING in session.stages) {
                     consumeOneRunDilation()
                 }
-                finishActivity(session.id, ActivityState.DONE, "")
+                val failed = session.failedPages.size
+                finishActivity(
+                    session.id,
+                    ActivityState.DONE,
+                    if (failed > 0) "${pluralize(failed, "page")} failed" else "",
+                )
                 playCompletion("Processing finished")
-                _state.value = _state.value.copy(message = "Processing finished")
+                _state.value = _state.value.copy(
+                    message = if (failed > 0) {
+                        "Processing finished; ${pluralize(failed, "page")} failed. See the pages list."
+                    } else {
+                        "Processing finished"
+                    },
+                )
             }
 
             ActivityState.STOPPED -> finishActivity(session.id, ActivityState.STOPPED, "Stopped")
@@ -5009,6 +5046,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.keepScreenOn != previous.keepScreenOn) {
             settings.keepScreenOn = next.keepScreenOn
+        }
+        if (next.skipFailedPages != previous.skipFailedPages) {
+            settings.skipFailedPages = next.skipFailedPages
         }
         if (next.showTextBorders != previous.showTextBorders) {
             settings.showTextBorders = next.showTextBorders

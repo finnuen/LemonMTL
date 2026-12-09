@@ -507,26 +507,46 @@ class ProjectRepository(private val context: Context) {
         merged
     }
 
+    /**
+     * Records that [stage] failed on one page, so the pages drawer can show it.
+     * The page's existing data is kept: a failed stage did not write anything.
+     */
+    fun markStageFailed(projectId: String, pageId: String, stage: Stage): Page? = synchronized(this) {
+        if (projectId in deleting) return@synchronized null
+        val stored = read(projectId) ?: return@synchronized null
+        val page = stored.pages.firstOrNull { it.id == pageId } ?: return@synchronized null
+        if (stage.name in page.failedStages) return@synchronized page
+        val updated = page.copy(failedStages = page.failedStages + stage.name)
+        save(stored.copy(pages = stored.pages.map { if (it.id == pageId) updated else it }))
+        updated
+    }
+
     /** What [stage] is allowed to change; everything else stays as the user left it. */
     private fun mergeStage(current: Page, incoming: Page, previous: Page?, stage: Stage): Page =
         when (stage) {
             // Detection rebuilds the page's analysis, so its page is the page.
-            Stage.DETECTION -> incoming
+            // A new analysis also clears every older failure.
+            Stage.DETECTION -> incoming.copy(failedStages = emptyList())
 
             // Masking owns the page mask, and nothing else.
-            Stage.MASKING -> current.copy(maskFile = incoming.maskFile)
+            Stage.MASKING -> current.copy(
+                maskFile = incoming.maskFile,
+                failedStages = current.failedStages - Stage.MASKING.name,
+            )
 
             // OCR owns source and translation; the user's box, typography and
             // a translation typed while it ran stay.
             Stage.OCR -> current.copy(
                 text = StageMerge.text(current.text, incoming.text, previous?.text, source = true),
                 status = incoming.status,
+                failedStages = current.failedStages - Stage.OCR.name,
             )
 
             // Translation owns the words only.
             Stage.TRANSLATION -> current.copy(
                 text = StageMerge.text(current.text, incoming.text, previous?.text, source = false),
                 status = incoming.status,
+                failedStages = current.failedStages - Stage.TRANSLATION.name,
             )
 
             // Inpainting owns the overlay, and settles a frame the translation
@@ -538,6 +558,7 @@ class ProjectRepository(private val context: Context) {
                 // either is fresh or has those rectangles erased into it.
                 cleanupCleared = incoming.cleanupCleared,
                 status = incoming.status,
+                failedStages = current.failedStages - Stage.INPAINTING.name,
             )
         }
 

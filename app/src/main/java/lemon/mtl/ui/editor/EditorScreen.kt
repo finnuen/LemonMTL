@@ -215,19 +215,19 @@ fun EditorScreen(
 
     // Back unwinds what is open before it leaves the project (1.177). The
     // opened text editor, the sheets, the layer menu and the drawer each have
-    // a handler of their own; the states below used to fall straight through
-    // to closing the project, so a selected box or a ticked page cost the
-    // whole editor. One press per step: the opacity row first, then the
-    // selection, then the page ticks, and the project closes after those.
+    // a handler of their own. One press per step: the opacity row, then a
+    // non-Select tool, then a selected box. Page ticks deliberately do not
+    // consume Back: closing the drawer leaves them ticked, and the next press
+    // leaves the project.
     BackHandler(
         enabled = editingId == null &&
             !drawerState.isOpen &&
-            (cleanupRowOpen || state.selectedTexts.isNotEmpty() || state.selectedPages.isNotEmpty()),
+            (cleanupRowOpen || state.tool != Tool.SELECT || state.selectedTexts.isNotEmpty()),
     ) {
         when {
             cleanupRowOpen -> showCleanupOpacity = false
-            state.selectedTexts.isNotEmpty() -> vm.clearSelection()
-            else -> vm.clearPageSelection()
+            state.tool != Tool.SELECT -> vm.setTool(Tool.SELECT)
+            else -> vm.clearSelection()
         }
     }
 

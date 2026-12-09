@@ -32,5 +32,7 @@ class SettingsDefaultsTest {
         assertEquals(false, settings.removeOriginalName)
         assertEquals(3, settings.exportNameDigits)
         assertEquals(0, settings.maskDilation)
+        // A failed page is skipped by default; the run does not stop.
+        assertEquals(true, settings.skipFailedPages)
     }
 }

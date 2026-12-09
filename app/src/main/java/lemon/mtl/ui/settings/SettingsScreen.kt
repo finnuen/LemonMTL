@@ -1422,6 +1422,17 @@ private fun PipelineSection(
 
         Divider()
         Spacer(Modifier.height(10.dp))
+        ToggleRow(
+            title = "Skip failed pages",
+            description = "When a stage fails on one page, mark that page and continue with the " +
+                "next one. The page stays unfinished, so a later run retries it; turn this off " +
+                "to stop the whole run at the first failure.",
+            checked = settings.skipFailedPages,
+            onCheckedChange = { checked -> update { it.copy(skipFailedPages = checked) } },
+        )
+
+        Divider()
+        Spacer(Modifier.height(10.dp))
         Text("Models", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
