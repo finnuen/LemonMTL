@@ -231,7 +231,8 @@ and later removed is simply not here. The commit history has the detail.
   another box hands the editor over.
 - **Tap the source text to copy it** - while the inline editor is open, the
   header reads *Source text:* and tapping the source line copies it. The
-  translation field stays editable.
+  translation field stays editable, and Android's own “Copied” preview is
+  suppressed so only the app's confirmation appears.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
 - **Cleanup opacity from the eye, and from the brush strip** - hold the page

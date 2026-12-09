@@ -1,7 +1,9 @@
 package lemon.mtl.ui.editor
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -65,7 +67,14 @@ fun InlineTextEditor(
     var focused by remember { mutableStateOf(false) }
     val copySource = {
         if (source.isNotBlank()) {
-            clipboard?.setPrimaryClip(ClipData.newPlainText("Source text", source))
+            val clip = ClipData.newPlainText("Source text", source)
+            // Android's clipboard overlay is its own; marking the text
+            // sensitive hides the preview. The app still shows its own short
+            // confirmation, so the copy has one message rather than two.
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+            clipboard?.setPrimaryClip(clip)
             Toast.makeText(context, "Source text copied", Toast.LENGTH_SHORT).show()
         }
     }

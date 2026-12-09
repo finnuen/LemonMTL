@@ -1453,7 +1453,8 @@ the current one and its folder (`data/LogFiles.kt`).
   **A tap on the source text copies it.** The card's header reads
   *Source text:* followed by the OCR line; tapping that line writes it to the
   clipboard and shows a Toast. The translation field below stays editable, and
-  there is no separate copy button.
+  there is no separate copy button. The clip is marked sensitive so Android's
+  own “Copied” overlay does not appear as a second message.
   **A canvas gesture keeps the editor open**:
   dragging pans or moves, pinching and double-tapping zoom, and the card stays
   put; only Done, Back, a page change or leaving the project finish it. A canvas
