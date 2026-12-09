@@ -622,6 +622,10 @@ and later removed is simply not here. The commit history has the detail.
 - **The profiles window's recycle bin dims while empty** - it follows the
   project list's rule and reads the bin when the window opens, so the button
   says whether there is anything to restore before it is tapped.
+- **A renamed or deleted profile stays that way** - the profiles made before
+  phone storage was granted are copied out once, not on every load; before,
+  renaming a profile (or deleting one) brought the old private copy back as a
+  second profile with the old name.
 - **Renaming a profile starts in the name field** - the window opens with the
   keyboard up and the caret in the name.
 - **A chapter's guidance says where it comes from** - the button above the

@@ -679,7 +679,10 @@ the current one and its folder (`data/LogFiles.kt`).
   rather than showing a blank window.
   `ProjectRepository.migrateInstructions` moves the old single
   `Instructions.txt` to `Instructions/Default.txt`, copies private profiles out
-  after the grant, and is idempotent (it runs at launch and on resume). Do not
+  **once** after the grant (a marker, `.instructions-migrated`, in the storage
+  root), and runs at launch and on resume. The copy only happens when the
+  public folder has no profile: copying the stale private files on every load
+  resurrected a profile the user had renamed or deleted (1.227). Do not
   make the preference the only copy again.
 - **A returned CSV is also an instructions file.** `TranslationCsv.instructionsOf`
   reads only quoted single-cell `#` rows above the header; it skips the

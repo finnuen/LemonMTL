@@ -114,34 +114,52 @@ class ProjectRepository(private val context: Context) {
      * Brings earlier guidance into the profile folder: the one file an earlier
      * build kept at `Lemon MTL/Instructions.txt` becomes `Default.txt` (a
      * rename, not a copy), and profiles created in the private folder before
-     * file access was granted are copied out. Idempotent, so it runs at launch
-     * and on every resume.
+     * file access was granted are copied out. The copy runs once, when the
+     * public folder has no profile, and leaves `.instructions-migrated` in the
+     * storage root (1.227): running it on every launch resurrected a profile
+     * the user had renamed or deleted. It is called at launch and on resume,
+     * and is a no-op after the marker.
      */
     fun migrateInstructions() {
-        val legacy = legacyInstructionsFile()
-        if (legacy.isFile) {
-            val target = instructionFile(DEFAULT_INSTRUCTION_PROFILE)
-            if (!target.exists()) {
-                if (runCatching { legacy.renameTo(target) }.getOrDefault(false)) {
-                    PipelineLog.line("storage: moved Instructions.txt into Instructions/")
-                } else {
-                    // A rename can fail across a mount; the text still has to survive.
-                    runCatching { target.writeText(legacy.readText().removePrefix("\uFEFF"), Charsets.UTF_8) }
+        val root = storageRoot()
+        val public = hasPublicAccess()
+        val marker = File(root, INSTRUCTIONS_MIGRATED)
+        // The private profiles are the pre-grant copies. Copying them again on
+        // a later launch resurrected a profile the user had renamed or deleted
+        // (1.227), so the migration runs once and leaves a marker.
+        if (public && marker.exists()) return
+        // Only an empty folder needs the old files. A folder that already has
+        // a profile has been migrated, and copying again would undo a rename or
+        // a delete.
+        if (instructionProfiles().isEmpty()) {
+            val legacy = legacyInstructionsFile()
+            if (legacy.isFile) {
+                val target = instructionFile(DEFAULT_INSTRUCTION_PROFILE)
+                if (!target.exists()) {
+                    if (runCatching { legacy.renameTo(target) }.getOrDefault(false)) {
+                        PipelineLog.line("storage: moved Instructions.txt into Instructions/")
+                    } else {
+                        // A rename can fail across a mount; the text still has to survive.
+                        runCatching {
+                            target.writeText(legacy.readText().removePrefix("\uFEFF"), Charsets.UTF_8)
+                        }
+                    }
+                }
+            }
+            // Profiles made before the grant live in the private folder; copy
+            // them out now that they can sit beside the projects. Never
+            // overwrite one already in public storage.
+            if (public) {
+                val privateDir = File(context.filesDir, INSTRUCTIONS_DIR)
+                val publicDir = instructionsDir()
+                privateDir.listFiles()?.forEach { file ->
+                    if (!file.isFile) return@forEach
+                    val target = File(publicDir, file.name)
+                    if (!target.exists()) runCatching { file.copyTo(target, overwrite = false) }
                 }
             }
         }
-        // Profiles made before the grant live in the private folder; copy them
-        // out now that they can sit beside the projects. Never overwrite one
-        // already in public storage.
-        if (hasPublicAccess()) {
-            val privateDir = File(context.filesDir, INSTRUCTIONS_DIR)
-            val publicDir = instructionsDir()
-            privateDir.listFiles()?.forEach { file ->
-                if (!file.isFile) return@forEach
-                val target = File(publicDir, file.name)
-                if (!target.exists()) runCatching { file.copyTo(target, overwrite = false) }
-            }
-        }
+        if (public) runCatching { marker.writeText("") }
     }
 
     /** The profiles on disk, by file name, sorted for a stable list. */
@@ -1243,6 +1261,9 @@ class ProjectRepository(private val context: Context) {
         private const val TRASH = "Trash"
         private const val ARCHIVED = "Archived"
         private const val INSTRUCTIONS_DIR = "Instructions"
+
+        /** Marks the one-time copy of the pre-grant profiles (1.227). */
+        private const val INSTRUCTIONS_MIGRATED = ".instructions-migrated"
 
         /** The stamp a trash entry's name ends with (1.222). */
         private val TRASH_STAMP = Regex("""(\d{6}-\d{6})(?: \(\d+\))?$""")
