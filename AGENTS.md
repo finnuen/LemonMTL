@@ -2571,6 +2571,18 @@ the current one and its folder (`data/LogFiles.kt`).
   the stored preference text; an external edit is not replaced by saving the
   older preference. The resume's `reloadInstructions` applies the same state
   and now also compares the pending list.
+  **The guidance file is read when it appears, on a provider switch and before
+  a run** (1.235): `InstructionsEditor` calls `reloadInstructions` from
+  `LaunchedEffect(Unit)`, `setProvider` calls it after rebuilding the state, and
+  `runWith`/`runProjects` call `refreshGuidanceForRun` before the plan captures
+  its text. `settleInstructionWrites` joins the 300 ms typing write and a
+  chapter's own profile write first, and every guidance write goes through one
+  fair mutex (`instructionWrites`), so the read cannot bring back the previous
+  text. `loadInstructions` reports whether any profile's text moved, and
+  `SettingsState.instructionRevision` is bumped so a sheet showing a chapter's
+  own profile redraws: `profileTexts` is a plain map, not Compose state. A
+  reload never replaces a draft the user is typing. A run captures the project
+  id before the read and refuses if the open chapter changed.
 - **A settings change writes only what changed.** `updateSettings` compares the
   new state with the previous one and sets just the keys that differ; a field
   that updates per keystroke used to rewrite every preference. The instructions

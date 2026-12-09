@@ -645,6 +645,12 @@ and later removed is simply not here. The commit history has the detail.
   recycle bin and the pending copy line survive a provider switch; before,
   rebuilding the settings state reset them until the profiles window was
   opened.
+- **The guidance is read from its file when it appears and before a run** -
+  opening *Settings → Translation* or the run sheet's Output re-reads the
+  profiles folder, so a guidance file edited in a text editor is what the field
+  shows; a run reads it again before its plan is built, after a draft still on
+  its debounce has landed. A reload never discards keystrokes in the field, and
+  a chapter that points at a profile of its own redraws when that file changes.
 - **A rename to a taken name gets a number** - renaming a profile to a name
   another profile holds appends ` (2)`, ` (3)` …, like a project rename,
   instead of refusing the rename. A full-length (60-character) name keeps its

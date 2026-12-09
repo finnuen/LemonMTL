@@ -473,6 +473,7 @@ fun InferenceSheet(
                     onDraftChange = { instructionsDraft.value = it },
                     pendingImports = settings.instructionImportPending,
                     onRetryImports = vm::retryInstructionImports,
+                    onAppear = vm::reloadInstructions,
                 )
                 }
                 Spacer(Modifier.height(28.dp))

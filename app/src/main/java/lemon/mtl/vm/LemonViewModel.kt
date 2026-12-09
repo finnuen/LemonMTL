@@ -311,13 +311,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val active = saved.takeIf { it in profiles } ?: profiles.firstOrNull()
             ?: ProjectRepository.DEFAULT_INSTRUCTION_PROFILE
         if (active != saved) settings.instructionProfile = active
-        synchronized(profileTexts) {
-            profileTexts.clear()
-            for (profile in profiles) {
-                profileTexts[profile] = projects.readInstructions(profile) ?: ""
-            }
+        val fresh = LinkedHashMap<String, String>(profiles.size)
+        for (profile in profiles) {
+            fresh[profile] = projects.readInstructions(profile) ?: ""
         }
-        return Instructions(active, projects.readInstructions(active) ?: "", profiles, pending)
+        // Whether any profile's text moved, not only the active one: a chapter
+        // can point at a profile of its own, and its file may be the one edited
+        // outside the app (1.235).
+        val changed = synchronized(profileTexts) {
+            val different = fresh != profileTexts
+            profileTexts.clear()
+            profileTexts.putAll(fresh)
+            different
+        }
+        return Instructions(active, fresh[active] ?: "", profiles, pending, changed)
     }
 
     private fun readSettings(): SettingsState {
@@ -1541,7 +1548,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 scheduleSave(updated)
             }
         }
-        viewModelScope.launch(Dispatchers.IO) { projects.writeInstructions(active, text) }
+        // The adopted text replaces the field's, so a debounce still waiting to
+        // write the previous text must not land after it.
+        instructionsJob?.cancel()
+        instructionsJob = viewModelScope.launch(Dispatchers.IO) {
+            instructionWrites.withLock { projects.writeInstructions(active, text) }
+        }
     }
 
     fun hasStorageAccess(): Boolean = projects.hasPublicAccess()
@@ -1573,15 +1585,26 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun refreshInstructionProfiles() {
         viewModelScope.launch {
+            // A draft typed a moment ago is still on its debounce; let it land,
+            // or this read brings the previous text back (1.235).
+            settleInstructionWrites()
+            var changed = false
             val (profiles, pending) = withContext(Dispatchers.IO) {
                 val pending = projects.migrateInstructions()
                 val names = projects.instructionProfiles().also { profiles ->
                     // The texts come along: a project can point at a profile of
                     // its own, and a file edited on the phone is picked up here
                     // (1.189).
-                    synchronized(profileTexts) {
-                        profileTexts.clear()
-                        for (name in profiles) profileTexts[name] = projects.readInstructions(name) ?: ""
+                    // An empty read keeps what is in memory, the same rule the
+                    // list follows below: a folder that could not be listed is
+                    // not a folder with no profiles.
+                    if (profiles.isNotEmpty()) {
+                        val fresh = profiles.associateWith { projects.readInstructions(it) ?: "" }
+                        synchronized(profileTexts) {
+                            changed = fresh != profileTexts
+                            profileTexts.clear()
+                            profileTexts.putAll(fresh)
+                        }
                     }
                 }
                 names to pending
@@ -1597,6 +1620,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // A different set of failures is a new notice (1.230).
                 instructionImportDismissed = _settings.value.instructionImportDismissed &&
                     pending == previousPending,
+                instructionRevision = _settings.value.instructionRevision + if (changed) 1 else 0,
             )
         }
     }
@@ -1648,19 +1672,39 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Picks up an edit of the active profile made outside the app. */
+    /**
+     * Picks up an edit of a profile made outside the app. The editor calls it
+     * when it appears, the provider picker after a switch, and a run before its
+     * plan is built (1.235).
+     */
     fun reloadInstructions() {
         viewModelScope.launch {
-            val loaded = withContext(Dispatchers.IO) { loadInstructions() }
-            if (loaded.text == _settings.value.instructions &&
-                loaded.active == _settings.value.instructionProfile &&
-                loaded.profiles == _settings.value.instructionProfiles &&
-                loaded.pending == _settings.value.instructionImportPending
-            ) {
-                return@launch
-            }
-            applyInstructions(loaded)
+            settleInstructionWrites()
+            applyIfChanged(withContext(Dispatchers.IO) { loadInstructions() })
         }
+    }
+
+    /**
+     * Lets a guidance write still waiting on its typing debounce land before
+     * the folder is read back, so a reload cannot replace what is on screen
+     * with the previous text (1.235).
+     */
+    private suspend fun settleInstructionWrites() {
+        instructionsJob?.join()
+        projectInstructionsJob?.join()
+    }
+
+    /** Applies a folder read only when it would change something on screen. */
+    private fun applyIfChanged(loaded: Instructions) {
+        if (!loaded.changed &&
+            loaded.text == _settings.value.instructions &&
+            loaded.active == _settings.value.instructionProfile &&
+            loaded.profiles == _settings.value.instructionProfiles &&
+            loaded.pending == _settings.value.instructionImportPending
+        ) {
+            return
+        }
+        applyInstructions(loaded)
     }
 
     /** The active profile, its text and the names on disk. */
@@ -1670,6 +1714,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val profiles: List<String>,
         /** Guidance files the first-grant copy could not move (1.230). */
         val pending: List<String> = emptyList(),
+        /** Any profile's text differs from what was in memory (1.235). */
+        val changed: Boolean = false,
     )
 
     private fun applyInstructions(loaded: Instructions) {
@@ -1683,6 +1729,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // dismiss (1.230).
             instructionImportDismissed = _settings.value.instructionImportDismissed &&
                 loaded.pending == previousPending,
+            // `profileTexts` is not Compose state; the bump is what redraws a
+            // sheet showing a chapter's own profile (1.235).
+            instructionRevision = _settings.value.instructionRevision + 1,
         )
         settings.instructions = loaded.text
         // The open project is left alone (1.187): a profile switch is a Settings
@@ -2660,10 +2709,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = _state.value.copy(project = updated)
         scheduleSave(updated)
         // A project whose guidance lives in a profile of its own keeps that file
-        // in step: the sheet is where that profile is edited (1.189).
+        // in step: the sheet is where that profile is edited (1.189). The write
+        // is tracked so a run started in the same moment waits for it instead of
+        // reading the previous text back (1.235).
         if (known) {
             synchronized(profileTexts) { profileTexts[profile] = text }
-            viewModelScope.launch(Dispatchers.IO) { projects.writeInstructions(profile, text) }
+            projectInstructionsJob = viewModelScope.launch(Dispatchers.IO) {
+                instructionWrites.withLock { projects.writeInstructions(profile, text) }
+            }
         }
     }
 
@@ -3676,6 +3729,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun runWith(requested: Set<Stage>) {
+        // The guidance the run sends is the profile files, not the preference:
+        // let a draft still on its debounce land and pick up a file edited
+        // outside the app before the plan captures its text (1.235). The
+        // chapter is the one on screen now; a project closed or swapped during
+        // the read is not the one the sheet was opened for.
+        val projectId = _state.value.project?.id
+        viewModelScope.launch {
+            refreshGuidanceForRun()
+            if (projectId == null || _state.value.project?.id != projectId) return@launch
+            runWithLoaded(requested)
+        }
+    }
+
+    private fun runWithLoaded(requested: Set<Stage>) {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
         if (_state.value.running) return
@@ -3775,6 +3842,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The project page's Run: every ticked project, one after another. */
     fun runProjects(projectIds: Set<String>) {
+        viewModelScope.launch {
+            refreshGuidanceForRun()
+            runProjectsLoaded(projectIds)
+        }
+    }
+
+    private fun runProjectsLoaded(projectIds: Set<String>) {
         if (projectIds.isEmpty()) {
             _state.value = _state.value.copy(error = "Tick at least one project first.")
             return
@@ -3841,6 +3915,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(message = "$lacking; translation is skipped.")
         }
         return stages
+    }
+
+    /**
+     * Reads the guidance folder just before a run captures its plan, so the
+     * run sends the file the user last edited - inside the app or outside it.
+     * The text is a cache until now; the run is where it stops being one
+     * (1.235).
+     */
+    private suspend fun refreshGuidanceForRun() {
+        settleInstructionWrites()
+        applyIfChanged(withContext(Dispatchers.IO) { loadInstructions() })
     }
 
     private fun launchRun(plans: List<RunPlan>, stages: Set<Stage>) {
@@ -5022,6 +5107,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     // ---- settings ---------------------------------------------------------
 
     private var instructionsJob: Job? = null
+    /** The newest write of a chapter's own profile, joined before a run (1.235). */
+    private var projectInstructionsJob: Job? = null
+    /**
+     * Serialises guidance file writes, so the write a reload waits for is the
+     * last one, not whichever IO thread finished first (1.235). Kotlin's mutex
+     * is fair: writers take it in the order they asked.
+     */
+    private val instructionWrites = kotlinx.coroutines.sync.Mutex()
 
     fun updateSettings(transform: (SettingsState) -> SettingsState) {
         val previous = _settings.value
@@ -5047,7 +5140,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             instructionsJob = viewModelScope.launch {
                 delay(300)
                 withContext(Dispatchers.IO) {
-                    projects.writeInstructions(next.instructionProfile, next.instructions)
+                    instructionWrites.withLock {
+                        projects.writeInstructions(next.instructionProfile, next.instructions)
+                    }
                 }
             }
         }
@@ -5261,7 +5356,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             instructionTrash = previous.instructionTrash,
             instructionImportPending = previous.instructionImportPending,
             instructionImportDismissed = previous.instructionImportDismissed,
+            instructionRevision = previous.instructionRevision,
         )
+        // The fresh state carries the stored preference text; the folder is the
+        // source, so read it again (1.235). A provider switch happens with the
+        // run sheet open, and its guidance field must not fall back to an older
+        // preference while the user is looking at it.
+        reloadInstructions()
     }
 
     fun toggleFavoriteModel(model: String) {

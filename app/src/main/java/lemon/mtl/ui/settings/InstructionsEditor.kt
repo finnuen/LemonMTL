@@ -52,14 +52,24 @@ internal fun InstructionsEditor(
     /** Guidance files the first-grant copy could not move (1.232). */
     pendingImports: List<String> = emptyList(),
     onRetryImports: () -> Unit = {},
+    /**
+     * Re-reads the profile files when the editor appears, so a guidance file
+     * edited in a text editor is what the field shows rather than the text
+     * loaded when the app started (1.235).
+     */
+    onAppear: () -> Unit = {},
 ) {
+    LaunchedEffect(Unit) { onAppear() }
     // Keyed on the profile: switching one replaces the whole editor's state.
     var draft by remember(profile) { mutableStateOf(instructions) }
     var saved by remember(profile) { mutableStateOf(instructions) }
     // The save coming back is not an outside change; a profile switch or an
-    // imported .csv is, and has to replace what is on screen.
+    // imported .csv is, and has to replace what is on screen. A reload can also
+    // arrive while the field is being typed into (the run sheet's open, the app
+    // coming back from the background); it must never discard those keystrokes
+    // (1.235).
     LaunchedEffect(instructions) {
-        if (instructions != saved) {
+        if (instructions != saved && draft == saved) {
             draft = instructions
             saved = instructions
             onDraftChange(instructions)

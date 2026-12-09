@@ -138,6 +138,13 @@ data class SettingsState(
     val instructionImportDismissed: Boolean = false,
     /** Deleted profiles in `Trash/Instructions`, for the profiles window (1.222). */
     val instructionTrash: List<ProjectRepository.TrashedInstruction> = emptyList(),
+    /**
+     * Bumped whenever the profiles folder is read and its text moved (1.235).
+     * `profileTexts` is a plain map, so a chapter that points at a profile of
+     * its own would otherwise keep the old text on screen when that file was
+     * edited outside the app: the map changed, but no state did.
+     */
+    val instructionRevision: Int = 0,
     val geminiKey: String = "",
     val geminiModel: String = GeminiTranslator.DEFAULT_MODEL,
     val geminiModels: List<String> = emptyList(),

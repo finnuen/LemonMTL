@@ -619,6 +619,7 @@ fun SettingsScreen(
                             },
                             pendingImports = settings.instructionImportPending,
                             onRetryImports = vm::retryInstructionImports,
+                            onAppear = vm::reloadInstructions,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
