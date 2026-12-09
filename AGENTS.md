@@ -2561,6 +2561,12 @@ the current one and its folder (`data/LogFiles.kt`).
   credential in preferences, because the file is on shared storage; a `base_*`
   URL has `user:pass@` stripped before it is written. `SettingsMirror.close()`
   unregisters the listener and shuts the writer down from `onCleared`.
+  **A grant reloads the instructions after the restored settings** (1.233):
+  `restoreSettings` applies `loadInstructions` after `readSettings`, so the
+  editor, the profile list and the pending copy come from the files, not from
+  the stored preference text; an external edit is not replaced by saving the
+  older preference. The resume's `reloadInstructions` applies the same state
+  and now also compares the pending list.
 - **A settings change writes only what changed.** `updateSettings` compares the
   new state with the previous one and sets just the keys that differ; a field
   that updates per keystroke used to rewrite every preference. The instructions

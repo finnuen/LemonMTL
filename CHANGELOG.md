@@ -636,6 +636,11 @@ and later removed is simply not here. The commit history has the detail.
 - **The pending guidance line is in the instructions card too** - Settings →
   Translation and the run sheet's Output show the same "could not copy" line
   with *Retry*, so the notice is reachable without opening the profiles window.
+- **A storage grant reads the guidance from the files** - the restore reloads
+  the instructions folder after the mirrored settings, so the editor, the
+  profile list and the pending copy show the files, not the older stored text;
+  an external edit is not replaced by saving the preference. A resume's reload
+  also notices a changed pending list.
 - **A rename to a taken name gets a number** - renaming a profile to a name
   another profile holds appends ` (2)`, ` (3)` …, like a project rename,
   instead of refusing the rename. A full-length (60-character) name keeps its

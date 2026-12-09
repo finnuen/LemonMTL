@@ -1654,7 +1654,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val loaded = withContext(Dispatchers.IO) { loadInstructions() }
             if (loaded.text == _settings.value.instructions &&
                 loaded.active == _settings.value.instructionProfile &&
-                loaded.profiles == _settings.value.instructionProfiles
+                loaded.profiles == _settings.value.instructionProfiles &&
+                loaded.pending == _settings.value.instructionImportPending
             ) {
                 return@launch
             }
@@ -2174,6 +2175,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 readSettings()
             }
             _settings.value = restored
+            // `readSettings` carries the stored preference text, not the files:
+            // read the instructions folder after it, so the editor, the profile
+            // list and the pending copy come from disk and an external edit is
+            // not replaced by the older preference (1.233). The resume's
+            // `reloadInstructions` applies the same state.
+            applyInstructions(withContext(Dispatchers.IO) { loadInstructions() })
             // The batch sheet's ticks belong to the state that was built before
             // the storage grant, so a mirror restored here has to reach it too -
             // but only where the install had no answer of its own, which is what
