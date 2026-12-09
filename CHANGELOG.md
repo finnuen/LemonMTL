@@ -326,6 +326,9 @@ and later removed is simply not here. The commit history has the detail.
   Fonts, with a rotate button on each side that turns it 5°. Press one: the
   first step lands at once, then again every tenth of a second until you let go,
   and one undo puts a whole press back.
+- **A held arrow no longer opens the pages drawer** - the drawer's swipe is off
+  while a move or rotate key is pressed, so a thumb that drifts sideways during
+  a hold only steps the selection. A normal edge swipe still opens the drawer.
 - **Back leaves the editor last** - Back closes one thing per press: the text
   editor, a menu or a sheet, the cleanup opacity row, a non-Select tool, a
   selected text box; page ticks stay ticked and the project closes last.

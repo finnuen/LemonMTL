@@ -909,6 +909,13 @@ the current one and its folder (`data/LogFiles.kt`).
   buttons are evenly spaced and the outer two never reach the eye at the left
   or the borders button at the right. An earlier pass parked them in
   `Box(weight(1f))` gaps, which laid them over those two corner buttons.
+  **A held arrow owns the finger** (1.236): `PageNavBar` reports a hold through
+  `onHoldChange` and `EditorScreen` passes `gesturesEnabled = barHolds == 0` to
+  `ModalNavigationDrawer`. A thumb that drifted sideways while holding an arrow
+  or rotate key used to open the pages drawer, because `detectTapGestures` does
+  not consume moves and the drawer's own swipe took the drag; the count covers
+  two fingers on two buttons, and the first/last page hold buttons report it
+  too.
   **The title bar names the page it is showing** (1.168): `EditorScreen`'s
   subtitle is `page <n> · <label> · <w>×<h>` — `page 9 · 00149 · 1350×1920` —
   where `<n>` is the page's place in the project and `<label>` the imported

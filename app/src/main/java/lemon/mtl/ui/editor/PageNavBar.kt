@@ -101,6 +101,13 @@ fun PageNavBar(
     onRotate: (degrees: Float) -> Unit = {},
     /** One more step of a pressed rotate arrow: the press is one undo entry (1.202). */
     onRotateHeld: (degrees: Float) -> Unit = {},
+    /**
+     * True while one of the bar's hold buttons is pressed (1.236). The host
+     * turns the drawer's swipe off for the duration: a thumb that drifts
+     * sideways on a held arrow used to open the pages drawer instead of only
+     * stepping the box.
+     */
+    onHoldChange: (Boolean) -> Unit = {},
 ) {
     if (count <= 0) return
     val colors = LocalLemon.current
@@ -159,26 +166,31 @@ fun PageNavBar(
                     "Rotate selection left",
                     onClick = { onRotate(-ROTATE_STEP) },
                     onRepeat = { onRotateHeld(-ROTATE_STEP) },
+                    onHoldChange = onHoldChange,
                 )
                 Spacer(Modifier.width(8.dp))
                 NudgeButton(Icons.AutoMirrored.Filled.ArrowBack, "Move selection left",
                     onClick = { onNudge(-1f, 0f) },
                     onRepeat = { onNudgeHeld(-1f, 0f) },
+                    onHoldChange = onHoldChange,
                 )
                 Spacer(Modifier.width(8.dp))
                 NudgeButton(Icons.Filled.ArrowUpward, "Move selection up",
                     onClick = { onNudge(0f, -1f) },
                     onRepeat = { onNudgeHeld(0f, -1f) },
+                    onHoldChange = onHoldChange,
                 )
                 Spacer(Modifier.width(8.dp))
                 NudgeButton(Icons.Filled.ArrowDownward, "Move selection down",
                     onClick = { onNudge(0f, 1f) },
                     onRepeat = { onNudgeHeld(0f, 1f) },
+                    onHoldChange = onHoldChange,
                 )
                 Spacer(Modifier.width(8.dp))
                 NudgeButton(Icons.AutoMirrored.Filled.ArrowForward, "Move selection right",
                     onClick = { onNudge(1f, 0f) },
                     onRepeat = { onNudgeHeld(1f, 0f) },
+                    onHoldChange = onHoldChange,
                 )
                 Spacer(Modifier.width(8.dp))
                 NudgeButton(
@@ -186,6 +198,7 @@ fun PageNavBar(
                     "Rotate selection right",
                     onClick = { onRotate(ROTATE_STEP) },
                     onRepeat = { onRotateHeld(ROTATE_STEP) },
+                    onHoldChange = onHoldChange,
                 )
             } else {
                 HoldPageButton(
@@ -194,6 +207,7 @@ fun PageNavBar(
                     enabled = index > 0,
                     progress = holdProgress,
                     onProgress = { holdProgress = it },
+                    onHoldChange = onHoldChange,
                 ) { onSelect(0) }
                 PageButton(
                     icon = Icons.Filled.ChevronLeft,
@@ -230,6 +244,7 @@ fun PageNavBar(
                     enabled = index < last,
                     progress = holdProgress,
                     onProgress = { holdProgress = it },
+                    onHoldChange = onHoldChange,
                 ) { onSelect(last) }
             }
         }
@@ -316,9 +331,11 @@ private fun HoldPageButton(
     enabled: Boolean,
     progress: Float,
     onProgress: (Float) -> Unit,
+    onHoldChange: (Boolean) -> Unit = {},
     onClick: () -> Unit,
 ) {
     val colors = LocalLemon.current
+    val newestHold by rememberUpdatedState(onHoldChange)
     Box(
         Modifier
             .width(30.dp)
@@ -330,27 +347,34 @@ private fun HoldPageButton(
                 detectTapGestures(
                     onPress = {
                         coroutineScope {
-                            val started = System.currentTimeMillis()
-                            val ticker = launch {
-                                while (true) {
-                                    val fraction = (System.currentTimeMillis() - started) / HOLD_MS.toFloat()
-                                    onProgress(fraction.coerceIn(0f, 1f))
-                                    if (fraction >= 1f) {
-                                        onProgress(0f)
-                                        onClick()
-                                        break
-                                    }
-                                    delay(16)
-                                }
-                            }
+                            // The try starts at once, so a cancel cannot leave the
+                            // host thinking a hold is still down (1.236).
+                            newestHold(true)
                             try {
-                                tryAwaitRelease()
+                                val started = System.currentTimeMillis()
+                                val ticker = launch {
+                                    while (true) {
+                                        val fraction = (System.currentTimeMillis() - started) / HOLD_MS.toFloat()
+                                        onProgress(fraction.coerceIn(0f, 1f))
+                                        if (fraction >= 1f) {
+                                            onProgress(0f)
+                                            onClick()
+                                            break
+                                        }
+                                        delay(16)
+                                    }
+                                }
+                                try {
+                                    tryAwaitRelease()
+                                } finally {
+                                    // A page change can disable this button mid-hold
+                                    // and cancel the gesture; the ring must not stay
+                                    // half filled on the new page.
+                                    ticker.cancel()
+                                    onProgress(0f)
+                                }
                             } finally {
-                                // A page change can disable this button mid-hold
-                                // and cancel the gesture; the ring must not stay
-                                // half filled on the new page.
-                                ticker.cancel()
-                                onProgress(0f)
+                                newestHold(false)
                             }
                         }
                     },
@@ -448,6 +472,7 @@ private fun NudgeButton(
     description: String,
     onClick: () -> Unit,
     onRepeat: (() -> Unit)? = null,
+    onHoldChange: (Boolean) -> Unit = {},
 ) {
     val colors = LocalLemon.current
     val tap = onClick
@@ -457,6 +482,7 @@ private fun NudgeButton(
     // keying on them.
     val newestTap by rememberUpdatedState(tap)
     val newestRepeat by rememberUpdatedState(onRepeat)
+    val newestHold by rememberUpdatedState(onHoldChange)
     val gesture = if (onRepeat == null) {
         Modifier
             .clickable { newestTap() }
@@ -475,20 +501,30 @@ private fun NudgeButton(
                 detectTapGestures(
                     onPress = {
                         coroutineScope {
-                            // The first step is the press itself, then one every
-                            // NUDGE_REPEAT_MS until the release: predictable from
-                            // the first touch, with no hold threshold (1.201).
-                            newestTap()
-                            val repeat = launch {
-                                while (true) {
-                                    delay(NUDGE_REPEAT_MS)
-                                    newestRepeat?.invoke()
-                                }
-                            }
+                            // A held arrow turns the drawer's swipe off for the
+                            // duration: a thumb drifting sideways used to open
+                            // the pages drawer (1.236). The try starts at once,
+                            // so a cancel cannot leave the swipe off.
+                            newestHold(true)
                             try {
-                                tryAwaitRelease()
+                                // The first step is the press itself, then one
+                                // every NUDGE_REPEAT_MS until the release:
+                                // predictable from the first touch, with no hold
+                                // threshold (1.201).
+                                newestTap()
+                                val repeat = launch {
+                                    while (true) {
+                                        delay(NUDGE_REPEAT_MS)
+                                        newestRepeat?.invoke()
+                                    }
+                                }
+                                try {
+                                    tryAwaitRelease()
+                                } finally {
+                                    repeat.cancel()
+                                }
                             } finally {
-                                repeat.cancel()
+                                newestHold(false)
                             }
                         }
                     },
