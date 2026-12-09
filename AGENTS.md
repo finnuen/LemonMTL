@@ -2901,6 +2901,18 @@ These were reviewed and are intended. Do not "fix" them unless the user asks:
   stored as rectangles; the overlay file is never rewritten.
 - **Arrow and rotate repeat are press-time**, one undo per press.
 
+### Accepted for now (reviewed 1.225)
+
+Real debts, kept on purpose and not scheduled. Their detail is in *Known
+debts*; fix one only when its area is next touched:
+
+- The project-wide minimum-size action runs on the main thread, so a
+  chapter-sized project can block the UI for seconds.
+- `last_page_<projectId>` preferences accumulate: a few bytes each, never
+  cleared when a project is deleted or archived.
+- `MainActivity.onStop` can block the main thread for up to ~4 s (two 2 s
+  joins and a synchronous write); it loses nothing.
+
 ## Known debts
 
 - **`minSize` from 1.82-1.92 cannot be told apart from today's exact size.**
