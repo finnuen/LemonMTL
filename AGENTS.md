@@ -1265,6 +1265,15 @@ the current one and its folder (`data/LogFiles.kt`).
   it directly. Keep every callback monotonic or the bar jumps backwards;
   `recognizePage` guards its own shares because a failed batch restarts the
   chunk one crop at a time.
+  **Progress names a page, not a file** (1.223). `Pipeline.run`'s local
+  `pageName` is the one rule: a run that covers one page names its place in the
+  project (`Detecting page 4`), and a run that covers more names its place in
+  the run and how many pages it will process (`Detecting page 1 of 3`). It feeds
+  every per-page message - Detecting, Masking, Inpainting, Reading, Translating -
+  through the `name` argument of `detect`/`mask`/`recognize` and its own
+  computation in `translatePages`; `PipelineLog` keeps the file name, because a
+  log is read to find a file. Do not reintroduce `${page.label}` in a progress
+  message: `00142` tells someone watching the notification nothing.
   **The strip smooths between updates.** `displayedProgress` in
   `ui/editor/ActivityCenter.kt` creeps ahead of the last real value by a random
   0.15-0.5 % every 110-260 ms, capped 8 points ahead and at 97 %, and catches up

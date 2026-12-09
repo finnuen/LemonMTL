@@ -502,6 +502,11 @@ and later removed is simply not here. The commit history has the detail.
 
 - **Runs are sessions** - pause, resume and queue; one runs at a time and the
   others wait.
+- **The notification names the page, not the file** - the progress line reads
+  `Detecting page 4` for a one-page run, and `Detecting page 1 of 3` when the
+  run covers more (a selected range or the whole chapter), counting the pages
+  that will be processed. The same applies to masking, inpainting, reading and
+  translating; the file name stays in the log.
 - **The project keeps its stage ticks, scope, ticked pages, languages and
   guidance** - what a chapter owns is the stages it ticked, its scope, the pages
   ticked in its drawer, its source and target language and its guidance, all

@@ -94,6 +94,8 @@ or a merged pair can still leave some space. A project can also be marked
   too, saved with it; a new chapter starts on *Current page* with nothing
   ticked. Pause keeps the place; Stop does not. A run keeps going in the
   background, and a swiped task leaves it running in the foreground service.
+  Its progress names the page by number: `page 4` for a one-page run, `page 1
+  of 3` when it covers more.
   **Skip failed pages** is on by default: a failed page is marked in red in the
   pages drawer and the run moves on; if any page was skipped, the run ends
   *Paused* so Resume retries them. Settings → Pipeline has the switch.

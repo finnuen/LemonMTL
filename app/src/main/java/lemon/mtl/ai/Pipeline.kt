@@ -15,6 +15,7 @@ import lemon.mtl.model.Box
 import lemon.mtl.model.EffectiveRun
 import lemon.mtl.model.Page
 import lemon.mtl.model.PageStatus
+import lemon.mtl.domain.pageProgressName
 import lemon.mtl.domain.pluralize
 import lemon.mtl.model.Project
 import lemon.mtl.model.Region
@@ -379,6 +380,15 @@ class Pipeline(
         applyThreading()
         var current = project
         val ordered = pages.sortedBy { page -> project.pages.indexOfFirst { it.id == page.id } }
+        /**
+         * A page as the run's progress messages name it (1.223): `page 4` - its
+         * place in the project - when the run covers one page, and `page 1 of 3`
+         * - its place in the run and how many pages it will process - when it
+         * covers more. The file name is not shown: a chapter's `00142` means
+         * nothing to someone watching the notification.
+         */
+        fun pageName(page: Page): String =
+            pageProgressName(project, page, ordered.indexOfFirst { it.id == page.id } + 1, ordered.size)
         // One order for the whole app: detection, masking, inpainting, OCR,
         // translation. Each selected stage owns a share of the bar sized by how
         // long it usually takes, so the bar climbs once and never goes
@@ -441,23 +451,29 @@ class Pipeline(
             } else {
                 // Always a fresh overlay: compositing onto the old one kept
                 // the previous (possibly wrong) fills and made a re-run a no-op.
-                report(index, Stage.INPAINTING, "Inpainting ${working.label}", 0f)
+                report(index, Stage.INPAINTING, "Inpainting ${pageName(working)}", 0f)
                 inpaintPage(project.id, working, maskDilation) { fraction ->
-                    report(index, Stage.INPAINTING, "Inpainting ${working.label}", fraction)
+                    report(index, Stage.INPAINTING, "Inpainting ${pageName(working)}", fraction)
                 }
             }
 
         suspend fun detectOn(index: Int, page: Page) {
             var working = current.pages.firstOrNull { it.id == page.id } ?: return
             if (Stage.DETECTION !in stagesForPage(working) || isCancelled()) return
-            report(index, Stage.DETECTION, "Detecting ${working.label}", 0f)
+            report(index, Stage.DETECTION, "Detecting ${pageName(working)}", 0f)
             // Detect first, then commit. The previous boxes, cleanup and
             // mask stay until the new analysis exists, so a failed
             // detection cannot leave the page empty on disk.
             val before = working
-            working = detect(project.id, working, isCancelled) { fraction, message ->
-                report(index, Stage.DETECTION, message, fraction)
-            }
+            working = detect(
+                project.id,
+                working,
+                isCancelled,
+                onProgress = { fraction, message ->
+                    report(index, Stage.DETECTION, message, fraction)
+                },
+                name = pageName(working),
+            )
             if (isCancelled()) return
             current = replace(current, working)
             onPageUpdated(working, Stage.DETECTION, before)
@@ -466,16 +482,22 @@ class Pipeline(
         suspend fun maskOn(index: Int, page: Page) {
             var working = current.pages.firstOrNull { it.id == page.id } ?: return
             if (Stage.MASKING !in stagesForPage(working) || isCancelled()) return
-            report(index, Stage.MASKING, "Masking ${working.label}", 0f)
+            report(index, Stage.MASKING, "Masking ${pageName(working)}", 0f)
             val before = working
             working = if (textIds != null) {
                 maskBoxes(project.id, working, textIds, isCancelled) { fraction, message ->
                     report(index, Stage.MASKING, message, fraction)
                 }
             } else {
-                mask(project.id, working, isCancelled) { fraction, message ->
-                    report(index, Stage.MASKING, message, fraction)
-                }
+                mask(
+                    project.id,
+                    working,
+                    isCancelled,
+                    onProgress = { fraction, message ->
+                        report(index, Stage.MASKING, message, fraction)
+                    },
+                    name = pageName(working),
+                )
             }
             if (isCancelled()) return
             current = replace(current, working)
@@ -493,9 +515,15 @@ class Pipeline(
             // translation only when it has the new source, so a failed read
             // leaves the previous text in place instead of erasing it on disk.
             val before = working
-            working = recognize(project.id, working, textIds) { fraction, message ->
-                report(index, Stage.OCR, message, fraction)
-            }
+            working = recognize(
+                project.id,
+                working,
+                textIds,
+                onProgress = { fraction, message ->
+                    report(index, Stage.OCR, message, fraction)
+                },
+                name = pageName(working),
+            )
             if (isCancelled()) return
             current = replace(current, working)
             onPageUpdated(working, Stage.OCR, before)
@@ -529,7 +557,7 @@ class Pipeline(
                 }
             if (targets.isEmpty()) return
             val label = if (targets.size == 1) {
-                "Translating ${targets.first().label}"
+                "Translating ${pageProgressName(project, targets.first(), 1, targets.size)}"
             } else {
                 "Translating ${targets.size} pages"
             }
@@ -610,6 +638,8 @@ class Pipeline(
         page: Page,
         isCancelled: () -> Boolean = { false },
         onProgress: (Float, String) -> Unit = { _, _ -> },
+        /** What the progress messages call the page: `page 4` or `page 1 of 3`. */
+        name: String = page.label,
     ): Page {
         if (isCancelled()) throw kotlinx.coroutines.CancellationException("Detection stopped")
         val source = projects.pageBitmap(projectId, page) ?: return page
@@ -626,7 +656,7 @@ class Pipeline(
                 DetectPhase.PASSES ->
                     onProgress(
                         0.1f + 0.9f * done / over,
-                        "Detecting ${page.label} ($done/$total)",
+                        "Detecting $name ($done/$total)",
                     )
             }
         })
@@ -638,10 +668,10 @@ class Pipeline(
         // text detector just found, so it falls back to the detector's own
         // bubbles and lets detection finish.
         if (settings.autoFitToBubble) {
-            onProgress(1f, "Detecting bubbles")
+            onProgress(1f, "Detecting bubbles on $name")
             val bubbles = try {
                 bubbleDetector()?.detect(source, isCancelled) { done, total ->
-                    onProgress(1f, "Detecting bubbles ($done/$total)")
+                    onProgress(1f, "Detecting bubbles on $name ($done/$total)")
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -714,6 +744,8 @@ class Pipeline(
         page: Page,
         isCancelled: () -> Boolean = { false },
         onProgress: (Float, String) -> Unit = { _, _ -> },
+        /** What the progress messages call the page: `page 4` or `page 1 of 3`. */
+        name: String = page.label,
     ): Page {
         if (isCancelled()) throw kotlinx.coroutines.CancellationException("Masking stopped")
         val source = projects.pageBitmap(projectId, page) ?: return page
@@ -723,7 +755,7 @@ class Pipeline(
             val segmented = model.mask(source, page.text, isCancelled) { done, total ->
                 onProgress(
                     done / total.coerceAtLeast(1).toFloat(),
-                    "Masking ${page.label} ($done/$total)",
+                    "Masking $name ($done/$total)",
                 )
             } ?: return page
             val combined = maskFromSegmentation(source, page.text, segmented)
@@ -853,12 +885,14 @@ class Pipeline(
         page: Page,
         ids: Set<String>? = null,
         onProgress: (Float, String) -> Unit,
+        /** What the progress messages call the page: `page 4` or `page 1 of 3`. */
+        name: String = page.label,
     ): Page {
         val source = projects.pageBitmap(projectId, page) ?: return page
         // The same filter the OCR stage counts with: a hidden box is not read,
         // so its source and translation are left alone.
         val targets = page.text.filter { it.visible && (ids == null || it.id in ids) }
-        onProgress(0f, "Reading ${page.label} (${targets.size} boxes)")
+        onProgress(0f, "Reading $name (${targets.size} boxes)")
         val texts = HashMap<String, String>(targets.size)
         val straight = targets.filter { abs(it.angle) < 0.5f }
         val angled = targets.filter { abs(it.angle) >= 0.5f }
@@ -869,7 +903,7 @@ class Pipeline(
         var base = 0
         fun report(fraction: Float, groupSize: Int) {
             val overall = (base + fraction.coerceIn(0f, 1f) * groupSize) / total
-            onProgress(overall.coerceIn(0f, 1f), "Reading ${page.label} (${targets.size} boxes)")
+            onProgress(overall.coerceIn(0f, 1f), "Reading $name (${targets.size} boxes)")
         }
         try {
             if (straight.isNotEmpty()) {
@@ -926,7 +960,7 @@ class Pipeline(
             // leaves the rest of the page alone.
             updated[layer.id] = layer.copy(source = text, translation = "", direction = direction)
         }
-        onProgress(1f, "Read ${page.label} (${targets.size} boxes)")
+        onProgress(1f, "Read $name (${targets.size} boxes)")
         val result = page.copy(
             text = page.text.map { updated[it.id] ?: it },
             status = PageStatus.READ,
@@ -1076,9 +1110,12 @@ class Pipeline(
         val failures = ArrayList<TranslationFailure>()
         for ((index, batch) in batches.withIndex()) {
             val (page, chunk) = batch
+            // The strip names the page by its place, not its file name (1.223):
+            // one page in the run keeps its project number, several read `n of m`.
+            val name = pageProgressName(project, page, index + 1, batches.size)
             val share = 0.05f + 0.75f * index / batches.size
             onProgress("Sending to $providerName (${index + 1}/${batches.size})", share)
-            onProgress("Translating ${page.label} (${index + 1}/${batches.size})", share + 0.01f)
+            onProgress("Translating $name", share + 0.01f)
             val pageImage = if (withImage) projects.pageBitmap(projectId, page) else null
             // A page dying to a dropped connection must cost that page, not the
             // chapter: the 1.72 log ends with 'Software caused connection abort'
@@ -1138,7 +1175,7 @@ class Pipeline(
                     val message = "Translation failed on ${page.label} ($reason)"
                     PipelineLog.line("translate: $message")
                     onProgress(
-                        "Translation failed on ${page.label} (${index + 1}/${batches.size})",
+                        "Translation failed on $name",
                         0.05f + 0.75f * (index + 1) / batches.size,
                     )
                     failures += TranslationFailure(page, message)
@@ -1159,7 +1196,7 @@ class Pipeline(
                         "returned ${translations.size} segment(s) for ${chunk.size}."
                     PipelineLog.line("translate: $message")
                     onProgress(
-                        "Translation failed on ${page.label} (${index + 1}/${batches.size})",
+                        "Translation failed on $name",
                         0.05f + 0.75f * (index + 1) / batches.size,
                     )
                     failures += TranslationFailure(page, message)
