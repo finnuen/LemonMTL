@@ -492,6 +492,10 @@ fun InferenceSheet(
             } else {
                 vm::newInstructionProfile
             },
+            pendingImports = settings.instructionImportPending,
+            importsDismissed = settings.instructionImportDismissed,
+            onRetryImports = vm::retryInstructionImports,
+            onDismissImports = vm::dismissInstructionImports,
             trash = settings.instructionTrash,
             onRefreshTrash = vm::refreshInstructionTrash,
             onRestoreTrash = vm::restoreInstructionProfile,

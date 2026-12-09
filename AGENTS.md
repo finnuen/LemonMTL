@@ -689,6 +689,14 @@ the current one and its folder (`data/LogFiles.kt`).
   public folder has no profile: copying the stale private files on every load
   resurrected a profile the user had renamed or deleted (1.227). Do not
   make the preference the only copy again.
+  **A failed copy is reported, not lost** (1.230): the pass writes
+  `.instructions-migrating` first and `.instructions-migrated` only when every
+  private file is in public; each file is copied to `<name>.txt.part` and
+  renamed into place, retried twice. `migrateInstructions` returns the names it
+  could not copy, `SettingsState.instructionImportPending` carries them, and
+  the profiles window shows one line with *Retry* and *Dismiss* (session only).
+  The next launch tries once more; there is no permanent skip. `InstructionCopy`
+  holds the copy, `domain/InstructionMigration` the state.
 - **A returned CSV is also an instructions file.** `TranslationCsv.instructionsOf`
   reads only quoted single-cell `#` rows above the header; it skips the
   generated `Lemon MTL translation sheet: …` prompt, and a table row (five

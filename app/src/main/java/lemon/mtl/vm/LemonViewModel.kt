@@ -283,12 +283,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // single Instructions.txt is moved into the folder on the first launch.
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) { loadInstructions() }
-            _settings.value = _settings.value.copy(
-                instructionProfile = loaded.active,
-                instructions = loaded.text,
-                instructionProfiles = loaded.profiles,
-            )
-            settings.instructions = loaded.text
+            applyInstructions(loaded)
         }
     }
 
@@ -306,7 +301,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * back to the first profile when the saved one was deleted.
      */
     private fun loadInstructions(): Instructions {
-        projects.migrateInstructions()
+        val pending = projects.migrateInstructions()
         var profiles = projects.instructionProfiles()
         if (profiles.isEmpty()) {
             projects.writeInstructions(ProjectRepository.DEFAULT_INSTRUCTION_PROFILE, settings.instructions)
@@ -322,7 +317,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 profileTexts[profile] = projects.readInstructions(profile) ?: ""
             }
         }
-        return Instructions(active, projects.readInstructions(active) ?: "", profiles)
+        return Instructions(active, projects.readInstructions(active) ?: "", profiles, pending)
     }
 
     private fun readSettings(): SettingsState {
@@ -1578,22 +1573,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun refreshInstructionProfiles() {
         viewModelScope.launch {
-            val profiles = withContext(Dispatchers.IO) {
-                projects.migrateInstructions()
-                projects.instructionProfiles().also { names ->
+            val (profiles, pending) = withContext(Dispatchers.IO) {
+                val pending = projects.migrateInstructions()
+                val names = projects.instructionProfiles().also { profiles ->
                     // The texts come along: a project can point at a profile of
                     // its own, and a file edited on the phone is picked up here
                     // (1.189).
                     synchronized(profileTexts) {
                         profileTexts.clear()
-                        for (name in names) profileTexts[name] = projects.readInstructions(name) ?: ""
+                        for (name in profiles) profileTexts[name] = projects.readInstructions(name) ?: ""
                     }
                 }
+                names to pending
             }
-            if (profiles.isEmpty()) return@launch
-            if (profiles != _settings.value.instructionProfiles) {
-                _settings.value = _settings.value.copy(instructionProfiles = profiles)
-            }
+            val previousPending = _settings.value.instructionImportPending
+            _settings.value = _settings.value.copy(
+                instructionProfiles = if (profiles.isEmpty()) {
+                    _settings.value.instructionProfiles
+                } else {
+                    profiles
+                },
+                instructionImportPending = pending,
+                // A different set of failures is a new notice (1.230).
+                instructionImportDismissed = _settings.value.instructionImportDismissed &&
+                    pending == previousPending,
+            )
         }
     }
 
@@ -1659,13 +1663,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** The active profile, its text and the names on disk. */
-    private data class Instructions(val active: String, val text: String, val profiles: List<String>)
+    private data class Instructions(
+        val active: String,
+        val text: String,
+        val profiles: List<String>,
+        /** Guidance files the first-grant copy could not move (1.230). */
+        val pending: List<String> = emptyList(),
+    )
 
     private fun applyInstructions(loaded: Instructions) {
+        val previousPending = _settings.value.instructionImportPending
         _settings.value = _settings.value.copy(
             instructionProfile = loaded.active,
             instructions = loaded.text,
             instructionProfiles = loaded.profiles,
+            instructionImportPending = loaded.pending,
+            // A different set of failures is a new notice, even after a
+            // dismiss (1.230).
+            instructionImportDismissed = _settings.value.instructionImportDismissed &&
+                loaded.pending == previousPending,
         )
         settings.instructions = loaded.text
         // The open project is left alone (1.187): a profile switch is a Settings
@@ -1859,6 +1875,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshInstructionTrash()
         }
+    }
+
+    /**
+     * Retries the first-grant guidance copy (1.230). The profiles window's line
+     * is the notice; a failure leaves the pending list and a banner.
+     */
+    fun retryInstructionImports() {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                projects.migrateInstructions(force = true)
+                loadInstructions()
+            }
+            applyInstructions(loaded)
+            if (loaded.pending.isNotEmpty()) {
+                _state.value = _state.value.copy(
+                    error = "Could not copy ${loaded.pending.size} guidance file(s). " +
+                        "Check free space and try again.",
+                )
+            }
+        }
+    }
+
+    /** Hides the pending-import line for this session (1.230). */
+    fun dismissInstructionImports() {
+        _settings.value = _settings.value.copy(instructionImportDismissed = true)
     }
 
     fun selectPage(pageId: String) {

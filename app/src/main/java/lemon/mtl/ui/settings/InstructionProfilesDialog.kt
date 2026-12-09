@@ -71,6 +71,11 @@ internal fun InstructionProfilesDialog(
     onRestoreTrash: (ProjectRepository.TrashedInstruction) -> Unit = {},
     onForgetTrash: (ProjectRepository.TrashedInstruction) -> Unit = {},
     onEmptyTrash: () -> Unit = {},
+    /** Guidance files the first-grant copy could not move (1.230). */
+    pendingImports: List<String> = emptyList(),
+    importsDismissed: Boolean = false,
+    onRetryImports: () -> Unit = {},
+    onDismissImports: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -107,6 +112,26 @@ internal fun InstructionProfilesDialog(
                     color = colors.mutedForeground,
                 )
                 Spacer(Modifier.height(10.dp))
+                if (pendingImports.isNotEmpty() && !importsDismissed) {
+                    // A guidance file the first-grant copy could not move out of
+                    // private storage: named, retried, never silently dropped.
+                    Text(
+                        "Could not copy ${pluralize(pendingImports.size, "guidance file")}: " +
+                            pendingImports.joinToString(", "),
+                        style = LemonType.small,
+                        color = colors.destructive,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onRetryImports) {
+                            Text("Retry", color = colors.primary)
+                        }
+                        TextButton(onClick = onDismissImports) {
+                            Text("Dismiss", color = colors.mutedForeground)
+                        }
+                    }
+                }
                 if (profiles.isEmpty()) {
                     Text(
                         "Reading profiles…",

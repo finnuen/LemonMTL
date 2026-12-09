@@ -626,6 +626,11 @@ and later removed is simply not here. The commit history has the detail.
   phone storage was granted are copied out once, not on every load; before,
   renaming a profile (or deleting one) brought the old private copy back as a
   second profile with the old name.
+- **A guidance file that could not be copied is reported, not lost** - the
+  first-grant copy writes each file to a `.part` name and renames it, retries
+  twice, and leaves the migration unfinished if a file still fails; the
+  profiles window lists the missing files with *Retry*, and the next launch
+  tries once more. Before, the failure was silent and the file never appeared.
 - **A rename to a taken name gets a number** - renaming a profile to a name
   another profile holds appends ` (2)`, ` (3)` …, like a project rename,
   instead of refusing the rename. A full-length (60-character) name keeps its

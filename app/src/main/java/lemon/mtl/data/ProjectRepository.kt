@@ -10,7 +10,9 @@ import android.util.LruCache
 import kotlinx.serialization.json.Json
 import lemon.mtl.model.Page
 import lemon.mtl.ai.PipelineLog
+import lemon.mtl.domain.InstructionMigrationAction
 import lemon.mtl.domain.StageMerge
+import lemon.mtl.domain.instructionMigrationAction
 import lemon.mtl.domain.uniqueName
 import lemon.mtl.model.Project
 import lemon.mtl.model.RunChoices
@@ -63,6 +65,10 @@ class ProjectRepository(private val context: Context) {
 
     @Volatile
     private var migrated = false
+
+    /** One guidance copy attempt per process unless the window's Retry asks again (1.230). */
+    @Volatile
+    private var migrationAttempted = false
 
     @Volatile
     private var straysMoved = false
@@ -121,46 +127,95 @@ class ProjectRepository(private val context: Context) {
      * the user had renamed or deleted. It is called at launch and on resume,
      * and is a no-op after the marker.
      */
-    fun migrateInstructions() {
+    /**
+     * Brings earlier guidance into the profile folder: the one file an earlier
+     * build kept at `Lemon MTL/Instructions.txt` becomes `Default.txt` (a
+     * rename, not a copy), and profiles created in the private folder before
+     * file access was granted are copied out. The copy runs once, when the
+     * public folder has no profile, and leaves `.instructions-migrated` in the
+     * storage root (1.227): running it on every launch resurrected a profile
+     * the user had renamed or deleted.
+     *
+     * A pass that fails leaves `.instructions-migrating` and returns the names
+     * it could not copy (1.230). The profiles window reports them with Retry;
+     * the next launch tries once more. Returns the pending names, empty when
+     * there is nothing to do.
+     */
+    fun migrateInstructions(force: Boolean = false): List<String> {
+        if (!hasPublicAccess()) return emptyList()
         val root = storageRoot()
-        val public = hasPublicAccess()
-        val marker = File(root, INSTRUCTIONS_MIGRATED)
-        // The private profiles are the pre-grant copies. Copying them again on
-        // a later launch resurrected a profile the user had renamed or deleted
-        // (1.227), so the migration runs once and leaves a marker.
-        if (public && marker.exists()) return
-        // Only an empty folder needs the old files. A folder that already has
-        // a profile has been migrated, and copying again would undo a rename or
-        // a delete.
-        if (instructionProfiles().isEmpty()) {
-            val legacy = legacyInstructionsFile()
-            if (legacy.isFile) {
-                val target = instructionFile(DEFAULT_INSTRUCTION_PROFILE)
-                if (!target.exists()) {
-                    if (runCatching { legacy.renameTo(target) }.getOrDefault(false)) {
-                        PipelineLog.line("storage: moved Instructions.txt into Instructions/")
-                    } else {
-                        // A rename can fail across a mount; the text still has to survive.
-                        runCatching {
-                            target.writeText(legacy.readText().removePrefix("\uFEFF"), Charsets.UTF_8)
-                        }
-                    }
-                }
+        val done = File(root, INSTRUCTIONS_MIGRATED)
+        val migrating = File(root, INSTRUCTIONS_MIGRATING)
+        when (
+            instructionMigrationAction(
+                done = done.exists(),
+                migrating = migrating.exists(),
+                publicProfiles = instructionProfiles().size,
+            )
+        ) {
+            InstructionMigrationAction.NONE -> return emptyList()
+            InstructionMigrationAction.MARK_DONE -> {
+                // An install that has been using the public folder; the private
+                // copies are stale and must not be resurrected.
+                runCatching { done.writeText("") }
+                return emptyList()
             }
-            // Profiles made before the grant live in the private folder; copy
-            // them out now that they can sit beside the projects. Never
-            // overwrite one already in public storage.
-            if (public) {
-                val privateDir = File(context.filesDir, INSTRUCTIONS_DIR)
-                val publicDir = instructionsDir()
-                privateDir.listFiles()?.forEach { file ->
-                    if (!file.isFile) return@forEach
-                    val target = File(publicDir, file.name)
-                    if (!target.exists()) runCatching { file.copyTo(target, overwrite = false) }
+            InstructionMigrationAction.COPY -> Unit
+        }
+        // One copy attempt per process unless the window's Retry asks again.
+        if (!force && migrationAttempted) return pendingInstructionImports()
+        migrationAttempted = true
+        runCatching { migrating.writeText("") }
+        val pending = ArrayList<String>()
+        val legacy = legacyInstructionsFile()
+        if (legacy.isFile) {
+            val target = instructionFile(DEFAULT_INSTRUCTION_PROFILE)
+            if (!target.exists()) {
+                val moved = runCatching {
+                    legacy.renameTo(target) || run {
+                        // A rename can fail across a mount; the text still has
+                        // to survive.
+                        target.writeText(legacy.readText().removePrefix("\uFEFF"), Charsets.UTF_8)
+                        target.exists()
+                    }
+                }.getOrDefault(false)
+                if (moved) {
+                    PipelineLog.line("storage: moved Instructions.txt into Instructions/")
+                } else {
+                    pending += legacy.name
                 }
             }
         }
-        if (public) runCatching { marker.writeText("") }
+        pending += InstructionCopy.copyMissing(
+            File(context.filesDir, INSTRUCTIONS_DIR),
+            instructionsDir(),
+        )
+        val result = pending.distinct().sortedBy { it.lowercase() }
+        if (result.isEmpty()) {
+            runCatching { migrating.delete() }
+            runCatching { done.writeText("") }
+        }
+        return result
+    }
+
+    /**
+     * The private profiles the public folder still lacks, plus the old single
+     * guidance file when it could not be moved (1.230). Used after the one
+     * attempt per process; the window's Retry forces another pass.
+     */
+    fun pendingInstructionImports(): List<String> {
+        if (!hasPublicAccess()) return emptyList()
+        val pending = ArrayList<String>()
+        val publicDir = instructionsDir()
+        File(context.filesDir, INSTRUCTIONS_DIR).listFiles()
+            ?.filter { it.isFile && it.extension.equals("txt", ignoreCase = true) }
+            ?.filter { !File(publicDir, it.name).exists() }
+            ?.mapTo(pending) { it.name }
+        val legacy = legacyInstructionsFile()
+        if (legacy.isFile && !instructionFile(DEFAULT_INSTRUCTION_PROFILE).exists()) {
+            pending += legacy.name
+        }
+        return pending.distinct().sortedBy { it.lowercase() }
     }
 
     /** The profiles on disk, by file name, sorted for a stable list. */
@@ -1276,6 +1331,9 @@ class ProjectRepository(private val context: Context) {
 
         /** Marks the one-time copy of the pre-grant profiles (1.227). */
         private const val INSTRUCTIONS_MIGRATED = ".instructions-migrated"
+
+        /** A guidance copy pass that did not finish; retried (1.230). */
+        private const val INSTRUCTIONS_MIGRATING = ".instructions-migrating"
 
         /** The longest profile name, file extension aside (1.229). */
         private const val MAX_PROFILE_NAME = 60

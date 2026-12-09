@@ -132,6 +132,10 @@ data class SettingsState(
     val instructionProfile: String = "Default",
     /** Profiles on disk, by name; the modal lists these. */
     val instructionProfiles: List<String> = emptyList(),
+    /** Guidance files the first-grant copy could not move (1.230). */
+    val instructionImportPending: List<String> = emptyList(),
+    /** The pending-import line was dismissed for this session (1.230). */
+    val instructionImportDismissed: Boolean = false,
     /** Deleted profiles in `Trash/Instructions`, for the profiles window (1.222). */
     val instructionTrash: List<ProjectRepository.TrashedInstruction> = emptyList(),
     val geminiKey: String = "",
