@@ -47,6 +47,7 @@ data class UiState(
     val readOnlyPrompt: Boolean = false,
     val project: Project? = null,
     val activePageId: String? = null,
+    /** Pages ticked in the drawer; saved with the project (1.221). */
     val selectedPages: Set<String> = emptySet(),
     val selectedTexts: Set<String> = emptySet(),
     /** A font/border number field has the keyboard; keep the box in view. */

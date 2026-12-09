@@ -435,6 +435,9 @@ and later removed is simply not here. The commit history has the detail.
   the page count.
 - **A project reopens on the page it was left on** - closing the app no longer
   sends a chapter back to page 1.
+- **Ticked pages stay with the chapter** - pages ticked in the drawer are saved
+  with the project; leaving and reopening restores them, a deleted page is
+  dropped, and a new chapter starts with nothing ticked.
 - **The page moves act on the ticked pages** - with pages ticked, the page menu
   reads *Move 2 selected pages up*, *Move 2 selected pages down* and *Move…*,
   and moves all of them together; a page already at the edge stays put while
@@ -493,14 +496,15 @@ and later removed is simply not here. The commit history has the detail.
 
 - **Runs are sessions** - pause, resume and queue; one runs at a time and the
   others wait.
-- **The project keeps its stage ticks, scope, languages and guidance** - what a
-  chapter owns is the stages it ticked, its scope, its source and target
-  language and its guidance, all saved on this phone. A chapter that never
-  ticked its own starts with all five, and a new chapter starts on *Current
-  page*. An export leaves the ticks and scope out, so a zip carries only the
-  pair and the guidance. The four stage models and the provider are the app's
-  (1.210): changing one in a chapter's sheet changes it in Settings too.
-  Settings holds the language defaults a new project starts from.
+- **The project keeps its stage ticks, scope, ticked pages, languages and
+  guidance** - what a chapter owns is the stages it ticked, its scope, the pages
+  ticked in its drawer, its source and target language and its guidance, all
+  saved on this phone. A chapter that never ticked its own starts with all five,
+  and a new chapter starts on *Current page* with nothing ticked. An export
+  leaves the ticks, scope and page ticks out, so a zip carries only the pair and
+  the guidance. The four stage models and the provider are the app's (1.210):
+  changing one in a chapter's sheet changes it in Settings too. Settings holds
+  the language defaults a new project starts from.
 - **The source language belongs to the chapter** - the sheet has a *Source
   language* row beside the target; left alone it follows Settings, and the
   `.csv` prompt, the `.khr` tag and `export.txt` name the same pair the run

@@ -769,6 +769,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 !session.stopped && session.plans.any { it.projectId == opened.id }
             }
         } || (BackgroundRuns.keepAlive && opened.id in BackgroundRuns.projectIds())
+        val pageIds = opened.pages.mapTo(HashSet()) { it.id }
         _state.value = _state.value.copy(
             project = opened,
             // Back on the page this project was left on, so a 30-page chapter
@@ -776,11 +777,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // falls back to the first.
             activePageId = opened.pages.firstOrNull { it.id == settings.lastPage(opened.id) }?.id
                 ?: opened.pages.firstOrNull()?.id,
-            // The chapter's own stage ticks and scope; the models are the app's
-            // (1.212/1.218).
+            // The chapter's own stage ticks, scope and ticks; the models are
+            // the app's (1.212/1.218/1.221).
             stages = effectiveRun(opened).stages,
             scope = opened.run.scopeOrDefault(),
-            selectedPages = emptySet(),
+            selectedPages = opened.run.selectedPages.filterTo(HashSet()) { it in pageIds },
             selectedTexts = emptySet(),
             sizeEditing = false,
             error = null,
@@ -1830,10 +1831,29 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         settings.setLastPage(project.id, id)
     }
 
+    /**
+     * Saves the ticked pages with the chapter. The rail ticks are local to the
+     * project, so leaving and reopening restores them (1.221).
+     */
+    private fun updatePageSelection(selected: Set<String>) {
+        val project = _state.value.project
+        if (project == null || isReadOnly(project.id)) {
+            _state.value = _state.value.copy(selectedPages = selected)
+            return
+        }
+        val updated = project.copy(run = project.run.copy(selectedPages = selected.toList()))
+        if (updated == project) {
+            _state.value = _state.value.copy(selectedPages = selected)
+            return
+        }
+        _state.value = _state.value.copy(project = updated, selectedPages = selected)
+        scheduleSave(updated)
+    }
+
     fun togglePageSelection(pageId: String) {
         val selected = _state.value.selectedPages.toMutableSet()
         if (!selected.add(pageId)) selected.remove(pageId)
-        _state.value = _state.value.copy(selectedPages = selected)
+        updatePageSelection(selected)
     }
 
     /**
@@ -1843,20 +1863,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun selectPages(pageIds: Set<String>) {
         if (pageIds.isEmpty()) return
-        _state.value = _state.value.copy(
-            selectedPages = _state.value.selectedPages + pageIds,
-        )
+        updatePageSelection(_state.value.selectedPages + pageIds)
     }
 
     fun clearPageSelection() {
         if (_state.value.selectedPages.isEmpty()) return
-        _state.value = _state.value.copy(selectedPages = emptySet())
+        updatePageSelection(emptySet())
     }
 
     /** Replaces the ticked pages; what a drag-select gesture hands over. */
     fun setPageSelection(pageIds: Set<String>) {
         if (_state.value.selectedPages == pageIds) return
-        _state.value = _state.value.copy(selectedPages = pageIds)
+        updatePageSelection(pageIds)
     }
 
     fun renamePage(pageId: String, label: String) = mutatePage(pageId) { it.copy(label = label) }
@@ -1865,14 +1883,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         mutateProject { project -> project.copy(pages = project.pages.filterNot { it.id == pageId }) }
         // A deleted page must not keep its tick: the rail and the sheet would
         // otherwise count pages that no longer exist.
+        val remaining = _state.value.selectedPages - pageId
         _state.value = _state.value.copy(
-            selectedPages = _state.value.selectedPages - pageId,
+            selectedPages = remaining,
             activePageId = if (_state.value.activePageId == pageId) {
                 _state.value.project?.pages?.firstOrNull()?.id
             } else {
                 _state.value.activePageId
             },
         )
+        updatePageSelection(remaining)
         rememberPage(_state.value.activePageId)
     }
 
@@ -1887,11 +1907,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (gone == 0) return
         mutateProject { current -> current.copy(pages = current.pages.filterNot { it.id in ids }) }
         val active = _state.value.activePageId
+        val remaining = _state.value.selectedPages - ids
         _state.value = _state.value.copy(
-            selectedPages = _state.value.selectedPages - ids,
+            selectedPages = remaining,
             activePageId = if (active in ids) _state.value.project?.pages?.firstOrNull()?.id else active,
             message = "Deleted ${pluralize(gone, "page", "pages")}",
         )
+        updatePageSelection(remaining)
         rememberPage(_state.value.activePageId)
     }
 
@@ -2826,9 +2848,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val pages = _state.value.project?.pages.orEmpty()
         if (pages.isEmpty()) return
         val all = pages.mapTo(HashSet()) { it.id }
-        _state.value = _state.value.copy(
-            selectedPages = if (_state.value.selectedPages.containsAll(all)) emptySet() else all,
-        )
+        val next = if (_state.value.selectedPages.containsAll(all)) emptySet() else all
+        updatePageSelection(next)
     }
 
     // ---- editing ----------------------------------------------------------

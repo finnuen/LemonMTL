@@ -89,10 +89,10 @@ or a merged pair can still leave some space. A project can also be marked
   page, the selected text boxes, selected pages or the whole project. The stage
   ticks are saved with the chapter on this phone; a chapter that never ticked
   its own starts with all five. The stage models and provider are shared by
-  every chapter. The scope is the chapter's too, saved with it; a new chapter
-  starts on *Current page*. Pause keeps the place; Stop does not. A run keeps
-  going in the background, and a swiped task leaves it running in the foreground
-  service.
+  every chapter. The scope and the pages ticked in the drawer are the chapter's
+  too, saved with it; a new chapter starts on *Current page* with nothing
+  ticked. Pause keeps the place; Stop does not. A run keeps going in the
+  background, and a swiped task leaves it running in the foreground service.
   **Skip failed pages** is on by default: a failed page is marked in red in the
   pages drawer and the run moves on; if any page was skipped, the run ends
   *Paused* so Resume retries them. Settings → Pipeline has the switch.

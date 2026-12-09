@@ -4,14 +4,15 @@ import kotlinx.serialization.Serializable
 
 /**
  * What one project keeps of its own run setup: its stage ticks, its run scope,
- * its language pair and its translation guidance.
+ * its ticked pages, its language pair and its translation guidance.
  *
- * The stage ticks and the scope are **local only**: they are saved with the
- * project on this phone but never written into a project archive, so an export
- * carries only the pair and the guidance. A chapter that never touched the
- * ticks starts with every stage, and a new chapter starts on *Current page*.
- * The stage models are the app's, held in Settings (1.210), and the provider is
- * app-wide too; none of them is part of an export.
+ * The stage ticks, the scope and the ticked pages are **local only**: they are
+ * saved with the project on this phone but never written into a project
+ * archive, so an export carries only the pair and the guidance. A chapter that
+ * never touched the ticks starts with every stage, and a new chapter starts on
+ * *Current page* with nothing ticked. The stage models are the app's, held in
+ * Settings (1.210), and the provider is app-wide too; none of them is part of
+ * an export.
  */
 @Serializable
 data class RunChoices(
@@ -21,6 +22,8 @@ data class RunChoices(
     val stagesChosen: Boolean = false,
     /** The run scope saved with this project; see [scopeOrDefault]. */
     val scope: String = Scope.PAGE.name,
+    /** Page ids ticked in the pages drawer, saved with the project (1.221). */
+    val selectedPages: List<String> = emptyList(),
     /** True once the sheet wrote this project's [Project.instructions]. */
     val instructionsChosen: Boolean = false,
     /**

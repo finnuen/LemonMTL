@@ -228,7 +228,7 @@ class ExportManager(
      */
     /**
      * The scene as a project archive writes it: the pair and the guidance, and
-     * never the chapter's stage ticks or scope. Those are local to the phone
+     * never the chapter's stage ticks, scope or page ticks. Those are local to the phone
      * (1.212/1.218), so the exported `run` keeps the same three fields 1.211
      * wrote.
      */
@@ -236,7 +236,7 @@ class ExportManager(
         val encoded = json.encodeToString(Project.serializer(), project)
         val scene = json.parseToJsonElement(encoded).jsonObject
         val run = scene["run"]?.jsonObject ?: return encoded
-        val trimmed = JsonObject(run - "stages" - "stagesChosen" - "scope")
+        val trimmed = JsonObject(run - "stages" - "stagesChosen" - "scope" - "selectedPages")
         return json.encodeToString(JsonObject.serializer(), JsonObject(scene + ("run" to trimmed)))
     }
 
@@ -397,14 +397,16 @@ class ExportManager(
         written: MutableSet<String>,
     ): String {
         // The archive carries the chapter's pair and guidance, never its local
-        // stage ticks or scope (1.212/1.218). Undo/redo keeps the live run in
-        // memory anyway, so the cleanup leaves the scene's behavior unchanged.
+        // stage ticks, scope or page ticks (1.212/1.218/1.221). Undo/redo keeps
+        // the live run in memory anyway, so the cleanup leaves the scene's
+        // behavior unchanged.
         val archived = entry.copy(
             project = entry.project.copy(
                 run = entry.project.run.copy(
                     stages = emptyList(),
                     stagesChosen = false,
                     scope = Scope.PAGE.name,
+                    selectedPages = emptyList(),
                 ),
             ),
         )

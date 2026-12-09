@@ -196,6 +196,13 @@ class RunChoicesTest {
     }
 
     @Test
+    fun `ticked pages are kept in the project run`() {
+        val chosen = RunChoices(selectedPages = listOf("p1", "p2"))
+        assertEquals(listOf("p1", "p2"), chosen.selectedPages)
+        assertEquals(emptyList<String>(), RunChoices.EMPTY.selectedPages)
+    }
+
+    @Test
     fun `an unknown scope falls back to Current page`() {
         assertEquals(Scope.PAGE, RunChoices(scope = "REMOVED_SCOPE").scopeOrDefault())
     }
