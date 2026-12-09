@@ -70,6 +70,9 @@ class ProjectRepository(private val context: Context) {
     @Volatile
     private var migrationAttempted = false
 
+    /** Serializes the guidance copy; it sleeps between retries (1.230). */
+    private val migrationLock = Any()
+
     @Volatile
     private var straysMoved = false
 
@@ -142,66 +145,94 @@ class ProjectRepository(private val context: Context) {
      * there is nothing to do.
      */
     fun migrateInstructions(force: Boolean = false): List<String> {
-        if (!hasPublicAccess()) return emptyList()
-        val root = storageRoot()
-        val done = File(root, INSTRUCTIONS_MIGRATED)
-        val migrating = File(root, INSTRUCTIONS_MIGRATING)
-        when (
-            instructionMigrationAction(
-                done = done.exists(),
-                migrating = migrating.exists(),
-                publicProfiles = instructionProfiles().size,
-            )
-        ) {
-            InstructionMigrationAction.NONE -> return emptyList()
-            InstructionMigrationAction.MARK_DONE -> {
-                // An install that has been using the public folder; the private
-                // copies are stale and must not be resurrected.
-                runCatching { done.writeText("") }
+        synchronized(migrationLock) {
+            if (!hasPublicAccess()) {
+                // Before the grant the profiles, and the old single file, live
+                // in the private tree. Move the old file there so the first
+                // grant copies it as Default.txt (1.231). No pending line: the
+                // private profiles are the ones the app is using.
+                if (instructionProfiles().isEmpty()) {
+                    migrateLegacyInstructions(
+                        File(context.filesDir, "Instructions.txt"),
+                        instructionsDir(),
+                    )
+                }
                 return emptyList()
             }
-            InstructionMigrationAction.COPY -> Unit
-        }
-        // One copy attempt per process unless the window's Retry asks again.
-        if (!force && migrationAttempted) return pendingInstructionImports()
-        migrationAttempted = true
-        runCatching { migrating.writeText("") }
-        val pending = ArrayList<String>()
-        val legacy = legacyInstructionsFile()
-        if (legacy.isFile) {
-            val target = instructionFile(DEFAULT_INSTRUCTION_PROFILE)
-            if (!target.exists()) {
-                val moved = runCatching {
-                    legacy.renameTo(target) || run {
-                        // A rename can fail across a mount; the text still has
-                        // to survive.
-                        target.writeText(legacy.readText().removePrefix("\uFEFF"), Charsets.UTF_8)
-                        target.exists()
-                    }
-                }.getOrDefault(false)
-                if (moved) {
-                    PipelineLog.line("storage: moved Instructions.txt into Instructions/")
-                } else {
-                    pending += legacy.name
+            val root = storageRoot()
+            val done = File(root, INSTRUCTIONS_MIGRATED)
+            val migrating = File(root, INSTRUCTIONS_MIGRATING)
+            when (
+                instructionMigrationAction(
+                    done = done.exists(),
+                    migrating = migrating.exists(),
+                    publicProfiles = instructionProfiles().size,
+                )
+            ) {
+                InstructionMigrationAction.NONE -> return emptyList()
+                InstructionMigrationAction.MARK_DONE -> {
+                    // An install that has been using the public folder; the
+                    // private copies are stale and must not be resurrected.
+                    runCatching { done.writeText("") }
+                    return emptyList()
                 }
+                InstructionMigrationAction.COPY -> Unit
             }
+            // One copy attempt per process unless the window's Retry asks again.
+            if (!force && migrationAttempted) return pendingInstructionImports()
+            migrationAttempted = true
+            runCatching { migrating.writeText("") }
+            val pending = ArrayList<String>()
+            val publicDir = instructionsDir()
+            // The old single file at the public root, and one a pre-grant move
+            // left in the private root, both become Default.txt.
+            val publicLegacy = legacyInstructionsFile()
+            if (!migrateLegacyInstructions(publicLegacy, publicDir)) {
+                pending += publicLegacy.name
+            }
+            val privateLegacy = File(context.filesDir, "Instructions.txt")
+            if (!migrateLegacyInstructions(privateLegacy, publicDir)) {
+                pending += privateLegacy.name
+            }
+            pending += InstructionCopy.copyMissing(
+                File(context.filesDir, INSTRUCTIONS_DIR),
+                publicDir,
+            )
+            val result = pending.distinct().sortedBy { it.lowercase() }
+            if (result.isEmpty()) {
+                runCatching { migrating.delete() }
+                runCatching { done.writeText("") }
+            }
+            return result
         }
-        pending += InstructionCopy.copyMissing(
-            File(context.filesDir, INSTRUCTIONS_DIR),
-            instructionsDir(),
-        )
-        val result = pending.distinct().sortedBy { it.lowercase() }
-        if (result.isEmpty()) {
-            runCatching { migrating.delete() }
-            runCatching { done.writeText("") }
-        }
-        return result
     }
 
     /**
-     * The private profiles the public folder still lacks, plus the old single
-     * guidance file when it could not be moved (1.230). Used after the one
-     * attempt per process; the window's Retry forces another pass.
+     * Moves the old single guidance file into [dir]/Default.txt, when it is
+     * still there and no Default exists (1.230). Returns false when the move
+     * failed.
+     */
+    private fun migrateLegacyInstructions(legacy: File, dir: File): Boolean {
+        if (!legacy.isFile) return true
+        dir.mkdirs()
+        val target = File(dir, "${DEFAULT_INSTRUCTION_PROFILE}.txt")
+        if (target.exists()) return true
+        val moved = runCatching {
+            legacy.renameTo(target) || run {
+                // A rename can fail across a mount; the text still has to
+                // survive.
+                target.writeText(legacy.readText().removePrefix("\uFEFF"), Charsets.UTF_8)
+                target.exists()
+            }
+        }.getOrDefault(false)
+        if (moved) PipelineLog.line("storage: moved ${legacy.name} into Instructions/")
+        return moved
+    }
+
+    /**
+     * The private profiles the public folder still lacks, plus an old single
+     * guidance file that could not be moved (1.230). Used after the one attempt
+     * per process; the window's Retry forces another pass.
      */
     fun pendingInstructionImports(): List<String> {
         if (!hasPublicAccess()) return emptyList()
@@ -211,9 +242,14 @@ class ProjectRepository(private val context: Context) {
             ?.filter { it.isFile && it.extension.equals("txt", ignoreCase = true) }
             ?.filter { !File(publicDir, it.name).exists() }
             ?.mapTo(pending) { it.name }
-        val legacy = legacyInstructionsFile()
-        if (legacy.isFile && !instructionFile(DEFAULT_INSTRUCTION_PROFILE).exists()) {
-            pending += legacy.name
+        val default = File(publicDir, "${DEFAULT_INSTRUCTION_PROFILE}.txt")
+        val publicLegacy = legacyInstructionsFile()
+        if (publicLegacy.isFile && !default.exists()) {
+            pending += publicLegacy.name
+        }
+        val privateLegacy = File(context.filesDir, "Instructions.txt")
+        if (privateLegacy.isFile && !default.exists()) {
+            pending += privateLegacy.name
         }
         return pending.distinct().sortedBy { it.lowercase() }
     }

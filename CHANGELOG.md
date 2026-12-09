@@ -631,6 +631,8 @@ and later removed is simply not here. The commit history has the detail.
   twice, and leaves the migration unfinished if a file still fails; the
   profiles window lists the missing files with *Retry*, and the next launch
   tries once more. Before, the failure was silent and the file never appeared.
+  The old single guidance file is moved into the private folder before the
+  grant too, so the grant copies it; the pass is serialized.
 - **A rename to a taken name gets a number** - renaming a profile to a name
   another profile holds appends ` (2)`, ` (3)` …, like a project rename,
   instead of refusing the rename. A full-length (60-character) name keeps its

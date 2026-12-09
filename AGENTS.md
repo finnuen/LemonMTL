@@ -696,7 +696,10 @@ the current one and its folder (`data/LogFiles.kt`).
   could not copy, `SettingsState.instructionImportPending` carries them, and
   the profiles window shows one line with *Retry* and *Dismiss* (session only).
   The next launch tries once more; there is no permanent skip. `InstructionCopy`
-  holds the copy, `domain/InstructionMigration` the state.
+  holds the copy, `domain/InstructionMigration` the state. The pass is
+  serialized (`migrationLock`), and before the grant the old single
+  `Instructions.txt` is moved into the private folder too, so the first grant
+  copies it (1.231).
 - **A returned CSV is also an instructions file.** `TranslationCsv.instructionsOf`
   reads only quoted single-cell `#` rows above the header; it skips the
   generated `Lemon MTL translation sheet: …` prompt, and a table row (five
