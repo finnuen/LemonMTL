@@ -1029,6 +1029,11 @@ fun SettingsScreen(
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfiles,
             onNew = vm::newInstructionProfile,
+            trash = settings.instructionTrash,
+            onRefreshTrash = vm::refreshInstructionTrash,
+            onRestoreTrash = vm::restoreInstructionProfile,
+            onForgetTrash = vm::forgetInstructionProfile,
+            onEmptyTrash = vm::emptyInstructionTrash,
             onDismiss = { showInstructionProfiles = false },
         )
     }

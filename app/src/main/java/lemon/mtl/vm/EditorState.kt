@@ -132,6 +132,8 @@ data class SettingsState(
     val instructionProfile: String = "Default",
     /** Profiles on disk, by name; the modal lists these. */
     val instructionProfiles: List<String> = emptyList(),
+    /** Deleted profiles in `Trash/Instructions`, for the profiles window (1.222). */
+    val instructionTrash: List<ProjectRepository.TrashedInstruction> = emptyList(),
     val geminiKey: String = "",
     val geminiModel: String = GeminiTranslator.DEFAULT_MODEL,
     val geminiModels: List<String> = emptyList(),

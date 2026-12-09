@@ -66,7 +66,8 @@ or a merged pair can still leave some space. A project can also be marked
   *Delete* and *Archive* ask first. Sort by newest, oldest, last open, name or
   page count. Long names keep their ending (`Backwater Du…Me chapter 10`). The
   Recycle bin shows each project's page count and deletion time, with the same
-  middle ellipsis.
+  middle ellipsis. The instructions profiles window has a *Recycle bin...* of its
+  own, and its *Empty bin* only removes guidance files.
 - **Canvas** — pinch to zoom, drag empty space to pan, tap the drawn text to
   select it. A selected box gets a size bar: outline width and font size
   (4-point steps, or a typed exact size; 0 returns to Auto). Drag a box to move
@@ -144,6 +145,8 @@ See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 ```
 Lemon MTL/
   Projects/<name>/        project.json, pages/, cleanup/, masks/, history/ (optional)
+  Trash/Projects/<name>/  deleted projects, until restored or emptied
+  Trash/Instructions/     deleted guidance profiles, until restored or emptied
   Exports/<format>/       Images/, Comic Archive/, Koharu desktop/, ...
   Fonts/                  library faces and imported faces
   Instructions/<name>.txt translation guidance, one file per profile

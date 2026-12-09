@@ -451,12 +451,18 @@ and later removed is simply not here. The commit history has the detail.
   middle, so `Backwater Dungeon: My Trusted Companions Tried to Kill Me chapter
   10` reads `Backwater Du…Me chapter 10`.
 - **Deleted projects wait in the recycle bin** - the project trash moves the
-  folder to `Lemon MTL/Trash` instead of removing it, and the *Recycle bin* entry
+  folder to `Lemon MTL/Trash/Projects` instead of removing it, and the *Recycle
+  bin* entry
   above the list is always shown, dimmed while the bin is empty, and restores a
   project or empties the bin. Each entry shows its page count and its *Translated*
   mark above the deletion time, and the same middle ellipsis keeps a long name
   clear of Restore. Android's recycle bin handles media only, so a project
   folder needs its own.
+- **Guidance profiles have a recycle bin too** - the profiles window's *Recycle
+  bin...* opens over it and lists the guidance files deleted from it, each with
+  Restore and Delete forever; its *Empty bin* removes guidance files only, and
+  the project bin is untouched. A folder an earlier build left directly in
+  `Lemon MTL/Trash` is moved into `Trash/Projects` once.
 - **A returned sheet is named plainly** - the export asks for
   `<project> translated.csv`, with a space instead of the underscore, and a
   returned file in either form still finds its project.

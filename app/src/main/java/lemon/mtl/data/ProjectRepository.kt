@@ -66,6 +66,10 @@ class ProjectRepository(private val context: Context) {
     @Volatile
     private var straysMoved = false
 
+    /** The trash tree whose legacy layout was already migrated (1.222). */
+    @Volatile
+    private var trashLayoutRoot: String? = null
+
     @Volatile
     private var noMediaEnsured = false
 
@@ -176,9 +180,69 @@ class ProjectRepository(private val context: Context) {
         }
     }
 
-    fun deleteInstructionProfile(profile: String) {
-        runCatching { instructionFile(profile).delete() }
+    /**
+     * Moves a profile's guidance file into `Trash/Instructions/`, so a wrong
+     * delete can be undone from the profiles window (1.222).
+     */
+    fun deleteInstructionProfile(profile: String): Boolean {
+        val source = instructionFile(profile)
+        if (!source.isFile) return false
+        val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
+        var target = File(instructionTrashRoot(), "${source.nameWithoutExtension} $stamp.txt")
+        var index = 2
+        while (target.exists()) {
+            target = File(instructionTrashRoot(), "${source.nameWithoutExtension} $stamp ($index).txt")
+            index++
+        }
+        return runCatching { source.renameTo(target) }.getOrDefault(false) ||
+            runCatching {
+                source.copyTo(target, overwrite = false)
+                source.delete()
+            }.getOrDefault(false)
     }
+
+    /** A deleted instructions profile waiting in `Trash/Instructions/`. */
+    data class TrashedInstruction(
+        val file: File,
+        val name: String,
+        val deletedAt: Long,
+    )
+
+    /** The instructions waiting in `Trash/Instructions/`, newest first. */
+    fun instructionTrash(): List<TrashedInstruction> =
+        instructionTrashRoot().listFiles()
+            ?.filter { it.isFile && it.extension.equals("txt", ignoreCase = true) }
+            ?.map { file ->
+                val base = file.nameWithoutExtension
+                TrashedInstruction(
+                    file = file,
+                    name = base.replace(TRASH_STAMP, "").trim().ifBlank { "Instructions" },
+                    deletedAt = deletedAtOfName(base) ?: file.lastModified(),
+                )
+            }
+            ?.sortedByDescending { it.deletedAt }
+            ?: emptyList()
+
+    /** Puts a deleted guidance file back under `Instructions/`, unique-named. */
+    fun restoreInstructionProfile(entry: TrashedInstruction): Boolean {
+        if (!entry.file.isFile) return false
+        val target = instructionFile(uniqueProfileName(entry.name))
+        if (target.exists()) return false
+        return runCatching { entry.file.renameTo(target) }.getOrDefault(false) ||
+            runCatching {
+                entry.file.copyTo(target, overwrite = false)
+                entry.file.delete()
+            }.getOrDefault(false)
+    }
+
+    /** Deletes one trashed guidance file for good. */
+    fun forgetInstructionProfile(entry: TrashedInstruction): Boolean = entry.file.delete()
+
+    /** Empties `Trash/Instructions/` for good. Returns how many files remain. */
+    fun emptyInstructionTrash(): Int =
+        instructionTrashRoot().listFiles()
+            ?.count { it.isFile && it.extension.equals("txt", ignoreCase = true) && !it.delete() }
+            ?: 0
 
     /**
      * A profile name free for the taking, starting from [base] (1.189): an
@@ -298,19 +362,43 @@ class ProjectRepository(private val context: Context) {
             val legacy = File(context.filesDir, "projects")
             // A trash folder made before the storage grant lives in the private
             // tree, where the public bin cannot see it. Move it across so a
-            // deleted project can still be restored.
+            // deleted project can still be restored. A tree made after 1.222
+            // has `Projects/` and `Instructions/` under it; the old one had the
+            // project folders at the root.
             val privateTrash = File(context.filesDir, TRASH)
-            if (privateTrash.isDirectory) {
-                privateTrash.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-                    val destination = File(trashRoot(), dir.name)
-                    if (destination.exists()) return@forEach
-                    val moved = runCatching { dir.renameTo(destination) }.getOrDefault(false) ||
-                        runCatching {
-                            dir.copyRecursively(destination, overwrite = false) &&
-                                dir.deleteRecursively()
-                        }.getOrDefault(false)
-                    if (moved) PipelineLog.line("storage: moved ${dir.name} into the recycle bin")
-                }
+            val privateProjectSources = listOf(
+                File(privateTrash, PROJECTS),
+                privateTrash,
+            )
+            privateProjectSources.forEach { source ->
+                if (!source.isDirectory) return@forEach
+                source.listFiles()
+                    ?.filter { it.isDirectory && it.name != PROJECTS && it.name != INSTRUCTIONS_DIR }
+                    ?.forEach { dir ->
+                        val destination = File(trashRoot(), dir.name)
+                        if (destination.exists()) return@forEach
+                        val moved = runCatching { dir.renameTo(destination) }.getOrDefault(false) ||
+                            runCatching {
+                                dir.copyRecursively(destination, overwrite = false) &&
+                                    dir.deleteRecursively()
+                            }.getOrDefault(false)
+                        if (moved) PipelineLog.line("storage: moved ${dir.name} into the recycle bin")
+                    }
+            }
+            val privateInstructionTrash = File(privateTrash, INSTRUCTIONS_DIR)
+            if (privateInstructionTrash.isDirectory) {
+                privateInstructionTrash.listFiles()
+                    ?.filter { it.isFile && it.extension.equals("txt", ignoreCase = true) }
+                    ?.forEach { file ->
+                        val destination = File(instructionTrashRoot(), file.name)
+                        if (destination.exists()) return@forEach
+                        val moved = runCatching { file.renameTo(destination) }.getOrDefault(false) ||
+                            runCatching {
+                                file.copyTo(destination, overwrite = false)
+                                file.delete()
+                            }.getOrDefault(false)
+                        if (moved) PipelineLog.line("storage: moved ${file.name} into the instructions bin")
+                    }
             }
             // Archived folders made before the grant need the same move; a
             // finished project must not vanish when the public tree takes over.
@@ -643,12 +731,63 @@ class ProjectRepository(private val context: Context) {
         val translated: Boolean = false,
     )
 
-    /** Where deleted projects wait, beside Projects in the app's tree. */
-    fun trashRoot(): File = File(storageRoot(), TRASH).apply { mkdirs() }
+    /**
+     * Where deleted projects wait: `Trash/Projects` under the app's tree.
+     *
+     * Older builds put the project folders directly in `Trash/`; [ensureTrashLayout]
+     * moves those into the new folder once, so both bins can sit side by side.
+     */
+    fun trashRoot(): File {
+        ensureTrashLayout()
+        return File(File(storageRoot(), TRASH), PROJECTS).apply { mkdirs() }
+    }
+
+    /** Where deleted instructions profiles wait: `Trash/Instructions`. */
+    fun instructionTrashRoot(): File {
+        ensureTrashLayout()
+        return File(File(storageRoot(), TRASH), INSTRUCTIONS_DIR).apply { mkdirs() }
+    }
 
     /**
-     * Removes a project from the list by moving its folder into `Trash/`, so
-     * a wrong delete is recoverable. Nothing is copied when both live on the
+     * Moves a project folder an older build left at `Trash/<name>` into
+     * `Trash/Projects/<name>`, and leaves `Trash/Instructions` alone. Runs once
+     * per storage root, so the first grant of phone storage migrates the public
+     * tree too.
+     */
+    private fun ensureTrashLayout() {
+        val root = File(storageRoot(), TRASH)
+        val key = root.absolutePath
+        if (trashLayoutRoot == key) return
+        synchronized(this) {
+            if (trashLayoutRoot == key) return
+            val projects = File(root, PROJECTS).apply { mkdirs() }
+            File(root, INSTRUCTIONS_DIR).mkdirs()
+            root.listFiles()?.forEach { entry ->
+                if (!entry.isDirectory || entry.name == PROJECTS || entry.name == INSTRUCTIONS_DIR) {
+                    return@forEach
+                }
+                var target = File(projects, entry.name)
+                var index = 2
+                while (target.exists()) {
+                    target = File(projects, "${entry.name} ($index)")
+                    index++
+                }
+                val moved = runCatching { entry.renameTo(target) }.getOrDefault(false) ||
+                    runCatching {
+                        entry.copyRecursively(target, overwrite = false) &&
+                            entry.deleteRecursively()
+                    }.getOrDefault(false)
+                if (moved) {
+                    PipelineLog.line("storage: moved ${entry.name} into Trash/Projects")
+                }
+            }
+            trashLayoutRoot = key
+        }
+    }
+
+    /**
+     * Removes a project from the list by moving its folder into `Trash/Projects/`,
+     * so a wrong delete is recoverable. Nothing is copied when both live on the
      * same storage, which they do; the copy is only a fallback.
      */
     fun delete(project: Project) {
@@ -693,18 +832,19 @@ class ProjectRepository(private val context: Context) {
         ?.sortedByDescending { it.deletedAt }
         ?: emptyList()
 
-    private fun deletedAtOf(dir: File): Long {
-        // The folder is named `<name> <yyMMdd-HHmmss>`, optionally followed by
-        // " (2)" for a duplicate name in the same second; a rename keeps the
-        // old mtime, so the stamp in the name is the deletion time.
-        val stamp = Regex("""(\d{6}-\d{6})(?: \(\d+\))?$""")
-            .find(dir.name)?.groupValues?.getOrNull(1)
-        if (stamp != null) {
-            return runCatching {
-                SimpleDateFormat("yyMMdd-HHmmss", Locale.US).parse(stamp)?.time
-            }.getOrNull() ?: dir.lastModified()
-        }
-        return dir.lastModified()
+    private fun deletedAtOf(dir: File): Long =
+        deletedAtOfName(dir.name) ?: dir.lastModified()
+
+    /**
+     * The deletion time in a trash name: `<name> <yyMMdd-HHmmss>`, optionally
+     * followed by " (2)" for a duplicate in the same second. A rename keeps the
+     * old mtime, so the stamp is the deletion time.
+     */
+    private fun deletedAtOfName(name: String): Long? {
+        val stamp = TRASH_STAMP.find(name)?.groupValues?.getOrNull(1) ?: return null
+        return runCatching {
+            SimpleDateFormat("yyMMdd-HHmmss", Locale.US).parse(stamp)?.time
+        }.getOrNull()
     }
 
     /** Puts a trashed folder back under Projects, unique-named like a create. */
@@ -740,7 +880,7 @@ class ProjectRepository(private val context: Context) {
     /** Deletes one trashed folder for good. */
     fun forget(trashed: Trashed): Boolean = trashed.folder.deleteRecursively()
 
-    /** Empties Trash for good. Returns how many folders could not be removed. */
+    /** Empties `Trash/Projects` for good. Returns how many folders could not be removed. */
     fun emptyTrash(): Int =
         trashRoot().listFiles()?.count { it.isDirectory && !it.deleteRecursively() } ?: 0
 
@@ -1097,6 +1237,9 @@ class ProjectRepository(private val context: Context) {
         private const val TRASH = "Trash"
         private const val ARCHIVED = "Archived"
         private const val INSTRUCTIONS_DIR = "Instructions"
+
+        /** The stamp a trash entry's name ends with (1.222). */
+        private val TRASH_STAMP = Regex("""(\d{6}-\d{6})(?: \(\d+\))?$""")
 
         /** A scene bigger than this is corrupt or hostile; do not read it. */
         private const val MAX_SCENE_BYTES = 32L * 1024 * 1024

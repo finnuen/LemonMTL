@@ -1597,6 +1597,53 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Re-reads `Trash/Instructions` for the profiles window (1.222). */
+    fun refreshInstructionTrash() {
+        viewModelScope.launch {
+            val entries = withContext(Dispatchers.IO) { projects.instructionTrash() }
+            _settings.value = _settings.value.copy(instructionTrash = entries)
+        }
+    }
+
+    /** Puts a deleted profile back and re-reads the folder. */
+    fun restoreInstructionProfile(entry: ProjectRepository.TrashedInstruction) {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                if (!projects.restoreInstructionProfile(entry)) return@withContext null
+                loadInstructions()
+            }
+            if (loaded == null) {
+                _state.value = _state.value.copy(
+                    error = "Could not restore that profile - the name may already be taken.",
+                )
+            } else {
+                applyInstructions(loaded)
+            }
+            refreshInstructionTrash()
+        }
+    }
+
+    /** Deletes one trashed profile for good. */
+    fun forgetInstructionProfile(entry: ProjectRepository.TrashedInstruction) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { projects.forgetInstructionProfile(entry) }
+            refreshInstructionTrash()
+        }
+    }
+
+    /** Empties `Trash/Instructions`; projects in their bin are untouched. */
+    fun emptyInstructionTrash() {
+        viewModelScope.launch {
+            val left = withContext(Dispatchers.IO) { projects.emptyInstructionTrash() }
+            if (left > 0) {
+                _state.value = _state.value.copy(
+                    error = "Could not remove $left guidance file(s).",
+                )
+            }
+            refreshInstructionTrash()
+        }
+    }
+
     /** Picks up an edit of the active profile made outside the app. */
     fun reloadInstructions() {
         viewModelScope.launch {
@@ -1812,6 +1859,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     scheduleSave(updated)
                 }
             }
+            refreshInstructionTrash()
         }
     }
 

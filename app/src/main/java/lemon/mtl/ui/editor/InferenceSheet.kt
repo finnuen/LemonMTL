@@ -463,6 +463,11 @@ fun InferenceSheet(
             } else {
                 vm::newInstructionProfile
             },
+            trash = settings.instructionTrash,
+            onRefreshTrash = vm::refreshInstructionTrash,
+            onRestoreTrash = vm::restoreInstructionProfile,
+            onForgetTrash = vm::forgetInstructionProfile,
+            onEmptyTrash = vm::emptyInstructionTrash,
             onDismiss = { showInstructionProfiles = false },
         )
     }

@@ -33,6 +33,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import lemon.mtl.data.ProjectRepository
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.GhostIconButton
@@ -64,6 +65,12 @@ internal fun InstructionProfilesDialog(
     onDelete: (Set<String>) -> Unit,
     /** Starts a blank profile; the editor saves its text into the old one first. */
     onNew: () -> Unit,
+    /** Deleted profiles in `Trash/Instructions`, and their actions (1.222). */
+    trash: List<ProjectRepository.TrashedInstruction> = emptyList(),
+    onRefreshTrash: () -> Unit = {},
+    onRestoreTrash: (ProjectRepository.TrashedInstruction) -> Unit = {},
+    onForgetTrash: (ProjectRepository.TrashedInstruction) -> Unit = {},
+    onEmptyTrash: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -72,6 +79,7 @@ internal fun InstructionProfilesDialog(
     var deleting by remember { mutableStateOf<String?>(null) }
     var ticked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirming by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showTrash by remember { mutableStateOf(false) }
     // The last profile stays: the editor and every project need one to point at.
     val allTicked = profiles.isNotEmpty() && profiles.all { it in ticked }
 
@@ -168,8 +176,24 @@ internal fun InstructionProfilesDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Close") }
         },
+        dismissButton = {
+            TextButton(onClick = {
+                onRefreshTrash()
+                showTrash = true
+            }) { Text("Recycle bin\u2026", color = colors.primary) }
+        },
         containerColor = colors.popover,
     )
+
+    if (showTrash) {
+        InstructionTrashDialog(
+            entries = trash,
+            onRestore = onRestoreTrash,
+            onForget = onForgetTrash,
+            onEmpty = onEmptyTrash,
+            onDismiss = { showTrash = false },
+        )
+    }
 
     renaming?.let { from ->
         // Focused on open, like the project rename: the dialog's window is not

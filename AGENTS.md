@@ -153,6 +153,7 @@ the current one and its folder (`data/LogFiles.kt`).
 | `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export, sort |
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
 | `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |
+| `ui/settings/InstructionTrashDialog.kt` | the deleted guidance profiles, opened over the profiles window |
 | `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about |
 | `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
@@ -539,8 +540,9 @@ the current one and its folder (`data/LogFiles.kt`).
   off. A project's folder name *is* its name, so `save()` renames it and
   `newFolder()` dedupes with " (2)". Do not key folders by id: the point is a
   folder a person can find and back up.
-  **Deleting a project moves it to `Trash/`, it does not remove it** (1.86):
-  the folder is renamed to `<name> <yyMMdd-HHmmss>` beside `Projects/`, and the
+  **Deleting a project moves it to `Trash/Projects/`, it does not remove it**
+  (1.86): the folder is renamed to `<name> <yyMMdd-HHmmss>` beside `Projects/`,
+  and the
   Recycle bin entry in the project list restores it or empties the bin. Android's
   own recycle bin only covers media through MediaStore; no public API trashes an
   arbitrary folder, so this is the app's own. `ProjectRepository.trash()` reads
@@ -554,6 +556,21 @@ the current one and its folder (`data/LogFiles.kt`).
   and dimmed while the bin is empty (1.167): a hidden entry point made the bin
   undiscoverable until something had already been deleted. `refreshTrash` runs
   once in `init`, so the first frame knows which state to draw.
+  **The bin has one folder per kind** (1.222): `Trash/Projects` for project
+  folders and `Trash/Instructions` for guidance profiles, so the two bins can
+  never empty each other. `trashRoot()` and `instructionTrashRoot()` both call
+  `ensureTrashLayout()`, which moves a folder an older build left directly in
+  `Trash/` into `Trash/Projects/` once per storage root, and leaves the
+  instructions folder alone. The private-tree migration in `migrateLegacy`
+  follows the same two paths.
+  **A deleted guidance profile waits there too** (1.222):
+  `ProjectRepository.deleteInstructionProfile` moves the file to
+  `Trash/Instructions/<name> <yyMMdd-HHmmss>.txt` instead of removing it;
+  `instructionTrash()` reads them newest first, `restoreInstructionProfile` puts
+  one back under a unique name, and `forgetInstructionProfile` /
+  `emptyInstructionTrash` delete for good. The profiles window's *Recycle bin…*
+  opens `ui/settings/InstructionTrashDialog.kt` on top of it, and its *Empty bin*
+  touches only guidance files.
   **Finished projects move to `Archived/`** (1.136): the project row's
   three-dot menu has *Archive* above *Translated*; the folder moves to `Lemon MTL/Archived`
   without being deleted, and *Archived…* beside *New project* restores it or
@@ -2184,7 +2201,9 @@ the current one and its folder (`data/LogFiles.kt`).
   - profiles - the trash on a profile row in `InstructionProfilesDialog`, which
     deletes every ticked profile after `DeleteSelectedDialog` lists them, and
     refuses a set that names all of them: the editor and every project need one
-    to point at (1.190). The tick is there because an import files each
+    to point at (1.190). A deleted profile is not lost: it moves to
+    `Trash/Instructions` and the window's *Recycle bin…* restores it (1.222).
+    The tick is there because an import files each
     chapter's guidance as a profile of its own (1.189), so a run of imports
     leaves a list worth cleaning in one go. Its names use
     `TextOverflow.MiddleEllipsis`, like the project list, because the end of a

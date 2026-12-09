@@ -31,7 +31,7 @@ import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
- * The projects waiting in `Lemon MTL/Trash`, with a way back.
+ * The projects waiting in `Lemon MTL/Trash/Projects`, with a way back.
  *
  * Android's own recycle bin covers media through MediaStore; a project is a
  * folder of JSON, images, overlays and masks, which no public API can move to
