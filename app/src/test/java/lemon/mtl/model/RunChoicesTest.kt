@@ -185,6 +185,22 @@ class RunChoicesTest {
     }
 
     @Test
+    fun `a new project starts on Current page`() {
+        assertEquals(Scope.PAGE, RunChoices.EMPTY.scopeOrDefault())
+    }
+
+    @Test
+    fun `a saved scope is read back`() {
+        val chosen = RunChoices(scope = Scope.SELECTED_PAGES.name)
+        assertEquals(Scope.SELECTED_PAGES, chosen.scopeOrDefault())
+    }
+
+    @Test
+    fun `an unknown scope falls back to Current page`() {
+        assertEquals(Scope.PAGE, RunChoices(scope = "REMOVED_SCOPE").scopeOrDefault())
+    }
+
+    @Test
     fun `a scene from 1_209 keeps its own stage ticks`() {
         // The per-project ticks were in the scene from 1.181 to 1.209, then
         // removed for 1.210 and 1.211. They are read again, and the old model

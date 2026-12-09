@@ -20,9 +20,9 @@ and later removed is simply not here. The commit history has the detail.
   stages on all of them, in order and in the background: start it, lock the
   phone, go to sleep.
 - **The run sheet's chapter choices belong to the chapter** - the stage ticks,
-  the source and target language and the guidance are saved with the project;
-  the stage models, provider and scope are app-wide. A run in one chapter no
-  longer changes the next chapter's ticks or languages.
+  the scope, the source and target language and the guidance are saved with the
+  project; the stage models and provider are app-wide. A run in one chapter no
+  longer changes the next chapter's ticks, scope or languages.
 - **A failed run resumes instead of starting over** - a process kill or a
   translation that dies leaves the project as a paused run with the stage and
   page it reached. Resume sends only the pages whose stage is still missing, so
@@ -461,8 +461,8 @@ and later removed is simply not here. The commit history has the detail.
   returned sheet is matched by key, page and index, or a unique source; a blank
   translation never overwrites.
 - **A project archive has no provider in it** - the zip stores the chapter's
-  languages and guidance; the stage ticks stay on the phone, and the stage
-  models, provider and scope are app-wide, so an imported chapter starts with
+  languages and guidance; the stage ticks and scope stay on the phone, and the
+  stage models and provider are app-wide, so an imported chapter starts with
   the project list's stages and the app's models.
 - **A project archive carries the guidance and the languages** - exporting a
   project writes the scene with the exact source/target pair and the guidance
@@ -493,15 +493,14 @@ and later removed is simply not here. The commit history has the detail.
 
 - **Runs are sessions** - pause, resume and queue; one runs at a time and the
   others wait.
-- **The project keeps its stage ticks, languages and guidance** - what a
-  chapter owns is the stages it ticked, its source and target language and its
-  guidance, all saved on this phone. A chapter that never ticked its own starts
-  with all five. An export leaves the ticks out, so a zip carries only
-  the pair and the guidance. The four stage models, the provider and the scope
-  are the app's (1.210): changing one in a chapter's sheet changes it in
-  Settings too. Settings holds the language defaults a new project starts from,
-  and the scope is not saved, so it goes back to *Current page* when the app
-  restarts.
+- **The project keeps its stage ticks, scope, languages and guidance** - what a
+  chapter owns is the stages it ticked, its scope, its source and target
+  language and its guidance, all saved on this phone. A chapter that never
+  ticked its own starts with all five, and a new chapter starts on *Current
+  page*. An export leaves the ticks and scope out, so a zip carries only the
+  pair and the guidance. The four stage models and the provider are the app's
+  (1.210): changing one in a chapter's sheet changes it in Settings too.
+  Settings holds the language defaults a new project starts from.
 - **The source language belongs to the chapter** - the sheet has a *Source
   language* row beside the target; left alone it follows Settings, and the
   `.csv` prompt, the `.khr` tag and `export.txt` name the same pair the run

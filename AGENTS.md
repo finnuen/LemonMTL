@@ -727,16 +727,18 @@ the current one and its folder (`data/LogFiles.kt`).
   first page when it no longer exists. Positions are not stored: the page id
   is, so a reordered chapter still opens on the same artwork. It survives the
   app being closed and, through `SettingsMirror`, an uninstall.
-- **The project keeps its stage ticks, languages and guidance; the models are
-  the app's** (1.210/1.212). A chapter owns the stages it ticked, its source and
-  target language and its guidance. `Project.run` (`RunChoices`) carries
-  `stages`/`stagesChosen`, `instructionsChosen`, `instructionsProfile` and
-  `languagesChosen`; the four `*Model` fields of 1.181-1.209 are ignored when an
-  older scene is read (`ignoreUnknownKeys`). The ticks are **local to the
-  phone**: `Project.effectiveRun(...)` takes `run.chosenStages()`, falling back
-  to every stage when the chapter never ticked its own (1.217).
-  `ExportManager.archiveScene` removes `stages`/`stagesChosen` from the project
-  zip, and `putHistoryEntry` does the same in an exported history, so an export
+- **The project keeps its stage ticks, scope, languages and guidance; the
+  models are the app's** (1.210/1.212/1.218). A chapter owns the stages it
+  ticked, its scope, its source and target language and its guidance.
+  `Project.run` (`RunChoices`) carries `stages`/`stagesChosen`, `scope`,
+  `instructionsChosen`, `instructionsProfile` and `languagesChosen`; the four
+  `*Model` fields of 1.181-1.209 are ignored when an older scene is read
+  (`ignoreUnknownKeys`). The ticks and scope are **local to the phone**:
+  `Project.effectiveRun(...)` takes `run.chosenStages()`, falling back to every
+  stage when the chapter never ticked its own (1.217), and `openProject` reads
+  `run.scopeOrDefault()` (1.218).
+  `ExportManager.archiveScene` removes `stages`/`stagesChosen`/`scope` from the
+  project zip, and `putHistoryEntry` does the same in an exported history, so an export
   carries only the pair and the guidance - the shape 1.211 wrote; the importer
   drops any ticks an older archive still names. The sheet writes the ticks
   through `vm.toggleStage` (the open project's
@@ -780,12 +782,11 @@ the current one and its folder (`data/LogFiles.kt`).
   pair its tags name, and neither `updateSettings` nor a run writes the open
   project's language any more. `ExportManager` writes the resolved pair into the
   project zip and marks it chosen, so an archive carries the pair it ran with.
-  **The scope is not a setting**: `UiState.scope` is in-memory, survives leaving
-  a project and coming back, and starts at *Current page* on the next launch
-  (the old `run_scope` preference is gone). The stage ticks on the batch sheet
-  (no project open) are that sheet's own set, in `run_stages`; a batch runs
-  each project with its own languages and guidance and the app's models, and
-  shows no Output section at all.
+  **The scope belongs to the chapter**: `UiState.scope` is the open chapter's,
+  saved in `RunChoices.scope` (1.218), and a new chapter starts at *Current
+  page*. The stage ticks on the batch sheet (no project open) are that sheet's
+  own set, in `run_stages`; a batch runs each project with its own languages
+  and guidance and the app's models, and shows no Output section at all.
   **Settings stays the defaults a new project starts from** (1.187): a project
   is created with `settings.targetLanguage` (`ProjectRepository.create(name,
   targetLanguage)`), because before that the data class's "English" won and a
@@ -926,13 +927,13 @@ the current one and its folder (`data/LogFiles.kt`).
   (`isSceneFolder` plus the scene's `wanted` list): the scene is what is read, so
   a hand-edited `export.txt` cannot change an import.
   **Only the languages and guidance travel** (1.191, settled in 1.192, 1.210,
-  1.212, 1.213): the scene has no provider or model, the writer strips the
-  chapter's stage ticks from `project.json`, and the importer drops any it finds,
-  so a zip carries only the pair and the guidance. The scope is in memory. A
-  scene written while models were per project (1.181-1.209) decodes with those
-  keys ignored, so an old zip runs through the app's current models; its stage
-  ticks are local to the file and are dropped on import. The pair and the
-  guidance still travel; the zip holds the work, not the wiring.
+  1.212, 1.213, 1.218): the scene has no provider or model, the writer strips the
+  chapter's stage ticks and scope from `project.json`, and the importer drops
+  any it finds, so a zip carries only the pair and the guidance. A scene written
+  while models were per project (1.181-1.209) decodes with those keys ignored,
+  so an old zip runs through the app's current models; its stage ticks and scope
+  are local to the file and are dropped on import. The pair and the guidance
+  still travel; the zip holds the work, not the wiring.
   The project list's **Import** button goes through `vm.importProject`; a
   non-project ZIP or a plain image becomes a new project named after the file,
   and a file nothing can be read from is removed again. The scene is untrusted:

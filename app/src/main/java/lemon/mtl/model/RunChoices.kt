@@ -3,14 +3,15 @@ package lemon.mtl.model
 import kotlinx.serialization.Serializable
 
 /**
- * What one project keeps of its own run setup: its stage ticks, its language
- * pair and its translation guidance.
+ * What one project keeps of its own run setup: its stage ticks, its run scope,
+ * its language pair and its translation guidance.
  *
- * The stage ticks are **local only**: they are saved with the project on this
- * phone but never written into a project archive, so an export carries only the
- * pair and the guidance. A chapter that never touched them starts with every
- * stage. The stage models are the app's, held in Settings (1.210), and the
- * provider and scope are app-wide too; none of them is part of an export.
+ * The stage ticks and the scope are **local only**: they are saved with the
+ * project on this phone but never written into a project archive, so an export
+ * carries only the pair and the guidance. A chapter that never touched the
+ * ticks starts with every stage, and a new chapter starts on *Current page*.
+ * The stage models are the app's, held in Settings (1.210), and the provider is
+ * app-wide too; none of them is part of an export.
  */
 @Serializable
 data class RunChoices(
@@ -18,6 +19,8 @@ data class RunChoices(
     val stages: List<String> = emptyList(),
     /** True once the ticks were chosen; without it an empty list means "all". */
     val stagesChosen: Boolean = false,
+    /** The run scope saved with this project; see [scopeOrDefault]. */
+    val scope: String = Scope.PAGE.name,
     /** True once the sheet wrote this project's [Project.instructions]. */
     val instructionsChosen: Boolean = false,
     /**
@@ -47,6 +50,10 @@ data class RunChoices(
         // showing no stages at all. An empty list is a real clear.
         return if (known.isEmpty() && stages.isNotEmpty()) null else known
     }
+
+    /** The saved scope, or *Current page* for a new or unreadable one. */
+    fun scopeOrDefault(): Scope =
+        Scope.entries.firstOrNull { it.name == scope } ?: Scope.PAGE
 
     /**
      * Where this project's guidance comes from (1.194), given whether the

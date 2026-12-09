@@ -9,6 +9,7 @@ import lemon.mtl.ai.PipelineLog
 import lemon.mtl.export.TranslationCsv
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
+import lemon.mtl.model.Scope
 import lemon.mtl.model.newId
 import java.io.BufferedInputStream
 import java.io.InputStream
@@ -120,10 +121,14 @@ class ImportRepository(
         val scene = parsed.copy(
             id = lemon.mtl.model.newId("p"),
             name = if (dir.name != parsed.name) dir.name else parsed.name,
-            // A zip carries the pair and the guidance, never the stage ticks:
-            // those are local to the phone that exported it (1.212). A scene
-            // from 1.181-1.209 may still name them; they are dropped here.
-            run = parsed.run.copy(stages = emptyList(), stagesChosen = false),
+            // A zip carries the pair and the guidance, never the stage ticks or
+            // scope: those are local to the phone that exported it (1.212/1.218).
+            // A scene from 1.181-1.209 may still name them; they are dropped here.
+            run = parsed.run.copy(
+                stages = emptyList(),
+                stagesChosen = false,
+                scope = Scope.PAGE.name,
+            ),
             // An imported project was used now, whatever stamp the archive
             // carried; otherwise "last used" would put a fresh import below
             // projects the archive's author touched months ago.
@@ -251,11 +256,13 @@ class ImportRepository(
                             id = scene.id,
                             name = scene.name,
                             // A history entry is local state: an archive may
-                            // carry an older build's stage ticks, but they are
-                            // not this phone's and are dropped with the scene's.
+                            // carry an older build's stage ticks or scope, but
+                            // they are not this phone's and are dropped with
+                            // the scene's.
                             run = entry.project.run.copy(
                                 stages = emptyList(),
                                 stagesChosen = false,
+                                scope = Scope.PAGE.name,
                             ),
                         ),
                     ),

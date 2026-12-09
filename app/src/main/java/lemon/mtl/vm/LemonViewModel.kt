@@ -134,9 +134,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var historyDirty = false
 
     private val _state = MutableStateFlow(
-        // The list's stage ticks are remembered; a project's own arrive with
-        // `openProject` (1.212). The scope is not, so a launch
-        // starts on Current page (1.210).
+        // The list's stage ticks are remembered; a project's own and its scope
+        // arrive with `openProject` (1.212/1.218). A launch starts on Current
+        // page.
         UiState(stages = settings.runStages ?: UiState().stages),
     )
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -776,9 +776,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // falls back to the first.
             activePageId = opened.pages.firstOrNull { it.id == settings.lastPage(opened.id) }?.id
                 ?: opened.pages.firstOrNull()?.id,
-            // The chapter's own stage ticks, or the list's default; the models
-            // are the app's (1.212).
+            // The chapter's own stage ticks and scope; the models are the app's
+            // (1.212/1.218).
             stages = effectiveRun(opened).stages,
+            scope = opened.run.scopeOrDefault(),
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
             sizeEditing = false,
@@ -923,8 +924,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             selectedTexts = emptySet(),
             sizeEditing = false,
             // Back to the list's default ticks: the ticks on screen are the
-            // open chapter's own since `openProject` (1.212).
+            // open chapter's own since `openProject` (1.212). A new project
+            // always starts on Current page (1.218).
             stages = settings.runStages ?: UiState().stages,
+            scope = Scope.PAGE,
             // A tool is chosen for the page in hand, not for the app: coming
             // back to a project should not hand you a brush you last picked in
             // another one.
@@ -2431,10 +2434,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setScope(scope: Scope) {
         if (_state.value.scope == scope) return
-        // A scope is a selection on the screen, not a setting (1.181): it
-        // survives leaving a project and coming back, and starts at Current
-        // page on the next launch.
-        _state.value = _state.value.copy(scope = scope)
+        val project = _state.value.project
+        if (project == null) {
+            _state.value = _state.value.copy(scope = scope)
+            return
+        }
+        if (isReadOnly(project.id)) {
+            _state.value = _state.value.copy(scope = scope)
+            return
+        }
+        // The scope belongs to the chapter and is saved with it; a new chapter
+        // starts on Current page (1.218).
+        val updated = project.copy(run = project.run.copy(scope = scope.name))
+        _state.value = _state.value.copy(project = updated, scope = scope)
+        scheduleSave(updated)
     }
 
     /**

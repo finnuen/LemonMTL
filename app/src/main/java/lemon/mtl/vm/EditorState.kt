@@ -56,6 +56,7 @@ data class UiState(
     /** The mask layer's eye in Properties: a view aid, never an export. */
     val showMask: Boolean = false,
     val tool: Tool = Tool.SELECT,
+    /** The open chapter's scope; saved with it (1.218). Current page otherwise. */
     val scope: Scope = Scope.PAGE,
     val stages: Set<Stage> = setOf(
         Stage.DETECTION,
