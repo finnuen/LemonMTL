@@ -334,6 +334,11 @@ and later removed is simply not here. The commit history has the detail.
   is released or the text editor is closed. The lines are recorded and reused
   while the words are unchanged; editing the translation, or changing its face
   or writing direction, wraps it naturally again.
+- **The eraser and the inpaint brush show the cleanup under the mask** - the
+  canvas draws artwork, then the cleanup layer, then the red mask, so the
+  previous fills stay readable while erasing or marking a hole. The cleanup is
+  no longer tinted red for those two tools, and is drawn even when its eye is
+  off; the open opacity row still tints it.
 - **Back leaves the editor last** - Back closes one thing per press: the text
   editor, a menu or a sheet, the cleanup opacity row, a non-Select tool, a
   selected text box; page ticks stay ticked and the project closes last.

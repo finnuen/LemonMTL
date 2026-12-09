@@ -146,17 +146,21 @@ fun EditorCanvas(
         else -> 1f
     }
 
-    // Red shows what a fill will take: the eraser, the remove (inpaint) brush
-    // and the eye's open opacity row all tint the overlay (1.171).
-    val tintCleanup = fillingTool || cleanupPreview
+    // The eye's open opacity row tints the overlay red (1.171). The eraser and
+    // the remove (inpaint) brush no longer do: they draw the cleanup as the
+    // cleanup, under the red mask, so the previous fills and the hole about to
+    // be made read as two layers (1.238).
+    val tintCleanup = cleanupPreview
     // Holding the eye opens its opacity row, and the page has to come back for
     // the slider to mean anything: a crossed eye plus an open row kept the
     // text and the cleanup hidden, so the number changed over a blank page
     // (1.172). The peek is still what the eye's state says once the row closes.
     val hidden = state.hideAllLayers && !cleanupPreview
     // The row is about the cleanup, so while it is open the overlay is drawn
-    // even if its own eye in Properties is off.
-    val cleanupDrawn = !hidden && (page.cleanupVisible || cleanupPreview)
+    // even if its own eye in Properties is off. The eraser and the remove
+    // brush edit the cleanup, so it is drawn under them too: artwork, then the
+    // cleanup, then the red mask on top (1.238).
+    val cleanupDrawn = !hidden && (page.cleanupVisible || cleanupPreview || fillingTool)
     // The paint tools work on the artwork: the text layers step out of the way
     // while one is in hand, so a translated line does not cover the patch being
     // painted (1.204). The composite is what the canvas and the loupe both
