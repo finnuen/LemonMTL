@@ -508,6 +508,9 @@ and later removed is simply not here. The commit history has the detail.
   language is picked. A Korean chapter picks Hayai OCR, which reads Hangul;
   CharSpot and the PaddleOCR tiers do not.
 - **Closing the app pauses** - only Stop ends a run, and Stop asks first.
+- **Resume reads as strongly as Stop** - the wide run bar used to draw the Resume
+  label at 70% opacity, which looked like a disabled control. Both actions now
+  use the same text colour.
 - **A killed run resumes per stage** - the log remembers which stage finished on
   which page.
 - **A failed run resumes where it stopped** - a translation that dies partway
