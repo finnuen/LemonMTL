@@ -129,7 +129,8 @@ default set is about **37 MB**; a bigger model is a bigger download.
 | Inpainting | Hayai Inpaint Nano | LaMa Manga | 9 MB |
 
 Bubble detection runs after detection only while Auto-fit to bubble is on, and
-is picked in Settings → Pipeline. The two bubble models are for text-only
+is picked in Settings → Pipeline or in the detection row's drop-up in the run
+sheet. The two bubble models are for text-only
 detectors such as AnimeText; the layout model already supplies its own balloons.
 
 Fonts are not bundled either: the 1,019 faces come from koharu's

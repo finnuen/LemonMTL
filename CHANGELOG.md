@@ -71,6 +71,10 @@ and later removed is simply not here. The commit history has the detail.
   tick on the current one, and a darker panel keeps it distinct from the run
   sheet. The panel is as wide as its longest name plus its size needs (at
   least 240 dp, inside the window), so a name is not cut off.
+- **The bubble detector is picked with detection** - detection's drop-up lists
+  *From the detector* and the downloaded bubble models under a divider, with
+  their sizes and a tick, so the bubble pass is chosen where it runs; it writes
+  the same setting as Settings → Pipeline.
 - **Deleting one PaddleOCR tier keeps the shared dictionary** - the small and
   medium readers share `paddle_v6_dict_18708.json`; deleting either leaves the
   dictionary for the other, and the last installed tier removes it.
@@ -610,6 +614,9 @@ and later removed is simply not here. The commit history has the detail.
   on its own, and the last profile cannot be deleted. A name too long for its
   row is cut in the middle, and a chapter that used a deleted profile falls
   back to the one that takes its place, text and all.
+- **The profiles window's recycle bin dims while empty** - it follows the
+  project list's rule and reads the bin when the window opens, so the button
+  says whether there is anything to restore before it is tapped.
 - **Renaming a profile starts in the name field** - the window opens with the
   keyboard up and the caret in the name.
 - **A chapter's guidance says where it comes from** - the button above the

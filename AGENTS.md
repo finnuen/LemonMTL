@@ -640,7 +640,10 @@ the current one and its folder (`data/LogFiles.kt`).
   in the same second must be written before the first request, not a frame
   later by the sheet's dispose. **The window holds `[+ New profile]`** (switch,
   rename, delete; the last profile cannot be deleted), and creating one saves
-  the field into the old profile first. **Its rename dialog focuses the name
+  the field into the old profile first. Its *Recycle bin…* is dimmed while the
+  bin is empty (1.225), the project list's rule: the window reads
+  `Trash/Instructions` when it opens (`LaunchedEffect` → `refreshInstructionTrash`)
+  so the button knows before it is tapped. **Its rename dialog focuses the name
   field when it opens** (1.196) - the project rename's 150 ms wait, because the
   window is not focus-ready in the first composition - so a rename is tap, type,
   done rather than tap, then tap again.
@@ -2702,7 +2705,12 @@ the current one and its folder (`data/LogFiles.kt`).
   and capped to the window), so a long model name is not cut off, and it is
   right-aligned to its arrow; every row
   shows the model's size before the tick, and its `background` colour plus a
-  border keeps it distinct from the popover sheet. Above the primary button the
+  border keeps it distinct from the popover sheet. **Detection's drop-up also
+  carries the bubble models** (1.225): under a divider and a small *Bubble
+  detector* label, *From the detector* plus the downloaded bubble models, each
+  with its size and a tick, chosen through the same `bubble_model` setting
+  Settings → Pipeline shows. The bubble pass is part of detection, not a stage,
+  which is why it lives there. Above the primary button the
   project-list sheet warns in capitals, on two lines, that a run started from
   the list cannot be undone; create a backup if unsure.
   Its content column
@@ -2854,6 +2862,41 @@ composited over it, so two runs are a diff.
   `tools/build_font_catalog.mjs`; edit the script, not the index.
 - `app/build/**`, `.gradle/**`, `.kotlin/**` - build output.
 - `keys.properties` - gitignored credential.
+
+## Deliberate, not debts (recorded 1.225)
+
+These were reviewed and are intended. Do not "fix" them unless the user asks:
+
+- **A late provider-wide failure costs the later pages' local work on resume.**
+  Page-major runs one page at a time (1.224), so a 401 at page 7 of 12 leaves
+  pages 8-12 unprocessed; Resume redoes their detection, masking, fill and OCR.
+  A single skipped page still costs only that page, and a stop leaves the pages
+  before it whole.
+- **Run choices belong to the chapter, models and provider to the app.** Stage
+  ticks, scope, ticked pages, languages and guidance are saved with the project
+  on this phone; a project zip carries only the pair and the guidance, and an
+  imported zip starts with the project list's stages.
+- **The language marker has edges.** A scene written before the language sheet
+  follows Settings unless its value differs from the old Japanese/English
+  default; a deliberate English/Japanese choice made in 1.181-1.198 cannot be
+  told apart, and a hand-edited scene needs `languagesChosen` to pin a pair.
+- **A skipped page ends the run Paused.** Skip failed pages is on by default;
+  Resume retries the page. A provider-wide 401/403/404 still stops the run.
+- **Two recycle bins.** `Trash/Projects` for project folders (old folders
+  migrated once) and `Trash/Instructions` for guidance profiles; each Empty bin
+  touches only its own kind.
+- **Page ticks persist with the chapter**, and a deleted page is dropped from
+  them.
+- **Source text copies on tap** (the `Source text:` line); Android's "Copied"
+  is the only confirmation, and there is no app toast.
+- **Back unwinds one thing at a time**; a non-Select tool consumes one press to
+  return to Select, and page ticks do not consume Back.
+- **A swiped task keeps a run**, and the reopened app shows the project
+  read-only with *Stop run* and no live per-page progress.
+- **Paint tools hide text on the canvas** (view-only; exports keep it). The
+  RunBar trash's 500 ms hold also clears the fill under the deleted boxes,
+  stored as rectangles; the overlay file is never rewritten.
+- **Arrow and rotate repeat are press-time**, one undo per press.
 
 ## Known debts
 

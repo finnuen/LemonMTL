@@ -80,6 +80,9 @@ internal fun InstructionProfilesDialog(
     var ticked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirming by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showTrash by remember { mutableStateOf(false) }
+    // The bin's button is dimmed while it is empty, so the list must be read
+    // when the window opens, not only when the bin is opened (1.225).
+    LaunchedEffect(Unit) { onRefreshTrash() }
     // The last profile stays: the editor and every project need one to point at.
     val allTicked = profiles.isNotEmpty() && profiles.all { it in ticked }
 
@@ -177,10 +180,18 @@ internal fun InstructionProfilesDialog(
             TextButton(onClick = onDismiss) { Text("Close") }
         },
         dismissButton = {
-            TextButton(onClick = {
-                onRefreshTrash()
-                showTrash = true
-            }) { Text("Recycle bin\u2026", color = colors.primary) }
+            TextButton(
+                enabled = trash.isNotEmpty(),
+                onClick = {
+                    onRefreshTrash()
+                    showTrash = true
+                },
+            ) {
+                Text(
+                    "Recycle bin\u2026",
+                    color = if (trash.isEmpty()) colors.mutedForeground else colors.primary,
+                )
+            }
         },
         containerColor = colors.popover,
     )

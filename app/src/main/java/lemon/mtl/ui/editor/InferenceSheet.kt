@@ -136,10 +136,13 @@ fun InferenceSheet(
         Stage.TRANSLATION -> emptyList()
     }
     fun selectedModelId(stage: Stage): String = when (stage) {
-        Stage.DETECTION -> settings.detectorModel
-        Stage.MASKING -> settings.maskModel
-        Stage.OCR -> settings.ocrModel
-        Stage.INPAINTING -> settings.inpaintModel
+        // Resolve the stored id through the catalogue: an older install can
+        // hold a legacy id (or an empty one), and the tick must land on the
+        // model the run actually uses, which is the resolved default.
+        Stage.DETECTION -> StageModels.detector(settings.detectorModel).id
+        Stage.MASKING -> StageModels.masker(settings.maskModel).id
+        Stage.OCR -> StageModels.ocr(settings.ocrModel).id
+        Stage.INPAINTING -> StageModels.inpaint(settings.inpaintModel).id
         Stage.TRANSLATION -> ""
     }
     /** The stage's models that are on the phone, plus the selected one. */
@@ -151,6 +154,23 @@ fun InferenceSheet(
         }
         val current = all.firstOrNull { it.id == selectedModelId(stage) }
         return if (current != null && current !in downloaded) downloaded + current else downloaded
+    }
+    /**
+     * The bubble models on the phone, plus the selected one (1.225). "From the
+     * detector" has no files, so it is always listed; the bubble pass is part
+     * of detection, not a stage, which is why it sits in detection's drop-up.
+     */
+    fun downloadedBubbleChoices(): List<ModelChoice> {
+        val all = StageModels.BUBBLE_DETECTORS
+        val downloaded = all.filter { choice ->
+            choice.files.isEmpty() || choice.files.all { ModelLibrary.fileFor(it) != null }
+        }
+        val current = all.firstOrNull { it.id == settings.bubbleModel }
+        return if (current != null && current !in downloaded) downloaded + current else downloaded
+    }
+    fun pickBubble(choice: ModelChoice) {
+        // The bubble model is one choice for the app, like the stage models.
+        vm.updateSettings { settings -> settings.copy(bubbleModel = choice.id) }
     }
     fun pickModel(stage: Stage, choice: ModelChoice) {
         // One model per stage for the app (1.210), like the translator: a
@@ -273,6 +293,15 @@ fun InferenceSheet(
                         models = downloadedChoices(stage),
                         selectedModel = selectedModelId(stage),
                         onPickModel = { choice -> pickModel(stage, choice) },
+                        // The bubble pass belongs to detection, so its models
+                        // live in detection's drop-up, under a divider (1.225).
+                        bubbleModels = if (stage == Stage.DETECTION) {
+                            downloadedBubbleChoices()
+                        } else {
+                            emptyList()
+                        },
+                        bubbleSelected = StageModels.bubble(settings.bubbleModel).id,
+                        onPickBubble = { choice -> pickBubble(choice) },
                         onClick = { vm.toggleStage(stage) },
                         // The masking drop-up carries the run's mask dilation,
                         // under its models.
@@ -578,6 +607,10 @@ private fun StageOption(
     models: List<ModelChoice> = emptyList(),
     selectedModel: String = "",
     onPickModel: (ModelChoice) -> Unit = {},
+    /** The bubble models shown under a divider in detection's drop-up (1.225). */
+    bubbleModels: List<ModelChoice> = emptyList(),
+    bubbleSelected: String = "",
+    onPickBubble: (ModelChoice) -> Unit = {},
     /** Extra content under the model list, inside its drop-up. */
     footer: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
@@ -631,6 +664,9 @@ private fun StageOption(
                 StageRunControl(
                     models = models,
                     selectedId = selectedModel,
+                    bubbleModels = bubbleModels,
+                    bubbleSelectedId = bubbleSelected,
+                    onPickBubble = onPickBubble,
                     runEnabled = runEnabled,
                     onPick = onPickModel,
                     onRun = onRun,
@@ -652,6 +688,10 @@ private fun StageRunControl(
     runEnabled: Boolean,
     onPick: (ModelChoice) -> Unit,
     onRun: () -> Unit,
+    /** The bubble models shown under a divider in detection's drop-up (1.225). */
+    bubbleModels: List<ModelChoice> = emptyList(),
+    bubbleSelectedId: String = "",
+    onPickBubble: (ModelChoice) -> Unit = {},
     /** Extra controls under the model list, inside the drop-up. */
     footer: (@Composable () -> Unit)? = null,
 ) {
@@ -664,9 +704,10 @@ private fun StageRunControl(
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val menuWidth = remember(models, measurer, density, windowWidth) {
+    val menuChoices = models + bubbleModels
+    val menuWidth = remember(menuChoices, measurer, density, windowWidth) {
         val extra = with(density) { (15.dp + 24.dp + 8.dp + 16.dp).toPx() }
-        val widest = models.maxOfOrNull { choice ->
+        val widest = menuChoices.maxOfOrNull { choice ->
             val bytes = ModelLibrary.entriesNamed(choice.files).sumOf { it.bytes }
             val name = measurer.measure(AnnotatedString(choice.name), style = LemonType.body).size.width
             val size = if (bytes > 0) {
@@ -722,50 +763,36 @@ private fun StageRunControl(
                     ) {
                         Column {
                             models.forEach { choice ->
-                                val selected = choice.id == selectedId
-                                val bytes = ModelLibrary.entriesNamed(choice.files)
-                                    .sumOf { it.bytes }
-                                DropdownMenuItem(
-                                    text = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                choice.name,
-                                                style = LemonType.body,
-                                                color = if (selected) colors.primary else colors.foreground,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            if (bytes > 0) {
-                                                Spacer(Modifier.width(8.dp))
-                                                Text(
-                                                    ModelLibrary.sizeLabel(bytes),
-                                                    style = LemonType.small,
-                                                    color = colors.mutedForeground,
-                                                    maxLines = 1,
-                                                )
-                                            }
-                                        }
-                                    },
-                                    trailingIcon = {
-                                        if (selected) {
-                                            Icon(
-                                                Icons.Filled.Check,
-                                                contentDescription = null,
-                                                tint = colors.primary,
-                                                modifier = Modifier.size(15.dp),
-                                            )
-                                        } else {
-                                            // Keep the name-and-size column the
-                                            // same width on every row.
-                                            Spacer(Modifier.size(15.dp))
-                                        }
-                                    },
-                                    onClick = {
-                                        open = false
-                                        onPick(choice)
-                                    },
+                                ModelMenuItem(
+                                    choice = choice,
+                                    selected = choice.id == selectedId,
+                                ) {
+                                    open = false
+                                    onPick(choice)
+                                }
+                            }
+                            if (bubbleModels.isNotEmpty()) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(1.dp)
+                                        .background(colors.border),
                                 )
+                                Text(
+                                    "Bubble detector",
+                                    style = LemonType.small,
+                                    color = colors.mutedForeground,
+                                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 6.dp),
+                                )
+                                bubbleModels.forEach { choice ->
+                                    ModelMenuItem(
+                                        choice = choice,
+                                        selected = choice.id == bubbleSelectedId,
+                                    ) {
+                                        open = false
+                                        onPickBubble(choice)
+                                    }
+                                }
                             }
                             if (footer != null) {
                                 Box(
@@ -796,4 +823,56 @@ private fun StageRunControl(
             )
         }
     }
+}
+
+/**
+ * One row of a model drop-up: the name, its size when it has files, and a tick
+ * when it is the selected one. Shared by the stage models and the bubble models
+ * under the divider (1.225).
+ */
+@Composable
+private fun ModelMenuItem(
+    choice: ModelChoice,
+    selected: Boolean,
+    onPick: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    val bytes = ModelLibrary.entriesNamed(choice.files).sumOf { it.bytes }
+    DropdownMenuItem(
+        text = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    choice.name,
+                    style = LemonType.body,
+                    color = if (selected) colors.primary else colors.foreground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (bytes > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        ModelLibrary.sizeLabel(bytes),
+                        style = LemonType.small,
+                        color = colors.mutedForeground,
+                        maxLines = 1,
+                    )
+                }
+            }
+        },
+        trailingIcon = {
+            if (selected) {
+                Icon(
+                    Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(15.dp),
+                )
+            } else {
+                // Keep the name-and-size column the same width on every row.
+                Spacer(Modifier.size(15.dp))
+            }
+        },
+        onClick = onPick,
+    )
 }
