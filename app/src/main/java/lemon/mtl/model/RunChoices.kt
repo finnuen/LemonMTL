@@ -8,8 +8,8 @@ import kotlinx.serialization.Serializable
  *
  * The stage ticks are **local only**: they are saved with the project on this
  * phone but never written into a project archive, so an export carries only the
- * pair and the guidance. A chapter that never touched them follows the list's
- * stage set. The stage models are the app's, held in Settings (1.210), and the
+ * pair and the guidance. A chapter that never touched them starts with every
+ * stage. The stage models are the app's, held in Settings (1.210), and the
  * provider and scope are app-wide too; none of them is part of an export.
  */
 @Serializable

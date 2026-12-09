@@ -2451,9 +2451,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             synchronized(profileTexts) { profileTexts[profile] }
         }
         return project.effectiveRun(
-            // An untouched chapter follows the list's stage ticks; the models
-            // are the app's Settings (1.212).
-            defaultStages = settings.runStages ?: UiState().stages,
+            // An untouched chapter starts with every stage; the list's ticks
+            // belong to the batch sheet only (1.217).
+            defaultStages = UiState().stages,
             defaultDetectorModel = s.detectorModel,
             defaultOcrModel = s.ocrModel,
             defaultInpaintModel = s.inpaintModel,

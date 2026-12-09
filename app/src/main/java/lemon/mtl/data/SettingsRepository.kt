@@ -360,8 +360,8 @@ class SettingsRepository(context: Context) {
      * The stages ticked on the batch sheet; null until one is chosen, so a fresh
      * install's batch sheet starts with every stage. An empty set is a real
      * choice - the sheet lets the user clear them all - and is kept as one. This
-     * is the batch sheet's set and the default for a chapter that never ticked
-     * its own (1.212); a project keeps its ticks locally, never in an export.
+     * is the batch sheet's set only: a project keeps its own ticks locally
+     * (1.212), and an untouched project starts with every stage (1.217).
      */
     var runStages: Set<Stage>?
         get() = prefs.getString("run_stages", null)?.let { raw ->

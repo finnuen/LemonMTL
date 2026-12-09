@@ -231,8 +231,8 @@ and later removed is simply not here. The commit history has the detail.
   another box hands the editor over.
 - **Tap the source text to copy it** - while the inline editor is open, the
   header reads *Source text:* and tapping the source line copies it. The
-  translation field stays editable, and Android's own “Copied” preview is
-  suppressed so only the app's confirmation appears.
+  translation field stays editable, and Android's own “Copied” is the
+  confirmation.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
 - **Cleanup opacity from the eye, and from the brush strip** - hold the page
@@ -495,8 +495,8 @@ and later removed is simply not here. The commit history has the detail.
   others wait.
 - **The project keeps its stage ticks, languages and guidance** - what a
   chapter owns is the stages it ticked, its source and target language and its
-  guidance, all saved on this phone. A chapter that never ticked its own follows
-  the project list's stage set. An export leaves the ticks out, so a zip carries only
+  guidance, all saved on this phone. A chapter that never ticked its own starts
+  with all five. An export leaves the ticks out, so a zip carries only
   the pair and the guidance. The four stage models, the provider and the scope
   are the app's (1.210): changing one in a chapter's sheet changes it in
   Settings too. Settings holds the language defaults a new project starts from,

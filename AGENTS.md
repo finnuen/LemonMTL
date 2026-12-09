@@ -734,7 +734,7 @@ the current one and its folder (`data/LogFiles.kt`).
   `languagesChosen`; the four `*Model` fields of 1.181-1.209 are ignored when an
   older scene is read (`ignoreUnknownKeys`). The ticks are **local to the
   phone**: `Project.effectiveRun(...)` takes `run.chosenStages()`, falling back
-  to the list's `settings.runStages` (or all stages on a fresh install).
+  to every stage when the chapter never ticked its own (1.217).
   `ExportManager.archiveScene` removes `stages`/`stagesChosen` from the project
   zip, and `putHistoryEntry` does the same in an exported history, so an export
   carries only the pair and the guidance - the shape 1.211 wrote; the importer
@@ -783,10 +783,9 @@ the current one and its folder (`data/LogFiles.kt`).
   **The scope is not a setting**: `UiState.scope` is in-memory, survives leaving
   a project and coming back, and starts at *Current page* on the next launch
   (the old `run_scope` preference is gone). The stage ticks on the batch sheet
-  (no project open) are that sheet's own set, in `run_stages`, and the default
-  for a chapter that never ticked its own; a batch runs each project with its
-  own languages and guidance and the app's models, and shows no Output section
-  at all.
+  (no project open) are that sheet's own set, in `run_stages`; a batch runs
+  each project with its own languages and guidance and the app's models, and
+  shows no Output section at all.
   **Settings stays the defaults a new project starts from** (1.187): a project
   is created with `settings.targetLanguage` (`ProjectRepository.create(name,
   targetLanguage)`), because before that the data class's "English" won and a
@@ -1452,9 +1451,8 @@ the current one and its folder (`data/LogFiles.kt`).
   neither arrow can revert the scene under the keyboard.
   **A tap on the source text copies it.** The card's header reads
   *Source text:* followed by the OCR line; tapping that line writes it to the
-  clipboard and shows a Toast. The translation field below stays editable, and
-  there is no separate copy button. The clip is marked sensitive so Android's
-  own “Copied” overlay does not appear as a second message.
+  clipboard. Android's own “Copied” is the confirmation; there is no app Toast
+  and no separate copy button. The translation field below stays editable.
   **A canvas gesture keeps the editor open**:
   dragging pans or moves, pinching and double-tapping zoom, and the card stays
   put; only Done, Back, a page change or leaving the project finish it. A canvas
