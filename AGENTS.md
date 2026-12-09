@@ -2955,6 +2955,19 @@ asking; a perfect round trip would need koharu to share this app's layout.
   1.226 has no `maskBox` and falls back to the box; a page already cropped
   before the fix keeps the old behaviour until detection, masking or a `.khr`
   import stamps the frame.
+- **A text-box-scope fill only covers the selected box.** `inpaintLayers` builds
+  its mask and its trim from the current boxes, not `maskBox`, so a cropped box
+  can leave the source ink outside the crop. A page-level fill uses
+  `maskFrames` and covers it.
+- **The cleanup hold records the box at fill time.** A fill after a crop stamps
+  the cropped box in `cleanupBoxes`, so the hold-the-trash cleanup can leave the
+  source fill; a fill before the crop stamps the source and is correct.
+  **The accepted repair for both is a page-scope 1-5 redo**: the fill runs
+  before the new crop, the boxes are the source again, and both are right for
+  that page. It costs the old translation and any manual box/font/stroke edits,
+  and the run is not in the undo stack; the user accepts that, since a redo is
+  cheap. Do not "fix" `inpaintLayers`/`withCleanupBoxes` without the user
+  asking.
 
 ## Known debts
 
