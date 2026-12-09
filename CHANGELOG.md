@@ -71,10 +71,11 @@ and later removed is simply not here. The commit history has the detail.
   tick on the current one, and a darker panel keeps it distinct from the run
   sheet. The panel is as wide as its longest name plus its size needs (at
   least 240 dp, inside the window), so a name is not cut off.
-- **The bubble detector is picked with detection** - detection's drop-up lists
-  *From the detector* and the downloaded bubble models under a divider, with
-  their sizes and a tick, so the bubble pass is chosen where it runs; it writes
-  the same setting as Settings → Pipeline.
+- **The bubble detector is picked with detection** - detection's drop-up has a
+  dimmed *Detector* label above its models, then a divider and a dimmed *Bubble
+  detector* label above *From the detector* and the downloaded bubble models,
+  each with its size and a tick. It writes the same setting as Settings →
+  Pipeline, and every row keeps the same height.
 - **Deleting one PaddleOCR tier keeps the shared dictionary** - the small and
   medium readers share `paddle_v6_dict_18708.json`; deleting either leaves the
   dictionary for the other, and the last installed tier removes it.

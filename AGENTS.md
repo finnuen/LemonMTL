@@ -2706,11 +2706,14 @@ the current one and its folder (`data/LogFiles.kt`).
   right-aligned to its arrow; every row
   shows the model's size before the tick, and its `background` colour plus a
   border keeps it distinct from the popover sheet. **Detection's drop-up also
-  carries the bubble models** (1.225): under a divider and a small *Bubble
-  detector* label, *From the detector* plus the downloaded bubble models, each
-  with its size and a tick, chosen through the same `bubble_model` setting
-  Settings → Pipeline shows. The bubble pass is part of detection, not a stage,
-  which is why it lives there. Above the primary button the
+  carries the bubble models** (1.225): a dimmed *Detector* label above the
+  detectors, then a divider and a dimmed *Bubble detector* label, then *From
+  the detector* plus the downloaded bubble models, each with its size and a
+  tick, chosen through the same `bubble_model` setting Settings → Pipeline
+  shows. Both labels are `DropdownMenuItem(enabled = false)` rows in the
+  model-name style, not padded `Text`, so every row has the same height. The
+  bubble pass is part of detection, not a stage, which is why it lives there.
+  Above the primary button the
   project-list sheet warns in capitals, on two lines, that a run started from
   the list cannot be undone; create a backup if unsure.
   Its content column

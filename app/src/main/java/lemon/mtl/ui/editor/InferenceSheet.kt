@@ -762,6 +762,7 @@ private fun StageRunControl(
                             .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
                     ) {
                         Column {
+                            ModelSectionLabel("Detector")
                             models.forEach { choice ->
                                 ModelMenuItem(
                                     choice = choice,
@@ -778,12 +779,7 @@ private fun StageRunControl(
                                         .height(1.dp)
                                         .background(colors.border),
                                 )
-                                Text(
-                                    "Bubble detector",
-                                    style = LemonType.small,
-                                    color = colors.mutedForeground,
-                                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 6.dp),
-                                )
+                                ModelSectionLabel("Bubble detector")
                                 bubbleModels.forEach { choice ->
                                     ModelMenuItem(
                                         choice = choice,
@@ -823,6 +819,31 @@ private fun StageRunControl(
             )
         }
     }
+}
+
+/**
+ * A section title inside a model drop-up (`Detector`, `Bubble detector`).
+ *
+ * It is a disabled `DropdownMenuItem`, not a padded `Text`, so it takes the
+ * same height and horizontal padding as a model row; a plain label made the
+ * gaps above and below it visibly smaller than the rows' (1.225).
+ */
+@Composable
+private fun ModelSectionLabel(text: String) {
+    val colors = LocalLemon.current
+    DropdownMenuItem(
+        text = {
+            Text(
+                text,
+                style = LemonType.body,
+                color = colors.mutedForeground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        onClick = {},
+        enabled = false,
+    )
 }
 
 /**
