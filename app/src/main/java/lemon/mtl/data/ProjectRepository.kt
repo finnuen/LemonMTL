@@ -11,6 +11,7 @@ import kotlinx.serialization.json.Json
 import lemon.mtl.model.Page
 import lemon.mtl.ai.PipelineLog
 import lemon.mtl.domain.StageMerge
+import lemon.mtl.domain.uniqueName
 import lemon.mtl.model.Project
 import lemon.mtl.model.RunChoices
 import lemon.mtl.model.Stage
@@ -183,7 +184,8 @@ class ProjectRepository(private val context: Context) {
     /**
      * Renames a profile's file. Returns the name it ended up with (a profile
      * name is a file name, so it is cleaned like one), or null when there is
-     * nothing to rename or the name is taken.
+     * nothing to rename or the rename fails. A name another profile holds is
+     * numbered, not refused.
      */
     fun renameInstructionProfile(from: String, to: String): String? {
         val source = instructionFile(from)
@@ -196,6 +198,9 @@ class ProjectRepository(private val context: Context) {
         // A case-only change points at the same file on a case-insensitive
         // filesystem; keep the name as it is rather than fail the rename.
         if (target.name.equals(source.name, ignoreCase = true)) return source.nameWithoutExtension
+        // The numbered name is free by construction; this guards a race or a
+        // name the cap changed, and must never replace another profile (1.229).
+        if (target.exists()) return null
         return if (runCatching { source.renameTo(target) }.getOrDefault(false)) {
             target.nameWithoutExtension
         } else {
@@ -274,16 +279,14 @@ class ProjectRepository(private val context: Context) {
      * profile name that does not count as taken, so a rename can keep its own
      * name (1.228).
      */
-    fun uniqueProfileName(base: String, excluding: String? = null): String {
-        val taken = instructionProfiles()
-            .filter { excluding == null || !it.equals(excluding, ignoreCase = true) }
-            .mapTo(HashSet()) { it.lowercase() }
-        val clean = instructionFile(base).nameWithoutExtension
-        if (clean.lowercase() !in taken) return clean
-        var index = 2
-        while ("$clean ($index)".lowercase() in taken) index++
-        return "$clean ($index)"
-    }
+    fun uniqueProfileName(base: String, excluding: String? = null): String =
+        uniqueName(
+            instructionFile(base).nameWithoutExtension,
+            instructionProfiles().filter {
+                excluding == null || !it.equals(excluding, ignoreCase = true)
+            },
+            MAX_PROFILE_NAME,
+        )
 
     /** A profile's file; the name is cleaned so it cannot leave the folder. */
     private fun instructionFile(profile: String): File {
@@ -293,7 +296,7 @@ class ProjectRepository(private val context: Context) {
             .trim()
             .trimEnd('.')
             .ifBlank { DEFAULT_INSTRUCTION_PROFILE }
-            .take(60)
+            .take(MAX_PROFILE_NAME)
         return File(instructionsDir(), "$name.txt")
     }
 
@@ -1273,6 +1276,9 @@ class ProjectRepository(private val context: Context) {
 
         /** Marks the one-time copy of the pre-grant profiles (1.227). */
         private const val INSTRUCTIONS_MIGRATED = ".instructions-migrated"
+
+        /** The longest profile name, file extension aside (1.229). */
+        private const val MAX_PROFILE_NAME = 60
 
         /** The stamp a trash entry's name ends with (1.222). */
         private val TRASH_STAMP = Regex("""(\d{6}-\d{6})(?: \(\d+\))?$""")

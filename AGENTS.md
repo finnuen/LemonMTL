@@ -643,7 +643,9 @@ the current one and its folder (`data/LogFiles.kt`).
   the field into the old profile first. A rename to a name another profile
   already holds gets ` (2)`, ` (3)` … from `uniqueProfileName`, like a project
   rename (1.228); the profile being renamed is excluded, so keeping its own
-  name is a no-op. Its *Recycle bin…* is dimmed while the
+  name is a no-op. The suffix is sized to stay inside the 60-character name cap
+  (`domain/uniqueName`, 1.229), and a target that still exists is refused
+  rather than overwritten. Its *Recycle bin…* is dimmed while the
   bin is empty (1.225), the project list's rule: the window reads
   `Trash/Instructions` when it opens (`LaunchedEffect` → `refreshInstructionTrash`)
   so the button knows before it is tapped. **Its rename dialog focuses the name
@@ -2940,6 +2942,19 @@ asking; a perfect round trip would need koharu to share this app's layout.
   text out with its own metrics, line height and shaping. `style.align` is
   written, so horizontal alignment survives; the vertical placement can shift
   with the line count.
+
+### Kept as they are (reviewed 1.229)
+
+- **Existing duplicate profiles are not merged.** A `Default` + `Default (2)`
+  left by the old migration bug stays until one is deleted; deleting it now
+  sticks.
+- **A rename onto a taken name does not merge.** The active profile and the
+  open chapter follow the numbered name (`Default (2)`), not the existing
+  `Default`.
+- **An old scene gains the crop fix on its next mask.** A scene written before
+  1.226 has no `maskBox` and falls back to the box; a page already cropped
+  before the fix keeps the old behaviour until detection, masking or a `.khr`
+  import stamps the frame.
 
 ## Known debts
 

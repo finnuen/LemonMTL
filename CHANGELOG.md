@@ -628,7 +628,8 @@ and later removed is simply not here. The commit history has the detail.
   second profile with the old name.
 - **A rename to a taken name gets a number** - renaming a profile to a name
   another profile holds appends ` (2)`, ` (3)` …, like a project rename,
-  instead of refusing the rename.
+  instead of refusing the rename. A full-length (60-character) name keeps its
+  number instead of being truncated onto the existing file.
 - **Renaming a profile starts in the name field** - the window opens with the
   keyboard up and the caret in the name.
 - **A chapter's guidance says where it comes from** - the button above the
