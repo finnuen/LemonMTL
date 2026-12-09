@@ -1808,7 +1808,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (renamed == null) {
                 _state.value = _state.value.copy(
-                    error = "Could not rename that profile — the name may already be taken.",
+                    error = "Could not rename that profile - check that the folder is writable.",
                 )
                 return@launch
             }

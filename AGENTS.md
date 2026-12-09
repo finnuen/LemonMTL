@@ -640,7 +640,10 @@ the current one and its folder (`data/LogFiles.kt`).
   in the same second must be written before the first request, not a frame
   later by the sheet's dispose. **The window holds `[+ New profile]`** (switch,
   rename, delete; the last profile cannot be deleted), and creating one saves
-  the field into the old profile first. Its *Recycle bin…* is dimmed while the
+  the field into the old profile first. A rename to a name another profile
+  already holds gets ` (2)`, ` (3)` … from `uniqueProfileName`, like a project
+  rename (1.228); the profile being renamed is excluded, so keeping its own
+  name is a no-op. Its *Recycle bin…* is dimmed while the
   bin is empty (1.225), the project list's rule: the window reads
   `Trash/Instructions` when it opens (`LaunchedEffect` → `refreshInstructionTrash`)
   so the button knows before it is tapped. **Its rename dialog focuses the name

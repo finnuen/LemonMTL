@@ -188,9 +188,14 @@ class ProjectRepository(private val context: Context) {
     fun renameInstructionProfile(from: String, to: String): String? {
         val source = instructionFile(from)
         if (!source.isFile) return null
-        val target = instructionFile(to)
+        // A name another profile already holds gets " (2)", " (3)" ..., like a
+        // project rename (1.228); the profile being renamed does not count, so
+        // keeping its own name is a no-op.
+        val target = instructionFile(uniqueProfileName(to, excluding = from))
         if (target.absolutePath == source.absolutePath) return source.nameWithoutExtension
-        if (target.exists()) return null
+        // A case-only change points at the same file on a case-insensitive
+        // filesystem; keep the name as it is rather than fail the rename.
+        if (target.name.equals(source.name, ignoreCase = true)) return source.nameWithoutExtension
         return if (runCatching { source.renameTo(target) }.getOrDefault(false)) {
             target.nameWithoutExtension
         } else {
@@ -265,10 +270,14 @@ class ProjectRepository(private val context: Context) {
     /**
      * A profile name free for the taking, starting from [base] (1.189): an
      * imported project's guidance is filed under its own name, and a second
-     * import of a chapter with the same name gets " (2)".
+     * import of a chapter with the same name gets " (2)". [excluding] is a
+     * profile name that does not count as taken, so a rename can keep its own
+     * name (1.228).
      */
-    fun uniqueProfileName(base: String): String {
-        val taken = instructionProfiles().mapTo(HashSet()) { it.lowercase() }
+    fun uniqueProfileName(base: String, excluding: String? = null): String {
+        val taken = instructionProfiles()
+            .filter { excluding == null || !it.equals(excluding, ignoreCase = true) }
+            .mapTo(HashSet()) { it.lowercase() }
         val clean = instructionFile(base).nameWithoutExtension
         if (clean.lowercase() !in taken) return clean
         var index = 2
