@@ -354,6 +354,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             favoriteProviders = settings.favoriteProviders
                 .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
             providerBaseUrl = settings.base(provider),
+            allowInsecureSsl = settings.insecureSsl(provider),
             favoriteModels = settings.favoriteModels(provider),
             notificationSound = settings.notificationSound,
             notificationVolume = settings.notificationVolume,
@@ -5369,6 +5370,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.providerBaseUrl != previous.providerBaseUrl) {
             settings.setBase(next.provider, next.providerBaseUrl)
         }
+        if (next.allowInsecureSsl != previous.allowInsecureSsl) {
+            settings.setInsecureSsl(next.provider, next.allowInsecureSsl)
+        }
         if (next.favoriteModels != previous.favoriteModels) {
             settings.setFavoriteModels(next.provider, next.favoriteModels)
         }
@@ -5551,6 +5555,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _settings.value.providerBaseUrl.cleanCredential(),
             session = settings.opencodeSession(),
             local = local,
+            insecureSsl = local && _settings.value.allowInsecureSsl,
         )
     }
 

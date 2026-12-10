@@ -96,6 +96,8 @@ class SettingsRepository(context: Context) {
     private fun modelsName(provider: String) = if (provider == "gemini") "gemini_models" else "models_$provider"
     private fun baseName(provider: String) = "base_$provider"
     private fun favoritesName(provider: String) = "fav_models_$provider"
+    /** Per endpoint, like the base URL; only a local endpoint is offered it (1.251). */
+    private fun insecureName(provider: String) = "insecure_ssl_$provider"
 
     fun key(provider: String): String =
         (prefs.getString(keyName(provider), if (provider == "gemini") BuildConfig.GEMINI_API_KEY else "") ?: "")
@@ -132,6 +134,19 @@ class SettingsRepository(context: Context) {
 
     fun setBase(provider: String, value: String) {
         prefs.edit().putString(baseName(provider), value).apply()
+    }
+
+    /**
+     * True when this endpoint's HTTPS certificate is not checked (1.251).
+     *
+     * It is a deliberate exception for a local server whose certificate Android
+     * does not trust; the UI offers it only for a local endpoint, and the
+     * translators apply it only over `https://`.
+     */
+    fun insecureSsl(provider: String): Boolean = prefs.getBoolean(insecureName(provider), false)
+
+    fun setInsecureSsl(provider: String, value: Boolean) {
+        prefs.edit().putBoolean(insecureName(provider), value).apply()
     }
 
     /**
@@ -194,6 +209,7 @@ class SettingsRepository(context: Context) {
             .remove(baseName(id))
             .remove(favoritesName(id))
             .remove("reasoning_$id")
+            .remove(insecureName(id))
             .apply()
     }
 

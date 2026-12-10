@@ -1121,6 +1121,7 @@ class Pipeline(
             settings.base(provider),
             session = settings.opencodeSession(),
             local = local,
+            insecureSsl = local && settings.insecureSsl(provider),
         )
         val ordered = pages.sortedBy { candidate ->
             project.pages.indexOfFirst { page -> page.id == candidate.id }

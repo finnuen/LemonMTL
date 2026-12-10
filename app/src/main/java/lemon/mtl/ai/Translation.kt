@@ -38,6 +38,8 @@ object Translation {
         session: String = "",
         /** A local endpoint streams, has no total timeout, and is not retried. */
         local: Boolean = false,
+        /** Leave this local endpoint's HTTPS certificate unchecked (1.251). */
+        insecureSsl: Boolean = false,
     ): Translator {
         // A custom endpoint has no enum entry, so nothing may fall back to
         // `Provider.from(id)`: it would answer Gemini, with Gemini's URL and
@@ -49,6 +51,7 @@ object Translation {
                 model = model,
                 session = session,
                 local = local,
+                insecureSsl = insecureSsl,
             )
         }
         val provider = Provider.from(providerId)

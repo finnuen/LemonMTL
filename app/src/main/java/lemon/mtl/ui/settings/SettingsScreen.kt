@@ -460,6 +460,32 @@ fun SettingsScreen(
                                      color = colors.destructive,
                                  )
                              }
+                            // A local server often has a certificate Android does
+                            // not trust; the toggle is offered only there, and
+                            // only for an https address (1.251).
+                            if (isLocal && base.startsWith("https://", ignoreCase = true)) {
+                                Spacer(Modifier.height(2.dp))
+                                ToggleRow(
+                                    title = "Skip certificate verification",
+                                    description = "Only for this local endpoint, when its HTTPS " +
+                                        "certificate is one Android does not trust. If you don't " +
+                                        "know what this is and the endpoint works with it off, " +
+                                        "keep it off.",
+                                    checked = settings.allowInsecureSsl,
+                                    onCheckedChange = { checked ->
+                                        vm.updateSettings { it.copy(allowInsecureSsl = checked) }
+                                    },
+                                )
+                                if (settings.allowInsecureSsl) {
+                                    Text(
+                                        "Verification is off for this endpoint: the page text, " +
+                                            "and any key it uses, can be read or changed by " +
+                                            "something between the phone and the server.",
+                                        style = LemonType.tiny,
+                                        color = colors.destructive,
+                                    )
+                                }
+                            }
                         }
                         if (isLocal) {
                             Spacer(Modifier.height(6.dp))

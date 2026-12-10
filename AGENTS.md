@@ -105,6 +105,22 @@ Runtime log: `adb logcat -s LemonMTL`, and a file per launch —
 `Lemon MTL/logs/run-YYMMDD-HHMMSS.log`, the ten newest kept. About → Logs opens
 the current one and its folder (`data/LogFiles.kt`).
 
+## Release notes
+
+`RELEASENOTE.md` at the project root is the body of the next release. It is local
+only — never commit it. The body is a bullet list, one bullet per change: a bold
+headline on its own line, the explanation under it indented two spaces, and a
+blank line between bullets. Lines are never wrapped mid-sentence.
+
+Every Lemon MTL release note ends with the two helper links, on every release,
+whether or not the changes in it touch them:
+
+    You may need [QuickCSV](https://github.com/finnuen/QuickCSV) if you translate with `.csv` import/export and your chatbot does not offer a download button.
+
+    And [QuickRename](https://github.com/finnuen/QuickRename) if you need to bulk-rename images or folders.
+
+They belong to Lemon MTL alone. No other project carries them.
+
 ## Where things live
 
 | Path | Job |
@@ -2508,6 +2524,13 @@ the current one and its folder (`data/LogFiles.kt`).
   `awaitCancellation`, whose `finally` disconnects the connection. A server
   that ignores `stream` and answers JSON is read as before. Do not give a local
   endpoint the retry policy or the 180 s read timeout of a remote one.
+  **Its certificate can be left unchecked** (1.251): `insecure_ssl_<id>` is a
+  per-endpoint flag, off by default and offered only for an `https://` local
+  endpoint. `Translation.create` passes it to `ChatTranslator`, whose `prepare`
+  installs an all-accepting `SSLSocketFactory` and `HostnameVerifier` only when
+  the flag is on and the connection is HTTPS. It never reaches a shipped
+  provider or the update and model/font download clients, and the toggle says
+  the risk and tells a user who does not know what it is to leave it off.
   **The run sheet picks the provider too** (1.76): between the target
   language and the model row, labelled *Provider*, listing only providers that
   can actually

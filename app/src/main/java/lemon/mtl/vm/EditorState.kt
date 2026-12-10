@@ -160,6 +160,8 @@ data class SettingsState(
     val favoriteProviders: Set<String> = emptySet(),
     /** Base URL used by the Custom provider. */
     val providerBaseUrl: String = "",
+    /** Skip HTTPS verification for the selected local endpoint (1.251). */
+    val allowInsecureSsl: Boolean = false,
     val favoriteModels: Set<String> = emptySet(),
     /** Completion chime: system sound URI or `default`, and 0..1 volume. */
     val notificationSound: String = "default",
