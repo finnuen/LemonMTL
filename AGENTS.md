@@ -1930,6 +1930,10 @@ the current one and its folder (`data/LogFiles.kt`).
   resize; the box stays on auto-fit and later text changes still re-fit. The
   live drag preview uses the same `PageRenderer.snapFrame` and forces the
   snapped `sizeOverride`, so the text does not shift when the finger lifts.
+  **The release must fit from the preview's state**: stored lines cleared, not
+  the lines the layer still carries - reading those fits the old wrap into the
+  new frame and lands the text on another size and wrap (1.248). The lines the
+  natural fit showed are stored afterwards, so a later step starts from them.
   **A size field keeps the box above the keyboard.** `NumberField` reports focus
   changes; `UiState.sizeEditing` makes `EditorCanvas` call `viewport.focusOn` for the
   selected box exactly as the inline editor does. `EditorScreen` snapshots the

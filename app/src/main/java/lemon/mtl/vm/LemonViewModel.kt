@@ -3235,32 +3235,38 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 if (layer == null) {
                     auto
                 } else {
-                    // Snap the fitted size to a whole point by scaling the box a
-                    // little about its centre. The lines the drag preview showed
-                    // are kept across the release (1.237), so the text does not
-                    // re-wrap when the finger lifts.
+                    // The drag preview draws with the stored lines cleared and
+                    // the fit snapped to a whole point. The release must start
+                    // from that same state: reading the lines the layer still
+                    // carries fits the old wrap into the new frame, and the text
+                    // lands on another size and wrap as the finger lifts (1.248).
+                    val natural = layer.copy(
+                        breakText = "",
+                        breakLines = emptyList(),
+                        breakVertical = false,
+                    )
+                    val page = auto.copy(
+                        text = auto.text.map { if (it.id == layerId) natural else it },
+                    )
                     val app = getApplication<Application>()
                     val fonts = settings.fonts()
                     val defaults = settings.textDefaults()
-                    val lines = PageRenderer.linesFor(app, auto, layer, fonts, defaults)
-                    val preview = layer.copy(
-                        breakText = lines?.text ?: "",
-                        breakLines = lines?.lines ?: emptyList(),
-                        breakVertical = lines?.vertical ?: false,
-                    )
+                    val lines = PageRenderer.linesFor(app, page, natural, fonts, defaults)
                     val snapped = PageRenderer.snapFrame(
                         app,
-                        auto,
-                        preview,
-                        PageRenderer.frameFor(preview, auto),
+                        page,
+                        natural,
+                        PageRenderer.frameFor(natural, page),
                         fonts,
                         defaults,
                     )?.second
                     val released = if (snapped == null) {
-                        auto
+                        page
                     } else {
-                        LayerEdits.resize(auto, layerId, snapped)
+                        LayerEdits.resize(page, layerId, snapped)
                     }
+                    // The lines the natural fit showed are kept, so a later
+                    // size step or crop starts from what the finger saw.
                     LayerEdits.setBreakLines(
                         released,
                         layerId,

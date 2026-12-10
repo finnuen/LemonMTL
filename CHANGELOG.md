@@ -58,6 +58,7 @@ The end result, not the road that got there: anything that was added and later r
 - **Long words hyphenate instead of shrinking the text** - when the text does not fit at all, a long word is split with a hyphen and the box keeps its size; a box whose text fits looks exactly as before.
 - **The dashed borders are easy to see** - the dashed-square toggle at the right of the page bar draws a 2 dp outline with longer dashes, measured in dp, so the box edges stay readable over screentone and in dark mode.
 - **The font follows the box while it is dragged** - resizing with a corner grip re-fits the text on every frame, not only when the finger lifts.
+- **A resize release is the drag you saw** - releasing the grip used to re-fit the lines the box had before the drag, so the text could change size and line count under the finger; the release now fits from the same cleared state the preview draws, so it keeps the preview's wrap.
 - **A box the translation pushed past the page stays there** - the page edge no longer clamps a box: growing for a longer translation or the minimum font size can leave it over the margin, and resizing it afterwards does not snap it back inside the artwork.
 - **A rotated box keeps its footprint, and its type** - turning a box no longer grows it or re-wraps its text: the text is laid out in the box's own unrotated frame at the size it already had, then turned with the frame.
 - **A second tap on a paint tool returns to Select** - tap the eraser to paint, tap it again to put Select back; Select itself stays Select.
