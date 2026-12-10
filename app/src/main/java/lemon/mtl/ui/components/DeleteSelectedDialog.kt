@@ -58,7 +58,7 @@ fun DeleteSelectedDialog(
                             .clip(RoundedCornerShape(8.dp))
                             .scrollIndicator(listState)
                             .background(colors.muted)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
                         state = listState,
                     ) {
                         itemsIndexed(items) { index, label ->

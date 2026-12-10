@@ -2827,11 +2827,13 @@ the current one and its folder (`data/LogFiles.kt`).
   `scrollThumbForItems`, held by `ScrollBarTest`): null when everything fits, a
   length that is the visible share of the track with a 24 dp floor, and a top
   that follows the value. The host puts it *before* `verticalScroll` in the
-  chain (the thumb then stays on the viewport) and leaves it an 8 dp gutter -
-  `padding(start = 8.dp)` inside the scroll on a column, `contentPadding =
-  PaddingValues(start = 8.dp)` on a `LazyColumn`; a sheet's 16 dp horizontal
-  padding is gutter enough. **A `LazyColumn` must also be given that same
-  `LazyListState` as its `state`**: an indicator reading a state the list does
+  chain (the thumb then stays on the viewport) and leaves it a gutter - 14 dp
+  in a dialog (`padding(start = 14.dp)` on the scrolling column,
+  `contentPadding = PaddingValues(start = 14.dp)` on a `LazyColumn`) so the
+  thumb has air to the left of the text, and a sheet's 16 dp horizontal padding
+  is gutter enough. Keep 14 dp unless the bar is asked to move again: 8 dp put
+  it right against the first letter. **A `LazyColumn` must also be given that
+  same `LazyListState` as its `state`**: an indicator reading a state the list does
   not use sees zero items and draws nothing (this is what made the font, model
   and stage-model pickers show no bar while the dialogs did). It is on every
   window that scrolls: the four bottom

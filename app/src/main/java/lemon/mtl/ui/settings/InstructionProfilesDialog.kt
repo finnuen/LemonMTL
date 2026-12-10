@@ -101,7 +101,7 @@ internal fun InstructionProfilesDialog(
                 Modifier
                     .heightIn(max = 360.dp)
                     .scrollIndicator(scroll)
-                    .padding(start = 8.dp)
+                    .padding(start = 14.dp)
                     .verticalScroll(scroll),
             ) {
                 OutlineButton("+ New profile", Modifier.fillMaxWidth()) {

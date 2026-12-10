@@ -95,7 +95,7 @@ fun StageModelPicker(
                 LazyColumn(
                     Modifier.heightIn(max = 420.dp).scrollIndicator(listState),
                     state = listState,
-                    contentPadding = PaddingValues(start = 8.dp),
+                    contentPadding = PaddingValues(start = 14.dp),
                 ) {
                     items(choices, key = { it.id }) { item ->
                         val installed = isInstalled(item)

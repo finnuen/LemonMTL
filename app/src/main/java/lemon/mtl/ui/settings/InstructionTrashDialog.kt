@@ -63,7 +63,7 @@ internal fun InstructionTrashDialog(
                 Modifier
                     .heightIn(max = 360.dp)
                     .scrollIndicator(scroll)
-                    .padding(start = 8.dp)
+                    .padding(start = 14.dp)
                     .verticalScroll(scroll),
             ) {
                 Text(

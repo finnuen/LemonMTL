@@ -89,7 +89,7 @@ internal fun ProviderPickerDialog(
                 Modifier
                     .heightIn(max = 460.dp)
                     .scrollIndicator(scroll)
-                    .padding(start = 8.dp)
+                    .padding(start = 14.dp)
                     .verticalScroll(scroll),
             ) {
                 OutlineButton("+ Custom endpoint", Modifier.fillMaxWidth()) {

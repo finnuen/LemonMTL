@@ -81,7 +81,7 @@ fun UpdatePrompt(
                         .weight(1f, fill = false)
                         .fillMaxWidth()
                         .scrollIndicator(notesScroll)
-                        .padding(start = 8.dp)
+                        .padding(start = 14.dp)
                         .verticalScroll(notesScroll),
                 ) {
                     if (available.notes.isBlank()) {
