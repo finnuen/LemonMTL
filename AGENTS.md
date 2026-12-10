@@ -1954,7 +1954,8 @@ the current one and its folder (`data/LogFiles.kt`).
   dropdown takes the left half of the row and the stepper group the right, so
   the number is exactly Border width's width and the two `<`/`>` pairs line up
   (1.198). Settings → Fonts' Border width and Minimum font size rows carry the
-  same pairs, 1 point and 4 points a tap (1.249).
+  same pairs, 1 point and 4 points a tap (1.249), and both number fields are
+  84 dp wide so the two pairs line up (1.250).
   The separator and the zoom must sit at the same x as in `EditorToolbar`:
   both bars are `[the rest, weight(1f)] [10 dp] [divider] [4 dp] [ZoomControl]`,
   with `ZoomControl` fixed at 108 dp. Give the step buttons the slack inside the

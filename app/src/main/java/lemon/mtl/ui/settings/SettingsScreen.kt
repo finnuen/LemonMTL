@@ -694,7 +694,7 @@ fun SettingsScreen(
                                             )
                                         }
                                     }
-                                    Box(Modifier.width(72.dp)) {
+                                    Box(Modifier.width(84.dp)) {
                                         NumberField(
                                             value = settings.defaultBorderWidth,
                                             min = 0f,
