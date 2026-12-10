@@ -722,6 +722,9 @@ and later removed is simply not here. The commit history has the detail.
 - **The Close Lemon MTL outline reads against the canvas** - the pill draws its
   outline in the field colour, the same one the new-project name box uses,
   instead of the card border that nearly vanished on the canvas.
+- **An off switch has a visible knob** - the thumb was drawn in the card-border
+  grey, a shade off the pale track, so the circle barely read. It is the
+  secondary-text grey now, and the checked switch is unchanged.
 
 ## Documentation
 
