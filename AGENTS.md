@@ -1952,7 +1952,10 @@ the current one and its folder (`data/LogFiles.kt`).
   `vm.setTool` sets `showMask` true for those tools, so the hole is visible
   without opening Properties; the brush strip's **Mask** slider is
   `maskOpacity`, applied when the composite draws the wash, and moving it also
-  turns the eye on. Choosing another tool leaves the eye as the user left it.
+  turns the eye on. **Leaving the tools takes the mask down again** (1.240):
+  `setTool` hides it on the way out of the eraser/remove, and `closeProject`
+  drops it with the tool, whichever way it was turned on; the mask is the
+  tool's view for as long as the tool is in hand.
   **The paint tools hide the text** (1.204): while the tool is Brush, Eraser or
   Remove, `Canvas` builds the composite from `page.copy(text = emptyList())`, so
   the canvas and the loupe (which samples the composite) show the artwork and the

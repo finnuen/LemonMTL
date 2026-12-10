@@ -593,7 +593,8 @@ fun EditorScreen(
                         onMaskOpacity = { value ->
                             // The slider is about the mask; bring it back if the
                             // eye was shut, so a drag is never a no-op (1.239).
-                            vm.setMaskVisible(true)
+                            // It is still the tool's mask, so leaving hides it.
+                            vm.ensureMaskVisible()
                             vm.updateSettings { it.copy(maskOpacity = value) }
                         },
                     )

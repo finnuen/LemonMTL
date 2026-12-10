@@ -340,9 +340,10 @@ and later removed is simply not here. The commit history has the detail.
   no longer tinted red for those two tools, and is drawn even when its eye is
   off; the open opacity row still tints it.
 - **The mask comes up with the eraser and the inpaint brush, and the slider is
-  its** - choosing either tool turns the mask eye on, and the brush strip's
-  slider is now *Mask*: it sets how strongly the red wash is drawn, above the
-  cleanup. Moving the slider turns the eye back on if it was shut.
+  its** - choosing either tool turns the mask eye on, and leaving them turns it
+  off again. The brush strip's slider is now *Mask*: it sets how strongly the
+  red wash is drawn, above the cleanup. Moving the slider turns the eye back on
+  if it was shut.
 - **Back leaves the editor last** - Back closes one thing per press: the text
   editor, a menu or a sheet, the cleanup opacity row, a non-Select tool, a
   selected text box; page ticks stay ticked and the project closes last.

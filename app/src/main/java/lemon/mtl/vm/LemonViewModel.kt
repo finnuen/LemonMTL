@@ -934,8 +934,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             scope = Scope.PAGE,
             // A tool is chosen for the page in hand, not for the app: coming
             // back to a project should not hand you a brush you last picked in
-            // another one.
+            // another one. The tool's mask comes down with it (1.240).
             tool = Tool.SELECT,
+            showMask = false,
         )
         publishRuns()
         history.clear()
@@ -2097,12 +2098,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value.tool
         val next = if (tool == current && tool != Tool.SELECT) Tool.SELECT else tool
         if (next == current) return
-        // The eraser and the inpaint brush work on the hole, so the red mask
-        // comes up with them: the hole is visible without a trip to Properties
-        // (1.239). Choosing another tool leaves the eye as the user left it.
-        val showMask = _state.value.showMask ||
-            next == Tool.ERASER || next == Tool.REMOVE
-        _state.value = _state.value.copy(tool = next, showMask = showMask)
+        val state = _state.value
+        val filling = next == Tool.ERASER || next == Tool.REMOVE
+        val wasFilling = current == Tool.ERASER || current == Tool.REMOVE
+        _state.value = when {
+            // The eraser and the inpaint brush work on the hole, so the red
+            // mask comes up with them (1.239).
+            filling && !state.showMask -> state.copy(tool = next, showMask = true)
+            // The mask belongs to the tool: unequipping it puts the eye back
+            // down, whichever way it was turned on (1.240).
+            !filling && wasFilling -> state.copy(tool = next, showMask = false)
+            else -> state.copy(tool = next)
+        }
     }
 
     /** Peek at the artwork only: every textbox and the cleanup overlay hide. */
@@ -2128,6 +2135,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The mask layer's eye: a view aid for this page, not an export change. */
     fun setMaskVisible(visible: Boolean) {
         _state.update { it.copy(showMask = visible) }
+    }
+
+    /** The mask slider's own unhide; the tool still takes the mask down on the way out (1.240). */
+    fun ensureMaskVisible() {
+        _state.update { if (it.showMask) it else it.copy(showMask = true) }
     }
 
     /** The run sheet's "one run" checkbox. Unchecking drops the armed value. */
