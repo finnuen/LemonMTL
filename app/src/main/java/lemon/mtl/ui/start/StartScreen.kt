@@ -20,10 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -49,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
@@ -157,31 +157,18 @@ fun StartScreen(
     // A selection cannot outlive its project: drop ids the list no longer has.
     val selected = selectedProjects intersect projects.map { it.id }.toSet()
 
-    // Long-press a project row and drag: the rows the finger passes take the
-    // anchor's state. The download, selection and range logic is shared with the
-    // pages drawer (ui/components/DragSelect.kt).
-    val projectListState = rememberLazyListState()
-    // A project just created or imported is inserted above whatever the list
-    // was anchored to, so without this the row sits out of view while the
-    // banner says it was made (1.187). The effect also runs when the list
-    // grows, because an import's row arrives a moment after the message.
-    LaunchedEffect(state.revealProjectId, projects.size) {
-        val id = state.revealProjectId ?: return@LaunchedEffect
-        val index = projects.indexOfFirst { it.id == id }
-        if (index >= 0) {
-            projectListState.animateScrollToItem(index)
-            vm.revealHandled()
-        }
-    }
+    // One scroll for the whole screen: the rows are part of the page, so a long
+    // list keeps going instead of getting a scroll area of its own (1.244).
+    val pageScroll = rememberScrollState()
     val drag = rememberDragSelect(
         itemCount = projects.size,
         selectedIds = selected,
         idAt = { projects.getOrNull(it)?.id },
         onSelection = { selectedProjects = it },
-        scrollBy = { projectListState.scrollBy(it) },
+        scrollBy = { pageScroll.scrollBy(it) },
     )
 
-    // The list scrolls; the way out of the app does not. It is pinned above the
+    // The page scrolls; the way out of the app does not. It is pinned above the
     // navigation bar, because at the end of a long project list it used to sink
     // below the screen.
     Box(
@@ -192,7 +179,7 @@ fun StartScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(pageScroll, enabled = !drag.active)
                 .padding(horizontal = 20.dp)
                 // Room for the pinned footer, so the last row can still scroll
                 // clear of it.
@@ -513,40 +500,55 @@ fun StartScreen(
                     val tickedProjects = projects.filter { it.id in selected }
                     val allTickedTranslated =
                         tickedProjects.isNotEmpty() && tickedProjects.all { it.translated }
-                    LazyColumn(
+                    // The rows are one column in the page's scroll: with more
+                    // than a screenful the page keeps going, and the list has no
+                    // scroll of its own (1.244).
+                    Column(
                         Modifier
                             .fillMaxWidth()
-                            .height(projectListHeight(projects.size))
                             .dragSelectSurface(drag),
-                        state = projectListState,
-                        userScrollEnabled = !drag.active,
                     ) {
-                        itemsIndexed(projects, key = { _, project -> project.id }) { index, project ->
-                            ProjectRow(
-                                project = project,
-                                // The row's position as the list is shown: the
-                                // Select… range asks for these numbers.
-                                position = index + 1,
-                                ticked = project.id in selected,
-                                runStatus = state.runIndicators[project.id],
-                                // A chapter's target follows Settings until its
-                                // sheet chose one (1.199), so the row shows what a
-                                // run will use.
-                                language = project.languages(
-                                    settings.sourceLanguage,
-                                    settings.targetLanguage,
-                                ).second,
-                                dragModifier = Modifier.dragSelectItem(drag, index),
-                                selectionCount = selected.size,
-                                selectionTranslated = allTickedTranslated,
-                                onOpen = { if (!drag.clickMuted) onOpen(project) },
-                                onTick = {
-                                    selectedProjects = if (project.id in selected) {
-                                        selected - project.id
-                                    } else {
-                                        selected + project.id
+                        projects.forEachIndexed { index, project ->
+                            key(project.id) {
+                                // A row the view model asked for is brought into
+                                // view inside the page - a new project or an
+                                // import's row would otherwise sit off-screen
+                                // while the banner says it arrived (1.187).
+                                val bringIntoView = remember { BringIntoViewRequester() }
+                                val revealed = state.revealProjectId == project.id
+                                LaunchedEffect(revealed) {
+                                    if (revealed) {
+                                        bringIntoView.bringIntoView()
+                                        vm.revealHandled()
                                     }
-                                },
+                                }
+                                ProjectRow(
+                                    project = project,
+                                    // The row's position as the list is shown: the
+                                    // Select… range asks for these numbers.
+                                    position = index + 1,
+                                    ticked = project.id in selected,
+                                    runStatus = state.runIndicators[project.id],
+                                    // A chapter's target follows Settings until its
+                                    // sheet chose one (1.199), so the row shows what a
+                                    // run will use.
+                                    language = project.languages(
+                                        settings.sourceLanguage,
+                                        settings.targetLanguage,
+                                    ).second,
+                                    dragModifier = Modifier
+                                        .dragSelectItem(drag, index)
+                                        .bringIntoViewRequester(bringIntoView),
+                                    selectionCount = selected.size,
+                                    selectionTranslated = allTickedTranslated,
+                                    onOpen = { if (!drag.clickMuted) onOpen(project) },
+                                    onTick = {
+                                        selectedProjects = if (project.id in selected) {
+                                            selected - project.id
+                                        } else {
+                                            selected + project.id
+                                        }
+                                    },
                                 onDelete = {
                                     // With a tick or more the item deletes
                                     // whatever is ticked - and then it asks,
@@ -604,6 +606,7 @@ fun StartScreen(
                                 },
                                 readOnly = project.id in state.readOnlyProjects,
                             )
+                            }
                         }
                     }
                 }
@@ -831,8 +834,6 @@ fun StartScreen(
         )
     }
 }
-
-private fun projectListHeight(count: Int) = (count.coerceAtMost(6) * 68 + 8).dp
 
 /**
  * `30-12-2026, 23:59`, the stamp under a project's details.

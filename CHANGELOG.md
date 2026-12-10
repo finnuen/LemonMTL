@@ -712,6 +712,13 @@ and later removed is simply not here. The commit history has the detail.
   scroll carry a thin bar on their left, sized and moved by the content. It is
   drawn only and takes no input, so it never catches a tap or a drag meant for
   the list.
+- **The project list grows with the page** - a list longer than six rows used
+  to get a scroll area of its own inside the page. The rows are part of the
+  page now, so the whole screen scrolls as one, a new project is brought into
+  view, and dragging a selection still scrolls at the edges.
+- **The instructions hint sits above the profile button** - *One file per
+  profile in Lemon MTL/Instructions/* now follows the *Instructions* headline,
+  before the profile button and the field, instead of after them.
 
 ## Documentation
 

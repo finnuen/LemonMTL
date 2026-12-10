@@ -741,11 +741,15 @@ the current one and its folder (`data/LogFiles.kt`).
   the list for every import, single file included: nothing opens itself.
   `createProject` does the same (`Created <name>` and back to the list), so a
   batch of new or imported projects is a list of rows, not a trip in and out
-  of each one. **The row is brought into view** (1.187): a row inserted above
-  what the `LazyColumn` is anchored to sits out of view, so
-  `UiState.revealProjectId` names the project just made and `StartScreen`
-  scrolls to it. Without that a create looked like it had done nothing until
-  the list was reopened.
+  of each one. **The rows are part of the page's scroll** (1.244): the project
+  list is a plain `Column` inside `StartScreen`'s `verticalScroll`, not a
+  six-row `LazyColumn` with a scroll of its own, so a long list keeps going and
+  the whole screen scrolls as one. **The row is brought into view** (1.187):
+  `UiState.revealProjectId` names the project just made, and its row answers
+  with a `BringIntoViewRequester` inside the page's scroll - without that a
+  create looked like it had done nothing until the list was reopened. Drag-
+  select scrolls the page's `ScrollState` by its edges, and the page's
+  `verticalScroll` is off while a drag runs, since the rows no longer own one.
   **An import shows in the strip.** `importProject` adds an `Importing…`
   activity entry before it reads anything and settles it in six seconds, the
   way an import inside a project already did: without it a 38-image batch read

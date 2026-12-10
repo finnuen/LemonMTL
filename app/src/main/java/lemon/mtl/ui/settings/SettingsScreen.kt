@@ -604,6 +604,15 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         FieldLabel("Instructions")
                         Spacer(Modifier.height(5.dp))
+                        // The files live in phone storage, which is worth saying
+                        // above the profiles button rather than after the field
+                        // (1.244).
+                        Text(
+                            "One file per profile in Lemon MTL/Instructions/ - edit any of them in a text editor.",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(6.dp))
                         // One editor for both places: the profile button, then a
                         // field that saves itself a second after typing stops and
                         // immediately on the way out.
@@ -620,12 +629,6 @@ fun SettingsScreen(
                             pendingImports = settings.instructionImportPending,
                             onRetryImports = vm::retryInstructionImports,
                             onAppear = vm::reloadInstructions,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "One file per profile in Lemon MTL/Instructions/ - edit any of them in a text editor.",
-                            style = LemonType.tiny,
-                            color = colors.mutedForeground,
                         )
                     }
                 }
