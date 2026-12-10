@@ -39,6 +39,7 @@ import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.OutlineButton
+import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
@@ -79,6 +80,7 @@ internal fun InstructionProfilesDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
+    val scroll = rememberScrollState()
     var renaming by remember { mutableStateOf<String?>(null) }
     var nameDraft by remember { mutableStateOf("") }
     var deleting by remember { mutableStateOf<String?>(null) }
@@ -98,7 +100,9 @@ internal fun InstructionProfilesDialog(
             Column(
                 Modifier
                     .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .scrollIndicator(scroll)
+                    .padding(start = 8.dp)
+                    .verticalScroll(scroll),
             ) {
                 OutlineButton("+ New profile", Modifier.fillMaxWidth()) {
                     onNew()

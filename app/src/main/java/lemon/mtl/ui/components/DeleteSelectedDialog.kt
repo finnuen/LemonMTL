@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ fun DeleteSelectedDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
+    val listState = rememberLazyListState()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = LemonType.heading) },
@@ -54,6 +56,7 @@ fun DeleteSelectedDialog(
                             .fillMaxWidth()
                             .heightIn(max = 260.dp)
                             .clip(RoundedCornerShape(8.dp))
+                            .scrollIndicator(listState)
                             .background(colors.muted)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     ) {

@@ -1101,9 +1101,6 @@ class ProjectRepository(private val context: Context) {
         return true
     }
 
-    /** Deletes one archived folder for good. */
-    fun forgetArchived(entry: Archived): Boolean = entry.folder.deleteRecursively()
-
     fun pageFile(projectId: String, page: Page): File = File(directory(projectId), "pages/${page.imageFile}")
 
     /**

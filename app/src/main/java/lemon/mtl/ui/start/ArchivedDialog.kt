@@ -9,41 +9,37 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
-import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.ProjectMeta
+import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
  * The finished projects kept in `Lemon MTL/Archived`, out of the working list.
  *
- * Archiving is not deleting: a project is moved here intact and can be
- * restored, so the list stays short without losing a chapter that is done.
+ * Archiving is not deleting: a project is moved here intact and can be restored,
+ * so the list stays short without losing a chapter that is done. The window
+ * restores only; an archived project that should go for good is restored first
+ * and deleted from the list, which keeps one confirmed delete rather than two
+ * (1.241).
  */
 @Composable
 internal fun ArchivedDialog(
     entries: List<ProjectRepository.Archived>,
     onRestore: (ProjectRepository.Archived) -> Unit,
-    onForget: (ProjectRepository.Archived) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
-    var confirmForget by remember { mutableStateOf<ProjectRepository.Archived?>(null) }
+    val scroll = rememberScrollState()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -52,7 +48,9 @@ internal fun ArchivedDialog(
             Column(
                 Modifier
                     .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .scrollIndicator(scroll)
+                    .padding(start = 8.dp)
+                    .verticalScroll(scroll),
             ) {
                 Text(
                     "Finished projects kept here are hidden from the project list. Restore one " +
@@ -92,12 +90,6 @@ internal fun ArchivedDialog(
                         TextButton(onClick = { onRestore(entry) }) {
                             Text("Restore", color = colors.primary)
                         }
-                        GhostIconButton(
-                            Icons.Filled.Delete,
-                            "Delete forever",
-                            size = 30,
-                            tint = colors.destructive,
-                        ) { confirmForget = entry }
                     }
                 }
             }
@@ -107,28 +99,4 @@ internal fun ArchivedDialog(
         },
         containerColor = colors.popover,
     )
-
-    confirmForget?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { confirmForget = null },
-            title = { Text("Delete forever?", style = LemonType.heading) },
-            text = {
-                Text(
-                    "\u201c${entry.name}\u201d and every page in it are removed from this " +
-                        "device. This cannot be undone.",
-                    style = LemonType.body,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onForget(entry)
-                    confirmForget = null
-                }) { Text("Delete forever", color = colors.destructive) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmForget = null }) { Text("Cancel") }
-            },
-            containerColor = colors.popover,
-        )
-    }
 }

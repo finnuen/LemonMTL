@@ -1160,16 +1160,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun forgetArchived(entry: ProjectRepository.Archived) {
-        viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { projects.forgetArchived(entry) }
-            refreshArchived()
-            _state.value = _state.value.copy(
-                message = if (ok) "${entry.name} deleted" else "Could not delete ${entry.name}",
-            )
-        }
-    }
-
     /**
      * Deletes every project in [ids]. One refresh for the lot, and the open
      * project is closed if it is one of them.

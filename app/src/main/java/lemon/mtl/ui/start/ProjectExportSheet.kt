@@ -48,6 +48,7 @@ import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RadioRow
 import lemon.mtl.ui.components.StepButton
 import lemon.mtl.ui.components.ToggleRow
+import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -80,6 +81,7 @@ fun ProjectExportSheet(
     val maxContentHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
         (androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height * 0.72f).toDp()
     }
+    val sheetScroll = rememberScrollState()
     var format by remember { mutableStateOf(ExportFormat.of(settings.exportFormat)) }
     var imageFormat by remember { mutableStateOf(ExportImageFormat.of(settings.exportImageFormat)) }
     var quality by remember { mutableIntStateOf(settings.exportQuality) }
@@ -95,8 +97,9 @@ fun ProjectExportSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                .scrollIndicator(sheetScroll)
                 .heightIn(max = maxContentHeight)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(sheetScroll)
                 .padding(horizontal = 16.dp),
         ) {
             Text("Export projects", style = LemonType.heading, color = colors.foreground)

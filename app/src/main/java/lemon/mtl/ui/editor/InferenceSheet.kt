@@ -62,6 +62,7 @@ import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.ModelPicker
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RadioRow
+import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.settings.InstructionProfilesDialog
 import lemon.mtl.ui.settings.InstructionsEditor
@@ -113,6 +114,7 @@ fun InferenceSheet(
     val maxContentHeight = with(LocalDensity.current) {
         (LocalWindowInfo.current.containerSize.height * 0.72f).toDp()
     }
+    val sheetScroll = rememberScrollState()
     val pagesForScope = if (forProjects) {
         projectCount
     } else {
@@ -223,8 +225,9 @@ fun InferenceSheet(
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .scrollIndicator(sheetScroll)
                     .heightIn(max = maxContentHeight)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(sheetScroll)
                     .padding(horizontal = 16.dp),
             ) {
                 Text("Processing", style = LemonType.heading, color = colors.foreground)

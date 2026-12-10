@@ -491,8 +491,10 @@ and later removed is simply not here. The commit history has the detail.
   app-wide; none of them is in the zip.
 - **Finished projects move to Archived** - the row menu's *Archive* moves the
   folder to `Lemon MTL/Archived` and leaves the working list. *Archived…* beside
-  *New project* restores it or deletes it for good, and each entry shows its
-  page count and *Translated* mark above the archive date.
+  *New project* restores it, and each entry shows its page count and
+  *Translated* mark above the archive date. The entry is dimmed while nothing is
+  archived, and the window has no delete: an archived project that should go is
+  restored first and deleted from the list, which keeps one confirmed delete.
 - **The .khr note warns about flattening** - the export sheet now says
   `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED WHEN EXPORTED AS .KHR, DON'T USE
   IT AS BACKUP.`
@@ -690,6 +692,10 @@ and later removed is simply not here. The commit history has the detail.
 - **The eye is one icon, with a gap around its slash** - every show and hide
   control uses the same eye; when crossed, the slash cuts a transparent gap
   through it.
+- **A scrolling window shows where it is** - the sheets and the dialogs that
+  scroll carry a thin bar on their left, sized and moved by the content. It is
+  drawn only and takes no input, so it never catches a tap or a drag meant for
+  the list.
 
 ## Documentation
 

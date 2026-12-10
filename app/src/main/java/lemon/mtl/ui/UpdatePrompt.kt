@@ -24,6 +24,7 @@ import lemon.mtl.data.UpdateState
 import lemon.mtl.ui.components.MarkdownText
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
@@ -45,6 +46,7 @@ fun UpdatePrompt(
 ) {
     val available = update.available ?: return
     val colors = LocalLemon.current
+    val notesScroll = rememberScrollState()
     val progress = update.downloadProgress
     // The window fits its content; the old fixed height is now the cap.
     val maxHeight = with(LocalDensity.current) {
@@ -78,7 +80,9 @@ fun UpdatePrompt(
                     Modifier
                         .weight(1f, fill = false)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
+                        .scrollIndicator(notesScroll)
+                        .padding(start = 8.dp)
+                        .verticalScroll(notesScroll),
                 ) {
                     if (available.notes.isBlank()) {
                         Text(

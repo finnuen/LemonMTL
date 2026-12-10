@@ -140,7 +140,9 @@ fun StartScreen(
     var showArchived by remember { mutableStateOf(false) }
 
     // The recycle bin's button is always on screen, dimmed while the bin is
-    // empty, so the folder is read once when the list opens.
+    // empty, so the folder is read once when the list opens. Archived is read
+    // by the view model at startup and after every archive, restore or delete,
+    // which is what its own dimmed state needs (1.241).
     LaunchedEffect(Unit) { vm.refreshTrash() }
 
     // A batch pick imports everything and stays here; a single file opens.
@@ -332,14 +334,21 @@ fun StartScreen(
                         Text("New project", style = LemonType.heading, color = colors.foreground)
                         Spacer(Modifier.weight(1f))
                         // Finished projects leave the working list for Archived,
-                        // which sits where the old empty space was.
+                        // which sits where the old empty space was. Dimmed and
+                        // disabled while it is empty, like the recycle bin
+                        // (1.241).
+                        val archivedReady = state.archived.isNotEmpty()
                         Text(
                             "Archived\u2026",
                             style = LemonType.tiny,
-                            color = colors.primary,
+                            color = if (archivedReady) {
+                                colors.primary
+                            } else {
+                                colors.mutedForeground.copy(alpha = 0.45f)
+                            },
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable {
+                                .clickable(enabled = archivedReady) {
                                     vm.refreshArchived()
                                     showArchived = true
                                 }
@@ -707,7 +716,6 @@ fun StartScreen(
         ArchivedDialog(
             entries = state.archived,
             onRestore = vm::restoreArchived,
-            onForget = vm::forgetArchived,
             onDismiss = {
                 showArchived = false
                 vm.refreshArchived()

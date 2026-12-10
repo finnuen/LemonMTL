@@ -56,6 +56,7 @@ import lemon.mtl.ui.components.CommitTextField
 import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.NoOverscroll
 import lemon.mtl.ui.components.StepButton
+import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
 import lemon.mtl.ui.components.rememberDragSelect
@@ -146,6 +147,7 @@ fun PropertiesSheet(
         NoOverscroll {
             Column(
                 Modifier
+                    .scrollIndicator(sheetScroll)
                     .padding(horizontal = 16.dp)
                     .heightIn(max = maxSheetHeight)
                     .verticalScroll(sheetScroll),

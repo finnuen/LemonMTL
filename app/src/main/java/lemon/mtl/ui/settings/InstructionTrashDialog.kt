@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import java.text.SimpleDateFormat
@@ -49,6 +50,7 @@ internal fun InstructionTrashDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
+    val scroll = rememberScrollState()
     var confirmEmpty by remember { mutableStateOf(false) }
     var confirmForget by remember { mutableStateOf<ProjectRepository.TrashedInstruction?>(null) }
     val date = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
@@ -60,7 +62,9 @@ internal fun InstructionTrashDialog(
             Column(
                 Modifier
                     .heightIn(max = 360.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .scrollIndicator(scroll)
+                    .padding(start = 8.dp)
+                    .verticalScroll(scroll),
             ) {
                 Text(
                     "A deleted instructions profile waits here instead of being " +

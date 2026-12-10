@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -84,6 +86,7 @@ fun FontPicker(
     onToggleFavorite: (String) -> Unit,
 ) {
     val colors = LocalLemon.current
+    val listState = rememberLazyListState()
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val ordered = remember(fonts, favorites, query, value) {
@@ -151,7 +154,10 @@ fun FontPicker(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
-                LazyColumn(Modifier.heightIn(max = 440.dp)) {
+                LazyColumn(
+                    Modifier.heightIn(max = 440.dp).scrollIndicator(listState),
+                    contentPadding = PaddingValues(start = 8.dp),
+                ) {
                     items(ordered, key = { it }) { id ->
                         Row(
                             modifier = Modifier
