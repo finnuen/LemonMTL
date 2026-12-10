@@ -109,11 +109,11 @@ internal fun ProviderPickerDialog(
                 ) {
                     Group("Favourites", groups.favorites, providerId, favoriteProviders, baseUrlOf,
                         onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
-                    Group("Presets", groups.presets, providerId, favoriteProviders, baseUrlOf,
-                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
                     Group("Custom endpoints", groups.customs, providerId, favoriteProviders, baseUrlOf,
                         onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
                     Group("Local endpoints", groups.locals, providerId, favoriteProviders, baseUrlOf,
+                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Group("Presets", groups.presets, providerId, favoriteProviders, baseUrlOf,
                         onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
 
                     if (groups.isEmpty) {

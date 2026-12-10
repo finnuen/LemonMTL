@@ -2499,7 +2499,8 @@ They belong to Lemon MTL alone. No other project carries them.
   `Translation.create` takes the *id*, not the enum.
   **The picker is a window** (`ui/settings/ProviderPicker.kt`), the font
   picker's pattern: `[+ Custom endpoint]` where a search field would be,
-  then *Favourites* (either kind), *Presets*, *Custom endpoints*. Custom rows
+  then *Favourites* (either kind), *Custom endpoints*, *Local endpoints*,
+  *Presets*. Custom rows
   carry rename and delete, presets only the star; `fav_providers` holds the
   ids, custom ones included. Deleting drops the id's key, model, list, base,
   favourites and reasoning (`SettingsRepository.forgetProvider`) and moves
