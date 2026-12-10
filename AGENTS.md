@@ -1744,10 +1744,14 @@ the current one and its folder (`data/LogFiles.kt`).
   artwork -> cleanup -> mask, and both tools draw it even when its eye is off
   (`cleanupDrawn` includes `fillingTool`). The mask is what shows the area a
   fill will take. `BrushBar` shows a divider after the
-  size, then a **Cleanup** slider that takes the rest of the row (weight 1) with
-  its percentage at the end, for those two tools; it writes the setting on
-  `onValueChange`, as the eye's slider does, so the page follows the thumb
-  instead of a frame after the release. `CanvasComposite.render` hands the
+  size, then a **Mask** slider that takes the rest of the row (weight 1) with
+  its percentage at the end, for those two tools; it writes `maskOpacity`
+  (`mask_opacity`, 0-1, default 0.5) on `onValueChange` and also turns the
+  mask eye on, so a drag is never a no-op (1.239). `CanvasComposite.render`
+  applies `maskOpacity` as the wash's paint alpha, so the slider does not
+  rebuild the page-sized mask bitmap; the wash itself is built opaque. The
+  cleanup under it is drawn at the `cleanupOpacity` setting (0.8); the tool's
+  slider no longer changes it. `CanvasComposite.render` hands the cleanup
   alpha to `PageRenderer.draw` as `cleanupAlpha`. An export always draws the
   overlay at full strength, so the page a reader gets is the page that was
   cleaned.
@@ -1944,6 +1948,11 @@ the current one and its folder (`data/LogFiles.kt`).
   blank page. The Properties **Mask** row's eye is `UiState.showMask`, also
   view-only: `maskOverlay` turns the white-on-black mask into a tinted wash
   that the composite draws above the text, and an export never includes it.
+  **The eraser and the remove brush bring the mask up with them** (1.239):
+  `vm.setTool` sets `showMask` true for those tools, so the hole is visible
+  without opening Properties; the brush strip's **Mask** slider is
+  `maskOpacity`, applied when the composite draws the wash, and moving it also
+  turns the eye on. Choosing another tool leaves the eye as the user left it.
   **The paint tools hide the text** (1.204): while the tool is Brush, Eraser or
   Remove, `Canvas` builds the composite from `page.copy(text = emptyList())`, so
   the canvas and the loupe (which samples the composite) show the artwork and the

@@ -559,6 +559,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getFloat("cleanup_opacity_view", prefs.getFloat("cleanup_opacity", 0.8f))
         set(value) = prefs.edit().putFloat("cleanup_opacity_view", value).apply()
 
+    /** Opacity of the red mask layer on screen; the filling tools' slider (1.239). */
+    var maskOpacity: Float
+        get() = prefs.getFloat("mask_opacity", 0.5f).coerceIn(0f, 1f)
+        set(value) = prefs.edit().putFloat("mask_opacity", value.coerceIn(0f, 1f)).apply()
+
     /** Fill solid balloons and flat boxes from their background before LaMa. */
 
     /** Font ids the user starred; stored comma separated. */

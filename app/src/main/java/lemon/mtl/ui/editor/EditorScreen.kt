@@ -455,6 +455,7 @@ fun EditorScreen(
                         cleanupViewOpacity = settings.cleanupOpacityView,
                         cleanupPreview = cleanupRowOpen,
                         mask = if (state.showMask) maskWash else null,
+                        maskAlpha = settings.maskOpacity,
                         onSelect = { id, additive ->
                             // Commit a typed font size before the selection it
                             // belongs to changes. While an inline editor is
@@ -588,9 +589,12 @@ fun EditorScreen(
                         color = settings.brushColor,
                         onSize = { size -> vm.updateSettings { it.copy(brushSize = size) } },
                         onColor = vm::setBrushColor,
-                        cleanupOpacity = settings.cleanupOpacity,
-                        onCleanupOpacity = { value ->
-                            vm.updateSettings { it.copy(cleanupOpacity = value) }
+                        maskOpacity = settings.maskOpacity,
+                        onMaskOpacity = { value ->
+                            // The slider is about the mask; bring it back if the
+                            // eye was shut, so a drag is never a no-op (1.239).
+                            vm.setMaskVisible(true)
+                            vm.updateSettings { it.copy(maskOpacity = value) }
                         },
                     )
                 }

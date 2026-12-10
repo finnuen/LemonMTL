@@ -69,6 +69,8 @@ class CanvasComposite(val width: Int, val height: Int) {
         cleanupTint: Int? = null,
         /** The mask layer's wash, in page space; null when its eye is shut. */
         maskOverlay: Bitmap? = null,
+        /** How strongly the mask wash is drawn, 0-1 (1.239). */
+        maskAlpha: Float = 1f,
     ): Rendered {
         val back = if (front == 0) 1 else 0
         val target = buffer(back)
@@ -95,7 +97,10 @@ class CanvasComposite(val width: Int, val height: Int) {
                 maskOverlay,
                 null,
                 android.graphics.Rect(0, 0, target.width, target.height),
-                android.graphics.Paint().apply { isFilterBitmap = true },
+                android.graphics.Paint().apply {
+                    isFilterBitmap = true
+                    alpha = (maskAlpha.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
+                },
             )
         }
         return Rendered(back, hits)

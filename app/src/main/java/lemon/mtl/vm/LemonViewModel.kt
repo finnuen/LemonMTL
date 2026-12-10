@@ -388,6 +388,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             skipFailedPages = settings.skipFailedPages,
             cleanupOpacity = settings.cleanupOpacity,
             cleanupOpacityView = settings.cleanupOpacityView,
+            maskOpacity = settings.maskOpacity,
             persistHistory = settings.persistHistory,
             exportHistory = settings.exportHistory,
             favoriteFonts = settings.favoriteFontList(),
@@ -2096,7 +2097,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value.tool
         val next = if (tool == current && tool != Tool.SELECT) Tool.SELECT else tool
         if (next == current) return
-        _state.value = _state.value.copy(tool = next)
+        // The eraser and the inpaint brush work on the hole, so the red mask
+        // comes up with them: the hole is visible without a trip to Properties
+        // (1.239). Choosing another tool leaves the eye as the user left it.
+        val showMask = _state.value.showMask ||
+            next == Tool.ERASER || next == Tool.REMOVE
+        _state.value = _state.value.copy(tool = next, showMask = showMask)
     }
 
     /** Peek at the artwork only: every textbox and the cleanup overlay hide. */
@@ -5366,6 +5372,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.cleanupOpacityView != previous.cleanupOpacityView) {
             settings.cleanupOpacityView = next.cleanupOpacityView
+        }
+        if (next.maskOpacity != previous.maskOpacity) {
+            settings.maskOpacity = next.maskOpacity
         }
         if (next.favoriteFonts != previous.favoriteFonts) {
             settings.favoriteFonts = next.favoriteFonts.joinToString(",")

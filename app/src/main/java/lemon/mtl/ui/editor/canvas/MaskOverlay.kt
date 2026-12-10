@@ -12,9 +12,11 @@ import android.graphics.Color
  * mask layer's eye shows this instead; an export never draws it.
  *
  * [color] is 0xFFRRGGBB, [alpha] 0-255. The source bitmap is not recycled: the
- * caller owns it.
+ * caller owns it. The wash is built opaque and [CanvasComposite] applies the
+ * mask opacity when it draws it, so the slider does not rebuild a page-sized
+ * bitmap on every movement (1.239).
  */
-fun maskOverlay(mask: Bitmap, color: Int, alpha: Int = 120): Bitmap {
+fun maskOverlay(mask: Bitmap, color: Int, alpha: Int = 255): Bitmap {
     val width = mask.width
     val height = mask.height
     val pixels = IntArray(width * height)

@@ -242,6 +242,8 @@ data class SettingsState(
     val cleanupOpacity: Float = 0.8f,
     /** How strongly the eye's own slider draws the cleanup layer; 0.8 by default. */
     val cleanupOpacityView: Float = 0.8f,
+    /** How strongly the red mask layer is drawn; half by default (1.239). */
+    val maskOpacity: Float = 0.5f,
 
     /** Fonts starred in the font picker; they sort to the top. */
     val favoriteFonts: Set<String> = emptySet(),
