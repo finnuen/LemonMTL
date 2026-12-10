@@ -687,6 +687,16 @@ the current one and its folder (`data/LogFiles.kt`).
   shows *Could not save the profile.* and the chapter or the active profile
   stays as it was. Before, the new profile looked created, then vanished at the
   next launch while the chapter quietly fell back to Settings.
+  **The window's buttons and description stay; only the list scrolls** (1.247):
+  *+ New profile*, *Copy profile and rename*, the line about the files and the
+  pending-copy notice sit in a fixed block, and the profiles scroll under them
+  in their own block (`heightIn(max = 360.dp)` around both, `weight(1f, fill =
+  false)` on the list, which also carries the bar). Archived, both recycle bins
+  and the provider picker split the same way. **Each row prints its word count**
+  under the name, `pluralize(words, "word")`, from
+  `SettingsState.instructionWords`: `domain/wordCount` over the texts already in
+  memory, refreshed whenever the folder is read or a profile is added, so a new
+  blank profile reads *0 words*.
   **The same editor is in two places**: Settings → Translation and the run
   sheet's Output section share `ui/settings/InstructionsEditor.kt` and
   `InstructionProfilesDialog.kt`, so the two cannot drift - the sheet's copy
@@ -2861,11 +2871,13 @@ the current one and its folder (`data/LogFiles.kt`).
   `contentPadding = PaddingValues(start = 14.dp)` on a `LazyColumn`) so the
   thumb has air to the left of the text, and a sheet's 16 dp horizontal padding
   is gutter enough. Keep 14 dp unless the bar is asked to move again: 8 dp put
-  it right against the first letter. **A `LazyColumn` must also be given that
-  same `LazyListState` as its `state`**: an indicator reading a state the list does
-  not use sees zero items and draws nothing (this is what made the font, model
-  and stage-model pickers show no bar while the dialogs did). It is on every
-  window that scrolls: the four bottom
+  it right against the first letter. In a list dialog the bar belongs to the
+  list, not to the window: the buttons and the description above it stay put
+  while the entries scroll (1.247). **A `LazyColumn` must also be given that
+  same `LazyListState` as its `state`**: an indicator reading a state the list
+  does not use sees zero items and draws nothing (this is what made the font,
+  model and stage-model pickers show no bar while the dialogs did). It is on
+  every window that scrolls: the four bottom
   sheets, Recycle bin, Archived, both instruction windows, the provider picker,
   the update window, *delete selected* and the font, model and stage-model
   pickers. The project list, the pages drawer and Settings scroll with the

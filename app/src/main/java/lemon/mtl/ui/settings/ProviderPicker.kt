@@ -85,39 +85,44 @@ internal fun ProviderPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text("Translation service", style = LemonType.heading) },
         text = {
-            Column(
-                Modifier
-                    .heightIn(max = 460.dp)
-                    .scrollIndicator(scroll)
-                    .padding(start = 14.dp)
-                    .verticalScroll(scroll),
-            ) {
-                OutlineButton("+ Custom endpoint", Modifier.fillMaxWidth()) {
-                    onCreate()
-                    onDismiss()
-                }
-                Spacer(Modifier.height(6.dp))
-                OutlineButton("+ Local endpoint", Modifier.fillMaxWidth()) {
-                    onCreateLocal()
-                    onDismiss()
+            // The two creation buttons stay; the services scroll under them
+            // (1.247).
+            Column(Modifier.heightIn(max = 460.dp)) {
+                Column(Modifier.padding(start = 14.dp)) {
+                    OutlineButton("+ Custom endpoint", Modifier.fillMaxWidth()) {
+                        onCreate()
+                        onDismiss()
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlineButton("+ Local endpoint", Modifier.fillMaxWidth()) {
+                        onCreateLocal()
+                        onDismiss()
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
+                Column(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .scrollIndicator(scroll)
+                        .padding(start = 14.dp)
+                        .verticalScroll(scroll),
+                ) {
+                    Group("Favourites", groups.favorites, providerId, favoriteProviders, baseUrlOf,
+                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Group("Presets", groups.presets, providerId, favoriteProviders, baseUrlOf,
+                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Group("Custom endpoints", groups.customs, providerId, favoriteProviders, baseUrlOf,
+                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Group("Local endpoints", groups.locals, providerId, favoriteProviders, baseUrlOf,
+                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
 
-                Group("Favourites", groups.favorites, providerId, favoriteProviders, baseUrlOf,
-                    onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
-                Group("Presets", groups.presets, providerId, favoriteProviders, baseUrlOf,
-                    onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
-                Group("Custom endpoints", groups.customs, providerId, favoriteProviders, baseUrlOf,
-                    onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
-                Group("Local endpoints", groups.locals, providerId, favoriteProviders, baseUrlOf,
-                    onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
-
-                if (groups.isEmpty) {
-                    Text(
-                        "No service listed.",
-                        style = LemonType.small,
-                        color = colors.mutedForeground,
-                    )
+                    if (groups.isEmpty) {
+                        Text(
+                            "No service listed.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
                 }
             }
         },

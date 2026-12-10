@@ -56,57 +56,61 @@ internal fun TrashDialog(
         onDismissRequest = onDismiss,
         title = { Text("Recycle bin", style = LemonType.heading) },
         text = {
-            Column(
-                Modifier
-                    .heightIn(max = 360.dp)
-                    .scrollIndicator(scroll)
-                    .padding(start = 14.dp)
-                    .verticalScroll(scroll),
-            ) {
+            // The explanation stays; only the deleted projects scroll (1.247).
+            Column(Modifier.heightIn(max = 360.dp)) {
                 Text(
                     "A deleted project waits here instead of being removed, so a wrong " +
                         "delete can be undone.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
+                    modifier = Modifier.padding(start = 14.dp),
                 )
                 Spacer(Modifier.height(8.dp))
-                if (entries.isEmpty()) {
-                    Text("Recycle bin is empty.", style = LemonType.body, color = colors.mutedForeground)
-                }
-                entries.forEach { entry ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                entry.name,
-                                style = LemonType.body,
-                                color = colors.foreground,
-                                maxLines = 1,
-                                // The dialog is narrower than the project list;
-                                // keep the end of a long name visible rather
-                                // than clipping it under the Restore button.
-                                overflow = TextOverflow.MiddleEllipsis,
-                            )
-                            ProjectMeta(
-                                pages = entry.pages,
-                                verb = "deleted",
-                                at = entry.deletedAt,
-                                translated = entry.translated,
-                            )
+                Column(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .scrollIndicator(scroll)
+                        .padding(start = 14.dp)
+                        .verticalScroll(scroll),
+                ) {
+                    if (entries.isEmpty()) {
+                        Text("Recycle bin is empty.", style = LemonType.body, color = colors.mutedForeground)
+                    }
+                    entries.forEach { entry ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    entry.name,
+                                    style = LemonType.body,
+                                    color = colors.foreground,
+                                    maxLines = 1,
+                                    // The dialog is narrower than the project list;
+                                    // keep the end of a long name visible rather
+                                    // than clipping it under the Restore button.
+                                    overflow = TextOverflow.MiddleEllipsis,
+                                )
+                                ProjectMeta(
+                                    pages = entry.pages,
+                                    verb = "deleted",
+                                    at = entry.deletedAt,
+                                    translated = entry.translated,
+                                )
+                            }
+                            TextButton(onClick = { onRestore(entry) }) {
+                                Text("Restore", color = colors.primary)
+                            }
+                            GhostIconButton(
+                                Icons.Filled.Delete,
+                                "Delete forever",
+                                size = 30,
+                                tint = colors.destructive,
+                            ) { confirmForget = entry }
                         }
-                        TextButton(onClick = { onRestore(entry) }) {
-                            Text("Restore", color = colors.primary)
-                        }
-                        GhostIconButton(
-                            Icons.Filled.Delete,
-                            "Delete forever",
-                            size = 30,
-                            tint = colors.destructive,
-                        ) { confirmForget = entry }
                     }
                 }
             }

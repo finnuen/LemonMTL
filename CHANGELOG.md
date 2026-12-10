@@ -716,6 +716,12 @@ and later removed is simply not here. The commit history has the detail.
   to get a scroll area of its own inside the page. The rows are part of the
   page now, so the whole screen scrolls as one, a new project is brought into
   view, and dragging a selection still scrolls at the edges.
+- **A scrolling window keeps its buttons and description still** - the profiles
+  window, Archived, both recycle bins and the provider picker scroll only their
+  entries now; *+ New profile*, the endpoint buttons, the explanations and the
+  alert buttons stay where they are.
+- **Each profile shows its word count** - under the profile's name, from its
+  file's text: *32 words*, *0 words* for the blank one a profile starts as.
 - **The instructions hint sits above the profile button** - *One file per
   profile in Lemon MTL/Instructions/* now follows the *Instructions* headline,
   before the profile button and the field, instead of after them.

@@ -56,6 +56,7 @@ import lemon.mtl.domain.PageOrder
 import lemon.mtl.domain.RunScope
 import lemon.mtl.domain.Untitled
 import lemon.mtl.domain.pluralize
+import lemon.mtl.domain.wordCount
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportScope
 import lemon.mtl.export.ExportSelection
@@ -327,8 +328,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         return Instructions(active, fresh[active] ?: "", profiles, pending, changed)
     }
 
-    private fun readSettings(): SettingsState {
-        val provider = settings.providerId
+    /**
+     * Words in each profile, from the texts already in memory. Recomputed when
+     * the folder is read or a profile is added, so the window's counts match the
+     * files without the UI reading them (1.247).
+     */
+    private fun profileWordCounts(): Map<String, Int> =
+        synchronized(profileTexts) { profileTexts.mapValues { (_, text) -> wordCount(text) } }
+
+    private fun readSettings(): SettingsState {        val provider = settings.providerId
         return SettingsState(
             theme = settings.theme,
             palette = settings.palette,
@@ -659,12 +667,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         synchronized(profileTexts) { profileTexts[name] = text }
         val updated = project.copy(run = project.run.copy(instructionsProfile = name))
         projects.save(updated)
-        val profiles = _settings.value.instructionProfiles
-        if (name !in profiles) {
-            _settings.value = _settings.value.copy(
-                instructionProfiles = (profiles + name).sortedBy { it.lowercase() },
-            )
-        }
+        val state = _settings.value
+        _settings.value = state.copy(
+            instructionProfiles = if (name in state.instructionProfiles) {
+                state.instructionProfiles
+            } else {
+                (state.instructionProfiles + name).sortedBy { it.lowercase() }
+            },
+            instructionWords = state.instructionWords + (name to wordCount(text)),
+        )
         return updated
     }
 
@@ -1616,6 +1627,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     profiles
                 },
+                instructionWords = profileWordCounts(),
                 instructionImportPending = pending,
                 // A different set of failures is a new notice (1.230).
                 instructionImportDismissed = _settings.value.instructionImportDismissed &&
@@ -1724,6 +1736,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             instructionProfile = loaded.active,
             instructions = loaded.text,
             instructionProfiles = loaded.profiles,
+            instructionWords = profileWordCounts(),
             instructionImportPending = loaded.pending,
             // A different set of failures is a new notice, even after a
             // dismiss (1.230).
@@ -2806,24 +2819,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (pickedText != null) picked to pickedText else null
                 }
                 val (profile, chosen) = target ?: (copy to text)
-                project.copy(
-                    instructions = chosen,
-                    run = project.run.copy(
-                        instructionsChosen = true,
-                        instructionsProfile = profile,
+                Triple(
+                    project.copy(
+                        instructions = chosen,
+                        run = project.run.copy(
+                            instructionsChosen = true,
+                            instructionsProfile = profile,
+                        ),
                     ),
-                ) to copy
+                    copy,
+                    wordCount(text),
+                )
             } ?: run {
                 _state.value = _state.value.copy(error = "Could not save the profile.")
                 return@launch
             }
-            val (updated, copy) = outcome
-            val profiles = _settings.value.instructionProfiles
-            if (copy !in profiles) {
-                _settings.value = _settings.value.copy(
-                    instructionProfiles = (profiles + copy).sortedBy { it.lowercase() },
-                )
-            }
+            val (updated, copy, words) = outcome
+            val state = _settings.value
+            _settings.value = state.copy(
+                instructionProfiles = if (copy in state.instructionProfiles) {
+                    state.instructionProfiles
+                } else {
+                    (state.instructionProfiles + copy).sortedBy { it.lowercase() }
+                },
+                instructionWords = state.instructionWords + (copy to words),
+            )
             _state.value = _state.value.copy(project = updated)
             scheduleSave(updated)
         }
@@ -2881,11 +2901,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             val (name, updated) = created
             val profiles = _settings.value.instructionProfiles
-            if (name !in profiles) {
-                _settings.value = _settings.value.copy(
-                    instructionProfiles = (profiles + name).sortedBy { it.lowercase() },
-                )
-            }
+            val state = _settings.value
+            _settings.value = state.copy(
+                instructionProfiles = if (name in state.instructionProfiles) {
+                    state.instructionProfiles
+                } else {
+                    (state.instructionProfiles + name).sortedBy { it.lowercase() }
+                },
+                instructionWords = state.instructionWords + (name to 0),
+            )
             if (_state.value.project?.id == updated.id) {
                 _state.value = _state.value.copy(project = updated)
             }

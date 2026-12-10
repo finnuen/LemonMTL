@@ -132,6 +132,8 @@ data class SettingsState(
     val instructionProfile: String = "Default",
     /** Profiles on disk, by name; the modal lists these. */
     val instructionProfiles: List<String> = emptyList(),
+    /** Words in each profile, by name, for the profiles window (1.247). */
+    val instructionWords: Map<String, Int> = emptyMap(),
     /** Guidance files the first-grant copy could not move (1.230). */
     val instructionImportPending: List<String> = emptyList(),
     /** The pending-import line was dismissed for this session (1.230). */

@@ -61,6 +61,8 @@ import lemon.mtl.ui.theme.LocalLemon
 internal fun InstructionProfilesDialog(
     profiles: List<String>,
     active: String,
+    /** Words in each profile, by name; the row shows the count under it (1.247). */
+    wordCounts: Map<String, Int> = emptyMap(),
     onSelect: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (Set<String>) -> Unit,
@@ -113,124 +115,140 @@ internal fun InstructionProfilesDialog(
         onDismissRequest = onDismiss,
         title = { Text("Instructions profiles", style = LemonType.heading) },
         text = {
-            Column(
-                Modifier
-                    .heightIn(max = 360.dp)
-                    .scrollIndicator(scroll)
-                    .padding(start = 14.dp)
-                    .verticalScroll(scroll),
-            ) {
-                OutlineButton("+ New profile", Modifier.fillMaxWidth()) {
-                    onNew()
-                    onDismiss()
-                }
-                if (projectName != null) {
-                    Spacer(Modifier.height(6.dp))
-                    OutlineButton(
-                        "Copy profile and rename",
-                        Modifier.fillMaxWidth(),
-                        enabled = canCopyGuidance,
-                    ) {
-                        copying = CopyRequest(thenSelect = null)
+            // The buttons and the description stay; only the profiles scroll
+            // under them (1.247).
+            Column(Modifier.heightIn(max = 360.dp)) {
+                Column(Modifier.padding(start = 14.dp)) {
+                    OutlineButton("+ New profile", Modifier.fillMaxWidth()) {
+                        onNew()
+                        onDismiss()
                     }
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "The active profile is the guidance sent with a translation. Each one is a " +
-                        "file in Lemon MTL/Instructions/.",
-                    style = LemonType.small,
-                    color = colors.mutedForeground,
-                )
-                Spacer(Modifier.height(10.dp))
-                if (pendingImports.isNotEmpty() && !importsDismissed) {
-                    // A guidance file the first-grant copy could not move out of
-                    // private storage: named, retried, never silently dropped.
+                    if (projectName != null) {
+                        Spacer(Modifier.height(6.dp))
+                        OutlineButton(
+                            "Copy profile and rename",
+                            Modifier.fillMaxWidth(),
+                            enabled = canCopyGuidance,
+                        ) {
+                            copying = CopyRequest(thenSelect = null)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Text(
-                        "Could not copy ${pluralize(pendingImports.size, "guidance file")}: " +
-                            pendingImports.joinToString(", "),
+                        "The active profile is the guidance sent with a translation. Each one is a " +
+                            "file in Lemon MTL/Instructions/.",
                         style = LemonType.small,
-                        color = colors.destructive,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onRetryImports) {
-                            Text("Retry", color = colors.primary)
-                        }
-                        TextButton(onClick = onDismissImports) {
-                            Text("Dismiss", color = colors.mutedForeground)
-                        }
-                    }
-                }
-                if (profiles.isEmpty()) {
-                    Text(
-                        "Reading profiles…",
-                        style = LemonType.body,
                         color = colors.mutedForeground,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    if (pendingImports.isNotEmpty() && !importsDismissed) {
+                        // A guidance file the first-grant copy could not move out of
+                        // private storage: named, retried, never silently dropped.
+                        Text(
+                            "Could not copy ${pluralize(pendingImports.size, "guidance file")}: " +
+                                pendingImports.joinToString(", "),
+                            style = LemonType.small,
+                            color = colors.destructive,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = onRetryImports) {
+                                Text("Retry", color = colors.primary)
+                            }
+                            TextButton(onClick = onDismissImports) {
+                                Text("Dismiss", color = colors.mutedForeground)
+                            }
+                        }
+                    }
                 }
-                profiles.forEach { name ->
-                    val current = name == active
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                if (current) colors.accent.copy(alpha = 0.18f) else Color.Transparent,
+                Spacer(Modifier.height(10.dp))
+                Column(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .scrollIndicator(scroll)
+                        .padding(start = 14.dp)
+                        .verticalScroll(scroll),
+                ) {
+                    if (profiles.isEmpty()) {
+                        Text(
+                            "Reading profiles…",
+                            style = LemonType.body,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    profiles.forEach { name ->
+                        val current = name == active
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (current) colors.accent.copy(alpha = 0.18f) else Color.Transparent,
+                                )
+                                .clickable {
+                                    // A chapter carrying its own text would lose it
+                                    // in the switch, so ask to copy it first (1.242).
+                                    if (ownGuidance) {
+                                        copying = CopyRequest(thenSelect = name)
+                                    } else {
+                                        onSelect(name)
+                                        onDismiss()
+                                    }
+                                }
+                                .padding(start = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            GhostIconButton(
+                                if (name in ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                                if (name in ticked) "Deselect profile" else "Select profile",
+                                size = 32,
+                                tint = if (name in ticked) colors.primary else colors.mutedForeground,
+                                onClick = {
+                                    ticked = if (name in ticked) ticked - name else ticked + name
+                                },
                             )
-                            .clickable {
-                                // A chapter carrying its own text would lose it
-                                // in the switch, so ask to copy it first (1.242).
-                                if (ownGuidance) {
-                                    copying = CopyRequest(thenSelect = name)
-                                } else {
-                                    onSelect(name)
-                                    onDismiss()
+                            // A profile name is a file name and can be long; the end
+                            // of it is what tells two of them apart, so the middle
+                            // goes first, as in the project list (1.190).
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    name,
+                                    style = LemonType.body,
+                                    color = if (current) colors.primary else colors.foreground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.MiddleEllipsis,
+                                )
+                                val words = wordCounts[name]
+                                if (words != null) {
+                                    Text(
+                                        pluralize(words, "word"),
+                                        style = LemonType.tiny,
+                                        color = colors.mutedForeground,
+                                    )
                                 }
                             }
-                            .padding(start = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        GhostIconButton(
-                            if (name in ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-                            if (name in ticked) "Deselect profile" else "Select profile",
-                            size = 32,
-                            tint = if (name in ticked) colors.primary else colors.mutedForeground,
-                            onClick = {
-                                ticked = if (name in ticked) ticked - name else ticked + name
-                            },
-                        )
-                        // A profile name is a file name and can be long; the end
-                        // of it is what tells two of them apart, so the middle
-                        // goes first, as in the project list (1.190).
-                        Text(
-                            name,
-                            style = LemonType.body,
-                            color = if (current) colors.primary else colors.foreground,
-                            maxLines = 1,
-                            overflow = TextOverflow.MiddleEllipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        GhostIconButton(Icons.Filled.Edit, "Rename profile", size = 32) {
-                            nameDraft = name
-                            renaming = name
-                        }
-                        GhostIconButton(
-                            Icons.Filled.Delete,
-                            if (ticked.isEmpty()) "Delete profile" else "Delete ticked profiles",
-                            size = 32,
-                            // The single delete needs another profile to fall back
-                            // on; a batch that names every profile would leave
-                            // none, so it is refused as a whole (1.190).
-                            enabled = profiles.size > 1 && !allTicked,
-                        ) {
-                            // One profile, or the ticks: the same button, and the
-                            // ticks win when there are any (1.190).
-                            val targets = ticked.ifEmpty { setOf(name) }
-                            if (targets.size == 1 && name !in ticked) {
-                                deleting = name
-                            } else {
-                                confirming = targets
+                            GhostIconButton(Icons.Filled.Edit, "Rename profile", size = 32) {
+                                nameDraft = name
+                                renaming = name
+                            }
+                            GhostIconButton(
+                                Icons.Filled.Delete,
+                                if (ticked.isEmpty()) "Delete profile" else "Delete ticked profiles",
+                                size = 32,
+                                // The single delete needs another profile to fall back
+                                // on; a batch that names every profile would leave
+                                // none, so it is refused as a whole (1.190).
+                                enabled = profiles.size > 1 && !allTicked,
+                            ) {
+                                // One profile, or the ticks: the same button, and the
+                                // ticks win when there are any (1.190).
+                                val targets = ticked.ifEmpty { setOf(name) }
+                                if (targets.size == 1 && name !in ticked) {
+                                    deleting = name
+                                } else {
+                                    confirming = targets
+                                }
                             }
                         }
                     }

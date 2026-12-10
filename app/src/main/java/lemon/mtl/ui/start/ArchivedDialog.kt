@@ -45,50 +45,54 @@ internal fun ArchivedDialog(
         onDismissRequest = onDismiss,
         title = { Text("Archived", style = LemonType.heading) },
         text = {
-            Column(
-                Modifier
-                    .heightIn(max = 360.dp)
-                    .scrollIndicator(scroll)
-                    .padding(start = 14.dp)
-                    .verticalScroll(scroll),
-            ) {
+            // The explanation stays; only the archived projects scroll (1.247).
+            Column(Modifier.heightIn(max = 360.dp)) {
                 Text(
                     "Finished projects kept here are hidden from the project list. Restore one " +
                         "to work on it again.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
+                    modifier = Modifier.padding(start = 14.dp),
                 )
                 Spacer(Modifier.height(8.dp))
-                if (entries.isEmpty()) {
-                    Text("Nothing archived.", style = LemonType.body, color = colors.mutedForeground)
-                }
-                entries.forEach { entry ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                entry.name,
-                                style = LemonType.body,
-                                color = colors.foreground,
-                                maxLines = 1,
-                                // The dialog is narrower than the project list;
-                                // keep the end of a long name visible rather
-                                // than clipping it under the Restore button.
-                                overflow = TextOverflow.MiddleEllipsis,
-                            )
-                            ProjectMeta(
-                                pages = entry.pages,
-                                verb = "archived",
-                                at = entry.archivedAt,
-                                translated = entry.translated,
-                            )
-                        }
-                        TextButton(onClick = { onRestore(entry) }) {
-                            Text("Restore", color = colors.primary)
+                Column(
+                    Modifier
+                        .weight(1f, fill = false)
+                        .scrollIndicator(scroll)
+                        .padding(start = 14.dp)
+                        .verticalScroll(scroll),
+                ) {
+                    if (entries.isEmpty()) {
+                        Text("Nothing archived.", style = LemonType.body, color = colors.mutedForeground)
+                    }
+                    entries.forEach { entry ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    entry.name,
+                                    style = LemonType.body,
+                                    color = colors.foreground,
+                                    maxLines = 1,
+                                    // The dialog is narrower than the project list;
+                                    // keep the end of a long name visible rather
+                                    // than clipping it under the Restore button.
+                                    overflow = TextOverflow.MiddleEllipsis,
+                                )
+                                ProjectMeta(
+                                    pages = entry.pages,
+                                    verb = "archived",
+                                    at = entry.archivedAt,
+                                    translated = entry.translated,
+                                )
+                            }
+                            TextButton(onClick = { onRestore(entry) }) {
+                                Text("Restore", color = colors.primary)
+                            }
                         }
                     }
                 }

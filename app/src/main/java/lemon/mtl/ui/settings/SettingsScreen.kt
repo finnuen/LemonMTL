@@ -1031,6 +1031,7 @@ fun SettingsScreen(
         InstructionProfilesDialog(
             profiles = settings.instructionProfiles,
             active = settings.instructionProfile,
+            wordCounts = settings.instructionWords,
             onSelect = vm::selectInstructionProfile,
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfiles,

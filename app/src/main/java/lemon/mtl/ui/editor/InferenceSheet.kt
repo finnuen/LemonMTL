@@ -494,6 +494,7 @@ fun InferenceSheet(
         InstructionProfilesDialog(
             profiles = settings.instructionProfiles,
             active = projectProfile,
+            wordCounts = settings.instructionWords,
             onSelect = vm::selectProjectInstructionProfile,
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfiles,
