@@ -2830,7 +2830,11 @@ the current one and its folder (`data/LogFiles.kt`).
   chain (the thumb then stays on the viewport) and leaves it an 8 dp gutter -
   `padding(start = 8.dp)` inside the scroll on a column, `contentPadding =
   PaddingValues(start = 8.dp)` on a `LazyColumn`; a sheet's 16 dp horizontal
-  padding is gutter enough. It is on every window that scrolls: the four bottom
+  padding is gutter enough. **A `LazyColumn` must also be given that same
+  `LazyListState` as its `state`**: an indicator reading a state the list does
+  not use sees zero items and draws nothing (this is what made the font, model
+  and stage-model pickers show no bar while the dialogs did). It is on every
+  window that scrolls: the four bottom
   sheets, Recycle bin, Archived, both instruction windows, the provider picker,
   the update window, *delete selected* and the font, model and stage-model
   pickers. The project list, the pages drawer and Settings scroll with the

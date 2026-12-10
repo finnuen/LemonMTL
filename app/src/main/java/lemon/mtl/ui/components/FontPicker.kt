@@ -156,6 +156,7 @@ fun FontPicker(
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(
                     Modifier.heightIn(max = 440.dp).scrollIndicator(listState),
+                    state = listState,
                     contentPadding = PaddingValues(start = 8.dp),
                 ) {
                     items(ordered, key = { it }) { id ->

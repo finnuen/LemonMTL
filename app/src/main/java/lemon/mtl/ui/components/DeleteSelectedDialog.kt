@@ -59,6 +59,7 @@ fun DeleteSelectedDialog(
                             .scrollIndicator(listState)
                             .background(colors.muted)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
+                        state = listState,
                     ) {
                         itemsIndexed(items) { index, label ->
                             if (index > 0) Spacer(Modifier.height(6.dp))

@@ -148,6 +148,7 @@ fun ModelPicker(
                 } else {
                     LazyColumn(
                         Modifier.heightIn(max = 420.dp).scrollIndicator(listState),
+                        state = listState,
                         contentPadding = PaddingValues(start = 8.dp),
                     ) {
                         items(filtered, key = { it }) { model ->
