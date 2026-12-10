@@ -673,6 +673,11 @@ and later removed is simply not here. The commit history has the detail.
   dialog instead of switching. *Create* keeps the text and then switches;
   *Switch without copying* drops it and switches; *Cancel* stays. A chapter
   already on a profile, or following Settings, switches at once.
+- **A profile that cannot be saved says so** - copying a chapter's guidance,
+  starting a new profile, switching or renaming one now checks that the file
+  was actually written. If it was not, nothing changes and *Could not save the
+  profile.* appears. Before, the new profile looked created and disappeared at
+  the next launch, with the chapter quietly falling back to Settings.
 - **A new profile in a chapter's sheet belongs to that chapter** - it gives the
   open project a blank profile and leaves the default in *Settings →
   Translation* alone. Saved guidance of the chapter's own is filed as a profile

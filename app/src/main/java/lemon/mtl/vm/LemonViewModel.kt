@@ -551,7 +551,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         val archive = imports.importProject(uri)
                         if (archive != null) {
                             imported++
-                            val filed = fileImportedGuidance(archive)
+                            // A failed profile write keeps the guidance in the
+                            // scene rather than naming a file that is not there.
+                            val filed = fileImportedGuidance(archive) ?: archive
                             known += filed
                             added += filed
                             continue
@@ -644,14 +646,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * sheet names it, the folder holds an editable copy, and the user's own
      * profiles are untouched. A name already in use becomes " (2)".
      *
-     * Runs on the import's IO block; returns the project to show.
+     * Runs on the import's IO block; returns the project to show, or null when
+     * the profile file could not be written (the chapter then keeps the guidance
+     * in its scene, and no name points at a missing file - 1.243).
      */
-    private fun fileImportedGuidance(project: Project): Project {
+    private fun fileImportedGuidance(project: Project): Project? {
         if (!project.run.instructionsChosen) return project
         val text = project.instructions
         if (text.isBlank()) return project
         val name = projects.uniqueProfileName(project.name)
-        projects.writeInstructions(name, text)
+        if (!projects.writeInstructions(name, text)) return null
         synchronized(profileTexts) { profileTexts[name] = text }
         val updated = project.copy(run = project.run.copy(instructionsProfile = name))
         projects.save(updated)
@@ -1822,9 +1826,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (name == current.instructionProfile) return
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
-                projects.writeInstructions(current.instructionProfile, current.instructions)
+                // The switch re-reads the folder, so a write that failed would
+                // take the draft with it; stop and say so instead (1.243).
+                if (!projects.writeInstructions(current.instructionProfile, current.instructions)) {
+                    return@withContext null
+                }
                 settings.instructionProfile = name
                 loadInstructions()
+            }
+            if (loaded == null) {
+                _state.value = _state.value.copy(error = "Could not save the profile.")
+                return@launch
             }
             applyInstructions(loaded)
         }
@@ -1846,9 +1858,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     index++
                     name = "Profile $index"
                 }
-                projects.writeInstructions(name, "")
+                // A profile whose file never landed would vanish at the next
+                // launch; leave the active one alone and report it (1.243).
+                if (!projects.writeInstructions(name, "")) return@withContext null
                 settings.instructionProfile = name
                 loadInstructions()
+            }
+            if (loaded == null) {
+                _state.value = _state.value.copy(error = "Could not save the profile.")
+                return@launch
             }
             applyInstructions(loaded)
         }
@@ -1861,7 +1879,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val renamed = withContext(Dispatchers.IO) {
                 if (from == current.instructionProfile) {
-                    projects.writeInstructions(from, current.instructions)
+                    // Renaming reloads the folder too; keep the draft first.
+                    if (!projects.writeInstructions(from, current.instructions)) {
+                        return@withContext null
+                    }
                 }
                 val renamed = projects.renameInstructionProfile(from, clean)
                     ?: return@withContext null
@@ -2776,7 +2797,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }.orEmpty()
                 if (text.isBlank()) return@withContext null
                 val copy = projects.uniqueProfileName(name)
-                projects.writeInstructions(copy, text)
+                // Nothing points at the copy until the file is really there; a
+                // failed write leaves the chapter exactly as it was (1.243).
+                if (!projects.writeInstructions(copy, text)) return@withContext null
                 synchronized(profileTexts) { profileTexts[copy] = text }
                 val target = thenSelect?.let { picked ->
                     val pickedText = synchronized(profileTexts) { profileTexts[picked] }
@@ -2790,7 +2813,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         instructionsProfile = profile,
                     ),
                 ) to copy
-            } ?: return@launch
+            } ?: run {
+                _state.value = _state.value.copy(error = "Could not save the profile.")
+                return@launch
+            }
             val (updated, copy) = outcome
             val profiles = _settings.value.instructionProfiles
             if (copy !in profiles) {
@@ -2827,7 +2853,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 val known = ref.isNotBlank() &&
                     synchronized(profileTexts) { profileTexts.containsKey(ref) }
                 val filed = if (project.run.guidanceSource(profileKnown = known) == GuidanceSource.OWN) {
-                    fileImportedGuidance(project)
+                    // A failed write leaves the text where it is; do not start a
+                    // blank profile that would replace it (1.243).
+                    fileImportedGuidance(project) ?: return@withContext null
                 } else {
                     project
                 }
@@ -2838,7 +2866,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     index++
                     name = "Profile $index"
                 }
-                projects.writeInstructions(name, "")
+                if (!projects.writeInstructions(name, "")) return@withContext null
                 synchronized(profileTexts) { profileTexts[name] = "" }
                 val updated = filed.copy(
                     instructions = "",
@@ -2846,6 +2874,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 projects.save(updated)
                 name to updated
+            }
+            if (created == null) {
+                _state.value = _state.value.copy(error = "Could not save the profile.")
+                return@launch
             }
             val (name, updated) = created
             val profiles = _settings.value.instructionProfiles

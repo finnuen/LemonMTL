@@ -678,6 +678,15 @@ the current one and its folder (`data/LogFiles.kt`).
   same copy dialog instead of switching, and its *Switch without copying*
   carries on to the picked profile. Nothing is filed unless the user names it.
   A chapter following a profile or Settings switches at once, as before.
+  **A profile write that fails is reported, not assumed** (1.243):
+  `ProjectRepository.writeInstructions` answers whether the file landed, and
+  every path that is about to point something at a new name checks it - the
+  copy, *+ New profile* in Settings and in the sheet, a Settings switch, a
+  rename, and the import filing (`fileImportedGuidance`, which then leaves the
+  guidance in the scene). Nothing names a file that is not there; the failure
+  shows *Could not save the profile.* and the chapter or the active profile
+  stays as it was. Before, the new profile looked created, then vanished at the
+  next launch while the chapter quietly fell back to Settings.
   **The same editor is in two places**: Settings → Translation and the run
   sheet's Output section share `ui/settings/InstructionsEditor.kt` and
   `InstructionProfilesDialog.kt`, so the two cannot drift - the sheet's copy

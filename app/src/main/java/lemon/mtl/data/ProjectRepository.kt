@@ -268,9 +268,13 @@ class ProjectRepository(private val context: Context) {
         return runCatching { file.readText().removePrefix("\uFEFF") }.getOrNull()
     }
 
-    fun writeInstructions(profile: String, text: String) {
-        runCatching { instructionFile(profile).writeText(text, Charsets.UTF_8) }
-    }
+    /**
+     * Writes a profile's file. False when the write failed (a full disk, a
+     * folder that is gone), so a caller that is about to point something at the
+     * name can stop instead of naming a file that is not there (1.243).
+     */
+    fun writeInstructions(profile: String, text: String): Boolean =
+        runCatching { instructionFile(profile).writeText(text, Charsets.UTF_8) }.isSuccess
 
     /**
      * Renames a profile's file. Returns the name it ended up with (a profile
