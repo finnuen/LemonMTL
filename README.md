@@ -11,7 +11,7 @@ server, no desktop app.
 
 Two small companions: [QuickCSV](https://github.com/finnuen/QuickCSV) turns a
 chatbot's table into the `.csv` this app imports, and
-[QuickRename](https://github.com/finnuen/QuickRename) renames a batch of images.
+[QuickRename](https://github.com/finnuen/QuickRename) renames a batch of images or folders.
 
 ## Runs on a potato
 
