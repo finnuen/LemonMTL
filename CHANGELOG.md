@@ -662,6 +662,17 @@ and later removed is simply not here. The commit history has the detail.
 - **A chapter's guidance says where it comes from** - the button above the
   field names the profile the text belongs to, and the two always match; text
   typed with no profile of its own reads *This project*.
+- **Copy profile and rename** - the profiles window opened from a chapter has a
+  button under *+ New profile*. It names a copy of the guidance the chapter
+  currently runs with, the project name already in the field, and points the
+  chapter at the copy; `Create` makes the file, `Cancel` changes nothing. This
+  is how a chapter gets a profile of its own, on request, instead of one
+  appearing on its own.
+- **Switching away from a chapter's own guidance asks first** - picking another
+  profile while the chapter holds text no profile carries opens that same copy
+  dialog instead of switching. *Create* keeps the text and then switches;
+  *Switch without copying* drops it and switches; *Cancel* stays. A chapter
+  already on a profile, or following Settings, switches at once.
 - **A new profile in a chapter's sheet belongs to that chapter** - it gives the
   open project a blank profile and leaves the default in *Settings →
   Translation* alone. Saved guidance of the chapter's own is filed as a profile

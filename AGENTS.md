@@ -662,6 +662,22 @@ the current one and its folder (`data/LogFiles.kt`).
   its scene as a profile of its own and then points the chapter at the new blank
   one - Settings' active profile is left alone, because the sheet's switch is the
   chapter's.
+  **`Copy profile and rename` is the explicit way to make a chapter's profile**
+  (1.242): it sits under *+ New profile* in the window opened from a chapter
+  (never in Settings, which has no project), opens a name dialog prefilled with
+  the project's name and `Create` instead of Rename, and files whatever the
+  chapter currently runs with - the profile it follows, its own scene text, or
+  Settings' - into `Instructions/<name>.txt`, numbered when taken, then points
+  the chapter at it. Settings' active profile is left alone. This is the manual
+  replacement for the automatic profile that was proposed and rejected: a
+  chapter's guidance is never filed behind the user's back. The import path
+  still files an imported chapter's guidance (`fileImportedGuidance`, 1.189) -
+  that is unchanged.
+  **Picking another profile while the chapter holds its own text asks first**
+  (1.242): `InstructionProfilesDialog` takes `ownGuidance`; a row then opens the
+  same copy dialog instead of switching, and its *Switch without copying*
+  carries on to the picked profile. Nothing is filed unless the user names it.
+  A chapter following a profile or Settings switches at once, as before.
   **The same editor is in two places**: Settings → Translation and the run
   sheet's Output section share `ui/settings/InstructionsEditor.kt` and
   `InstructionProfilesDialog.kt`, so the two cannot drift - the sheet's copy

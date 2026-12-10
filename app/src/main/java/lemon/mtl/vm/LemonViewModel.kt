@@ -2752,6 +2752,58 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * Files the open chapter's guidance as a profile of its own, named by the
+     * user (numbered when taken), and points the chapter at it (1.242).
+     *
+     * It copies whatever the chapter actually runs with - the profile it
+     * follows, its own text in the scene, or Settings' - so `Copy profile and
+     * rename` works from all three states. [thenSelect] is a profile the sheet
+     * was about to switch to when the guard asked to copy the own text first:
+     * once the text is safe, the chapter moves on to it.
+     */
+    fun copyProjectGuidance(name: String, thenSelect: String? = null) {
+        val project = _state.value.project ?: return
+        if (isReadOnly(project.id)) return
+        viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                val ref = project.run.instructionsProfile
+                val known = ref.isNotBlank() &&
+                    synchronized(profileTexts) { profileTexts.containsKey(ref) }
+                val text = when (project.run.guidanceSource(known)) {
+                    GuidanceSource.PROFILE -> projects.readInstructions(ref)
+                    GuidanceSource.OWN -> project.instructions
+                    GuidanceSource.SETTINGS -> _settings.value.instructions
+                }.orEmpty()
+                if (text.isBlank()) return@withContext null
+                val copy = projects.uniqueProfileName(name)
+                projects.writeInstructions(copy, text)
+                synchronized(profileTexts) { profileTexts[copy] = text }
+                val target = thenSelect?.let { picked ->
+                    val pickedText = synchronized(profileTexts) { profileTexts[picked] }
+                    if (pickedText != null) picked to pickedText else null
+                }
+                val (profile, chosen) = target ?: (copy to text)
+                project.copy(
+                    instructions = chosen,
+                    run = project.run.copy(
+                        instructionsChosen = true,
+                        instructionsProfile = profile,
+                    ),
+                ) to copy
+            } ?: return@launch
+            val (updated, copy) = outcome
+            val profiles = _settings.value.instructionProfiles
+            if (copy !in profiles) {
+                _settings.value = _settings.value.copy(
+                    instructionProfiles = (profiles + copy).sortedBy { it.lowercase() },
+                )
+            }
+            _state.value = _state.value.copy(project = updated)
+            scheduleSave(updated)
+        }
+    }
+
+    /**
      * "+ New profile" inside the sheet (1.194): a blank profile the open chapter
      * adopts at once. Same gesture as in Settings, but it leaves Settings' own
      * active profile alone, because the sheet's switch is the chapter's.
