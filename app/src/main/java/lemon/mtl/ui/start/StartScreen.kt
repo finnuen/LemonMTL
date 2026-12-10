@@ -626,6 +626,9 @@ fun StartScreen(
             OutlineButton(
                 "Close Lemon MTL",
                 modifier = Modifier.fillMaxWidth(),
+                // The card border disappears against the canvas; the field
+                // colour is the one that reads as an outline here (1.245).
+                borderColor = colors.input,
                 onClick = { confirmingClose = true },
             )
             Spacer(Modifier.height(6.dp))

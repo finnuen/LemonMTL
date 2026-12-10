@@ -98,6 +98,12 @@ fun OutlineButton(
     icon: ImageVector? = null,
     /** Tighter text and padding, for two buttons sharing one row. */
     compact: Boolean = false,
+    /**
+     * The outline colour. Null is the card border; the theme's field colour
+     * makes the button read like an input, which the Close Lemon MTL pill needs
+     * against the canvas (1.245).
+     */
+    borderColor: Color? = null,
     onClick: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -105,7 +111,7 @@ fun OutlineButton(
         modifier = modifier
             .height(34.dp)
             .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
+            .border(1.dp, borderColor ?: colors.border, RoundedCornerShape(8.dp))
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = if (compact) 8.dp else 12.dp),
         contentAlignment = Alignment.Center,

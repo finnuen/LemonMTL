@@ -719,6 +719,9 @@ and later removed is simply not here. The commit history has the detail.
 - **The instructions hint sits above the profile button** - *One file per
   profile in Lemon MTL/Instructions/* now follows the *Instructions* headline,
   before the profile button and the field, instead of after them.
+- **The Close Lemon MTL outline reads against the canvas** - the pill draws its
+  outline in the field colour, the same one the new-project name box uses,
+  instead of the card border that nearly vanished on the canvas.
 
 ## Documentation
 
