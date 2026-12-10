@@ -4348,7 +4348,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 },
-                onPageFailed = { page, stage, _ ->
+                onPageFailed = { page, stage, message ->
+                    // The cause the pipeline named (an HTTP code, a missing
+                    // model) is kept for the pause banner: "1 page failed"
+                    // alone does not say what happened (1.249).
+                    if (session.failureNote.isNullOrBlank()) session.failureNote = message
                     // A skipped page keeps its old data; only the failure mark
                     // is written, so the drawer can name the stage in red.
                     val marked = projects.markStageFailed(plan.projectId, page.id, stage)
@@ -4408,15 +4412,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         when (state) {
             ActivityState.DONE -> {
                 if (pausedWithFailures) {
+                    val cause = session.failureNote
+                        ?.lineSequence()?.firstOrNull()?.trim()?.take(160)
                     finishActivity(
                         session.id,
                         ActivityState.PAUSED,
                         "${pluralize(failedPages, "page")} failed; resume to retry",
                     )
                     playCompletion("Processing paused")
+                    val headline = "Paused; ${pluralize(failedPages, "page")} failed. " +
+                        "Resume to retry them."
                     _state.value = _state.value.copy(
-                        message = "Paused; ${pluralize(failedPages, "page")} failed. " +
-                            "Resume to retry them.",
+                        // The reason the first page failed goes on a second
+                        // line: the count alone does not say whether the
+                        // provider answered 503 or 404 (1.249).
+                        message = if (cause.isNullOrBlank()) headline else "$headline\n$cause",
                     )
                 } else {
                     if (session.oneRunDilation && Stage.INPAINTING in session.stages) {

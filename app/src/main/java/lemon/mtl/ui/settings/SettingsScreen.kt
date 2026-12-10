@@ -680,17 +680,40 @@ fun SettingsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 FieldLabel("Border width")
                                 Spacer(Modifier.weight(1f))
-                                Box(Modifier.width(72.dp)) {
-                                    NumberField(
-                                        value = settings.defaultBorderWidth,
-                                        min = 0f,
-                                        max = 32f,
-                                        decimals = 1,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onCommit = { width ->
-                                            vm.updateSettings { it.copy(defaultBorderWidth = width) }
-                                        },
-                                    )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    // One point a tap, like the selection bar's
+                                    // outline width (1.249).
+                                    StepButton("<", Modifier.width(30.dp).height(34.dp)) {
+                                        vm.updateSettings {
+                                            it.copy(
+                                                defaultBorderWidth = (it.defaultBorderWidth - 1f)
+                                                    .coerceIn(0f, 32f),
+                                            )
+                                        }
+                                    }
+                                    Box(Modifier.width(72.dp)) {
+                                        NumberField(
+                                            value = settings.defaultBorderWidth,
+                                            min = 0f,
+                                            max = 32f,
+                                            decimals = 1,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            onCommit = { width ->
+                                                vm.updateSettings { it.copy(defaultBorderWidth = width) }
+                                            },
+                                        )
+                                    }
+                                    StepButton(">", Modifier.width(30.dp).height(34.dp)) {
+                                        vm.updateSettings {
+                                            it.copy(
+                                                defaultBorderWidth = (it.defaultBorderWidth + 1f)
+                                                    .coerceIn(0f, 32f),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -718,14 +741,30 @@ fun SettingsScreen(
                                 modifier = Modifier.weight(1f),
                                 onSelect = { size -> vm.updateSettings { it.copy(minFontSize = size) } },
                             )
-                            Box(Modifier.width(84.dp)) {
-                                NumberField(
-                                    value = settings.minFontSize,
-                                    min = 0f,
-                                    max = 96f,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onCommit = { size -> vm.updateSettings { it.copy(minFontSize = size) } },
-                                )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                // Four points a tap, the font-size step (1.249).
+                                StepButton("<", Modifier.width(30.dp).height(34.dp)) {
+                                    vm.updateSettings {
+                                        it.copy(minFontSize = (it.minFontSize - 4f).coerceIn(0f, 96f))
+                                    }
+                                }
+                                Box(Modifier.width(84.dp)) {
+                                    NumberField(
+                                        value = settings.minFontSize,
+                                        min = 0f,
+                                        max = 96f,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onCommit = { size -> vm.updateSettings { it.copy(minFontSize = size) } },
+                                    )
+                                }
+                                StepButton(">", Modifier.width(30.dp).height(34.dp)) {
+                                    vm.updateSettings {
+                                        it.copy(minFontSize = (it.minFontSize + 4f).coerceIn(0f, 96f))
+                                    }
+                                }
                             }
                         }
                     }

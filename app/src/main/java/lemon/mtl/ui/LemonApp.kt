@@ -11,6 +11,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -261,7 +262,19 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                             }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
-                        Text(banner.orEmpty(), style = LemonType.body, color = colors.foreground)
+                        // A failure can carry its cause on a second line; it is
+                        // shown smaller under the headline (1.249).
+                        val lines = banner.orEmpty().split('\n', limit = 2)
+                        Column {
+                            Text(lines[0], style = LemonType.body, color = colors.foreground)
+                            if (lines.size > 1 && lines[1].isNotBlank()) {
+                                Text(
+                                    lines[1],
+                                    style = LemonType.small,
+                                    color = colors.mutedForeground,
+                                )
+                            }
+                        }
                     }
                 }
             }

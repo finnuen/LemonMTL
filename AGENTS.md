@@ -1423,6 +1423,12 @@ the current one and its folder (`data/LogFiles.kt`).
   `finishSession` keeps the session and shows *Paused* instead of *Done*;
   Resume clears `RunSession.failedPages` and retries only the unfinished
   stages. With the switch off, the first failure stops the run as before.
+  **The pause banner's second line is the reason** (1.249): `onPageFailed`
+  keeps the pipeline's `<stage> failed on <page>: <reason>` message on
+  `RunSession.failureNote` (the first one), `finishSession` appends it under
+  the count, and `LemonApp` draws a banner's first line as the message and
+  the rest smaller - so a 503 or a 404 is named instead of only "1 page
+  failed". A run that fails outright already carries the exception text.
   **An echoed segment number is stripped.** The prompt numbers its segments
   (`0: …`), and some models - the Hunyuan-MT finetunes such as Hy-MT2 among
   them - answer with the number still in the string (`"5: Everyone was
@@ -1947,7 +1953,8 @@ the current one and its folder (`data/LogFiles.kt`).
   (`vm.stepFontSize`, so each box steps from its own drawn size). The preset
   dropdown takes the left half of the row and the stepper group the right, so
   the number is exactly Border width's width and the two `<`/`>` pairs line up
-  (1.198).
+  (1.198). Settings → Fonts' Border width and Minimum font size rows carry the
+  same pairs, 1 point and 4 points a tap (1.249).
   The separator and the zoom must sit at the same x as in `EditorToolbar`:
   both bars are `[the rest, weight(1f)] [10 dp] [divider] [4 dp] [ZoomControl]`,
   with `ZoomControl` fixed at 108 dp. Give the step buttons the slack inside the
