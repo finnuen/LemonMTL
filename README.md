@@ -2,16 +2,16 @@ Direct download latest
 
 Android        :  https://github.com/finnuen/LemonMTL/releases/latest/download/LemonMTL.apk
 
-you may need my [QuickCSV](https://github.com/finnuen/QuickCSV) if you are translating using .csv import/export and the chatbot doesn't provide download button.
-
-and [QuickRename](https://github.com/finnuen/QuickRename) if you need to bulk rename image.
-
 # Lemon MTL for Android
 
 Lemon MTL is a native Android fork of [Koharu](https://koharu.rs), the desktop
 manga translation editor. The editor, font library and renderer run on the
 phone; translation goes to the provider you choose. No account, no companion
 server, no desktop app.
+
+Two small companions: [QuickCSV](https://github.com/finnuen/QuickCSV) turns a
+chatbot's table into the `.csv` this app imports, and
+[QuickRename](https://github.com/finnuen/QuickRename) renames a batch of images.
 
 ## Runs on a potato
 
@@ -74,13 +74,17 @@ or a merged pair can still leave some space. A project can also be marked
   (4-point steps, or a typed exact size; 0 returns to Auto). Drag a box to move
   it, a corner grip to resize it, the round grip to rotate it. Double-tap a
   selected box to edit on the page; while the inline editor is open, tapping the
-  source text copies it. Long-press for Select/Unselect, Hide or Delete.
+  source text copies it. A size step, a corner resize or closing the editor
+  keeps the text on the lines it already has; editing the translation, or
+  changing its face or writing direction, wraps it again. Long-press for
+  Select/Unselect, Hide or Delete.
   Double-tap empty canvas to zoom around the finger.
 - **Tools** — Select, Text, Brush, Eraser, Colour picker and Remove. The brush,
   eraser and remove tools add a size strip; the brush and picker share the
-  colour row. The eraser and the remove brush show the cleanup in red while
-  they are in hand. The picker's loupe samples on release. A second tap on a
-  paint tool returns to Select.
+  colour row. The eraser and the inpaint (remove) brush bring the mask up with
+  them, draw the cleanup under it, and the strip's *Mask* slider sets the red
+  wash; leaving either tool hides the mask again. The picker's loupe samples on
+  release. A second tap on a paint tool returns to Select.
 - **Properties** — one scroll: type controls, source and translation, then the
   layer list with ticks and the *Select all* / *Deselect all* control. It is
   capped at 72 % of the window. The font dropdown searches koharu's 1,019-face

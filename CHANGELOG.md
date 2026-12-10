@@ -180,13 +180,6 @@ and later removed is simply not here. The commit history has the detail.
   whole point, so the number field stops showing decimals after a resize.
   Focusing the size field also brings the selected box above the keyboard.
   0 returns to auto-fit; a legacy decimal size is kept until the box is resized.
-- **Font-size steps keep the line breaks** - `<` and `>` scale the box purely in
-  the text's own inner space. The renderer gives a pinned size a 2 % per-side
-  layout margin instead of putting it in the box, so a tight stage-placed box no
-  longer wraps or hyphenates at the next size, and the margin cannot pile up on
-  repeated steps: 28 -> 68 -> 28 returns to the same tall box instead of a wide
-  one with the text in the middle. Tested on the 21 pt "Do you…" box and the
-  "I'm talking to you." box from 28 to 68 pt.
 - **Text fields start at the end** - a rename dialog, the inline editor or a
   settings field that takes focus puts the caret after the last character
   instead of before the first, so typing continues the name rather than
@@ -245,18 +238,13 @@ and later removed is simply not here. The commit history has the detail.
   confirmation.
 - **Undo that covers selections and fills** - replaced overlays are kept by name,
   so a single undo restores the page.
-- **Cleanup opacity from the eye, and from the brush strip** - hold the page
-  bar's eye and a slider floats over the bottom of the canvas; it has a level of
-  its own, so judging a fill and inspecting the page do not move each other. The
-  eraser and the inpaint brush carry a second slider beside the brush size, and
-  only one is on screen at a time: the eye's row is not offered with those two
-  in hand. Both apply while you drag; the two filling tools tint the cleanup red
-  so the area a fill will take is obvious, and an export keeps the real
-  colours. A tap closes the row, and with it closed a tap still hides and shows
-  the page.
-- **The eraser paints the cleanup red** - while the eraser is in hand the cleanup
-  overlay is tinted bright red, so the area it will remove is obvious; exports
-  keep the real colours.
+- **Cleanup opacity from the eye** - hold the page bar's eye and a slider floats
+  over the bottom of the canvas; it has a level of its own, so judging a fill
+  and inspecting the page do not move each other. It writes while you drag, and
+  an export keeps the real colours. A tap closes the row, and with it closed a
+  tap still hides and shows the page. The eraser and the inpaint brush carry the
+  *Mask* slider beside the brush size instead, and the eye's row is not offered
+  with those two in hand.
 - **The mask is a visible layer** - *Properties* lists a *Mask* row with an eye:
   it draws the mask as a red wash over the page, so even a masking-only run
   shows what it changed. An export never includes it.
@@ -339,11 +327,10 @@ and later removed is simply not here. The commit history has the detail.
   previous fills stay readable while erasing or marking a hole. The cleanup is
   no longer tinted red for those two tools, and is drawn even when its eye is
   off; the open opacity row still tints it.
-- **The mask comes up with the eraser and the inpaint brush, and the slider is
-  its** - choosing either tool turns the mask eye on, and leaving them turns it
-  off again. The brush strip's slider is now *Mask*: it sets how strongly the
-  red wash is drawn, above the cleanup. Moving the slider turns the eye back on
-  if it was shut.
+- **The mask belongs to the eraser and the inpaint brush** - choosing either
+  tool brings the mask eye up, and leaving them takes it down again. The strip's
+  slider is now *Mask*: it sets how strongly the red wash is drawn, above the
+  cleanup. Moving the slider turns the eye back on if it was shut.
 - **Back leaves the editor last** - Back closes one thing per press: the text
   editor, a menu or a sheet, the cleanup opacity row, a non-Select tool, a
   selected text box; page ticks stay ticked and the project closes last.
@@ -400,8 +387,6 @@ and later removed is simply not here. The commit history has the detail.
 - **A page switch fits the new page** - the next page is fitted to the screen
   automatically, so a different page size no longer lands cropped or tiny; the
   zoom percentage still fits on demand.
-- **A resize previews the snapped size** - the drag draws the whole-point size
-  the release stores, so the text no longer shifts when the finger lifts.
 - **The Text tool also works on a box** - a tap on an existing box selects it;
   from there a drag moves it, a corner grip resizes it, the grip above turns it,
   and a long press opens its menu. A drag that starts on an unselected box still
@@ -497,16 +482,13 @@ and later removed is simply not here. The commit history has the detail.
 - **A translation CSV round trip** - the export carries the instructions, and a
   returned sheet is matched by key, page and index, or a unique source; a blank
   translation never overwrites.
-- **A project archive has no provider in it** - the zip stores the chapter's
-  languages and guidance; the stage ticks and scope stay on the phone, and the
-  stage models and provider are app-wide, so an imported chapter starts with
-  the project list's stages and the app's models.
-- **A project archive carries the guidance and the languages** - exporting a
-  project writes the scene with the exact source/target pair and the guidance
-  it used, both marked as chosen, and the guidance beside it as `<profile>.txt`
-  (or `project.txt`), plus `export.txt` with the project name, the pair and
-  where the guidance came from. An imported chapter keeps both; the stage
-  ticks, models, provider and scope are not in the zip.
+- **A project archive carries its languages and guidance, and nothing else of
+  the run** - exporting writes the scene with the exact source/target pair and
+  the guidance it used, both marked as chosen, and the guidance beside it as
+  `<profile>.txt` (or `project.txt`), plus `export.txt` naming the project, the
+  pair and where the guidance came from. An imported chapter keeps both. The
+  stage ticks and scope stay on the phone, and the models and provider are
+  app-wide; none of them is in the zip.
 - **Finished projects move to Archived** - the row menu's *Archive* moves the
   folder to `Lemon MTL/Archived` and leaves the working list. *Archived…* beside
   *New project* restores it or deletes it for good, and each entry shows its
