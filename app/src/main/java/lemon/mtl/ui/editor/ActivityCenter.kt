@@ -85,7 +85,7 @@ fun ProcessingPanel(
     Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(max = (PANEL_ROWS * 36).dp)
+            .heightIn(max = (PANEL_ROWS * 26).dp)
             .verticalScroll(rememberScrollState()),
     ) {
         entries.forEach { entry ->
@@ -111,13 +111,13 @@ private fun ProcessingRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(34.dp)
+            .height(24.dp)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             Modifier
-                .size(7.dp)
+                .size(6.dp)
                 .clip(CircleShape)
                 .background(
                     when (entry.state) {
@@ -153,7 +153,7 @@ private fun ProcessingRow(
                     GhostIconButton(
                         Icons.Filled.Pause,
                         "Pause",
-                        size = 28,
+                        size = 22,
                         tint = colors.mutedForeground,
                         onClick = { onPause(entry.id) },
                     )
@@ -163,7 +163,7 @@ private fun ProcessingRow(
                     GhostIconButton(
                         Icons.Filled.Stop,
                         "Stop",
-                        size = 28,
+                        size = 22,
                         tint = colors.mutedForeground,
                         onClick = { onStop(entry.id) },
                     )
@@ -181,7 +181,7 @@ private fun ProcessingRow(
                     GhostIconButton(
                         Icons.Filled.Stop,
                         "Stop",
-                        size = 28,
+                        size = 22,
                         tint = colors.mutedForeground,
                         onClick = { onStop(entry.id) },
                     )
@@ -198,7 +198,7 @@ private fun ProcessingRow(
                 GhostIconButton(
                     Icons.Filled.PlayArrow,
                     "Resume",
-                    size = 28,
+                    size = 22,
                     tint = colors.primary,
                     onClick = { onResume(entry.id) },
                 )
@@ -207,7 +207,7 @@ private fun ProcessingRow(
                 GhostIconButton(
                     Icons.Filled.Stop,
                     "Stop",
-                    size = 28,
+                    size = 22,
                     tint = colors.mutedForeground,
                     onClick = { onStop(entry.id) },
                 )
@@ -227,7 +227,7 @@ private fun ProcessingRow(
                 GhostIconButton(
                     Icons.Filled.Close,
                     "Dismiss",
-                    size = 28,
+                    size = 22,
                     onClick = { onDismiss(entry.id) },
                 )
             }
