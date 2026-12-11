@@ -1755,6 +1755,9 @@ private fun PipelineSection(
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
             )
+            // Breathing room before the rule that starts Exports: the caption
+            // otherwise sat on the divider (1.266).
+            Spacer(Modifier.height(10.dp))
         }
 
         Divider()
