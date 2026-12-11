@@ -1,6 +1,7 @@
 package lemon.mtl.ui.editor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,7 +64,7 @@ fun ProcessingStrip(
     val colors = LocalLemon.current
     Column(modifier.fillMaxWidth().background(colors.toolbar)) {
         entries.forEach { entry ->
-            ProcessingRow(entry, onStop, onPause, onResume, onDismiss, STRIP_ROW_HEIGHT)
+            ProcessingRow(entry, onStop, onPause, onResume, onDismiss, STRIP_ROW_HEIGHT, showDetail = false)
         }
     }
 }
@@ -88,11 +89,13 @@ fun ProcessingPanel(
     Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(max = PANEL_ROW_HEIGHT * PANEL_ROWS)
+            // About three rows; a row is a line or a line plus its detail, so
+            // the cap is three tall rows rather than three fixed heights.
+            .heightIn(max = (PANEL_ROWS * 42).dp)
             .verticalScroll(rememberScrollState()),
     ) {
         entries.forEach { entry ->
-            ProcessingRow(entry, onStop, onPause, onResume, onDismiss, PANEL_ROW_HEIGHT)
+            ProcessingRow(entry, onStop, onPause, onResume, onDismiss, PANEL_ROW_HEIGHT, showDetail = true)
         }
     }
 }
@@ -115,13 +118,14 @@ private fun ProcessingRow(
     onResume: (String) -> Unit,
     onDismiss: (String) -> Unit,
     height: Dp,
+    showDetail: Boolean,
 ) {
     val colors = LocalLemon.current
     val display = displayedProgress(entry)
     Row(
         Modifier
             .fillMaxWidth()
-            .height(height)
+            .heightIn(min = height)
             // The rule is drawn inside the row's height, on its bottom edge. As
             // a sibling below the row it added two pixels of its own and made
             // the gap under the text look bigger than the one above it (1.261).
@@ -146,7 +150,7 @@ private fun ProcessingRow(
                     )
                 }
             }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -165,14 +169,29 @@ private fun ProcessingRow(
                 ),
         )
         Spacer(Modifier.width(8.dp))
-        Text(
-            entry.title,
-            style = LemonType.label,
-            color = if (entry.state == ActivityState.FAILED) colors.destructive else colors.foreground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                entry.title,
+                style = LemonType.label,
+                color = if (entry.state == ActivityState.FAILED) colors.destructive else colors.foreground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // The detail is what the title cannot say: where an export went, or
+            // why an import failed. The canvas strip keeps one line (1.267).
+            if (showDetail && entry.detail.isNotBlank()) {
+                Text(
+                    entry.detail,
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         Spacer(Modifier.width(8.dp))
         when (entry.state) {
             ActivityState.RUNNING -> {

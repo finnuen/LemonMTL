@@ -621,22 +621,28 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             val empty = outcome != null && parts.isEmpty()
-            val failed = result.isFailure || empty
+            // Nothing imported and no sheet applied is a failure however it was
+            // counted: a file that was "skipped" did not become a project.
+            val nothing = outcome != null && outcome.imported == 0 && outcome.applied == 0
+            val failed = result.isFailure || nothing
             // The result belongs in the activity bar, not a banner over the
-            // list: Importing… becomes Imported or Import failed (1.264).
+            // list: Importing… becomes Imported or Import failed (1.264), and
+            // the reason a file did not land is the row's second line (1.267).
             finishActivity(
                 entry.id,
                 if (failed) ActivityState.FAILED else ActivityState.DONE,
-                if (result.isFailure) {
-                    failure
-                } else if (empty) {
-                    "Those files are not Lemon MTL projects, readable pages or translation sheets."
-                } else {
-                    ""
+                when {
+                    result.isFailure -> failure
+                    nothing && outcome != null && outcome.skipped > 0 ->
+                        "${pluralize(outcome.skipped, "file")} skipped: not a project, " +
+                            "readable page or translation sheet."
+                    nothing || empty ->
+                        "Those files are not Lemon MTL projects, readable pages or translation sheets."
+                    else -> ""
                 },
                 title = if (failed) "Import failed" else parts.joinToString(" · "),
             )
-            if (outcome != null && !empty) {
+            if (outcome != null && !nothing) {
                 adoptCsvInstructions(outcome.guidance)
                 // Always the list, even for a single file: what was imported
                 // is a row to open when the user says so.
@@ -2060,7 +2066,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun renamePage(pageId: String, label: String) = mutatePage(pageId) { it.copy(label = label) }
 
     fun deletePage(pageId: String) {
-        mutateProject { project -> project.copy(pages = project.pages.filterNot { it.id == pageId }) }
+        // The mutate is the read-only gate too: a refused edit returns null, and
+        // then nothing else happens - no tick cleared, no row moved (1.267).
+        val removed = mutateProject { project ->
+            project.copy(pages = project.pages.filterNot { it.id == pageId })
+        } ?: return
         // A deleted page must not keep its tick: the rail and the sheet would
         // otherwise count pages that no longer exist.
         val remaining = _state.value.selectedPages - pageId
@@ -2085,7 +2095,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         val gone = project.pages.filter { it.id in ids }.size
         if (gone == 0) return
-        mutateProject { current -> current.copy(pages = current.pages.filterNot { it.id in ids }) }
+        // Refused on a read-only project: keep the ticks and say nothing (1.267).
+        val removed = mutateProject { current ->
+            current.copy(pages = current.pages.filterNot { it.id in ids })
+        } ?: return
         val active = _state.value.activePageId
         val remaining = _state.value.selectedPages - ids
         _state.value = _state.value.copy(

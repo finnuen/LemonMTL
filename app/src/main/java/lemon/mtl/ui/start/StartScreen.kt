@@ -645,6 +645,9 @@ fun StartScreen(
                         onResume = vm::resumeRun,
                         onDismiss = vm::dismissActivity,
                     )
+                    // Two pixels of air before the rule: a running row draws its
+                    // own progress hairline on its bottom edge (1.267).
+                    Spacer(Modifier.height(2.dp))
                     Divider()
                 }
                 Box(

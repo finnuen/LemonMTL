@@ -189,7 +189,9 @@ They belong to Lemon MTL alone. No other project carries them.
   with *Stop run*. Opening one gives a view-only editor (pan, zoom, selection;
   no move/resize/text/strokes/inpaint/undo/pages/import/export): every edit
   entry point calls `blockReadOnly`, which sets `readOnlyPrompt` and the
-  *Read-only project* dialog. Other projects stay fully editable. The run's
+  *Read-only project* dialog. `deletePage`/`deletePages` take the
+  `mutateProject` result and return on null, so a refused delete changes no tick,
+  moves no page and posts no "Deleted" note (1.267). Other projects stay fully editable. The run's
   page writes and the reopened app's reads do not race because `openProject`
   skips `touch`, the history restore and the sweep for a read-only project, and
   `writeProject`, `closeProject` and `shutdown` refuse to save its stale
@@ -781,9 +783,12 @@ They belong to Lemon MTL alone. No other project carries them.
   the way an import inside a project already did: without it a 38-image batch
   read as a button that did nothing. `finishActivity` takes a `title`, so the
   entry is renamed as it ends: *Imported 1 project* (or the join of what the
-  batch did) on success, *Import failed* on failure, with the reason in the
-  detail. No banner is posted for an import on either path (1.264): the row is
-  where the result belongs, and the old toast covered the footer.
+  batch did) on success, *Import failed* when nothing was imported or applied
+  (a "skipped" file is not a success) or when the batch threw. The reason is the
+  entry's detail, which the footer draws as a second line - *1 file skipped: not
+  a project, readable page or translation sheet* (1.267). No banner is posted
+  for an import on either path (1.264): the row is where the result belongs, and
+  the old toast covered the footer.
   **An import into an open project does not overwrite edits made meanwhile.**
   `importing` blocks a run, a page job and an export while whole scenes are
   written, and the finishing `mergeImport` keeps the live pages, takes an
@@ -1277,9 +1282,10 @@ They belong to Lemon MTL alone. No other project carries them.
   no gap above the button and no strip below it. The button itself is the old
   34 dp pill inside the card, filled with `colors.muted` - `#F4F4F4` in light,
   `#171717` in dark - with the label in `foreground` (1.262, reshaped in 1.263).
-  The panel grows upward from the fixed button, shows three rows at most and
-  scrolls the rows past that, so a run starting never pushes the project rows
-  down and *Close Lemon MTL* never moves. The canvas keeps its overlay strip.
+  The panel grows upward from the fixed button, shows about three rows (a row is
+  a line, or a line plus its detail line) and scrolls past that, so a run
+  starting never pushes the project rows down and *Close Lemon MTL* never moves.
+  The canvas keeps its overlay strip.
 - **Renaming from the list renames the folder.** *Rename* in the project row's
   three-dot menu opens a name dialog whose field is focused when the dialog
   appears (a
