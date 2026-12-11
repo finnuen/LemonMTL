@@ -4318,10 +4318,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             synchronized(sessions) { sessions.firstOrNull { it.id == id } }
         }
         if (active == null || active.id == exceptSessionId || active.job?.isActive != true) return
-        active.paused = true
-        active.autoPaused = true
-        updateEntryState(active.id, ActivityState.PAUSED)
-        publishRuns()
+        // Only a run that was going is adopted into the queue. A run the user
+        // paused stays theirs: marking it auto-paused here made it start again
+        // on its own when this one ended (1.271).
+        if (!active.paused) {
+            active.paused = true
+            active.autoPaused = true
+            updateEntryState(active.id, ActivityState.PAUSED)
+            publishRuns()
+        }
         while (active.job?.isActive == true && !active.atGate) delay(50)
     }
 
@@ -4600,6 +4605,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (session.job?.isActive != true) return
         session.paused = true
         session.autoPaused = false
+        // Pausing ends the queue: a run that was only waiting for this one to
+        // finish must not start on its own later. It keeps its Paused row and
+        // its Resume button (1.271).
+        synchronized(sessions) {
+            sessions.forEach { if (it.id != session.id) it.autoPaused = false }
+        }
         updateEntryState(session.id, ActivityState.PAUSED)
         publishRuns()
     }

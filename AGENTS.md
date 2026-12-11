@@ -1197,7 +1197,11 @@ They belong to Lemon MTL alone. No other project carries them.
   leaves sessions alone: leaving a project keeps its run, and opening another
   project does too. Starting or resuming a run marks the one that was running
   `autoPaused`, and finishing it resumes that session automatically (a queue).
-  `stopRun`/`stop` are per session; `shutdown` cancels the jobs but leaves the
+  **A pause ends the queue** (1.271): a session the user paused is never adopted
+  into it - marking it `autoPaused` made it start again on its own when the run
+  that interrupted it ended - and pressing Pause clears the flag on every other
+  session, so a run waiting behind a paused one stays paused with its Resume
+  button. `stopRun`/`stop` are per session; `shutdown` cancels the jobs but leaves the
   log, so closing the app is a pause. **Stop asks first**: the bar and the strip
   call `requestStop`/`requestStopOpenRun`, which set `UiState.stopPrompt`;
   `LemonApp` shows the dialog and `confirmStop` calls `stopRun`. Pause never
