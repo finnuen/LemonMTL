@@ -82,26 +82,14 @@ fun ProcessingPanel(
     modifier: Modifier = Modifier,
 ) {
     if (entries.isEmpty()) return
-    val colors = LocalLemon.current
-    Column(modifier.fillMaxWidth()) {
-        Text(
-            "Process",
-            style = LemonType.label,
-            color = colors.foreground,
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
-        Spacer(Modifier.height(2.dp))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                // Three rows, and a fourth brings a scroll rather than a
-                // taller panel, so nothing below the panel moves.
-                .heightIn(max = (PANEL_ROWS * 40).dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            entries.forEach { entry ->
-                ProcessingRow(entry, onStop, onPause, onResume, onDismiss)
-            }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = (PANEL_ROWS * 36).dp)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        entries.forEach { entry ->
+            ProcessingRow(entry, onStop, onPause, onResume, onDismiss)
         }
     }
 }
@@ -123,7 +111,7 @@ private fun ProcessingRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(38.dp)
+            .height(34.dp)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -619,17 +619,22 @@ fun StartScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                // Measured before the paddings, so the list clears the whole
+                // footer, navigation bar and all (1.259).
+                .onSizeChanged { footerHeight = with(density) { it.height.toDp() } }
                 .background(colors.canvas)
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .onSizeChanged { footerHeight = with(density) { it.height.toDp() } },
+                .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(colors.toolbar)
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    // No side padding: the footer's 20 dp is the same inset the
+                    // project card above uses, so the button lines up with it
+                    // instead of floating narrower than the card (1.259).
+                    .padding(vertical = 8.dp),
             ) {
                 if (state.activity.isNotEmpty()) {
                     ProcessingPanel(
@@ -639,9 +644,9 @@ fun StartScreen(
                         onResume = vm::resumeRun,
                         onDismiss = vm::dismissActivity,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     Divider()
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                 }
                 OutlineButton(
                     "Close Lemon MTL",
@@ -652,7 +657,7 @@ fun StartScreen(
                     onClick = { confirmingClose = true },
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 "Closing pauses a run, not stops it: open the project and press Resume.",
                 style = LemonType.tiny,
