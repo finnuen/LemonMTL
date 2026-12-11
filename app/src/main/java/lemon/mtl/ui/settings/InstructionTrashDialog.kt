@@ -97,7 +97,10 @@ internal fun InstructionTrashDialog(
                                     overflow = TextOverflow.MiddleEllipsis,
                                 )
                                 Text(
-                                    "deleted ${date.format(Date(entry.deletedAt))}",
+                                    // The count goes after the date, the way the
+                                    // profiles list prints it under each name.
+                                    "deleted ${date.format(Date(entry.deletedAt))} · " +
+                                        pluralize(entry.words, "word"),
                                     style = LemonType.tiny,
                                     color = colors.mutedForeground,
                                 )

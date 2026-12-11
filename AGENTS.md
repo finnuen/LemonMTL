@@ -588,7 +588,9 @@ They belong to Lemon MTL alone. No other project carries them.
   one back under a unique name, and `forgetInstructionProfile` /
   `emptyInstructionTrash` delete for good. The profiles window's *Recycle bin…*
   opens `ui/settings/InstructionTrashDialog.kt` on top of it, and its *Empty bin*
-  touches only guidance files.
+  touches only guidance files. A row reads `deleted <date> · <n> words` (1.274):
+  `TrashedInstruction.words` is counted when the bin is read, so the count is
+  the file's, not a stored copy.
   **Finished projects move to `Archived/`** (1.136): the project row's
   three-dot menu has *Archive* above *Translated*; the folder moves to `Lemon MTL/Archived`
   without being deleted, and *Archived…* beside *New project* restores it, so

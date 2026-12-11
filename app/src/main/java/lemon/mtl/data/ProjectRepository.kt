@@ -14,6 +14,7 @@ import lemon.mtl.domain.InstructionMigrationAction
 import lemon.mtl.domain.StageMerge
 import lemon.mtl.domain.instructionMigrationAction
 import lemon.mtl.domain.uniqueName
+import lemon.mtl.domain.wordCount
 import lemon.mtl.model.Project
 import lemon.mtl.model.RunChoices
 import lemon.mtl.model.Stage
@@ -329,6 +330,8 @@ class ProjectRepository(private val context: Context) {
         val file: File,
         val name: String,
         val deletedAt: Long,
+        /** The file's word count, so the bin row can say how much is in it (1.274). */
+        val words: Int = 0,
     )
 
     /** The instructions waiting in `Trash/Instructions/`, newest first. */
@@ -341,6 +344,9 @@ class ProjectRepository(private val context: Context) {
                     file = file,
                     name = base.replace(TRASH_STAMP, "").trim().ifBlank { "Instructions" },
                     deletedAt = deletedAtOfName(base) ?: file.lastModified(),
+                    // A guidance file is a few kilobytes; reading it here is what
+                    // makes the row's count honest after an external edit.
+                    words = runCatching { wordCount(file.readText()) }.getOrDefault(0),
                 )
             }
             ?.sortedByDescending { it.deletedAt }
