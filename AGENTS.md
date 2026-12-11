@@ -2996,6 +2996,10 @@ They belong to Lemon MTL alone. No other project carries them.
   activity bar instead** (1.265): `addNote` posts a DONE or FAILED row for a
   created, deleted, restored, archived or marked project, a deleted page and an
   export, and a run that finishes leaves "Processing finished" to its own row.
+  **A project name in a row is quoted** through `quoted()` (1.273): *Archived
+  “note”*, *“note” moved to the recycle bin*, *Restored “note”*, *Created
+  “note”* — one wording for every operation, so a name that holds a verb cannot
+  read as the result and a rename cannot change the sentence around it.
   The banner is left to the things a row cannot say: Settings actions (its
   screen covers the bar), a run start that skips a stage, a pause with failed
   pages and the reason, and every error.

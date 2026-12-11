@@ -471,7 +471,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     revealProjectId = created.id,
                 )
             }
-            addNote("Created ${created.name}")
+            addNote("Created ${quoted(created.name)}")
         }
     }
 
@@ -1110,7 +1110,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (_state.value.project?.id == project.id) closeProject()
             refreshProjects()
             refreshTrash()
-            addNote("${project.name} moved to the recycle bin")
+            addNote("${quoted(project.name)} moved to the recycle bin")
         }
     }
 
@@ -1133,7 +1133,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshProjects()
             refreshTrash()
-            addNote("Restored ${entry.name}")
+            addNote("Restored ${quoted(entry.name)}")
         }
     }
 
@@ -1142,7 +1142,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val ok = withContext(Dispatchers.IO) { projects.forget(entry) }
             refreshTrash()
             addNote(
-                if (ok) "${entry.name} deleted" else "Could not delete ${entry.name}",
+                if (ok) "${quoted(entry.name)} deleted" else "Could not delete ${quoted(entry.name)}",
                 failed = !ok,
             )
         }
@@ -1180,7 +1180,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (_state.value.project?.id == project.id) closeProject()
             refreshProjects()
             refreshArchived()
-            addNote("Archived ${project.name}")
+            addNote("Archived ${quoted(project.name)}")
         }
     }
 
@@ -1201,7 +1201,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshProjects()
             refreshArchived()
-            addNote("Restored ${entry.name}")
+            addNote("Restored ${quoted(entry.name)}")
         }
     }
 
@@ -1297,9 +1297,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshProjects()
             addNote(
                 if (translated) {
-                    "Marked “$name” as translated"
+                    "Marked ${quoted(name)} as translated"
                 } else {
-                    "Marked “$name” as not translated"
+                    "Marked ${quoted(name)} as not translated"
                 },
             )
         }
@@ -1504,7 +1504,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // when there is nothing to report (1.269).
                 val nothing = parts.isEmpty()
                 val title = when {
-                    opened != null -> "Imported “${opened.name}”"
+                    opened != null -> "Imported ${quoted(opened.name)}"
                     // Nothing added and no sheet applied: the file was neither
                     // pages, a sheet nor a project.
                     nothing -> "Import failed"
@@ -5998,6 +5998,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         activityDismissals[id] = job
     }
+
+    /**
+     * A name as an activity row shows it. Every row that names one project quotes
+     * it, so a name that holds a verb ("Backup deleted") cannot read as the news
+     * itself, and a rename cannot change the sentence around it (1.273).
+     */
+    private fun quoted(name: String): String = "“$name”"
 
     /**
      * Posts a one-off result to the activity bar instead of a banner over the
