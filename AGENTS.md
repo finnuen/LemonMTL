@@ -1265,9 +1265,13 @@ They belong to Lemon MTL alone. No other project carries them.
   list never scrolls the way out below the navigation bar. The scroll column's
   bottom padding is the footer's measured height (`onSizeChanged`), not a
   constant, because the footer carries the project list's **process panel**:
-  the activity rows, then a divider, then the button (1.258; the heading went
-  in 1.259, and the row is 26 dp here against 30 dp on the canvas strip since
-  1.261, with the progress rule drawn inside that height).
+  the activity rows, then a divider, then *Close Lemon MTL* as a band along the
+  card's bottom edge (1.258; the heading went in 1.259, and the row is 26 dp
+  here against 30 dp on the canvas strip since 1.261, with the progress rule
+  drawn inside that height). The panel and the button share one card - panel
+  fill, hairline border and 16 dp corners, like the project card - so there is
+  no gap above the button and no strip below it; the band is `#171717` with
+  white text in both themes (1.262).
   The panel grows upward from the fixed button, shows three rows at most and
   scrolls the rows past that, so a run starting never pushes the project rows
   down and *Close Lemon MTL* never moves. The canvas keeps its overlay strip.

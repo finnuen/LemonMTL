@@ -52,6 +52,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
@@ -626,17 +627,16 @@ fun StartScreen(
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         ) {
+            // The card matches the project card above: panel fill, hairline
+            // border, same radius. The rows sit inside it and Close is a band
+            // along its bottom edge, so there is no white strip under the
+            // button and no gap above it (1.262).
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.toolbar)
-                    // No side padding: the footer's 20 dp is the same inset the
-                    // project card above uses, so the button lines up with it
-                    // instead of floating narrower than the card (1.259).
-                    // 6 dp top and bottom matches the gap to the divider, so
-                    // the panel does not look top-heavy (1.261).
-                    .padding(vertical = 6.dp),
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(colors.panel)
+                    .border(1.dp, colors.border.copy(alpha = 0.8f), RoundedCornerShape(16.dp)),
             ) {
                 if (state.activity.isNotEmpty()) {
                     ProcessingPanel(
@@ -646,18 +646,20 @@ fun StartScreen(
                         onResume = vm::resumeRun,
                         onDismiss = vm::dismissActivity,
                     )
-                    Spacer(Modifier.height(6.dp))
                     Divider()
-                    Spacer(Modifier.height(6.dp))
                 }
-                OutlineButton(
-                    "Close Lemon MTL",
-                    modifier = Modifier.fillMaxWidth(),
-                    // The card border disappears against the panel; the field
-                    // colour is the one that reads as an outline here (1.245).
-                    borderColor = colors.input,
-                    onClick = { confirmingClose = true },
-                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        // The colour the user asked for, in both themes: a
+                        // near-black band, not a themed outline (1.262).
+                        .background(Color(0xFF171717))
+                        .clickable { confirmingClose = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Close Lemon MTL", style = LemonType.body, color = Color.White)
+                }
             }
             Spacer(Modifier.height(4.dp))
             Text(
