@@ -162,6 +162,16 @@ data class TextLayer(
     val breakText: String = "",
     val breakLines: List<String> = emptyList(),
     val breakVertical: Boolean = false,
+    /**
+     * The size [breakLines] were cut for, when a grip drag released the box
+     * (1.253). The drag preview draws the snapped frame at the whole point it
+     * snapped to, as an exact size, so a long word hyphenates there instead of
+     * shrinking back to one word. Keeping that size is what makes the released
+     * box draw exactly what the finger saw. It is only read while [breakLines]
+     * are in use, so a text edit that clears the lines drops the pin with them
+     * and the box re-fits. 0 keeps the auto-fit search over the lines.
+     */
+    val breakSize: Float = 0f,
 ) {
     /**
      * What the canvas draws: the translation only. An untranslated layer stays

@@ -111,7 +111,12 @@ object TranslationCsv {
             page.copy(
                 text = page.text.map { layer ->
                     translations[page.id to layer.id]?.let {
-                        layer.copy(translation = it, breakText = "", breakLines = emptyList())
+                        layer.copy(
+                            translation = it,
+                            breakText = "",
+                            breakLines = emptyList(),
+                            breakSize = 0f,
+                        )
                     } ?: layer
                 },
             )

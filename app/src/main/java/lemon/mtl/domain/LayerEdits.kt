@@ -66,18 +66,24 @@ object LayerEdits {
     fun setTranslation(page: Page, layerId: String, text: String): Page =
         update(page, layerId) {
             // New words wrap naturally: the old lines belong to the old text.
-            it.copy(translation = text, breakText = "", breakLines = emptyList())
+            // Their size pin goes with them, so the box re-fits (1.253).
+            it.copy(translation = text, breakText = "", breakLines = emptyList(), breakSize = 0f)
         }
 
-    /** The lines a layer keeps across a size step, crop or resize (1.237). */
+    /**
+     * The lines a layer keeps across a size step, crop or resize (1.237).
+     * [size] above 0 is the size those lines were cut for (1.253): the
+     * renderer draws them at exactly that size instead of re-fitting them.
+     */
     fun setBreakLines(
         page: Page,
         layerId: String,
         text: String,
         lines: List<String>,
         vertical: Boolean,
+        size: Float = 0f,
     ): Page = update(page, layerId) {
-        it.copy(breakText = text, breakLines = lines, breakVertical = vertical)
+        it.copy(breakText = text, breakLines = lines, breakVertical = vertical, breakSize = size)
     }
 
     fun toggleVisibility(page: Page, layerId: String): Page =

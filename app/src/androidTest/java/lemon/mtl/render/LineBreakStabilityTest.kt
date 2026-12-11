@@ -75,6 +75,12 @@ class LineBreakStabilityTest {
         )
     }
 
+    /** The page-1 box of `isekai baby 11`, where a long word takes a hyphen. */
+    private val hoofbeats = layer(
+        "The hoofbeats of a galloping horse",
+        Box(701.68f, 57.88f, 898.56f, 277.75f),
+    )
+
     private val cases = listOf(
         layer(
             "Allen, from now on you can call me Mother or even Sister...",
@@ -116,7 +122,7 @@ class LineBreakStabilityTest {
 
     @Test
     fun aResizeReleaseKeepsThePreviewLines() {
-        for (case in cases) {
+        for (case in cases + listOf(hoofbeats)) {
             // A drag of the bottom-right grip: the preview is auto-fit in the
             // dragged box, and the release snaps the size to a whole point.
             val dragged = Box(
@@ -129,31 +135,88 @@ class LineBreakStabilityTest {
                 box = dragged,
                 autoFrame = false,
                 typography = case.typography.copy(autoFit = true, sizeOverride = 0f),
+                breakText = "",
+                breakLines = emptyList(),
+                breakVertical = false,
+                breakSize = 0f,
             )
             val preview = lines(previewLayer) ?: continue
-            val previewWithLines = previewLayer.copy(
-                breakText = preview.text,
-                breakLines = preview.lines,
-                breakVertical = preview.vertical,
-            )
             val snapped = PageRenderer.snapFrame(
                 context,
-                page(previewWithLines),
-                previewWithLines,
+                page(previewLayer),
+                previewLayer,
                 dragged,
                 emptyList(),
                 TextDefaults(),
             ) ?: continue
-            val released = previewWithLines.copy(box = snapped.second)
+            // What the canvas draws mid-drag: the snapped frame, at the whole
+            // point, as an exact size. This is the layout the finger saw.
+            val drawnLayer = previewLayer.copy(
+                box = snapped.second,
+                typography = previewLayer.typography.copy(sizeOverride = snapped.first),
+            )
+            val drawn = lines(drawnLayer) ?: continue
+            // The release, exactly as LemonViewModel.resizeLayerBox builds it.
+            val released = previewLayer.copy(
+                box = snapped.second,
+                breakText = drawn.text,
+                breakLines = drawn.lines,
+                breakVertical = drawn.vertical,
+                breakSize = snapped.first,
+            )
             val after = lines(released) ?: continue
             assertSameLines(
                 "the resize release of ${case.text.take(24)} " +
                     "(natural ${preview.size}, snapped ${snapped.first})",
-                preview.lines,
+                drawn.lines,
                 after.lines,
             )
-            assertEquals("the release did not land on its snapped size", snapped.first, after.size, 0.2f)
+            assertEquals(
+                "the release did not land on the size the drag drew",
+                snapped.first,
+                after.size,
+                0.01f,
+            )
         }
+    }
+
+    @Test
+    fun aResizeKeepsTheHyphenALongWordTook() {
+        // The page-1 box of `isekai baby 11`: a long word that leaves the drag
+        // preview hyphenated must still be hyphenated after the release, not
+        // shrink back to one word (1.253).
+        val dragged = Box(701.68f, 57.88f, 863.12f, 238.17f)
+        val previewLayer = hoofbeats.copy(
+            box = dragged,
+            autoFrame = false,
+            typography = hoofbeats.typography.copy(autoFit = true, sizeOverride = 0f),
+            breakText = "",
+            breakLines = emptyList(),
+        )
+        val snapped = PageRenderer.snapFrame(
+            context,
+            page(previewLayer),
+            previewLayer,
+            dragged,
+            emptyList(),
+            TextDefaults(),
+        ) ?: return
+        val drawn = lines(
+            previewLayer.copy(
+                box = snapped.second,
+                typography = previewLayer.typography.copy(sizeOverride = snapped.first),
+            ),
+        ) ?: return
+        val released = previewLayer.copy(
+            box = snapped.second,
+            breakText = drawn.text,
+            breakLines = drawn.lines,
+            breakVertical = drawn.vertical,
+            breakSize = snapped.first,
+        )
+        val after = lines(released) ?: return
+        assertTrue("the drag preview did not hyphenate: ${drawn.lines}", drawn.lines.any { it.endsWith("-") })
+        assertSameLines("the release dropped the hyphen", drawn.lines, after.lines)
     }
 
     @Test

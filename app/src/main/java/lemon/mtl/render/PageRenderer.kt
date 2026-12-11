@@ -16,6 +16,7 @@ import lemon.mtl.model.Project
 import lemon.mtl.model.TextDefaults
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.Typography
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -140,6 +141,12 @@ object PageRenderer {
      * box with the text in the middle.
      */
     fun scaledFrame(frame: Box, strokeWidth: Float, ratio: Float): Box {
+        // A ratio of one is the frame itself. Scaling the inner frame and
+        // adding the inset back loses a fraction of a pixel, because the inset
+        // is measured on a smaller box, and that fraction is enough to wrap a
+        // line differently at the same size - which is how a resize that
+        // landed on its own size changed the wrap (1.253).
+        if (abs(ratio - 1f) < 0.0001f) return frame
         val inner = innerFrame(frame, strokeWidth)
         val wantWidth = inner.width * ratio
         val wantHeight = inner.height * ratio
@@ -204,11 +211,6 @@ object PageRenderer {
         }
         // An exact per-box size is drawn at that size; the size control has
         // already resized the frame to fit it. 0 keeps auto-fit.
-        val layoutTypography = if (typography.autoFit && typography.sizeOverride > 0f) {
-            typography.copy(autoFit = false, size = typography.sizeOverride)
-        } else {
-            typography
-        }
         val layoutVertical = vertical && !rotateLatin
         // The lines the user last saw, while they still belong to this text:
         // a step, a crop or a resize keeps the words on the same lines (1.237).
@@ -220,6 +222,17 @@ object PageRenderer {
             layer.breakLines
         } else {
             null
+        }
+        // A resize keeps the size its lines were cut for (1.253): the release
+        // then draws exactly what the drag preview drew, the hyphen a long word
+        // took included, instead of searching for the size that fits the lines.
+        // The pin lives with the lines, so a text edit that clears them drops it.
+        val layoutTypography = when {
+            typography.autoFit && typography.sizeOverride > 0f ->
+                typography.copy(autoFit = false, size = typography.sizeOverride)
+            fixedLines != null && typography.autoFit && layer.breakSize > 0f ->
+                typography.copy(autoFit = false, size = layer.breakSize)
+            else -> typography
         }
         val layout = TextLayoutEngine.layout(
             text,

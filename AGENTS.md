@@ -1659,7 +1659,10 @@ They belong to Lemon MTL alone. No other project carries them.
   "under-" / "stood" and never "u-nderstood". The character-by-character pass
   stays as the last resort below both. **Do not hyphenate in the first pass**:
   every box in every project would re-break, and "only when it overflows" was
-  the user's choice.
+  the user's choice. The one place a hyphen outlives the pass is a grip
+  release: the drag preview draws the snapped box at an exact size, which can
+  overflow where the auto-fit does not, and the release keeps that layout with
+  the size it was cut for (1.253).
 - **Resize and move.** Gestures live only in `canvas/CanvasGestures.kt`. A grip
   hit on the single selected layer starts `Mode.RESIZE`; only the four
   **corner** grips exist (`gripPoints`, `BoxMath.handleAt`) - the edge
@@ -1954,8 +1957,21 @@ They belong to Lemon MTL alone. No other project carries them.
   snapped `sizeOverride`, so the text does not shift when the finger lifts.
   **The release must fit from the preview's state**: stored lines cleared, not
   the lines the layer still carries - reading those fits the old wrap into the
-  new frame and lands the text on another size and wrap (1.248). The lines the
-  natural fit showed are stored afterwards, so a later step starts from them.
+  new frame and lands the text on another size and wrap (1.248).
+  **The release keeps exactly the layout the drag drew** (1.253). The preview
+  draws the snapped frame at the snapped size as an *exact* size, so a long word
+  that does not fit a line at that size takes a hyphen instead of the text
+  shrinking back to one word. The release therefore measures the kept lines
+  from that same state - the snapped frame, `sizeOverride = target` - and stores
+  them with `TextLayer.breakSize = target`. `prepare` lays a kept wrap out at
+  `breakSize` exactly (`autoFit = false`, `size = breakSize`) instead of
+  searching for another size, so `fittedFontSize` and the size field report the
+  size the finger saw. The pin belongs to the lines: it is read only while
+  `breakLines` are in use, and a text edit clears the lines and so drops it,
+  which is why a run's new translation re-fits as before. `scaledFrame` returns
+  the frame unchanged for a ratio of one - scaling the inner frame and adding
+  the inset back lost a fraction of a pixel and wrapped a line differently at
+  the same size.
   **A size field keeps the box above the keyboard.** `NumberField` reports focus
   changes; `UiState.sizeEditing` makes `EditorCanvas` call `viewport.focusOn` for the
   selected box exactly as the inline editor does. `EditorScreen` snapshots the

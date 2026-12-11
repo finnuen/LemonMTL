@@ -1526,6 +1526,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             translation = incoming.translation,
                             breakText = "",
                             breakLines = emptyList(),
+                            breakSize = 0f,
                         )
                     } else {
                         layer
@@ -3245,6 +3246,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         breakText = "",
                         breakLines = emptyList(),
                         breakVertical = false,
+                        breakSize = 0f,
                     )
                     val page = auto.copy(
                         text = auto.text.map { if (it.id == layerId) natural else it },
@@ -3252,29 +3254,41 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     val app = getApplication<Application>()
                     val fonts = settings.fonts()
                     val defaults = settings.textDefaults()
-                    val lines = PageRenderer.linesFor(app, page, natural, fonts, defaults)
-                    val snapped = PageRenderer.snapFrame(
+                    val snap = PageRenderer.snapFrame(
                         app,
                         page,
                         natural,
                         PageRenderer.frameFor(natural, page),
                         fonts,
                         defaults,
-                    )?.second
-                    val released = if (snapped == null) {
+                    )
+                    if (snap == null) {
                         page
                     } else {
-                        LayerEdits.resize(page, layerId, snapped)
+                        val (target, snapped) = snap
+                        val released = LayerEdits.resize(page, layerId, snapped)
+                        // The lines the natural fit showed are kept, so a later
+                        // size step or crop starts from what the finger saw.
+                        // They are measured from the frame and the whole point
+                        // the preview drew - the snapped frame at that size as an
+                        // exact size - not from the unsnapped fit. That is the
+                        // layout on screen mid-drag, so a long word keeps the
+                        // hyphen the preview gave it instead of shrinking back
+                        // to one word when the finger lifts (1.253).
+                        val drawn = natural.copy(
+                            box = snapped,
+                            typography = natural.typography.copy(sizeOverride = target),
+                        )
+                        val lines = PageRenderer.linesFor(app, released, drawn, fonts, defaults)
+                        LayerEdits.setBreakLines(
+                            released,
+                            layerId,
+                            lines?.text ?: "",
+                            lines?.lines ?: emptyList(),
+                            lines?.vertical ?: false,
+                            if (lines == null) 0f else target,
+                        )
                     }
-                    // The lines the natural fit showed are kept, so a later
-                    // size step or crop starts from what the finger saw.
-                    LayerEdits.setBreakLines(
-                        released,
-                        layerId,
-                        lines?.text ?: "",
-                        lines?.lines ?: emptyList(),
-                        lines?.vertical ?: false,
-                    )
                 }
             } else {
                 resized
@@ -3466,7 +3480,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             if (next.typography.font != layer.typography.font ||
                                 next.typography.writingMode != layer.typography.writingMode
                             ) {
-                                next.copy(breakText = "", breakLines = emptyList())
+                                next.copy(breakText = "", breakLines = emptyList(), breakSize = 0f)
                             } else {
                                 next
                             }
@@ -3536,7 +3550,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         (before.typography.font != layer.typography.font ||
                             before.typography.writingMode != layer.typography.writingMode)
                     ) {
-                        layer.copy(breakText = "", breakLines = emptyList())
+                        layer.copy(breakText = "", breakLines = emptyList(), breakSize = 0f)
                     } else {
                         layer
                     }
@@ -3646,6 +3660,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 breakText = lines?.text ?: "",
                                 breakLines = lines?.lines ?: emptyList(),
                                 breakVertical = lines?.vertical ?: false,
+                                breakSize = 0f,
                             )
                         } else {
                             layer.copy(
@@ -3655,6 +3670,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 breakText = lines?.text ?: "",
                                 breakLines = lines?.lines ?: emptyList(),
                                 breakVertical = lines?.vertical ?: false,
+                                breakSize = 0f,
                             )
                         }
                     }
@@ -3714,6 +3730,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             breakText = lines?.text ?: "",
                             breakLines = lines?.lines ?: emptyList(),
                             breakVertical = lines?.vertical ?: false,
+                            breakSize = 0f,
                         )
                     } else {
                         layer.copy(
@@ -3723,6 +3740,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             breakText = lines?.text ?: "",
                             breakLines = lines?.lines ?: emptyList(),
                             breakVertical = lines?.vertical ?: false,
+                            breakSize = 0f,
                         )
                     }
                 },

@@ -53,10 +53,18 @@ object TextFit {
             )
         }
         fun naturalFit(scale: Float): Float {
+            // The probe asks for the natural fit of the text in a frame, so it
+            // must not be answered with a kept wrap: those lines carry the size
+            // they were cut for (1.253) and would make the fit independent of
+            // the frame being tried.
             val probe = layer.copy(
                 box = frameAt(scale),
                 autoFrame = false,
                 typography = layer.typography.copy(autoFit = true, sizeOverride = 0f),
+                breakText = "",
+                breakLines = emptyList(),
+                breakVertical = false,
+                breakSize = 0f,
             )
             return PageRenderer.fittedFontSize(context, page, probe, fontStack, defaults)
         }
@@ -312,6 +320,9 @@ object TextFit {
                 breakText = lines?.text ?: "",
                 breakLines = lines?.lines ?: emptyList(),
                 breakVertical = lines?.vertical ?: false,
+                // The crop pins the size it drew in `typography.sizeOverride`,
+                // not on the lines, so it starts without a size pin (1.253).
+                breakSize = 0f,
             )
         }
         return if (changed) page.copy(text = layers) else page

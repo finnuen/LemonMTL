@@ -992,6 +992,7 @@ class Pipeline(
                 direction = direction,
                 breakText = "",
                 breakLines = emptyList(),
+                breakSize = 0f,
             )
         }
         onProgress(1f, "Read $name (${targets.size} boxes)")
@@ -1368,6 +1369,7 @@ class Pipeline(
                                     translation = text,
                                     breakText = "",
                                     breakLines = emptyList(),
+                                    breakSize = 0f,
                                 )
                             } else {
                                 layer
