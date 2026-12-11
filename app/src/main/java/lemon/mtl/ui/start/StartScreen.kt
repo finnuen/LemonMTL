@@ -662,7 +662,7 @@ fun StartScreen(
                     Text("Close Lemon MTL", style = LemonType.body, color = colors.foreground)
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 "Closing pauses a run, not stops it: open the project and press Resume.",
                 style = LemonType.tiny,

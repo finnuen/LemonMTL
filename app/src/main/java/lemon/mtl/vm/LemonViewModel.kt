@@ -603,14 +603,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             val failure = result.exceptionOrNull()?.message.orEmpty()
-            finishActivity(
-                entry.id,
-                if (result.isSuccess) ActivityState.DONE else ActivityState.FAILED,
-                failure,
-            )
-            result.onSuccess { outcome ->
-                adoptCsvInstructions(outcome.guidance)
-                val parts = buildList {
+            val outcome = result.getOrNull()
+            val parts = buildList {
+                if (outcome != null) {
                     if (outcome.imported > 0) add("Imported ${pluralize(outcome.imported, "project")}")
                     if (outcome.applied > 0) {
                         add(
@@ -624,22 +619,32 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (outcome.skipped > 0) add("${pluralize(outcome.skipped, "file")} skipped")
                 }
-                if (parts.isEmpty()) {
-                    _state.value = _state.value.copy(
-                        error = "Those files are not Lemon MTL projects, readable pages or translation sheets.",
-                    )
-                    return@onSuccess
-                }
+            }
+            val empty = outcome != null && parts.isEmpty()
+            val failed = result.isFailure || empty
+            // The result belongs in the activity bar, not a banner over the
+            // list: Importing… becomes Imported or Import failed (1.264).
+            finishActivity(
+                entry.id,
+                if (failed) ActivityState.FAILED else ActivityState.DONE,
+                if (result.isFailure) {
+                    failure
+                } else if (empty) {
+                    "Those files are not Lemon MTL projects, readable pages or translation sheets."
+                } else {
+                    ""
+                },
+                title = if (failed) "Import failed" else parts.joinToString(" · "),
+            )
+            if (outcome != null && !empty) {
+                adoptCsvInstructions(outcome.guidance)
                 // Always the list, even for a single file: what was imported
                 // is a row to open when the user says so.
                 refreshProjects(also = outcome.added)
                 _state.value = _state.value.copy(
                     revealProjectId = outcome.added.firstOrNull()?.id
                         ?: _state.value.revealProjectId,
-                    message = parts.joinToString(" · "),
                 )
-            }.onFailure { error ->
-                _state.value = _state.value.copy(error = error.message ?: "Import failed")
             }
             importing = false
         }
@@ -1461,33 +1466,34 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // After the state holds the imported project: adopting the
                 // sheet's guidance must not write the pre-import copy over it.
                 adoptCsvInstructions(outcome.guidance)
-                finishActivity(entry.id, ActivityState.DONE, "")
                 val opened = outcome.opened
-                if (opened != null) {
-                    openProject(opened)
-                    _state.value = _state.value.copy(message = "Imported project “${opened.name}”")
-                } else {
-                    val parts = buildList {
-                        if (outcome.added > 0) add(pluralize(outcome.added, "page"))
-                        if (outcome.translated > 0) add(pluralize(outcome.translated, "translation"))
-                    }
-                    _state.value = _state.value.copy(
-                        message = when {
-                            parts.isEmpty() -> "Nothing new was imported."
-                            // A sheet-only import applies answers; it adds no
-                            // pages, so "Imported" would be the wrong verb.
-                            outcome.added == 0 && outcome.translated > 0 ->
-                                "Applied ${pluralize(outcome.translated, "translation")}" +
-                                    if (outcome.skipped > 0) " · ${outcome.skipped} skipped" else ""
-
-                            else -> "Imported ${parts.joinToString(" and ")}" +
-                                if (outcome.skipped > 0) " · ${outcome.skipped} skipped" else ""
-                        },
-                    )
+                val parts = buildList {
+                    if (outcome.added > 0) add(pluralize(outcome.added, "page"))
+                    if (outcome.translated > 0) add(pluralize(outcome.translated, "translation"))
                 }
+                val title = when {
+                    opened != null -> "Imported “${opened.name}”"
+                    parts.isEmpty() -> "Nothing new was imported"
+                    // A sheet-only import applies answers; it adds no pages, so
+                    // "Imported" would be the wrong verb.
+                    outcome.added == 0 && outcome.translated > 0 ->
+                        "Applied ${pluralize(outcome.translated, "translation")}" +
+                            if (outcome.skipped > 0) " · ${outcome.skipped} skipped" else ""
+
+                    else -> "Imported ${parts.joinToString(" and ")}" +
+                        if (outcome.skipped > 0) " · ${outcome.skipped} skipped" else ""
+                }
+                // The result stays in the activity bar: the strip is already
+                // on screen, and a banner would cover the page (1.264).
+                finishActivity(entry.id, ActivityState.DONE, "", title = title)
+                if (opened != null) openProject(opened)
             }.onFailure { error ->
-                finishActivity(entry.id, ActivityState.FAILED, error.message ?: "Import failed")
-                _state.value = _state.value.copy(error = error.message ?: "Import failed")
+                finishActivity(
+                    entry.id,
+                    ActivityState.FAILED,
+                    error.message ?: "Import failed",
+                    title = "Import failed",
+                )
             }
             importing = false
         }
@@ -5880,9 +5886,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun finishActivity(id: String, state: ActivityState, detail: String) {
+    /**
+     * Ends an entry. [title] replaces the label it started with, which is how
+     * an import turns "Importing…" into "Imported" or "Import failed" instead
+     * of raising a banner over the list (1.264).
+     */
+    private fun finishActivity(
+        id: String,
+        state: ActivityState,
+        detail: String,
+        title: String? = null,
+    ) {
         updateActivity(id) {
-            it.copy(state = state, detail = detail, durationMs = System.currentTimeMillis() - it.startedAt, progress = 1f)
+            it.copy(
+                state = state,
+                detail = detail,
+                title = title ?: it.title,
+                durationMs = System.currentTimeMillis() - it.startedAt,
+                progress = 1f,
+            )
         }
         activityDismissals.remove(id)?.cancel()
         val job = viewModelScope.launch {

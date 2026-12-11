@@ -776,10 +776,14 @@ They belong to Lemon MTL alone. No other project carries them.
   create looked like it had done nothing until the list was reopened. Drag-
   select scrolls the page's `ScrollState` by its edges, and the page's
   `verticalScroll` is off while a drag runs, since the rows no longer own one.
-  **An import shows in the strip.** `importProject` adds an `Importing…`
-  activity entry before it reads anything and settles it in six seconds, the
-  way an import inside a project already did: without it a 38-image batch read
-  as a button that did nothing.
+  **An import reports itself in the activity bar.** `importProject` adds an
+  `Importing…` entry before it reads anything and settles it in six seconds,
+  the way an import inside a project already did: without it a 38-image batch
+  read as a button that did nothing. `finishActivity` takes a `title`, so the
+  entry is renamed as it ends: *Imported 1 project* (or the join of what the
+  batch did) on success, *Import failed* on failure, with the reason in the
+  detail. No banner is posted for an import on either path (1.264): the row is
+  where the result belongs, and the old toast covered the footer.
   **An import into an open project does not overwrite edits made meanwhile.**
   `importing` blocks a run, a page job and an export while whole scenes are
   written, and the finishing `mergeImport` keeps the live pages, takes an
