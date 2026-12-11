@@ -1008,7 +1008,7 @@ fun SettingsScreen(
                         Text("Gestures", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         val gestures = listOf(
-                            "Double tap a selected box, or any box with the Text tool" to
+                            "Double tap selected text box while using Select or Text tool" to
                                 "edit its text in place",
                             "Tap and hold a text box" to "select, hide or delete it",
                             "Tap and hold a list row, then slide" to
@@ -1019,7 +1019,7 @@ fun SettingsScreen(
                                 "keep stepping; one undo per hold",
                             "Tap and hold Run's trash" to
                                 "delete the selected boxes with the fill under them",
-                            "Double tap empty canvas" to "zoom around the finger",
+                            "Double tap canvas" to "zoom around the finger",
                             "Drag a selected box or a corner grip" to
                                 "move or resize; the round grip turns it",
                             "Pinch with two fingers" to "zoom; drag to pan",
