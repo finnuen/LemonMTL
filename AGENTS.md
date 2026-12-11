@@ -785,12 +785,13 @@ They belong to Lemon MTL alone. No other project carries them.
   entry is renamed as it ends: *Imported 1 project* (or the join of what the
   batch did) on success, *Import failed* when nothing was imported or applied
   (a "skipped" file is not a success) or when the batch threw. The reason is the
-  entry's detail, which the footer draws as a second line - *1 file skipped: not
-  a project, readable page or translation sheet* (1.267). No banner is posted
+  entry's detail, which the activity row draws as a second line - *1 file skipped:
+  not a project, readable page or translation sheet* (1.267). Both surfaces draw
+  it, the footer panel and the canvas strip (1.269). No banner is posted
   for an import on either path (1.264): the row is where the result belongs, and
   the old toast covered the footer. An in-project import that added nothing and
-  applied nothing is a FAILED row titled *Import failed: not a page or project*
-  rather than "Nothing new was imported" (1.268).
+  applied nothing is a FAILED row titled *Import failed*, with the same reason
+  line as the list, rather than "Nothing new was imported" (1.268, 1.269).
   **An import into an open project does not overwrite edits made meanwhile.**
   `importing` blocks a run, a page job and an export while whole scenes are
   written, and the finishing `mergeImport` keeps the live pages, takes an

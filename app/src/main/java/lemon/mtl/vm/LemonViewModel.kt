@@ -1482,12 +1482,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (outcome.added > 0) add(pluralize(outcome.added, "page"))
                     if (outcome.translated > 0) add(pluralize(outcome.translated, "translation"))
                 }
+                // The same two lines the list shows: a result, and the reason
+                // when there is nothing to report (1.269).
+                val nothing = parts.isEmpty()
                 val title = when {
                     opened != null -> "Imported “${opened.name}”"
                     // Nothing added and no sheet applied: the file was neither
-                    // pages, a sheet nor a project. Saying "nothing new" left
-                    // the user guessing whether it had worked (1.268).
-                    parts.isEmpty() -> "Import failed: not a page or project"
+                    // pages, a sheet nor a project.
+                    nothing -> "Import failed"
                     // A sheet-only import applies answers; it adds no pages, so
                     // "Imported" would be the wrong verb.
                     outcome.added == 0 && outcome.translated > 0 ->
@@ -1501,11 +1503,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // on screen, and a banner would cover the page (1.264).
                 finishActivity(
                     entry.id,
-                    if (parts.isEmpty()) ActivityState.FAILED else ActivityState.DONE,
-                    if (parts.isEmpty()) {
-                        "That file is not readable pages, a translation sheet or a Lemon MTL project."
-                    } else {
-                        ""
+                    if (nothing) ActivityState.FAILED else ActivityState.DONE,
+                    when {
+                        !nothing -> ""
+                        outcome.skipped > 0 ->
+                            "${pluralize(outcome.skipped, "file")} skipped: not a project, " +
+                                "readable page or translation sheet."
+                        else ->
+                            "Those files are not Lemon MTL projects, readable pages or translation sheets."
                     },
                     title = title,
                 )

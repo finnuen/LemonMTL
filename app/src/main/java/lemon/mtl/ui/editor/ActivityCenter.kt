@@ -64,7 +64,7 @@ fun ProcessingStrip(
     val colors = LocalLemon.current
     Column(modifier.fillMaxWidth().background(colors.toolbar)) {
         entries.forEach { entry ->
-            ProcessingRow(entry, onStop, onPause, onResume, onDismiss, STRIP_ROW_HEIGHT, showDetail = false)
+            ProcessingRow(entry, onStop, onPause, onResume, onDismiss, STRIP_ROW_HEIGHT, showDetail = true)
         }
     }
 }
