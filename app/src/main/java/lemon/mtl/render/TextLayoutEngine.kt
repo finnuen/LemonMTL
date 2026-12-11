@@ -142,27 +142,61 @@ object TextLayoutEngine {
     private const val HYPHEN_MIN_SUFFIX = 2
 
     /**
+     * Punctuation that follows a word without being part of it (1.254). It is
+     * not counted toward the letters a hyphen must leave behind, so
+     * "Rudolf-sama," can never be cut as "Rudolf-sam" / "a,"; it travels with
+     * the last piece instead.
+     */
+    private const val HYPHEN_TAIL = ",.!?;:…"
+
+    /**
+     * Where a word may be cut for a hyphen. [prefix] characters stay on this
+     * line; [addHyphen] is false when the cut lands on a dash the word already
+     * carries, so no second mark is drawn.
+     */
+    internal data class HyphenCut(val prefix: Int, val addHyphen: Boolean)
+
+    /**
      * Where a word may be cut for a hyphen: the longest prefix whose glyphs fit
-     * [room], or 0 when the word is too short to split at all. Pure, so the
+     * [room], or null when the word is too short to split at all. [room] is the
+     * width available for the whole piece, the hyphen included. Pure, so the
      * limits are unit-tested without a Paint.
      */
     internal fun hyphenatePrefix(
         word: String,
         room: Float,
         measure: (String) -> Float,
-    ): Int {
-        if (word.length < HYPHEN_MIN_WORD || room <= 0f) return 0
+    ): HyphenCut? {
+        if (room <= 0f) return null
+        val core = word.trimEnd { HYPHEN_TAIL.indexOf(it) >= 0 }
+        if (core.length < HYPHEN_MIN_WORD) return null
+        // A word that already carries a dash breaks there and the part after it
+        // moves whole: "Rudolf-sama" is "Rudolf-" / "sama", never
+        // "Rudolf-sam" / "a" (1.254). The last dash that fits is the one used.
+        // When none fits, the word goes whole rather than being cut inside the
+        // first part and leaving a stray dash on the next line.
+        var dash = core.lastIndexOf('-')
+        if (dash > 0) {
+            while (dash > 0) {
+                val prefix = core.substring(0, dash + 1)
+                if (measure(prefix) <= room) return HyphenCut(prefix.length, false)
+                dash = core.lastIndexOf('-', dash - 1)
+            }
+            return null
+        }
+        val textRoom = room - measure("-")
+        if (textRoom <= 0f) return null
         var width = 0f
         var fitted = 0
-        for (index in word.indices) {
-            val advance = measure(word[index].toString())
-            if (width + advance > room) break
+        for (index in core.indices) {
+            val advance = measure(core[index].toString())
+            if (width + advance > textRoom) break
             width += advance
             fitted = index + 1
         }
-        if (fitted < HYPHEN_MIN_PREFIX) return 0
-        if (word.length - fitted < HYPHEN_MIN_SUFFIX) return 0
-        return fitted
+        if (fitted < HYPHEN_MIN_PREFIX) return null
+        if (core.length - fitted < HYPHEN_MIN_SUFFIX) return null
+        return HyphenCut(fitted, true)
     }
 
     fun isCjk(text: String): Boolean = text.any { char ->
@@ -328,7 +362,6 @@ object TextLayoutEngine {
         val paragraphs = text.split('\n')
         val lines = ArrayList<String>()
         var brokeWord = false
-        val hyphenWidth = if (hyphenate) paint.measureText("-") else 0f
         fun measure(word: String) = paint.measureText(word)
         for (paragraph in paragraphs) {
             var current = StringBuilder()
@@ -341,13 +374,14 @@ object TextLayoutEngine {
                     // the line takes what fits and carries the rest, rather
                     // than leaving the gap and starting a new line (1.180).
                     val cut = if (hyphenate && token != " ") {
-                        hyphenatePrefix(token, maxWidth - currentWidth - hyphenWidth, ::measure)
+                        hyphenatePrefix(token, maxWidth - currentWidth, ::measure)
                     } else {
-                        0
+                        null
                     }
-                    if (cut > 0) {
-                        lines += current.toString() + token.substring(0, cut) + "-"
-                        token = token.substring(cut)
+                    if (cut != null) {
+                        lines += current.toString() + token.substring(0, cut.prefix) +
+                            if (cut.addHyphen) "-" else ""
+                        token = token.substring(cut.prefix)
                         tokenWidth = paint.measureText(token)
                         current = StringBuilder()
                         currentWidth = 0f
@@ -360,10 +394,9 @@ object TextLayoutEngine {
                 // A word still wider than a whole line is cut into fitted
                 // segments, each with a hyphen but the last.
                 while (hyphenate && token != " " && tokenWidth > maxWidth) {
-                    val cut = hyphenatePrefix(token, maxWidth - hyphenWidth, ::measure)
-                    if (cut <= 0) break
-                    lines += token.substring(0, cut) + "-"
-                    token = token.substring(cut)
+                    val cut = hyphenatePrefix(token, maxWidth, ::measure) ?: break
+                    lines += token.substring(0, cut.prefix) + if (cut.addHyphen) "-" else ""
+                    token = token.substring(cut.prefix)
                     tokenWidth = paint.measureText(token)
                 }
                 if (tokenWidth > maxWidth && current.isEmpty()) {
@@ -384,7 +417,9 @@ object TextLayoutEngine {
                     for (char in token) {
                         val charWidth = paint.measureText(char.toString())
                         if (currentWidth + charWidth > limit && current.isNotEmpty()) {
-                            lines += current.toString() + "-"
+                            // A segment that already ends on the word's own dash
+                            // takes no second mark (1.254).
+                            lines += current.toString() + if (current.last() == '-') "" else "-"
                             current = StringBuilder()
                             currentWidth = 0f
                         }

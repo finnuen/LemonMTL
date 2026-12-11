@@ -1657,7 +1657,16 @@ They belong to Lemon MTL alone. No other project carries them.
   `TextLayoutEngine.hyphenatePrefix` (JVM-tested): at least six letters to be
   cut at all, three before the hyphen and two after, so "understood" is
   "under-" / "stood" and never "u-nderstood". The character-by-character pass
-  stays as the last resort below both. **Do not hyphenate in the first pass**:
+  stays as the last resort below both. **Two things do not count** (1.254):
+  trailing `,`/`.`/`!`/`?`/`;`/`:`/`…` is stripped before the limits are
+  measured and rides on the last piece, so "together," is never "togethe-" /
+  "r," and "hurt?!" is not a six-letter word; and a word that already carries a
+  dash breaks at the last dash whose prefix fits, with no second mark, so
+  "Rudolf-sama," is "Rudolf-" / "sama," - when no dash prefix fits the word
+  moves whole rather than being cut inside the first part. `hyphenatePrefix`
+  therefore answers `HyphenCut(prefix, addHyphen)` or null, and its `room` is
+  the width of the whole piece, the mark included (JVM-tested in `HyphenTest`).
+  **Do not hyphenate in the first pass**:
   every box in every project would re-break, and "only when it overflows" was
   the user's choice. The one place a hyphen outlives the pass is a grip
   release: the drag preview draws the snapped box at an exact size, which can

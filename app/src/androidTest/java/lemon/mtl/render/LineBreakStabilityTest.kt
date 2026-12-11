@@ -220,6 +220,27 @@ class LineBreakStabilityTest {
     }
 
     @Test
+    fun aCompoundWordBreaksAtItsOwnDash() {
+        // `isekai baby 11` page 10: "Rudolf-sama," used to leave "Rudolf-sam" /
+        // "a," because the comma counted as a letter to keep. It breaks at the
+        // dash the word already has, and the rest moves whole (1.254).
+        val layer = layer("Rudolf-sama, are you hurt?!", Box(1004f, 786f, 1150f, 896f)).copy(
+            typography = Typography(
+                font = "CCWildWordsLower",
+                strokeWidth = 4f,
+                lineHeight = 1.2f,
+                autoFit = true,
+                sizeOverride = 27f,
+            ),
+        )
+        val layout = lines(layer) ?: return
+        val flat = layout.lines.joinToString("|")
+        assertTrue("no dash break in $flat", layout.lines.any { it.startsWith("Rudolf-") })
+        assertTrue("the rest did not move whole: $flat", layout.lines.any { it.startsWith("sama,") })
+        assertFalse("a piece was cut inside the compound: $flat", layout.lines.any { it.endsWith("sam-") })
+    }
+
+    @Test
     fun aTextEditClearsTheLines() {
         val case = cases.first()
         val before = lines(case) ?: return
