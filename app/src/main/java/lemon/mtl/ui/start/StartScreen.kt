@@ -52,7 +52,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
@@ -651,14 +650,16 @@ fun StartScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
-                        // The colour the user asked for, in both themes: a
-                        // near-black band, not a themed outline (1.262).
-                        .background(Color(0xFF171717))
+                        .padding(8.dp)
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        // The theme's own muted tone: #F4F4F4 in light, #171717
+                        // in dark, both the colours asked for (1.263).
+                        .background(colors.muted)
                         .clickable { confirmingClose = true },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Close Lemon MTL", style = LemonType.body, color = Color.White)
+                    Text("Close Lemon MTL", style = LemonType.body, color = colors.foreground)
                 }
             }
             Spacer(Modifier.height(4.dp))

@@ -1270,8 +1270,9 @@ They belong to Lemon MTL alone. No other project carries them.
   here against 30 dp on the canvas strip since 1.261, with the progress rule
   drawn inside that height). The panel and the button share one card - panel
   fill, hairline border and 16 dp corners, like the project card - so there is
-  no gap above the button and no strip below it; the band is `#171717` with
-  white text in both themes (1.262).
+  no gap above the button and no strip below it. The button itself is the old
+  34 dp pill inside the card, filled with `colors.muted` - `#F4F4F4` in light,
+  `#171717` in dark - with the label in `foreground` (1.262, reshaped in 1.263).
   The panel grows upward from the fixed button, shows three rows at most and
   scrolls the rows past that, so a run starting never pushes the project rows
   down and *Close Lemon MTL* never moves. The canvas keeps its overlay strip.
