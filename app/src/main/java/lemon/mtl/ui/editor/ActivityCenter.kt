@@ -91,7 +91,7 @@ fun ProcessingPanel(
             .fillMaxWidth()
             // About three rows; a row is a line or a line plus its detail, so
             // the cap is three tall rows rather than three fixed heights.
-            .heightIn(max = (PANEL_ROWS * 42).dp)
+            .heightIn(max = (PANEL_ROWS * 50).dp)
             .verticalScroll(rememberScrollState()),
     ) {
         entries.forEach { entry ->
@@ -122,6 +122,9 @@ private fun ProcessingRow(
 ) {
     val colors = LocalLemon.current
     val display = displayedProgress(entry)
+    // A second line needs the air. One line keeps the row at the page bar's
+    // height, which is what made it look right beside it (1.272).
+    val twoLines = showDetail && entry.detail.isNotBlank()
     Row(
         Modifier
             .fillMaxWidth()
@@ -150,7 +153,7 @@ private fun ProcessingRow(
                     )
                 }
             }
-            .padding(horizontal = 10.dp, vertical = 3.dp),
+            .padding(horizontal = 10.dp, vertical = if (twoLines) 7.dp else 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -181,9 +184,9 @@ private fun ProcessingRow(
                 overflow = TextOverflow.Ellipsis,
             )
             // The detail is what the title cannot say: where an export went, or
-            // why an import failed. The canvas strip keeps one line (1.267).
-            if (showDetail && entry.detail.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
+            // why an import failed. Both bars draw it (1.269).
+            if (twoLines) {
+                Spacer(Modifier.height(4.dp))
                 Text(
                     entry.detail,
                     style = LemonType.tiny,

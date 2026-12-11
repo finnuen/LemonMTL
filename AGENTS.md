@@ -1286,7 +1286,10 @@ They belong to Lemon MTL alone. No other project carries them.
   the activity rows, then a divider, then *Close Lemon MTL* as a band along the
   card's bottom edge (1.258; the heading went in 1.259, and the row is 26 dp
   here against 30 dp on the canvas strip since 1.261, with the progress rule
-  drawn inside that height). The panel and the button share one card - panel
+  drawn inside that height). **A row with a detail line is taller** (1.272):
+  7 dp above and below and 4 dp between the lines, so a result and its reason
+  no longer read as one cramped block; a one-line row keeps 26/30 dp. The panel
+  and the button share one card - panel
   fill, hairline border and 16 dp corners, like the project card - so there is
   no gap above the button and no strip below it. The button itself is the old
   34 dp pill inside the card, filled with `colors.muted` - `#F4F4F4` in light,
