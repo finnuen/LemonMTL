@@ -2113,6 +2113,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         mutateProject { it.copy(pages = order.mapNotNull(byId::get)) }
     }
 
+    /**
+     * Clears the "stage failed" marks on [ids], as one undo step (1.255).
+     *
+     * Dismissing costs the record of which stage failed, never the page: no
+     * page data is touched, and Undo brings the red line back. A page without a
+     * mark is left alone, and the call is a no-op when none of [ids] carries
+     * one, so it never adds an empty entry to the undo stack.
+     */
+    fun dismissFailedStages(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val project = _state.value.project ?: return
+        if (project.pages.none { it.id in ids && it.failedStages.isNotEmpty() }) return
+        mutateProject { current ->
+            current.copy(
+                pages = current.pages.map { page ->
+                    if (page.id in ids && page.failedStages.isNotEmpty()) {
+                        page.copy(failedStages = emptyList())
+                    } else {
+                        page
+                    }
+                },
+            )
+        }
+    }
+
     // ---- selection and tools ----------------------------------------------
 
     /**

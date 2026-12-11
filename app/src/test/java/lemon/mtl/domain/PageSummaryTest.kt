@@ -25,9 +25,19 @@ class PageSummaryTest {
     )
 
     @Test
+    fun `the size line names the resolution first and then the layers`() {
+        assertEquals("100 × 200 · 2 text layers", pageSizeSummary(page("one", "two")))
+    }
+
+    @Test
+    fun `a page with no text still counts zero layers`() {
+        assertEquals("100 × 200 · 0 text layers", pageSizeSummary(page()))
+    }
+
+    @Test
     fun `all translated shows translated and cleanup`() {
         assertEquals(
-            "2 text layers · Translated · Cleanup layer",
+            "Translated · Cleanup layer",
             pageLayerSummary(page("one", "two", cleanup = true)),
         )
     }
@@ -35,7 +45,7 @@ class PageSummaryTest {
     @Test
     fun `one translated shows partially translated`() {
         assertEquals(
-            "2 text layers · Partially translated",
+            "Partially translated",
             pageLayerSummary(page("one", "")),
         )
     }
@@ -43,23 +53,23 @@ class PageSummaryTest {
     @Test
     fun `a blank translation does not count`() {
         assertEquals(
-            "2 text layers · Partially translated",
+            "Partially translated",
             pageLayerSummary(page("one", "   ")),
         )
     }
 
     @Test
     fun `no translated text has no status`() {
-        assertEquals("2 text layers", pageLayerSummary(page("", "")))
+        assertEquals("", pageLayerSummary(page("", "")))
     }
 
     @Test
     fun `a page with no text still names its cleanup`() {
-        assertEquals("0 text layers · Cleanup layer", pageLayerSummary(page(cleanup = true)))
+        assertEquals("Cleanup layer", pageLayerSummary(page(cleanup = true)))
     }
 
     @Test
-    fun `a page with no text or cleanup`() {
-        assertEquals("0 text layers", pageLayerSummary(page()))
+    fun `a page with no text or cleanup has no second line`() {
+        assertEquals("", pageLayerSummary(page()))
     }
 }

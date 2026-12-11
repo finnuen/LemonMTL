@@ -165,7 +165,7 @@ They belong to Lemon MTL alone. No other project carries them.
 | `ui/editor/canvas/` | viewport, gestures, live interaction state, double-buffered composite, selection chrome |
 | `ui/editor/ToolRail.kt` | the bottom bar (tools + zoom) and the brush strip |
 | `ui/editor/ExportSheet.kt` | pages, format, save location, export |
-| `ui/editor/PageRail.kt` | the pages drawer: numbers, thumbnails, ticks, page menu; its row summary (`n text layers · Translated/Partially translated · Cleanup layer`) comes from `domain/PageSummary.kt`, and a red `<stages> stage failed` line follows the resolution when `Page.failedStages` is set |
+| `ui/editor/PageRail.kt` | the pages drawer: numbers, thumbnails, ticks, page menu; its two summary lines come from `domain/PageSummary.kt` - `<w> × <h> · n text layers`, then `Translated/Partially translated · Cleanup layer` only when there is something to say - and a red `<stages> stage failed` line follows them when `Page.failedStages` is set; the menu's *Dismiss error* clears that mark |
 | `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export, sort |
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
 | `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |
@@ -1432,8 +1432,13 @@ They belong to Lemon MTL alone. No other project carries them.
   masked or filled, and a failed OCR is not translated. `Page.failedStages`
   stores the stage names; `ProjectRepository.markStageFailed` writes them and
   `mergeStage` clears a stage on its next success (detection clears all).
-  `ui/editor/PageRail` prints them in red under the resolution as
-  `<stages> stage failed`. Translation failures use the same path: a network
+  `ui/editor/PageRail` prints them in red under the two summary lines as
+  `<stages> stage failed`, and the page menu's **Dismiss error** clears them on
+  the row's page or on the ticks, one `mutateProject` per call so Undo brings
+  the line back; it is dimmed when there is nothing to clear (1.255). Dismissing
+  costs the record only: no page data is touched, and a resumed run still
+  retries the stages that never finished. Translation failures use the same
+  path: a network
   error, a 400, or a short answer skips that page, while a provider-wide
   401/403/404 still stops the run. When the pass ends with any failed page,
   `finishSession` keeps the session and shows *Paused* instead of *Done*;
@@ -2352,7 +2357,10 @@ They belong to Lemon MTL alone. No other project carries them.
     pages* while ticks exist. `deletePages` is one `mutateProject`, so Undo
     brings the pages and their text back. The three **moves** take the ticks the
     same way (1.186) - *Move N selected pages up / down / …* - and they do not
-    clear the selection, so a run can be walked a step at a time.
+    clear the selection, so a run can be walked a step at a time. ***Dismiss
+    error*** sits between them and Delete and takes the ticks as well, reading
+    *Dismiss error on N selected pages*; it is the same two-job control, dimmed
+    on a target that carries no failed stage (1.255).
   - text boxes - the trash on a text box row, which deletes the ticked boxes when
     there are any. The list header's trash keeps its older job, deleting every
     box on the page, and now asks first. Labels are

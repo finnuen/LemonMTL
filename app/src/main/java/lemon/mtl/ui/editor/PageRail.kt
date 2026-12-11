@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -75,6 +76,7 @@ import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
 import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.domain.pageLayerSummary
+import lemon.mtl.domain.pageSizeSummary
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -307,6 +309,27 @@ fun PageRailContent(
                         moving = page
                         menuFor = null
                     }
+                    // The red "stage failed" line is a record, not a fault the
+                    // page keeps: this clears it on the row's page, or on the
+                    // ticks that exist, as one undo step (1.255). Dimmed when
+                    // there is nothing to clear.
+                    val failedPages = project.pages.count {
+                        it.id in ticked && it.failedStages.isNotEmpty()
+                    }
+                    MenuRow(
+                        if (state.selectedPages.isEmpty()) {
+                            "Dismiss error"
+                        } else {
+                            "Dismiss error on ${
+                                pluralize(ticked.size, "selected page", "selected pages")
+                            }"
+                        },
+                        Icons.Filled.Warning,
+                        enabled = failedPages > 0,
+                    ) {
+                        vm.dismissFailedStages(ticked)
+                        menuFor = null
+                    }
                     Spacer(Modifier.height(6.dp))
                     Divider()
                     Spacer(Modifier.height(6.dp))
@@ -422,27 +445,43 @@ fun PageRailContent(
 }
 
 @Composable
-private fun MenuRow(text: String, icon: ImageVector, destructive: Boolean = false, onClick: () -> Unit) {
+private fun MenuRow(
+    text: String,
+    icon: ImageVector,
+    destructive: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     val colors = LocalLemon.current
+    val disabled = colors.mutedForeground.copy(alpha = 0.45f)
+    val tint = when {
+        !enabled -> disabled
+        destructive -> colors.destructive
+        else -> colors.mutedForeground
+    }
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             icon,
             contentDescription = null,
-            tint = if (destructive) colors.destructive else colors.mutedForeground,
+            tint = tint,
             modifier = Modifier.size(15.dp),
         )
         Spacer(Modifier.width(10.dp))
         Text(
             text,
             style = LemonType.body,
-            color = if (destructive) colors.destructive else colors.foreground,
+            color = when {
+                !enabled -> disabled
+                destructive -> colors.destructive
+                else -> colors.foreground
+            },
         )
     }
 }
@@ -499,17 +538,28 @@ private fun PageRow(
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(page.label, style = LemonType.label, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // A count of text layers, then what has been done to them, then the
-            // cleanup overlay when the page has one. "4 layers" counted the
-            // cleanup and mask too, which told the reader nothing useful.
+            // The resolution first, then the count of text layers. What was
+            // done to the page follows on a line of its own, drawn only when
+            // there is something to say, and a failed stage after that in red
+            // (1.255). "4 layers" counted the cleanup and mask too, which told
+            // the reader nothing useful.
             Text(
-                pageLayerSummary(page),
+                pageSizeSummary(page),
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text("${page.width} × ${page.height}", style = LemonType.tiny, color = colors.mutedForeground)
+            val progress = pageLayerSummary(page)
+            if (progress.isNotEmpty()) {
+                Text(
+                    progress,
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (page.failedStages.isNotEmpty()) {
                 Text(
                     failedStageLabel(page),
