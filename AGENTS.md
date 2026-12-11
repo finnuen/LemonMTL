@@ -2974,7 +2974,13 @@ They belong to Lemon MTL alone. No other project carries them.
   `banner` (a completion message or an error) at `BottomCenter`; with a project
   open it is lifted 116 dp, or 156 dp while a paint tool shows its 40 dp strip,
   so it never covers the page bar or the tool row (it used to sit at 12 dp over
-  both). The project list keeps it at 12 dp.
+  both). The project list keeps it at 12 dp. **Action results go to the
+  activity bar instead** (1.265): `addNote` posts a DONE or FAILED row for a
+  created, deleted, restored, archived or marked project, a deleted page and an
+  export, and a run that finishes leaves "Processing finished" to its own row.
+  The banner is left to the things a row cannot say: Settings actions (its
+  screen covers the bar), a run start that skips a stage, a pause with failed
+  pages and the reason, and every error.
 - **Words in the UI.** Stages are **selected** (the sheet's rows are numbered
   toggles, not ticks), pages and projects are **ticked**, and the boxes on the
   canvas are **text boxes** in visible text (identifiers stay `TextLayer` /

@@ -469,9 +469,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         state.projects.filterNot { it.id == created.id } + created,
                     ),
                     revealProjectId = created.id,
-                    message = "Created ${created.name}",
                 )
             }
+            addNote("Created ${created.name}")
         }
     }
 
@@ -1088,7 +1088,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (_state.value.project?.id == project.id) closeProject()
             refreshProjects()
             refreshTrash()
-            _state.value = _state.value.copy(message = "${project.name} moved to the recycle bin")
+            addNote("${project.name} moved to the recycle bin")
         }
     }
 
@@ -1111,7 +1111,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshProjects()
             refreshTrash()
-            _state.value = _state.value.copy(message = "Restored ${entry.name}")
+            addNote("Restored ${entry.name}")
         }
     }
 
@@ -1119,8 +1119,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) { projects.forget(entry) }
             refreshTrash()
-            _state.value = _state.value.copy(
-                message = if (ok) "${entry.name} deleted" else "Could not delete ${entry.name}",
+            addNote(
+                if (ok) "${entry.name} deleted" else "Could not delete ${entry.name}",
+                failed = !ok,
             )
         }
     }
@@ -1129,12 +1130,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val failed = withContext(Dispatchers.IO) { projects.emptyTrash() }
             refreshTrash()
-            _state.value = _state.value.copy(
-                message = if (failed == 0) {
+            addNote(
+                if (failed == 0) {
                     "Recycle bin emptied"
                 } else {
                     "Recycle bin emptied except ${pluralize(failed, "folder")}"
                 },
+                failed = failed > 0,
             )
         }
     }
@@ -1156,7 +1158,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (_state.value.project?.id == project.id) closeProject()
             refreshProjects()
             refreshArchived()
-            _state.value = _state.value.copy(message = "Archived ${project.name}")
+            addNote("Archived ${project.name}")
         }
     }
 
@@ -1177,7 +1179,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             refreshProjects()
             refreshArchived()
-            _state.value = _state.value.copy(message = "Restored ${entry.name}")
+            addNote("Restored ${entry.name}")
         }
     }
 
@@ -1211,12 +1213,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (_state.value.project?.id in ids) closeProject()
             refreshProjects()
             refreshTrash()
-            _state.value = _state.value.copy(
-                message = if (failed == 0) {
+            addNote(
+                if (failed == 0) {
                     "Moved ${pluralize(chosen.size, "project", "projects")} to the recycle bin"
                 } else {
                     "Moved ${chosen.size - failed} of ${chosen.size} to the recycle bin; $failed could not be moved"
                 },
+                failed = failed > 0,
             )
         }
     }
@@ -1270,8 +1273,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             refreshProjects()
-            _state.value = _state.value.copy(
-                message = if (translated) {
+            addNote(
+                if (translated) {
                     "Marked “$name” as translated"
                 } else {
                     "Marked “$name” as not translated"
@@ -1305,12 +1308,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (_state.value.project?.id in ids) closeProject()
             refreshProjects()
             refreshArchived()
-            _state.value = _state.value.copy(
-                message = if (failed == 0) {
+            addNote(
+                if (failed == 0) {
                     "Archived ${pluralize(chosen.size, "project", "projects")}"
                 } else {
                     "Archived ${chosen.size - failed} of ${chosen.size}; $failed could not be moved"
                 },
+                failed = failed > 0,
             )
         }
     }
@@ -1334,12 +1338,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             refreshProjects()
-            _state.value = _state.value.copy(
-                message = when {
+            addNote(
+                when {
                     failed > 0 -> "Updated ${chosen.size - failed} of ${chosen.size} projects"
                     translated -> "Marked ${pluralize(chosen.size, "project", "projects")} as translated"
                     else -> "Marked ${pluralize(chosen.size, "project", "projects")} as not translated"
                 },
+                failed = failed > 0,
             )
         }
     }
@@ -2086,8 +2091,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = _state.value.copy(
             selectedPages = remaining,
             activePageId = if (active in ids) _state.value.project?.pages?.firstOrNull()?.id else active,
-            message = "Deleted ${pluralize(gone, "page", "pages")}",
         )
+        addNote("Deleted ${pluralize(gone, "page", "pages")}")
         updatePageSelection(remaining)
         rememberPage(_state.value.activePageId)
     }
@@ -4484,7 +4489,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     finishActivity(session.id, ActivityState.DONE, "")
                     playCompletion("Processing finished")
-                    _state.value = _state.value.copy(message = "Processing finished")
                 }
             }
 
@@ -5077,9 +5081,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 result.onSuccess { summary ->
                     stopServiceIfIdle()
                     playCompletion("Export finished")
-                    finishActivity(entry.id, ActivityState.DONE, summary.destination)
-                    _state.value = _state.value.copy(
-                        message = "Exported ${pluralize(summary.files.size, "file")} to ${summary.destination}",
+                    finishActivity(
+                        entry.id,
+                        ActivityState.DONE,
+                        summary.destination,
+                        title = "Exported ${pluralize(summary.files.size, "file")}",
                     )
                 }.onFailure { error ->
                     if (error is kotlinx.coroutines.CancellationException) return@onFailure
@@ -5160,9 +5166,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 result.onSuccess { summary ->
                     stopServiceIfIdle()
                     playCompletion("Export finished")
-                    finishActivity(entry.id, ActivityState.DONE, summary.destination)
-                    _state.value = _state.value.copy(
-                        message = "Exported ${pluralize(summary.files.size, "file")} to ${summary.destination}",
+                    finishActivity(
+                        entry.id,
+                        ActivityState.DONE,
+                        summary.destination,
+                        title = "Exported ${pluralize(summary.files.size, "file")}",
                     )
                 }.onFailure { error ->
                     if (error is kotlinx.coroutines.CancellationException) return@onFailure
@@ -5923,6 +5931,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             activityDismissals.remove(id)
         }
         activityDismissals[id] = job
+    }
+
+    /**
+     * Posts a one-off result to the activity bar instead of a banner over the
+     * list (1.265): a created project, a delete, an archive, an export. It
+     * reads as a finished job and clears itself after six seconds, the same as
+     * one. Not for Settings actions, whose bar is covered by the Settings
+     * screen, and not for failures, which keep their error banner.
+     */
+    private fun addNote(title: String, failed: Boolean = false) {
+        val entry = ActivityEntry(
+            newId("a"),
+            title,
+            state = if (failed) ActivityState.FAILED else ActivityState.DONE,
+            progress = 1f,
+        )
+        addActivity(entry)
+        val job = viewModelScope.launch {
+            delay(6000)
+            _state.update { state ->
+                state.copy(activity = state.activity.filterNot { it.id == entry.id })
+            }
+            activityDismissals.remove(entry.id)
+        }
+        activityDismissals[entry.id] = job
     }
 
     /**
