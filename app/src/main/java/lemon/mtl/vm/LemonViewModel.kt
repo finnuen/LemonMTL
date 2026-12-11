@@ -4142,7 +4142,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun titleFor(session: RunSession): String =
         if (session.plans.size == 1) {
-            "Processing ${session.plans.first().projectName}"
+            // A name in a row is quoted, like the result rows (1.275).
+            "Processing ${quoted(session.plans.first().projectName)}"
         } else {
             "Processing ${session.plans.size} projects"
         }
@@ -4421,7 +4422,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     updateActivity(entry.id) {
                         it.copy(
                             title = if (session.plans.size > 1) {
-                                "${plan.projectName} · ${progress.stage.label}"
+                                "${quoted(plan.projectName)} · ${progress.stage.label}"
                             } else {
                                 "${progress.stage.label} · ${progress.message}"
                             },
