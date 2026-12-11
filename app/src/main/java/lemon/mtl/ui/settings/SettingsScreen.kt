@@ -950,6 +950,14 @@ fun SettingsScreen(
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Swiping Lemon MTL out of Recents does not cancel a run: it keeps going, " +
+                                "and the app reopens with that project read-only and a Stop run button. " +
+                                "Only Stop ends it; Close Lemon MTL leaves it paused for the next launch.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
                         Spacer(Modifier.height(10.dp))
                         BackgroundPerformanceRow()
                     }
@@ -1000,12 +1008,20 @@ fun SettingsScreen(
                         Text("Gestures", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         val gestures = listOf(
-                            "Double tap a text box" to "edit its text in place",
+                            "Double tap a selected box, or any box with the Text tool" to
+                                "edit its text in place",
                             "Tap and hold a text box" to "select, hide or delete it",
+                            "Tap and hold a list row, then slide" to
+                                "tick every row the finger passes",
                             "Tap and hold the page bar's eye" to "show the cleanup-opacity slider",
                             "Hold « or » for one second" to "jump to the first or last page",
+                            "Tap and hold a move or rotate key" to
+                                "keep stepping; one undo per hold",
+                            "Tap and hold Run's trash" to
+                                "delete the selected boxes with the fill under them",
                             "Double tap empty canvas" to "zoom around the finger",
-                            "Drag a box or a corner grip" to "move or resize; the round grip turns it",
+                            "Drag a selected box or a corner grip" to
+                                "move or resize; the round grip turns it",
                             "Pinch with two fingers" to "zoom; drag to pan",
                         )
                         gestures.forEach { (gesture, action) ->
@@ -1036,6 +1052,14 @@ fun SettingsScreen(
                             "Each project is a folder in phone storage: Lemon MTL/Projects/<project name>, holding " +
                                 "project.json, pages, cleanup and masks. It is ordinary files you can copy or " +
                                 "back up, and uninstalling the app does not remove it.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Deleting a project moves its folder to Trash/Projects, the Recycle bin, and " +
+                                "Archive moves it to Archived/. Downloads sit in Models and Fonts, exports in " +
+                                "Exports, and a kept undo history in each project's history folder.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )

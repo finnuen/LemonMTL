@@ -18,7 +18,7 @@ enum class Provider(
 ) {
     GEMINI(
         "gemini", "Google Gemini", Kind.GEMINI,
-        "https://generativelanguage.googleapis.com/v1beta", "gemini-2.0-flash", "AIza…",
+        "https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash-lite", "AIza…",
     ),
     OPENAI("openai", "OpenAI", Kind.OPENAI, "https://api.openai.com/v1", "gpt-4o-mini", "sk-…"),
     DEEPSEEK("deepseek", "DeepSeek", Kind.OPENAI, "https://api.deepseek.com/v1", "deepseek-chat", "sk-…"),
