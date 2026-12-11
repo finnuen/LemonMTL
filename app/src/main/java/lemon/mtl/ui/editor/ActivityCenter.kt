@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,7 +31,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import lemon.mtl.model.ActivityEntry
@@ -60,7 +63,7 @@ fun ProcessingStrip(
     val colors = LocalLemon.current
     Column(modifier.fillMaxWidth().background(colors.toolbar)) {
         entries.forEach { entry ->
-            ProcessingRow(entry, onStop, onPause, onResume, onDismiss)
+            ProcessingRow(entry, onStop, onPause, onResume, onDismiss, STRIP_ROW_HEIGHT)
         }
     }
 }
@@ -85,17 +88,23 @@ fun ProcessingPanel(
     Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(max = (PANEL_ROWS * 26).dp)
+            .heightIn(max = PANEL_ROW_HEIGHT * PANEL_ROWS)
             .verticalScroll(rememberScrollState()),
     ) {
         entries.forEach { entry ->
-            ProcessingRow(entry, onStop, onPause, onResume, onDismiss)
+            ProcessingRow(entry, onStop, onPause, onResume, onDismiss, PANEL_ROW_HEIGHT)
         }
     }
 }
 
 /** How many entries the project list shows before its rows scroll. */
 private const val PANEL_ROWS = 3
+
+/** The canvas strip's row: as tall as the page bar's controls above it. */
+private val STRIP_ROW_HEIGHT = 30.dp
+
+/** The project list's row: a little tighter, since it sits under the list. */
+private val PANEL_ROW_HEIGHT = 26.dp
 
 /** One entry, shared by the canvas strip and the project list's panel. */
 @Composable
@@ -105,13 +114,38 @@ private fun ProcessingRow(
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onDismiss: (String) -> Unit,
+    height: Dp,
 ) {
     val colors = LocalLemon.current
     val display = displayedProgress(entry)
     Row(
         Modifier
             .fillMaxWidth()
-            .height(24.dp)
+            .height(height)
+            // The rule is drawn inside the row's height, on its bottom edge. As
+            // a sibling below the row it added two pixels of its own and made
+            // the gap under the text look bigger than the one above it (1.261).
+            .drawWithContent {
+                drawContent()
+                if (entry.state == ActivityState.RUNNING || entry.state == ActivityState.PAUSED) {
+                    val rule = 2.dp.toPx()
+                    val top = size.height - rule
+                    drawRect(
+                        color = colors.muted,
+                        topLeft = Offset(0f, top),
+                        size = Size(size.width, rule),
+                    )
+                    drawRect(
+                        color = if (entry.state == ActivityState.RUNNING) {
+                            colors.primary
+                        } else {
+                            colors.mutedForeground
+                        },
+                        topLeft = Offset(0f, top),
+                        size = Size(size.width * display.coerceIn(0f, 1f), rule),
+                    )
+                }
+            }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -232,16 +266,6 @@ private fun ProcessingRow(
                 )
             }
         }
-    }
-    if (entry.state == ActivityState.RUNNING || entry.state == ActivityState.PAUSED) {
-        LinearProgressIndicator(
-            progress = { display },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp),
-            color = if (entry.state == ActivityState.RUNNING) colors.primary else colors.mutedForeground,
-            trackColor = colors.muted,
-        )
     }
 }
 

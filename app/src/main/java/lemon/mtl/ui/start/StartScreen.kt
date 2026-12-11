@@ -634,7 +634,9 @@ fun StartScreen(
                     // No side padding: the footer's 20 dp is the same inset the
                     // project card above uses, so the button lines up with it
                     // instead of floating narrower than the card (1.259).
-                    .padding(vertical = 8.dp),
+                    // 6 dp top and bottom matches the gap to the divider, so
+                    // the panel does not look top-heavy (1.261).
+                    .padding(vertical = 6.dp),
             ) {
                 if (state.activity.isNotEmpty()) {
                     ProcessingPanel(
