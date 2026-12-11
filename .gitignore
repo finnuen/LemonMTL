@@ -18,6 +18,8 @@ __pycache__/
 *.pyc
 /build-shots/
 /keys.properties
+# The body of the next release, kept local: the release is where it lives.
+/RELEASENOTE.md
 # Signing keys live outside the repository; catch a copy that slips in.
 *.jks
 *.keystore
