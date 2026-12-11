@@ -183,6 +183,7 @@ private fun ProcessingRow(
             // The detail is what the title cannot say: where an export went, or
             // why an import failed. The canvas strip keeps one line (1.267).
             if (showDetail && entry.detail.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
                 Text(
                     entry.detail,
                     style = LemonType.tiny,

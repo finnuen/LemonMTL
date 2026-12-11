@@ -1484,7 +1484,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val title = when {
                     opened != null -> "Imported “${opened.name}”"
-                    parts.isEmpty() -> "Nothing new was imported"
+                    // Nothing added and no sheet applied: the file was neither
+                    // pages, a sheet nor a project. Saying "nothing new" left
+                    // the user guessing whether it had worked (1.268).
+                    parts.isEmpty() -> "Import failed: not a page or project"
                     // A sheet-only import applies answers; it adds no pages, so
                     // "Imported" would be the wrong verb.
                     outcome.added == 0 && outcome.translated > 0 ->
@@ -1496,7 +1499,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 // The result stays in the activity bar: the strip is already
                 // on screen, and a banner would cover the page (1.264).
-                finishActivity(entry.id, ActivityState.DONE, "", title = title)
+                finishActivity(
+                    entry.id,
+                    if (parts.isEmpty()) ActivityState.FAILED else ActivityState.DONE,
+                    if (parts.isEmpty()) {
+                        "That file is not readable pages, a translation sheet or a Lemon MTL project."
+                    } else {
+                        ""
+                    },
+                    title = title,
+                )
                 if (opened != null) openProject(opened)
             }.onFailure { error ->
                 finishActivity(
