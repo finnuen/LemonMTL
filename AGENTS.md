@@ -787,7 +787,9 @@ They belong to Lemon MTL alone. No other project carries them.
   (a "skipped" file is not a success) or when the batch threw. The reason is the
   entry's detail, which the activity row draws as a second line - *1 file skipped:
   not a project, readable page or translation sheet* (1.267). Both surfaces draw
-  it, the footer panel and the canvas strip (1.269). No banner is posted
+  it, the footer panel and the canvas strip (1.269). A sheet that names no
+  project is not a skipped file: it reads *N sheet(s) skipped: no project with
+  that name* (1.270). No banner is posted
   for an import on either path (1.264): the row is where the result belongs, and
   the old toast covered the footer. An in-project import that added nothing and
   applied nothing is a FAILED row titled *Import failed*, with the same reason

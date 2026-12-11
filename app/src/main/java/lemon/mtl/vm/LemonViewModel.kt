@@ -517,6 +517,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     var translated = 0
                     val images = ArrayList<Uri>()
                     var skipped = 0
+                    var sheetSkipped = 0
                     var guidance: String? = null
                     for ((index, uri) in uris.withIndex()) {
                         updateActivity(entry.id) {
@@ -531,12 +532,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             val target = known.firstOrNull {
                                 fileSafeName(it.name).equals(wanted, ignoreCase = true)
                             }
+                            // A sheet that names no project here is a sheet with
+                            // nowhere to go, not a skipped file (1.270).
                             if (target == null) {
                                 skipped++
+                                sheetSkipped++
                                 continue
                             }
                             if (blockReadOnly(target.id)) {
                                 skipped++
+                                sheetSkipped++
                                 continue
                             }
                             val outcome = imports.importCsv(target, uri)
@@ -597,6 +602,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         applied = applied,
                         translated = translated,
                         skipped = skipped,
+                        sheetSkipped = sheetSkipped,
                         guidance = guidance,
                         added = added,
                     )
@@ -617,7 +623,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 },
                         )
                     }
-                    if (outcome.skipped > 0) add("${pluralize(outcome.skipped, "file")} skipped")
+                    if (outcome.skipped > outcome.sheetSkipped) {
+                        add("${pluralize(outcome.skipped - outcome.sheetSkipped, "file")} skipped")
+                    }
+                    if (outcome.sheetSkipped > 0) {
+                        add("${pluralize(outcome.sheetSkipped, "sheet")} skipped")
+                    }
                 }
             }
             val empty = outcome != null && parts.isEmpty()
@@ -633,6 +644,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 if (failed) ActivityState.FAILED else ActivityState.DONE,
                 when {
                     result.isFailure -> failure
+                    nothing && outcome != null && outcome.sheetSkipped > 0 ->
+                        "${pluralize(outcome.sheetSkipped, "sheet")} skipped: no project " +
+                            "with that name."
                     nothing && outcome != null && outcome.skipped > 0 ->
                         "${pluralize(outcome.skipped, "file")} skipped: not a project, " +
                             "readable page or translation sheet."
@@ -698,6 +712,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val applied: Int,
         val translated: Int,
         val skipped: Int,
+        /** Part of [skipped] that is sheets with no project, not files (1.270). */
+        val sheetSkipped: Int = 0,
         val guidance: String? = null,
     )
 
@@ -1388,6 +1404,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     var skipped = 0
                     var translated = 0
                     var opened: Project? = null
+                    var sheetSkipped = 0
                     var guidance: String? = null
                     for ((index, uri) in uris.withIndex()) {
                         when {
@@ -1400,6 +1417,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                     current = applied.project
                                     translated += applied.applied
                                     skipped += applied.skipped
+                                    sheetSkipped += applied.skipped
                                     if (!applied.instructions.isNullOrBlank()) {
                                         guidance = applied.instructions
                                     }
@@ -1442,7 +1460,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             it.copy(progress = 0.9f * (index + 1) / uris.size.coerceAtLeast(1))
                         }
                     }
-                    ImportOutcome(current, added, skipped, translated, opened, guidance)
+                    ImportOutcome(current, added, skipped, translated, opened, guidance, sheetSkipped)
                 }
             }
             result.onSuccess { outcome ->
@@ -1506,6 +1524,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (nothing) ActivityState.FAILED else ActivityState.DONE,
                     when {
                         !nothing -> ""
+                        // A sheet that placed no row is not a skipped file; the
+                        // row count is what the user could act on (1.270).
+                        outcome.sheetSkipped > 0 ->
+                            "${pluralize(outcome.sheetSkipped, "row")} skipped: " +
+                                "no text box in this project matched."
                         outcome.skipped > 0 ->
                             "${pluralize(outcome.skipped, "file")} skipped: not a project, " +
                                 "readable page or translation sheet."
@@ -1535,6 +1558,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val opened: Project?,
         /** Guidance a returned sheet carried; see [adoptCsvInstructions]. */
         val guidance: String? = null,
+        /** Part of [skipped] that is sheet rows, not files (1.270). */
+        val sheetSkipped: Int = 0,
     )
 
     /**
