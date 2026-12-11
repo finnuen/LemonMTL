@@ -1262,9 +1262,13 @@ They belong to Lemon MTL alone. No other project carries them.
   project on its first press: add it to that chain.
 - **Close Lemon MTL is pinned.** The button is a footer outside the scrolling
   column in `StartScreen`, with `navigationBarsPadding()`, so a long project
-  list never scrolls the way out below the navigation bar. The scroll column
-  keeps a matching bottom padding (168 dp) so its last row can still clear the
-  footer.
+  list never scrolls the way out below the navigation bar. The scroll column's
+  bottom padding is the footer's measured height (`onSizeChanged`), not a
+  constant, because the footer carries the project list's **process panel**:
+  *Process*, then the activity rows, then a divider, then the button (1.258).
+  The panel grows upward from the fixed button, shows three rows at most and
+  scrolls the rows past that, so a run starting never pushes the project rows
+  down and *Close Lemon MTL* never moves. The canvas keeps its overlay strip.
 - **Renaming from the list renames the folder.** *Rename* in the project row's
   three-dot menu opens a name dialog whose field is focused when the dialog
   appears (a
@@ -2918,7 +2922,10 @@ They belong to Lemon MTL alone. No other project carries them.
   single letters. Column order starts at the right for `Align.START`, and
   `Align.END` starts a whole block's width in from the left edge.
 - **Progress strip.** It is an overlay at the top of the canvas, not a row:
-  showing it must not resize the canvas or shift the page. Every job that adds an
+  showing it must not resize the canvas or shift the page. The project list
+  shows the same entries differently: `ProcessingPanel` puts them in the pinned
+  footer above *Close Lemon MTL* (1.258), capped at three rows, never above the
+  project rows. Every job that adds an
   entry settles it in its `finally` (`vm.settleActivity`), so a cancelled job
   cannot leave a Running line behind; a *Done*/Stopped/Failed line removes
   itself 6 s later, and its X dismisses it at once. A run entry offers Pause

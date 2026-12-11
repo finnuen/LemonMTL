@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
@@ -57,143 +60,200 @@ fun ProcessingStrip(
     val colors = LocalLemon.current
     Column(modifier.fillMaxWidth().background(colors.toolbar)) {
         entries.forEach { entry ->
-            val display = displayedProgress(entry)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(38.dp)
-                    .padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when (entry.state) {
-                                ActivityState.RUNNING -> colors.primary
-                                ActivityState.QUEUED -> colors.mutedForeground
-                                ActivityState.PAUSED -> colors.primary.copy(alpha = 0.55f)
-                                ActivityState.DONE -> colors.primary.copy(alpha = 0.45f)
-                                ActivityState.FAILED -> colors.destructive
-                                ActivityState.STOPPED -> colors.mutedForeground
-                            },
-                        ),
-                )
-                Spacer(Modifier.width(8.dp))
+            ProcessingRow(entry, onStop, onPause, onResume, onDismiss)
+        }
+    }
+}
+
+/**
+ * The project list's process panel: a heading, then the entries, three rows at
+ * most with those rows scrolling past that (1.258). It sits in the footer above
+ * the separator, so a run starting grows the panel upward instead of pushing
+ * every project row down, and *Close Lemon MTL* below it never moves. The rows
+ * are the only part that scrolls. The canvas keeps [ProcessingStrip].
+ */
+@Composable
+fun ProcessingPanel(
+    entries: List<ActivityEntry>,
+    onStop: (String) -> Unit,
+    onPause: (String) -> Unit,
+    onResume: (String) -> Unit,
+    onDismiss: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (entries.isEmpty()) return
+    val colors = LocalLemon.current
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            "Process",
+            style = LemonType.label,
+            color = colors.foreground,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        Spacer(Modifier.height(2.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                // Three rows, and a fourth brings a scroll rather than a
+                // taller panel, so nothing below the panel moves.
+                .heightIn(max = (PANEL_ROWS * 40).dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            entries.forEach { entry ->
+                ProcessingRow(entry, onStop, onPause, onResume, onDismiss)
+            }
+        }
+    }
+}
+
+/** How many entries the project list shows before its rows scroll. */
+private const val PANEL_ROWS = 3
+
+/** One entry, shared by the canvas strip and the project list's panel. */
+@Composable
+private fun ProcessingRow(
+    entry: ActivityEntry,
+    onStop: (String) -> Unit,
+    onPause: (String) -> Unit,
+    onResume: (String) -> Unit,
+    onDismiss: (String) -> Unit,
+) {
+    val colors = LocalLemon.current
+    val display = displayedProgress(entry)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(38.dp)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(
+                    when (entry.state) {
+                        ActivityState.RUNNING -> colors.primary
+                        ActivityState.QUEUED -> colors.mutedForeground
+                        ActivityState.PAUSED -> colors.primary.copy(alpha = 0.55f)
+                        ActivityState.DONE -> colors.primary.copy(alpha = 0.45f)
+                        ActivityState.FAILED -> colors.destructive
+                        ActivityState.STOPPED -> colors.mutedForeground
+                    },
+                ),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            entry.title,
+            style = LemonType.label,
+            color = if (entry.state == ActivityState.FAILED) colors.destructive else colors.foreground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        when (entry.state) {
+            ActivityState.RUNNING -> {
                 Text(
-                    entry.title,
-                    style = LemonType.label,
-                    color = if (entry.state == ActivityState.FAILED) colors.destructive else colors.foreground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    "${(display * 100).toInt()}%",
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
                 )
-                Spacer(Modifier.width(8.dp))
-                when (entry.state) {
-                    ActivityState.RUNNING -> {
-                        Text(
-                            "${(display * 100).toInt()}%",
-                            style = LemonType.tiny,
-                            color = colors.mutedForeground,
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        // The page in flight finishes before the pause lands.
-                        if (entry.pausable) {
-                            GhostIconButton(
-                                Icons.Filled.Pause,
-                                "Pause",
-                                size = 28,
-                                tint = colors.mutedForeground,
-                                onClick = { onPause(entry.id) },
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        if (entry.stoppable) {
-                            GhostIconButton(
-                                Icons.Filled.Stop,
-                                "Stop",
-                                size = 28,
-                                tint = colors.mutedForeground,
-                                onClick = { onStop(entry.id) },
-                            )
-                        }
-                    }
-
-                    ActivityState.QUEUED -> {
-                        Text(
-                            "Queued",
-                            style = LemonType.tiny,
-                            color = colors.mutedForeground,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        if (entry.stoppable) {
-                            GhostIconButton(
-                                Icons.Filled.Stop,
-                                "Stop",
-                                size = 28,
-                                tint = colors.mutedForeground,
-                                onClick = { onStop(entry.id) },
-                            )
-                        }
-                    }
-
-                    ActivityState.PAUSED -> {
-                        Text(
-                            "Paused",
-                            style = LemonType.tiny,
-                            color = colors.mutedForeground,
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        GhostIconButton(
-                            Icons.Filled.PlayArrow,
-                            "Resume",
-                            size = 28,
-                            tint = colors.primary,
-                            onClick = { onResume(entry.id) },
-                        )
-                        // A gap, so Stop is not a mis-tap on Resume.
-                        Spacer(Modifier.width(6.dp))
-                        GhostIconButton(
-                            Icons.Filled.Stop,
-                            "Stop",
-                            size = 28,
-                            tint = colors.mutedForeground,
-                            onClick = { onStop(entry.id) },
-                        )
-                    }
-
-                    else -> {
-                        Text(
-                            when (entry.state) {
-                                ActivityState.DONE -> "Done"
-                                ActivityState.FAILED -> "Failed"
-                                ActivityState.STOPPED -> "Stopped"
-                                else -> ""
-                            },
-                            style = LemonType.tiny,
-                            color = colors.mutedForeground,
-                        )
-                        GhostIconButton(
-                            Icons.Filled.Close,
-                            "Dismiss",
-                            size = 28,
-                            onClick = { onDismiss(entry.id) },
-                        )
-                    }
+                Spacer(Modifier.width(4.dp))
+                // The page in flight finishes before the pause lands.
+                if (entry.pausable) {
+                    GhostIconButton(
+                        Icons.Filled.Pause,
+                        "Pause",
+                        size = 28,
+                        tint = colors.mutedForeground,
+                        onClick = { onPause(entry.id) },
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                if (entry.stoppable) {
+                    GhostIconButton(
+                        Icons.Filled.Stop,
+                        "Stop",
+                        size = 28,
+                        tint = colors.mutedForeground,
+                        onClick = { onStop(entry.id) },
+                    )
                 }
             }
-            if (entry.state == ActivityState.RUNNING || entry.state == ActivityState.PAUSED) {
-                LinearProgressIndicator(
-                    progress = { display },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp),
-                    color = if (entry.state == ActivityState.RUNNING) colors.primary else colors.mutedForeground,
-                    trackColor = colors.muted,
+
+            ActivityState.QUEUED -> {
+                Text(
+                    "Queued",
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                )
+                Spacer(Modifier.width(6.dp))
+                if (entry.stoppable) {
+                    GhostIconButton(
+                        Icons.Filled.Stop,
+                        "Stop",
+                        size = 28,
+                        tint = colors.mutedForeground,
+                        onClick = { onStop(entry.id) },
+                    )
+                }
+            }
+
+            ActivityState.PAUSED -> {
+                Text(
+                    "Paused",
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                )
+                Spacer(Modifier.width(6.dp))
+                GhostIconButton(
+                    Icons.Filled.PlayArrow,
+                    "Resume",
+                    size = 28,
+                    tint = colors.primary,
+                    onClick = { onResume(entry.id) },
+                )
+                // A gap, so Stop is not a mis-tap on Resume.
+                Spacer(Modifier.width(6.dp))
+                GhostIconButton(
+                    Icons.Filled.Stop,
+                    "Stop",
+                    size = 28,
+                    tint = colors.mutedForeground,
+                    onClick = { onStop(entry.id) },
+                )
+            }
+
+            else -> {
+                Text(
+                    when (entry.state) {
+                        ActivityState.DONE -> "Done"
+                        ActivityState.FAILED -> "Failed"
+                        ActivityState.STOPPED -> "Stopped"
+                        else -> ""
+                    },
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                )
+                GhostIconButton(
+                    Icons.Filled.Close,
+                    "Dismiss",
+                    size = 28,
+                    onClick = { onDismiss(entry.id) },
                 )
             }
         }
+    }
+    if (entry.state == ActivityState.RUNNING || entry.state == ActivityState.PAUSED) {
+        LinearProgressIndicator(
+            progress = { display },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp),
+            color = if (entry.state == ActivityState.RUNNING) colors.primary else colors.mutedForeground,
+            trackColor = colors.muted,
+        )
     }
 }
 

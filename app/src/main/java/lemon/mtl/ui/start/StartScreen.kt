@@ -52,6 +52,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +85,8 @@ import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
 import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.editor.InferenceSheet
-import lemon.mtl.ui.editor.ProcessingStrip
+import lemon.mtl.ui.components.Divider
+import lemon.mtl.ui.editor.ProcessingPanel
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -138,6 +141,10 @@ fun StartScreen(
     var selectingProjects by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
+    // The pinned footer measures itself, so the list can always scroll clear of
+    // it wherever the process panel has grown to (1.258).
+    val density = LocalDensity.current
+    var footerHeight by remember { mutableStateOf(0.dp) }
 
     // The recycle bin's button is always on screen, dimmed while the bin is
     // empty, so the folder is read once when the list opens. Archived is read
@@ -182,8 +189,10 @@ fun StartScreen(
                 .verticalScroll(pageScroll, enabled = !drag.active)
                 .padding(horizontal = 20.dp)
                 // Room for the pinned footer, so the last row can still scroll
-                // clear of it.
-                .padding(top = 24.dp, bottom = 168.dp),
+                // clear of it. Measured rather than guessed: the process panel
+                // in the footer grows with its entries, and a fixed figure left
+                // the last row stuck underneath it (1.258).
+                .padding(top = 24.dp, bottom = footerHeight + 16.dp),
         ) {
             // The banner is the "these are missing" notice; while a transfer is
             // running the strip below is the progress UI, and two bars for the
@@ -206,18 +215,6 @@ fun StartScreen(
                     onDismiss = onDismissModelBanner,
                 )
                 Spacer(Modifier.height(16.dp))
-            }
-            // Runs keep going on the list; the strip is how they are paused or
-            // stopped without opening the project.
-            if (state.activity.isNotEmpty()) {
-                ProcessingStrip(
-                    entries = state.activity,
-                    onStop = vm::requestStop,
-                    onPause = vm::pauseRun,
-                    onResume = vm::resumeRun,
-                    onDismiss = vm::dismissActivity,
-                )
-                Spacer(Modifier.height(8.dp))
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -614,23 +611,47 @@ fun StartScreen(
         }
 
         // The way out, and the only one that ends the process. Closing a run
-        // pauses it, not stops it, so leaving needs no warning.
+        // pauses it, not stops it, so leaving needs no warning. The process
+        // panel lives here, under the list: above it the strip pushed every
+        // project row down and stacked, which is a mis-tap waiting to happen
+        // (1.258). Only the rows scroll; this button never moves.
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(colors.canvas)
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .onSizeChanged { footerHeight = with(density) { it.height.toDp() } },
         ) {
-            OutlineButton(
-                "Close Lemon MTL",
-                modifier = Modifier.fillMaxWidth(),
-                // The card border disappears against the canvas; the field
-                // colour is the one that reads as an outline here (1.245).
-                borderColor = colors.input,
-                onClick = { confirmingClose = true },
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.toolbar)
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+            ) {
+                if (state.activity.isNotEmpty()) {
+                    ProcessingPanel(
+                        entries = state.activity,
+                        onStop = vm::requestStop,
+                        onPause = vm::pauseRun,
+                        onResume = vm::resumeRun,
+                        onDismiss = vm::dismissActivity,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Divider()
+                    Spacer(Modifier.height(8.dp))
+                }
+                OutlineButton(
+                    "Close Lemon MTL",
+                    modifier = Modifier.fillMaxWidth(),
+                    // The card border disappears against the panel; the field
+                    // colour is the one that reads as an outline here (1.245).
+                    borderColor = colors.input,
+                    onClick = { confirmingClose = true },
+                )
+            }
             Spacer(Modifier.height(6.dp))
             Text(
                 "Closing pauses a run, not stops it: open the project and press Resume.",
