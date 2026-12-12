@@ -797,7 +797,9 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                // Four points a tap, the font-size step (1.249).
+                                // One point a tap and per repeat, the font-size
+                                // step (1.307); four made a tap jump and the
+                                // hold crawl.
                                 StepButton(
                                     "<",
                                     Modifier.width(30.dp).height(34.dp),
@@ -808,7 +810,7 @@ fun SettingsScreen(
                                     },
                                 ) {
                                     vm.updateSettings {
-                                        it.copy(minFontSize = (it.minFontSize - 4f).coerceIn(0f, 96f))
+                                        it.copy(minFontSize = (it.minFontSize - 1f).coerceIn(0f, 96f))
                                     }
                                 }
                                 Box(Modifier.width(84.dp)) {
@@ -830,7 +832,7 @@ fun SettingsScreen(
                                     },
                                 ) {
                                     vm.updateSettings {
-                                        it.copy(minFontSize = (it.minFontSize + 4f).coerceIn(0f, 96f))
+                                        it.copy(minFontSize = (it.minFontSize + 1f).coerceIn(0f, 96f))
                                     }
                                 }
                             }

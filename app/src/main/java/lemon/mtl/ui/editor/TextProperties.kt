@@ -100,7 +100,7 @@ fun TextProperties(
             StepButton(
                 "<",
                 Modifier.width(30.dp).height(34.dp),
-                onRepeat = { vm.stepFontSize(-1, 1) },
+                onRepeat = { vm.stepFontSize(-1) },
             ) { vm.stepFontSize(-1) }
             NumberField(
                 value = typography.sizeOverride,
@@ -124,7 +124,7 @@ fun TextProperties(
             StepButton(
                 ">",
                 Modifier.width(30.dp).height(34.dp),
-                onRepeat = { vm.stepFontSize(1, 1) },
+                onRepeat = { vm.stepFontSize(1) },
             ) { vm.stepFontSize(1) }
         }
     }

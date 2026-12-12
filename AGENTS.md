@@ -1996,16 +1996,18 @@ They belong to Lemon MTL alone. No other project carries them.
 - **Selection size bar.** When Select has a text box selected, `EditorScreen`
   shows `TextSizeBar` in place of `EditorToolbar`: two `[<] [number] [>]`
   groups - **outline width** (1 point a tap, 0-32, one decimal) then the box's
-  **font size** (4 points a tap) - and the zoom control on the right.
+  **font size** (1 point a tap, 1.307) - and the zoom control on the right.
   The four step buttons take the slack with `weight(1f)` and 34 dp height so
   they fill the row and match the number boxes; do not drop them back to the
   22 dp `StepButton` default. **A press steps at once and a hold repeats**
   (1.305): `StepButton` runs its action on the press and then every 100 ms while
-  the finger stays, with no hold delay. The first step is the button's own
-  (border one point, font size four), and the repeats use `onRepeat` - one point
-  either way, so a long hold does not overshoot. The border repeat is
+  the finger stays, with no hold delay. The first step is the button's own and
+  the repeats use `onRepeat`, both one point (1.307: the font size tapped four
+  before, which made a tap jump and the hold that followed crawl), so a long
+  hold does not overshoot. The border repeat is
   `vm.stepStrokeWidth`, which moves each box from its own width; the font repeat
-  is `vm.stepFontSize(direction, 1)`. The same repeat is on the Properties
+  is `vm.stepFontSize(direction)`, whose step is one point by default
+  (`FontSteps.STEP`). The same repeat is on the Properties
   sheet's two pairs and Settings -> Fonts' border width and minimum font size.
   **The loop ends with the finger** (1.306): the repeats are a `launch` inside
   `onPress`'s `coroutineScope`, cancelled in a `finally` after
@@ -2081,12 +2083,12 @@ They belong to Lemon MTL alone. No other project carries them.
   step buttons and the Properties dropdown commit immediately.
   The Properties sheet's Border width field has the same `<` `>`
   pair (30 dp, 1 point a tap), sharing `ui/components/StepButton.kt`; its Font
-  size row wraps the number in the same pair at 4 points a tap
+  size row wraps the number in the same pair at 1 point a tap (1.307)
   (`vm.stepFontSize`, so each box steps from its own drawn size). The preset
   dropdown takes the left half of the row and the stepper group the right, so
   the number is exactly Border width's width and the two `<`/`>` pairs line up
   (1.198). Settings → Fonts' Border width and Minimum font size rows carry the
-  same pairs, 1 point and 4 points a tap (1.249), and both number fields are
+  same pairs, both 1 point a tap (1.249, minimum size since 1.307), and both number fields are
   84 dp wide so the two pairs line up (1.250).
   The separator and the zoom must sit at the same x as in `EditorToolbar`:
   both bars are `[the rest, weight(1f)] [10 dp] [divider] [4 dp] [ZoomControl]`,
