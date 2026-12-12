@@ -2045,7 +2045,9 @@ They belong to Lemon MTL alone. No other project carries them.
   **The steps are per box:** with several selected, each steps from its own
   actual size, not from the primary's next value; a typed value or a preset is
   still absolute. `domain/FontSteps` snaps the current size to the nearest point
-  and adds or subtracts exactly 4; there is no fractional `+4 + n` correction.
+  and adds or subtracts [FontSteps.STEP], one point since 1.307 (four before,
+  which made a tap and the hold that followed disagree); there is no fractional
+  `+4 + n` correction.
   **Changing the size scales the frame in the text's inner space.**
   `vm.setFontSize` and `stepFontSize` call `PageRenderer.scaledFrame`: it takes
   the frame the renderer lays text out in (`innerFrame`, the outline plus 2 %
