@@ -332,7 +332,10 @@ object TextLayoutEngine {
         var best = fit(hyphenate = false)
         if (!vertical) {
             val hyphenated = fit(hyphenate = true)
-            if (!hyphenated.overflow && hyphenated.fontSize > best.fontSize + 0.05f) {
+            // The hyphenated layout wins when it fits at all: at a bigger size
+            // (a translated word filling its box) or at the same size where the
+            // plain one overflowed (a fixed size dragged smaller) (1.298, 1.299).
+            if (!hyphenated.overflow || hyphenated.totalHeight < best.totalHeight) {
                 best = hyphenated
             }
         }
