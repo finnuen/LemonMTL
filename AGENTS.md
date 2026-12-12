@@ -1215,8 +1215,8 @@ They belong to Lemon MTL alone. No other project carries them.
   and whose dialog drops the *pause it instead* sentence since a read-only
   project offers no Pause), which set `UiState.stopPrompt`;
   `LemonApp` shows the dialog and `confirmStop` calls `stopRun`. Pause never
-  asks. A page job, an export and the model download stop at once - none has a
-  place to lose - and an import or a font download carries `stoppable = false`,
+  asks. A page job, an export and the model download stop at once — none has a
+  place to lose — and an import or a font download carries `stoppable = false`,
   so its row shows no Stop rather than one that does nothing.
   **A stop cuts what it can.** `LayoutDetector.detect` takes `isCancelled`: it
   skips the passes that have not begun and throws `CancellationException`
@@ -2174,7 +2174,9 @@ They belong to Lemon MTL alone. No other project carries them.
   whenever the list changes) back into preferences, so the list itself survives
   an uninstall. Downloaded library faces sit in the same folder but are not in
   that list — a file's presence is what makes an `hf:` id usable. Removing an
-  entry deletes the file; layers using it fall back to the default face.
+  entry asks first and then deletes the file (1.282): the dialog names the face,
+  says its text boxes fall back to the default face, and that the file cannot be
+  brought back from the app. It is the one delete with no Trash behind it.
 - **A text field starts at the end.** `LemonTextField` holds a
   `TextFieldValue` whose selection starts after the last character, so a rename
   dialog, the inline editor or a settings field that takes focus does not put

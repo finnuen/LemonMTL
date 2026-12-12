@@ -61,6 +61,8 @@ fun FontsTab(
 ) {
     val colors = LocalLemon.current
     val favourites = settings.favoriteFonts
+    // The font whose file a tap on the trash would delete (1.282).
+    var confirmRemove by remember { mutableStateOf<lemon.mtl.model.LocalFont?>(null) }
     // Favourites first, then A-Z: the list is short enough to show whole.
     val custom = remember(settings.localFonts, favourites) {
         settings.localFonts.sortedWith(
@@ -149,11 +151,38 @@ fun FontsTab(
                         "Remove font",
                         size = 28,
                         tint = colors.mutedForeground,
-                        onClick = { onRemoveLocal(font.id) },
+                        // Deleting the file is the one thing here that cannot be
+                        // undone, so it asks first, like every other delete (1.282).
+                        onClick = { confirmRemove = font },
                     )
                 }
             }
         }
+    }
+
+    confirmRemove?.let { font ->
+        AlertDialog(
+            onDismissRequest = { confirmRemove = null },
+            title = { Text("Remove font?", style = LemonType.heading) },
+            text = {
+                Text(
+                    "\u201c${font.label}\u201d is deleted from Lemon MTL/Fonts. Text boxes " +
+                        "that use it fall back to the default face, and the file cannot be " +
+                        "brought back from the app.",
+                    style = LemonType.body,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRemoveLocal(font.id)
+                    confirmRemove = null
+                }) { Text("Remove", color = colors.destructive) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemove = null }) { Text("Cancel") }
+            },
+            containerColor = colors.popover,
+        )
     }
 }
 
