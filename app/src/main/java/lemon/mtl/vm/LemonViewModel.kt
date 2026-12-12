@@ -2307,6 +2307,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Favourites or unfavourites several faces in one write (1.283). */
+    fun setFavoriteFonts(ids: Set<String>, favorite: Boolean) {
+        if (ids.isEmpty()) return
+        val favorites = _settings.value.favoriteFonts
+        val next = if (favorite) favorites + ids else favorites - ids
+        if (next == favorites) return
+        updateSettings { it.copy(favoriteFonts = next) }
+    }
+
     /** Copies font files the user picked into filesDir and lists them. */
     fun importLocalFonts(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -2443,21 +2452,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun removeLocalFont(id: String) {
-        val font = _settings.value.localFonts.firstOrNull { it.id == id } ?: return
-        updateSettings { it.copy(localFonts = it.localFonts - font) }
+    fun removeLocalFont(id: String) = removeLocalFonts(setOf(id))
+
+    /** Deletes several imported faces, in one settings write (1.283). */
+    fun removeLocalFonts(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val fonts = _settings.value.localFonts.filter { it.id in ids }
+        if (fonts.isEmpty()) return
+        updateSettings { it.copy(localFonts = it.localFonts - fonts.toSet()) }
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
+            // The path can come from `Fonts/fonts.txt`, which lives on shared
+            // storage, so only a file inside a font folder is ours to delete.
+            val roots = listOf(
+                projects.fontsDir().canonicalFile,
+                java.io.File(getApplication<Application>().filesDir, "fonts").canonicalFile,
+            )
+            for (font in fonts) runCatching {
                 val stored = java.io.File(font.file)
                 val file = if (stored.isAbsolute) stored
                 else java.io.File(getApplication<Application>().filesDir, "fonts/${font.file}")
-                // The path can come from `Fonts/fonts.txt`, which lives on
-                // shared storage, so only a file inside a font folder is ours
-                // to delete.
-                val roots = listOf(
-                    projects.fontsDir().canonicalFile,
-                    java.io.File(getApplication<Application>().filesDir, "fonts").canonicalFile,
-                )
                 val candidate = file.canonicalFile
                 if (roots.any { candidate.path.startsWith(it.path + java.io.File.separator) }) {
                     candidate.delete()

@@ -1,6 +1,7 @@
 package lemon.mtl.ui.settings
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -30,12 +33,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.FontCatalog
+import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.StepButton
+import lemon.mtl.ui.components.dragSelectItem
+import lemon.mtl.ui.components.dragSelectSurface
+import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.components.rememberFontFamily
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
@@ -56,19 +64,37 @@ fun FontsTab(
     settings: SettingsState,
     onAddLocal: () -> Unit,
     onRemoveLocal: (String) -> Unit,
+    onRemoveLocalMany: (Set<String>) -> Unit,
     onToggleFavorite: (String) -> Unit,
+    onSetFavorite: (Set<String>, Boolean) -> Unit,
     onArrowStep: (Int) -> Unit,
+    scrollBy: suspend (Float) -> Unit,
 ) {
     val colors = LocalLemon.current
     val favourites = settings.favoriteFonts
     // The font whose file a tap on the trash would delete (1.282).
     var confirmRemove by remember { mutableStateOf<lemon.mtl.model.LocalFont?>(null) }
+    // Ticked rows: the star and the trash act on them when there are any, the
+    // way the project list and the layers do (1.283).
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmRemoveMany by remember { mutableStateOf(false) }
     // Favourites first, then A-Z: the list is short enough to show whole.
     val custom = remember(settings.localFonts, favourites) {
         settings.localFonts.sortedWith(
             compareBy({ if (it.id in favourites) 0 else 1 }, { it.label.lowercase() }),
         )
     }
+    val drag = rememberDragSelect(
+        itemCount = custom.size,
+        selectedIds = selected,
+        idAt = { custom.getOrNull(it)?.id },
+        onSelection = { selected = it },
+        scrollBy = scrollBy,
+    )
+    // A tick that the list no longer holds (a font deleted elsewhere) must not
+    // keep a control pointing at it.
+    val ticked = remember(selected, custom) { selected.filterTo(HashSet()) { id -> custom.any { it.id == id } } }
+    val allTickedFavorite = ticked.isNotEmpty() && custom.filter { it.id in ticked }.all { it.id in favourites }
 
     Card {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -121,40 +147,89 @@ fun FontsTab(
                 color = colors.mutedForeground,
             )
         } else {
-            custom.forEach { font ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        font.label,
-                        style = LemonType.body,
-                        fontFamily = rememberFontFamily(font.id),
-                        color = colors.foreground,
-                        modifier = Modifier.weight(1f),
-                    )
-                    GhostIconButton(
-                        icon = if (font.id in favourites) Icons.Filled.Star else Icons.Filled.StarBorder,
-                        contentDescription = if (font.id in favourites) {
-                            "Unfavourite ${font.label}"
-                        } else {
-                            "Favourite ${font.label}"
-                        },
-                        size = 28,
-                        tint = if (font.id in favourites) colors.primary else colors.mutedForeground,
-                        onClick = { onToggleFavorite(font.id) },
-                    )
-                    GhostIconButton(
-                        Icons.Filled.Delete,
-                        "Remove font",
-                        size = 28,
-                        tint = colors.mutedForeground,
-                        // Deleting the file is the one thing here that cannot be
-                        // undone, so it asks first, like every other delete (1.282).
-                        onClick = { confirmRemove = font },
-                    )
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .dragSelectSurface(drag),
+            ) {
+                custom.forEachIndexed { index, font ->
+                    val isTicked = font.id in ticked
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .dragSelectItem(drag, index)
+                            .background(
+                                if (isTicked) colors.foreground.copy(alpha = 0.07f)
+                                else androidx.compose.ui.graphics.Color.Transparent,
+                            )
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GhostIconButton(
+                            if (isTicked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                            if (isTicked) "Deselect ${font.label}" else "Select ${font.label}",
+                            size = 30,
+                            tint = if (isTicked) colors.primary else colors.mutedForeground,
+                        ) {
+                            // A drag that just ended must not also tick the row
+                            // it lifted from.
+                            if (!drag.clickMuted) {
+                                selected = if (isTicked) selected - font.id else selected + font.id
+                            }
+                        }
+                        // The 1-based row number, the one the list shows: the
+                        // star and the trash act on the ticks, so the row needs
+                        // a name to point at.
+                        Text(
+                            "${index + 1}",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.width(20.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            font.label,
+                            style = LemonType.body,
+                            fontFamily = rememberFontFamily(font.id),
+                            color = colors.foreground,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        GhostIconButton(
+                            icon = if (font.id in favourites) Icons.Filled.Star else Icons.Filled.StarBorder,
+                            contentDescription = when {
+                                ticked.isNotEmpty() && allTickedFavorite -> "Unfavourite ${pluralize(ticked.size, "font")}"
+                                ticked.isNotEmpty() -> "Favourite ${pluralize(ticked.size, "font")}"
+                                font.id in favourites -> "Unfavourite ${font.label}"
+                                else -> "Favourite ${font.label}"
+                            },
+                            size = 28,
+                            tint = if (font.id in favourites) colors.primary else colors.mutedForeground,
+                            onClick = {
+                                if (ticked.isEmpty()) {
+                                    onToggleFavorite(font.id)
+                                } else {
+                                    // One action can only finish the job: the
+                                    // inverse of the ticks' own state.
+                                    onSetFavorite(ticked, !allTickedFavorite)
+                                }
+                            },
+                        )
+                        GhostIconButton(
+                            Icons.Filled.Delete,
+                            if (ticked.isEmpty()) "Remove font" else "Remove ${pluralize(ticked.size, "font")}",
+                            size = 28,
+                            tint = colors.mutedForeground,
+                            // Deleting the file is the one thing here that cannot
+                            // be undone, so it asks first, like every other
+                            // delete (1.282); with ticks it asks for all of them.
+                            onClick = {
+                                if (ticked.isEmpty()) confirmRemove = font else confirmRemoveMany = true
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -182,6 +257,23 @@ fun FontsTab(
                 TextButton(onClick = { confirmRemove = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,
+        )
+    }
+
+    if (confirmRemoveMany) {
+        val fonts = custom.filter { it.id in ticked }
+        DeleteSelectedDialog(
+            title = "Remove ${pluralize(fonts.size, "font")}?",
+            note = "Their files are deleted from Lemon MTL/Fonts and cannot be brought back " +
+                "from the app. Text boxes using them fall back to the default face.",
+            items = fonts.map { it.label },
+            confirmLabel = "Remove",
+            onConfirm = {
+                onRemoveLocalMany(fonts.mapTo(HashSet()) { it.id })
+                selected = emptySet()
+                confirmRemoveMany = false
+            },
+            onDismiss = { confirmRemoveMany = false },
         )
     }
 }

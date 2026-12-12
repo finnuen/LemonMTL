@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -229,12 +230,15 @@ fun SettingsScreen(
             }
         }
 
+        // The tab content's own scroll: a slide-select over the custom fonts
+        // scrolls this page when the finger holds near an edge (1.283).
+        val contentScroll = rememberScrollState()
         Column(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(contentScroll)
                 .padding(vertical = 12.dp),
         ) {
             when (tab) {
@@ -820,8 +824,11 @@ fun SettingsScreen(
                             fontPicker.launch(arrayOf("font/*", "application/octet-stream", "*/*"))
                         },
                         onRemoveLocal = vm::removeLocalFont,
+                        onRemoveLocalMany = vm::removeLocalFonts,
                         onToggleFavorite = vm::toggleFavoriteFont,
+                        onSetFavorite = vm::setFavoriteFonts,
                         onArrowStep = { step -> vm.updateSettings { it.copy(arrowStep = step) } },
+                        scrollBy = { contentScroll.scrollBy(it) },
                     )
                 }
 

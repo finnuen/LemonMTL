@@ -2421,8 +2421,15 @@ They belong to Lemon MTL alone. No other project carries them.
     leaves a list worth cleaning in one go. Its names use
     `TextOverflow.MiddleEllipsis`, like the project list, because the end of a
     profile name is what tells two of them apart.
+  - fonts - the trash on a custom-font row in Settings → Fonts: with nothing
+    ticked it asks about that face, with a tick or more it removes them all after
+    `DeleteSelectedDialog` lists them, along with their files (1.283). The star
+    works the same two ways: one row toggles it, a tick or more sets them all to
+    the inverse of the ticks' own state. The rows carry the tick first, then the
+    row number, then the face drawn in itself, and `rememberDragSelect` runs over
+    them.
   The note always says whether Undo brings the deletion back, because one of
-  the four does not.
+  the five does not.
 - **Deleting a text box leaves that area alone.** The page mask is built once by
   detection and outlives the boxes it was built from, so a page-level inpaint
   used to repaint a box the user had just deleted (ten boxes, two deleted, ten
