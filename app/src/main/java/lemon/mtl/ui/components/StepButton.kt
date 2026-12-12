@@ -1,17 +1,27 @@
 package lemon.mtl.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
@@ -27,7 +37,9 @@ private const val STEP_REPEAT_MS = 100L
  * the finger stays down, so a long way can be covered without lifting it
  * (1.305). The first step is the button's own (`onClick`), and the repeats are
  * whichever smaller step the caller names - the font size taps four points and
- * repeats one, so a hold does not overshoot.
+ * repeats one, so a hold does not overshoot. The loop is a child of the press
+ * and is cancelled when the finger lifts (1.306): `onPress` alone is not
+ * cancelled on release, which kept stepping after the hold had ended.
  */
 @Composable
 fun StepButton(
@@ -37,25 +49,49 @@ fun StepButton(
     onClick: () -> Unit,
 ) {
     val colors = LocalLemon.current
-    Box(
-        modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(colors.foreground.copy(alpha = 0.08f))
-            // The action lands on the press, like the arrows that repeat, and
-            // a repeat runs until the finger lifts (which cancels this block).
-            .pointerInput(onClick, onRepeat) {
+    // The lambdas are recreated on every recomposition, and a hold causes them
+    // (the value changes); the gesture must read the newest ones instead of
+    // restarting under the finger.
+    val newestClick by rememberUpdatedState(onClick)
+    val newestRepeat by rememberUpdatedState(onRepeat)
+    val gesture = if (onRepeat == null) {
+        Modifier.clickable { newestClick() }
+    } else {
+        Modifier
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+                onClick(label) {
+                    newestClick()
+                    true
+                }
+            }
+            .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
-                        onClick()
-                        if (onRepeat != null) {
-                            while (true) {
-                                delay(STEP_REPEAT_MS)
-                                onRepeat()
+                        coroutineScope {
+                            newestClick()
+                            val repeat = launch {
+                                while (true) {
+                                    delay(STEP_REPEAT_MS)
+                                    newestRepeat?.invoke()
+                                }
+                            }
+                            try {
+                                tryAwaitRelease()
+                            } finally {
+                                repeat.cancel()
                             }
                         }
                     },
                 )
-            },
+            }
+    }
+    Box(
+        modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(colors.foreground.copy(alpha = 0.08f))
+            .then(gesture),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = LemonType.tiny, color = colors.foreground)

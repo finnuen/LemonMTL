@@ -2007,6 +2007,12 @@ They belong to Lemon MTL alone. No other project carries them.
   `vm.stepStrokeWidth`, which moves each box from its own width; the font repeat
   is `vm.stepFontSize(direction, 1)`. The same repeat is on the Properties
   sheet's two pairs and Settings -> Fonts' border width and minimum font size.
+  **The loop ends with the finger** (1.306): the repeats are a `launch` inside
+  `onPress`'s `coroutineScope`, cancelled in a `finally` after
+  `tryAwaitRelease()`. A bare `while (true)` in `onPress` keeps running after
+  the release, because `onPress` itself is not cancelled then, and a single tap
+  stepped the value until the next press. Do not move the loop out of that
+  scope.
   The bar reads the primary selected layer's
   typography; outline writes through `vm.updateTypography`, size through
   `vm.setFontSize`, and both cover the whole selection in one undo entry.
