@@ -23,6 +23,12 @@ import kotlinx.coroutines.launch
  */
 internal object BackgroundRuns {
 
+    /**
+     * What the read-only banner shows of a detached run: the share of its stages
+     * finished, and the page it is on (1.280).
+     */
+    internal data class RunProgress(val fraction: Float, val page: Int, val pages: Int)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     fun launch(
@@ -62,27 +68,38 @@ internal object BackgroundRuns {
     }
 
     /**
-     * How far the runs writing [projectId] have got: finished stages over the
-     * stages their plans ask for, or null when nothing names it. The sessions
-     * are the detached run's own, so a reopened app reads real progress without
-     * a second process or a file (1.277).
+     * How far the run writing [projectId] has got, and which of its pages it is
+     * on: the read-only banner shows both. The sessions are the detached run's
+     * own, so a reopened app reads real progress without a second process or a
+     * file (1.277). The page is the first one with a stage left, since a run
+     * works its plan in order (1.280).
      */
-    fun progressFor(projectId: String): Float? = synchronized(sessions) {
+    fun progressFor(projectId: String): RunProgress? = synchronized(sessions) {
+        val session = sessions.firstOrNull { live ->
+            !live.stopped && live.plans.any { it.projectId == projectId }
+        } ?: return null
         var done = 0
         var total = 0
-        for (session in sessions) {
-            if (session.stopped) continue
-            for (plan in session.plans) {
-                if (plan.projectId != projectId) continue
-                for (pageId in plan.pageIds) {
-                    total += session.stages.size
-                    done += session.stages.count { stage ->
-                        session.key(projectId, pageId, stage) in session.finished
-                    }
+        var pagesDone = 0
+        var pages = 0
+        for (plan in session.plans) {
+            if (plan.projectId != projectId) continue
+            for (pageId in plan.pageIds) {
+                pages++
+                total += session.stages.size
+                val here = session.stages.count { stage ->
+                    session.key(projectId, pageId, stage) in session.finished
                 }
+                done += here
+                if (here == session.stages.size) pagesDone++
             }
         }
-        if (total == 0) null else done.toFloat() / total
+        if (total == 0) null
+        else RunProgress(
+            fraction = done.toFloat() / total,
+            page = (pagesDone + 1).coerceAtMost(pages),
+            pages = pages,
+        )
     }
 
     /** What a Stop from the finishing screen cancels. */

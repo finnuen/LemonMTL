@@ -396,7 +396,7 @@ fun EditorScreen(
                 // The detached run owns its sessions, so the strip has no entry
                 // for it; its progress is read from those sessions and polled,
                 // since nothing publishes into this view model (1.277).
-                var runProgress by remember { mutableStateOf<Float?>(null) }
+                var runProgress by remember { mutableStateOf<BackgroundRuns.RunProgress?>(null) }
                 LaunchedEffect(state.project?.id, readOnly) {
                     if (!readOnly) {
                         runProgress = null
@@ -423,7 +423,15 @@ fun EditorScreen(
                         // page. One tiny line read as a footnote beside the
                         // button (1.276).
                         Column(Modifier.weight(1f)) {
-                            Text("Run in progress", style = LemonType.body, color = colors.foreground)
+                            Text(
+                                // Which page the run is on, once there is more
+                                // than one to name (1.280).
+                                runProgress?.takeIf { it.pages > 1 }
+                                    ?.let { "Run in progress (page ${it.page} of ${it.pages})" }
+                                    ?: "Run in progress",
+                                style = LemonType.body,
+                                color = colors.foreground,
+                            )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 "This project is read-only until it finishes.",
@@ -431,10 +439,10 @@ fun EditorScreen(
                                 color = colors.mutedForeground,
                             )
                         }
-                        runProgress?.let { fraction ->
+                        runProgress?.let { progress ->
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                "${(fraction.coerceIn(0f, 1f) * 100).toInt()}%",
+                                "${(progress.fraction.coerceIn(0f, 1f) * 100).toInt()}%",
                                 style = LemonType.tiny,
                                 color = colors.mutedForeground,
                             )
@@ -457,7 +465,7 @@ fun EditorScreen(
                     }
                     // The hairline rule a strip row draws, on the banner's own
                     // bottom edge: a run in flight has a progress bar.
-                    runProgress?.let { fraction ->
+                    runProgress?.let { progress ->
                         Box(
                             Modifier
                                 .fillMaxWidth()
@@ -466,7 +474,7 @@ fun EditorScreen(
                         ) {
                             Box(
                                 Modifier
-                                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                                    .fillMaxWidth(progress.fraction.coerceIn(0f, 1f))
                                     .height(2.dp)
                                     .background(colors.primary),
                             )
