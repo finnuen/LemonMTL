@@ -258,7 +258,7 @@ fun StartScreen(
                             color = colors.mutedForeground,
                         )
                     }
-                    TextButton(onClick = vm::stopBackgroundRun) {
+                    TextButton(onClick = vm::requestStopBackgroundRun) {
                         Text("Stop run", color = colors.destructive)
                     }
                 }
