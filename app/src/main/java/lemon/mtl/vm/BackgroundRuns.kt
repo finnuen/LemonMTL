@@ -61,6 +61,30 @@ internal object BackgroundRuns {
             .toSet()
     }
 
+    /**
+     * How far the runs writing [projectId] have got: finished stages over the
+     * stages their plans ask for, or null when nothing names it. The sessions
+     * are the detached run's own, so a reopened app reads real progress without
+     * a second process or a file (1.277).
+     */
+    fun progressFor(projectId: String): Float? = synchronized(sessions) {
+        var done = 0
+        var total = 0
+        for (session in sessions) {
+            if (session.stopped) continue
+            for (plan in session.plans) {
+                if (plan.projectId != projectId) continue
+                for (pageId in plan.pageIds) {
+                    total += session.stages.size
+                    done += session.stages.count { stage ->
+                        session.key(projectId, pageId, stage) in session.finished
+                    }
+                }
+            }
+        }
+        if (total == 0) null else done.toFloat() / total
+    }
+
     /** What a Stop from the finishing screen cancels. */
     private val sessions = ArrayList<RunSession>()
 

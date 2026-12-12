@@ -76,6 +76,7 @@ import lemon.mtl.ui.editor.canvas.CanvasViewport
 import lemon.mtl.ui.editor.canvas.maskOverlay
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.BackgroundRuns
 import lemon.mtl.vm.LemonViewModel
 import lemon.mtl.vm.RunStatus
 import lemon.mtl.vm.SettingsState
@@ -392,38 +393,84 @@ fun EditorScreen(
             )
 
             if (readOnly) {
-                Row(
+                // The detached run owns its sessions, so the strip has no entry
+                // for it; its progress is read from those sessions and polled,
+                // since nothing publishes into this view model (1.277).
+                var runProgress by remember { mutableStateOf<Float?>(null) }
+                LaunchedEffect(state.project?.id, readOnly) {
+                    if (!readOnly) {
+                        runProgress = null
+                        return@LaunchedEffect
+                    }
+                    val id = state.project?.id ?: return@LaunchedEffect
+                    while (true) {
+                        runProgress = BackgroundRuns.progressFor(id)
+                        delay(500)
+                    }
+                }
+                Column(
                     Modifier
                         .fillMaxWidth()
-                        .background(colors.primary.copy(alpha = 0.14f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .background(colors.primary.copy(alpha = 0.14f)),
                 ) {
-                    // Two lines: the notice, then what it means for the page. One
-                    // tiny line read as a footnote beside the button (1.276).
-                    Column(Modifier.weight(1f)) {
-                        Text("Run in progress", style = LemonType.body, color = colors.foreground)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "This project is read-only until it finishes.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    // A button, not a text link: it is the only way out of a
-                    // read-only project, and it sat smaller than the label it
-                    // undoes (1.276).
-                    Box(
+                    Row(
                         Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.destructive.copy(alpha = 0.85f))
-                            .clickable(onClick = vm::stopBackgroundRun)
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Stop run", style = LemonType.label, color = Color.White)
+                        // Two lines: the notice, then what it means for the
+                        // page. One tiny line read as a footnote beside the
+                        // button (1.276).
+                        Column(Modifier.weight(1f)) {
+                            Text("Run in progress", style = LemonType.body, color = colors.foreground)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "This project is read-only until it finishes.",
+                                style = LemonType.small,
+                                color = colors.mutedForeground,
+                            )
+                        }
+                        runProgress?.let { fraction ->
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                "${(fraction.coerceIn(0f, 1f) * 100).toInt()}%",
+                                style = LemonType.tiny,
+                                color = colors.mutedForeground,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        // A button, not a text link: it is the only way out of a
+                        // read-only project, and it sat smaller than the label it
+                        // undoes (1.276).
+                        Box(
+                            Modifier
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(colors.destructive.copy(alpha = 0.85f))
+                                .clickable(onClick = vm::stopBackgroundRun)
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Stop run", style = LemonType.label, color = Color.White)
+                        }
+                    }
+                    // The hairline rule a strip row draws, on the banner's own
+                    // bottom edge: a run in flight has a progress bar.
+                    runProgress?.let { fraction ->
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(colors.muted),
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                                    .height(2.dp)
+                                    .background(colors.primary),
+                            )
+                        }
                     }
                 }
             }
