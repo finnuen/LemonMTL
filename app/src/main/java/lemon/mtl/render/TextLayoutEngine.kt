@@ -335,9 +335,15 @@ object TextLayoutEngine {
             // The hyphenated layout wins when it fits at all: at a bigger size
             // (a translated word filling its box) or at the same size where the
             // plain one overflowed (a fixed size dragged smaller) (1.298, 1.299).
-            if (!hyphenated.overflow || hyphenated.totalHeight < best.totalHeight) {
-                best = hyphenated
-            }
+            // When neither fits the height, the one whose lines fit the width
+            // wins: a mark beats a word running out of the frame (1.300).
+            val widthFits = hyphenated.maxLineWidth <= availableWidth + 0.5f
+            val plainOverflowsWidth = best.maxLineWidth > availableWidth + 0.5f
+            val take = !hyphenated.overflow ||
+                hyphenated.totalHeight < best.totalHeight ||
+                (widthFits && plainOverflowsWidth &&
+                    hyphenated.fontSize >= best.fontSize - 0.05f)
+            if (take) best = hyphenated
         }
 
         // Words that do not fit even at the readable floor are kept whole and

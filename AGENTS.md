@@ -1704,7 +1704,9 @@ They belong to Lemon MTL alone. No other project carries them.
   of its own, is cut at the longest prefix that fits plus `-`, and the
   hyphenated layout is taken whenever it fits - at a bigger size than the plain
   one (a translated word filling its box) or at the same size where the plain
-  one overflowed (a fixed size dragged smaller, 1.299). That is what stops a
+  one overflowed (a fixed size dragged smaller, 1.299). When neither fits the
+  height, the one whose lines fit the width wins, because a mark beats a word
+  running out of the frame (1.300). That is what stops a
   translated word shrinking to fit a box a hyphen
   could fill, and it is why the box no longer grows to reach the minimum where a
   break already reaches it. The limits live in
