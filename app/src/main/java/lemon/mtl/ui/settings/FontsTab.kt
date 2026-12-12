@@ -166,14 +166,15 @@ fun FontsTab(
                         Modifier
                             .fillMaxWidth()
                             .dragSelectItem(drag, index)
-                            // A rounded wash, not a full-width square: the row
-                            // sits inside the card's corners (1.286).
+                            // The wash is a rounded row with air above and
+                            // below it, so two ticked rows do not run together
+                            // into one block (1.286, 1.287).
+                            .padding(vertical = 2.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 if (isTicked) colors.foreground.copy(alpha = 0.07f)
                                 else androidx.compose.ui.graphics.Color.Transparent,
-                            )
-                            .padding(vertical = 2.dp),
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         GhostIconButton(
