@@ -1749,6 +1749,19 @@ They belong to Lemon MTL alone. No other project carries them.
   release: the drag preview draws the snapped box at an exact size, which can
   overflow where the auto-fit does not, and the release keeps that layout with
   the size it was cut for (1.253).
+  **A pinned wrap that no longer fits is wrapped again** (1.310). The lines a
+  step, a crop or a resize stored are laid out as they are (`layoutFixed`), and
+  hyphenation is not part of that path, so a box narrowed after its lines were
+  cut drew one long line outside itself and no mark was ever tried.
+  `PageRenderer.prepare` therefore re-wraps the text at the pinned size when the
+  pinned layout is wider than the inner frame, and `TextLayoutEngine.layout`
+  takes a hyphenated layout that is narrower than the plain one when the plain
+  one runs out of the box, even if the piece left over still overflows. When the
+  free wrap is wider too, the pinned *size* is what does not fit - at 32 pt a
+  100 px box holds three glyphs, and "Insecticide" has no syllable break that
+  short - so a layer with no exact size (`sizeOverride` 0) drops the pin and
+  the auto-fit chooses again, which is what a resize would do. An exact size is
+  the user's choice and keeps it; the crop grows the frame instead.
 - **Resize and move.** Gestures live only in `canvas/CanvasGestures.kt`. A grip
   hit on the single selected layer starts `Mode.RESIZE`; only the four
   **corner** grips exist (`gripPoints`, `BoxMath.handleAt`) - the edge

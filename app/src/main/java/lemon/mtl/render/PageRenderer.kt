@@ -238,7 +238,7 @@ object PageRenderer {
                 typography.copy(autoFit = false, size = layer.breakSize)
             else -> typography
         }
-        val layout = TextLayoutEngine.layout(
+        val pinned = TextLayoutEngine.layout(
             text,
             layoutFrame,
             layoutTypography,
@@ -246,6 +246,45 @@ object PageRenderer {
             vertical = layoutVertical,
             fixedLines = fixedLines,
         )
+        // A pinned wrap wider than its own box is stale: the frame was narrowed
+        // after those lines were cut, so keeping them draws a word outside the
+        // edge and no hyphen is ever tried (1.308). Wrapping again at the same
+        // size lets the hyphen rule break the word.
+        val rewritten = if (fixedLines != null && !layoutVertical &&
+            pinned.maxLineWidth > layoutFrame.width + 0.5f
+        ) {
+            TextLayoutEngine.layout(
+                text,
+                layoutFrame,
+                layoutTypography,
+                paint,
+                vertical = false,
+                fixedLines = null,
+            )
+        } else {
+            null
+        }
+        // When even the free wrap is wider than the box, the pinned size is the
+        // thing that does not fit: a box narrowed after its lines were cut can
+        // leave room for three glyphs at a size where no syllable break fits,
+        // so the word runs out of the frame. A layer on auto-fit lets the pin go
+        // and the fit chooses again, which is what a resize does; an exact size
+        // is the user's choice, keeps it, and the crop grows the frame (1.309).
+        val layout = when {
+            rewritten == null -> pinned
+            rewritten.maxLineWidth > layoutFrame.width + 0.5f &&
+                typography.autoFit && typography.sizeOverride <= 0f ->
+                TextLayoutEngine.layout(
+                    text,
+                    layoutFrame,
+                    typography,
+                    paint,
+                    vertical = false,
+                    fixedLines = null,
+                )
+            rewritten.maxLineWidth < pinned.maxLineWidth - 0.5f -> rewritten
+            else -> pinned
+        }
         // The fitting search leaves the paint at the last size it tried, which
         // may be one that did not fit; draw at the chosen size.
         paint.textSize = layout.fontSize

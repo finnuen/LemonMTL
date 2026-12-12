@@ -339,10 +339,17 @@ object TextLayoutEngine {
             // wins: a mark beats a word running out of the frame (1.300).
             val widthFits = hyphenated.maxLineWidth <= availableWidth + 0.5f
             val plainOverflowsWidth = best.maxLineWidth > availableWidth + 0.5f
+            // A line spilling out of the box is the worst outcome, so a break
+            // that shortens it wins even when the piece left over still
+            // overflows: a long word takes a hyphen instead of running out of
+            // the frame (1.308). Only a plain layout that already overflows the
+            // width can be beaten this way - a fitted one keeps its size.
+            val narrows = hyphenated.maxLineWidth < best.maxLineWidth - 0.5f
             val take = !hyphenated.overflow ||
                 hyphenated.totalHeight < best.totalHeight ||
                 (widthFits && plainOverflowsWidth &&
-                    hyphenated.fontSize >= best.fontSize - 0.05f)
+                    hyphenated.fontSize >= best.fontSize - 0.05f) ||
+                (plainOverflowsWidth && narrows)
             if (take) best = hyphenated
         }
 
