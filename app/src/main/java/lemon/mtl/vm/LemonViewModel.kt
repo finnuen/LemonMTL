@@ -105,6 +105,15 @@ import lemon.mtl.service.ProcessingService
  */
 class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
+    companion object {
+        /**
+         * The stop prompt that is not a session: a run left behind by a swiped
+         * task belongs to BackgroundRuns, so its Stop cannot go through
+         * [stopRun]. The dialog reads it to word its second sentence (1.278).
+         */
+        const val STOP_PROMPT_BACKGROUND = "background"
+    }
+
     private val settings = SettingsRepository(application)
     private val projects = ProjectRepository(application)
     private val imports = ImportRepository(application, projects)
@@ -4706,6 +4715,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * The read-only banner's Stop asks first, like the run bar's: the run
+     * belongs to the view model that started it, so only [stopBackgroundRun]
+     * can end it, and nothing else in this app stops a run without asking.
+     */
+    fun requestStopBackgroundRun() {
+        _state.value = _state.value.copy(stopPrompt = STOP_PROMPT_BACKGROUND)
+    }
+
     /** The band's Stop asks first: stopping loses the place, pausing does not. */
     fun requestStop(entryId: String) {
         // A download or a page/export job has no place to lose, so it stops at
@@ -4730,7 +4748,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun confirmStop() {
         val id = _state.value.stopPrompt ?: return
         _state.value = _state.value.copy(stopPrompt = null)
-        stopRun(id)
+        // A run left behind by a swiped task has no session in this view model;
+        // BackgroundRuns is what stops it.
+        if (id == STOP_PROMPT_BACKGROUND) stopBackgroundRun() else stopRun(id)
     }
 
     /** The strip's Stop: a run, a page job, an export, or the model download. */

@@ -300,13 +300,20 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
             )
         }
         if (state.stopPrompt != null) {
+            // A run left behind by a swiped task cannot be paused from the
+            // read-only project, so its Stop does not suggest pausing (1.278).
+            val detached = state.stopPrompt == LemonViewModel.STOP_PROMPT_BACKGROUND
             AlertDialog(
                 onDismissRequest = vm::dismissStopPrompt,
                 title = { Text("Stop processing?", style = LemonType.heading) },
                 text = {
                     Text(
-                        "Pages finished so far are kept. A stopped run cannot be resumed — " +
-                            "pause it instead if you want to come back later.",
+                        if (detached) {
+                            "Pages finished so far are kept. A stopped run cannot be resumed."
+                        } else {
+                            "Pages finished so far are kept. A stopped run cannot be resumed — " +
+                                "pause it instead if you want to come back later."
+                        },
                         style = LemonType.body,
                     )
                 },

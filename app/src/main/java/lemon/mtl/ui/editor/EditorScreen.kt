@@ -448,7 +448,7 @@ fun EditorScreen(
                                 .height(34.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(colors.destructive.copy(alpha = 0.85f))
-                                .clickable(onClick = vm::stopBackgroundRun)
+                                .clickable(onClick = vm::requestStopBackgroundRun)
                                 .padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center,
                         ) {
