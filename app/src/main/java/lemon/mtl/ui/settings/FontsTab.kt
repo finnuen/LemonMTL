@@ -177,15 +177,16 @@ fun FontsTab(
                                 selected = if (isTicked) selected - font.id else selected + font.id
                             }
                         }
-                        // The 1-based row number, the one the list shows: the
-                        // star and the trash act on the ticks, so the row needs
-                        // a name to point at.
+                        // The row number is centred in the gap between the tick
+                        // and the face (1.284). The icon button's box is wider
+                        // than its glyph, which supplies the left half of the
+                        // gap; a spacer on both sides would push it right.
                         Text(
                             "${index + 1}",
                             style = LemonType.tiny,
                             color = colors.mutedForeground,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier.width(20.dp),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.width(22.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
