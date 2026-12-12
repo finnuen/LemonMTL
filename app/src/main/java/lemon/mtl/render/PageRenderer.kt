@@ -214,10 +214,14 @@ object PageRenderer {
         val layoutVertical = vertical && !rotateLatin
         // The lines the user last saw, while they still belong to this text:
         // a step, a crop or a resize keeps the words on the same lines (1.237).
+        // Lines pinned by an older hyphen rule are dropped and wrapped again,
+        // so a stored "Mistre-" / "ss" does not outlive the rule that made it
+        // (1.291).
         val fixedLines = if (
             layer.breakText == text &&
             layer.breakLines.isNotEmpty() &&
-            layer.breakVertical == layoutVertical
+            layer.breakVertical == layoutVertical &&
+            !TextLayoutEngine.staleHyphenBreak(layer.breakLines)
         ) {
             layer.breakLines
         } else {

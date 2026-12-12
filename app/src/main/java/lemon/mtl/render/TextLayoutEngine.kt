@@ -132,14 +132,47 @@ object TextLayoutEngine {
     private const val FITTING_ITERATIONS = 18
 
     /**
-     * Hyphenation limits (1.180, 1.294). A word is only split from
-     * [HYPHEN_MIN_WORD] letters, and one letter stays on each side of the
-     * mark ([HYPHEN_FLUID_EDGE]); the cut is wherever the line runs out, and
-     * a word takes at most one mark (see [hyphenatePrefix]).
+     * Hyphenation limits (1.180, 1.289, 1.293). A word is only split from
+     * [HYPHEN_MIN_WORD] letters, with at least [HYPHEN_MIN_PREFIX] before the
+     * hyphen and [HYPHEN_MIN_SUFFIX] after it, on a syllable boundary (see
+     * [hyphenatePrefix]); among the cuts the room allows, the longest one wins,
+     * so narrowing the frame walks the hyphen left.
      */
     private const val HYPHEN_MIN_WORD = 6
-    private const val HYPHEN_FLUID_EDGE = 2
+    private const val HYPHEN_MIN_PREFIX = 3
+    private const val HYPHEN_MIN_SUFFIX = 3
 
+    /**
+     * A possessive or contraction the hyphen never splits: it stays whole on the
+     * last piece and its letters do not count toward [HYPHEN_MIN_SUFFIX], so
+     * "President's" can be "Presi-" / "dent's" (1.289).
+     */
+    private val HYPHEN_CONTRACTIONS =
+        listOf("'s", "'d", "'t", "'ll", "'re", "'ve", "'m")
+
+    /** Vowel for the syllable test: the plain Latin five (1.289). */
+    private fun vowel(char: Char): Boolean = char.lowercaseChar() in "aeiou"
+
+    /**
+     * True when a stored line ends on a hyphen and the next one holds fewer than
+     * [HYPHEN_MIN_SUFFIX] letters: a mark no current rule can make, so the lines
+     * are wrapped again (1.291, 1.292). A fresh hyphenation always leaves three
+     * letters or more, so the lines the drag preview or a crop just pinned are
+     * kept as they are.
+     */
+    internal fun staleHyphenBreak(lines: List<String>): Boolean =
+        lines.zipWithNext().any { (line, next) ->
+            line.trimEnd().endsWith("-") &&
+                next.count { it.isLetter() } in 1 until HYPHEN_MIN_SUFFIX
+        }
+
+    /** The contraction at the end of [core], or "" when there is none. */
+    private fun contractionOf(core: String): String {
+        val curly = HYPHEN_CONTRACTIONS.firstOrNull {
+            core.endsWith(it.replace('\'', '\u2019'), ignoreCase = true)
+        }
+        return curly ?: HYPHEN_CONTRACTIONS.firstOrNull { core.endsWith(it, ignoreCase = true) } ?: ""
+    }
 
     /**
      * Punctuation that follows a word without being part of it (1.254). It is
@@ -158,10 +191,8 @@ object TextLayoutEngine {
 
     /**
      * Where a word may be cut for a hyphen: the longest prefix whose glyphs fit
-     * [room], or null when the word is too short to split. Fluid by design
-     * (1.294): any character is a legal cut, no syllable or contraction rule
-     * applies, and only [HYPHEN_FLUID_EDGE] letters stay on each side. [room] is
-     * the width available for the whole piece, the hyphen included. Pure, so the
+     * [room], or null when the word is too short to split at all. [room] is the
+     * width available for the whole piece, the hyphen included. Pure, so the
      * limits are unit-tested without a Paint.
      */
     internal fun hyphenatePrefix(
@@ -196,11 +227,28 @@ object TextLayoutEngine {
             width += advance
             fitted = index + 1
         }
-        // The room caps the cut; a tail shorter than the floor is avoided by
-        // taking one letter less rather than refusing the cut (1.294).
-        val cut = minOf(fitted, core.length - HYPHEN_FLUID_EDGE)
-        if (cut < HYPHEN_FLUID_EDGE) return null
-        return HyphenCut(cut, true)
+        if (fitted < HYPHEN_MIN_PREFIX) return null
+        // The letters a cut has to leave behind, measured without a possessive
+        // or contraction, whose letters ride on the last piece (1.289).
+        val base = core.length - contractionOf(core).length
+        // The longest cut the room allows that is still a syllable break: the
+        // next piece starts on a consonant (vowel-consonant and
+        // consonant-consonant pass; consonant-vowel and vowel-vowel do not) and
+        // three letters stay on each side. The box width picks among them, so
+        // narrowing the frame walks the hyphen left (1.293).
+        var cut = minOf(fitted, base - HYPHEN_MIN_SUFFIX)
+        while (cut >= HYPHEN_MIN_PREFIX) {
+            val before = core[cut - 1]
+            val after = core[cut]
+            if (before.isLetter() && after.isLetter() && !vowel(after) &&
+                (0 until cut).count { core[it].isLetter() } >= HYPHEN_MIN_PREFIX &&
+                (cut until base).count { core[it].isLetter() } >= HYPHEN_MIN_SUFFIX
+            ) {
+                return HyphenCut(cut, true)
+            }
+            cut--
+        }
+        return null
     }
 
     fun isCjk(text: String): Boolean = text.any { char ->
@@ -276,12 +324,13 @@ object TextLayoutEngine {
         // A fixed-line layout has no wrap to search: the lines are what they are.
         if (fixedLines != null) return fit(hyphenate = false)
 
-        // A text that fits whole is laid out exactly as it always was. When it
-        // does not, the long word is cut at the size the fit already chose: the
-        // hyphen follows the line, it does not pick the font size (1.294).
+        // A text that fits whole is laid out exactly as it always was. Only
+        // when it does not fit does a second search allow a long word to be cut
+        // at a hyphen, so a box shrunk for one long word can keep its size
+        // (1.180).
         var best = fit(hyphenate = false)
         if (best.overflow && !vertical) {
-            val hyphenated = candidate(best.fontSize, hyphenate = true)
+            val hyphenated = fit(hyphenate = true)
             if (!hyphenated.overflow || hyphenated.totalHeight < best.totalHeight) best = hyphenated
         }
 
@@ -362,14 +411,11 @@ object TextLayoutEngine {
             for (rawToken in tokenize(paragraph)) {
                 var token = rawToken
                 var tokenWidth = paint.measureText(token)
-                // One mark per word (1.294): after a cut the remainder goes
-                // whole, so resizing moves the mark instead of multiplying it.
-                var hyphenUsed = false
                 if (current.isNotEmpty() && currentWidth + tokenWidth > maxWidth) {
                     // With hyphenation on, a word that does not fit the rest of
                     // the line takes what fits and carries the rest, rather
                     // than leaving the gap and starting a new line (1.180).
-                    val cut = if (hyphenate && !hyphenUsed && token != " ") {
+                    val cut = if (hyphenate && token != " ") {
                         hyphenatePrefix(token, maxWidth - currentWidth, ::measure)
                     } else {
                         null
@@ -381,26 +427,24 @@ object TextLayoutEngine {
                         tokenWidth = paint.measureText(token)
                         current = StringBuilder()
                         currentWidth = 0f
-                        hyphenUsed = cut.addHyphen
                     } else {
                         lines += current.toString().trimEnd()
                         current = StringBuilder()
                         currentWidth = 0f
                     }
                 }
-                // A word still wider than a whole line takes one cut here.
-                if (hyphenate && !hyphenUsed && token != " " && tokenWidth > maxWidth) {
-                    val cut = hyphenatePrefix(token, maxWidth, ::measure)
-                    if (cut != null) {
-                        lines += token.substring(0, cut.prefix) + if (cut.addHyphen) "-" else ""
-                        token = token.substring(cut.prefix)
-                        tokenWidth = paint.measureText(token)
-                        hyphenUsed = cut.addHyphen
-                    }
+                // A word still wider than a whole line is cut into fitted
+                // segments, each with a hyphen but the last.
+                while (hyphenate && token != " " && tokenWidth > maxWidth) {
+                    val cut = hyphenatePrefix(token, maxWidth, ::measure) ?: break
+                    lines += token.substring(0, cut.prefix) + if (cut.addHyphen) "-" else ""
+                    token = token.substring(cut.prefix)
+                    tokenWidth = paint.measureText(token)
                 }
                 if (tokenWidth > maxWidth && current.isEmpty()) {
                     // A whole word wider than the line stays intact and lets the
-                    // fit test reject this size (1.291).
+                    // fit test reject this size: no hyphen is dropped between two
+                    // arbitrary letters (1.291).
                     brokeWord = true
                     lines += token.trim()
                     continue
