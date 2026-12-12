@@ -238,7 +238,7 @@ object PageRenderer {
                 typography.copy(autoFit = false, size = layer.breakSize)
             else -> typography
         }
-        val layout = TextLayoutEngine.layout(
+        var layout = TextLayoutEngine.layout(
             text,
             layoutFrame,
             layoutTypography,
@@ -246,6 +246,21 @@ object PageRenderer {
             vertical = layoutVertical,
             fixedLines = fixedLines,
         )
+        // A pinned wrap that no longer fits its box is stale: the frame was
+        // narrowed after those lines were cut, so keeping them draws over the
+        // edge and the crop then refuses to touch an overflowing box. Wrapping
+        // again lets the current rule break the word (1.301).
+        if (fixedLines != null && layout.overflow) {
+            val free = TextLayoutEngine.layout(
+                text,
+                layoutFrame,
+                layoutTypography,
+                paint,
+                vertical = layoutVertical,
+                fixedLines = null,
+            )
+            if (!free.overflow || free.totalHeight < layout.totalHeight) layout = free
+        }
         // The fitting search leaves the paint at the last size it tried, which
         // may be one that did not fit; draw at the chosen size.
         paint.textSize = layout.fontSize
