@@ -1706,13 +1706,7 @@ They belong to Lemon MTL alone. No other project carries them.
   one (a translated word filling its box) or at the same size where the plain
   one overflowed (a fixed size dragged smaller, 1.299). When neither fits the
   height, the one whose lines fit the width wins, because a mark beats a word
-  running out of the frame (1.300). **A pinned wrap that overflows is stale**
-  (1.301): `PageRenderer.prepare` drops the stored lines and wraps again when
-  the layout they make overflows the frame, so a box narrowed after the lines
-  were cut cannot keep drawing over its edge - and the crop, which refuses an
-  overflowing box, runs again on the fresh wrap. That is what stops a box like
-  "I've decided on this one!" sitting in a tall frame with its words outside it.
-  The bigger-size case is what stops a
+  running out of the frame (1.300). That is what stops a
   translated word shrinking to fit a box a hyphen
   could fill, and it is why the box no longer grows to reach the minimum where a
   break already reaches it. The limits live in
