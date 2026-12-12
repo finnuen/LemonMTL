@@ -6,17 +6,12 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * The hyphen rule (1.180, 1.254, 1.289, 1.293): a long word may only be cut on
- * a syllable boundary, keeping at least three letters on each side. The letter
- * after the hyphen is a consonant, so vowel-consonant ("Free-dom") and
- * consonant-consonant ("Guar-dian") pass while consonant-vowel ("Presid-ent")
- * and vowel-vowel do not.
+ * The hyphen rule (1.180, 1.254, 1.294): a long word is cut wherever the line
+ * runs out, one letter staying on each side of the mark, and a word takes at
+ * most one mark. There is no syllable or contraction rule any more: the box
+ * width alone moves the hyphen, so resizing the frame walks it along the word.
  *
- * Among the cuts the room allows, the longest one wins, so resizing the box
- * walks the hyphen: "Something" is "Somet-hing" while the line holds five
- * letters and "Some-thing" once it holds four.
- *
- * A trailing `,`/`.`/`'s` never counts as one of those letters, and a word that
+ * A trailing `,`/`.`/`!` never counts as a letter to keep, and a word that
  * already carries a dash breaks at that dash with no second mark.
  *
  * The measurement is faked at one unit per character, so the arithmetic is
@@ -27,39 +22,27 @@ class HyphenTest {
     private val unit: (String) -> Float = { it.length.toFloat() }
 
     @Test
-    fun `cuts where the room allows and the limits permit`() {
-        // The room is for the whole piece, hyphen included: six units hold
-        // "under-" (five letters plus the mark).
-        assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("understood", 6f, unit))
-        // Seven characters fit, but "underst-" would leave the next line
-        // starting on a vowel, so the cut is "unders-".
-        assertEquals(HyphenCut(6, true), TextLayoutEngine.hyphenatePrefix("understood", 8f, unit))
-        assertEquals(HyphenCut(4, true), TextLayoutEngine.hyphenatePrefix("impossible", 5f, unit))
-    }
-
-    @Test
     fun `the room picks the cut`() {
-        // "Something" holds five letters plus a hyphen; one letter less and the
-        // cut walks back, which is what resizing the box does.
-        assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("Something", 7f, unit))
+        // The room is for the whole piece, hyphen included: seven units hold
+        // six letters plus the mark.
+        assertEquals(HyphenCut(6, true), TextLayoutEngine.hyphenatePrefix("Something", 7f, unit))
         assertEquals(HyphenCut(4, true), TextLayoutEngine.hyphenatePrefix("Something", 5f, unit))
-        // "responsibility" takes the longest break its line holds.
+        assertEquals(HyphenCut(2, true), TextLayoutEngine.hyphenatePrefix("Something", 3f, unit))
+        // "responsibility" follows its line the same way.
         assertEquals(HyphenCut(10, true), TextLayoutEngine.hyphenatePrefix("responsibility", 11f, unit))
         assertEquals(HyphenCut(8, true), TextLayoutEngine.hyphenatePrefix("responsibility", 9f, unit))
         assertEquals(HyphenCut(6, true), TextLayoutEngine.hyphenatePrefix("responsibility", 7f, unit))
-        // "hyphenation" and "frightening," land on the full line.
-        assertEquals(HyphenCut(7, true), TextLayoutEngine.hyphenatePrefix("hyphenation", 8f, unit))
-        assertEquals(HyphenCut(7, true), TextLayoutEngine.hyphenatePrefix("frightening,", 8f, unit))
-        assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("together,", 8f, unit))
+        assertEquals(HyphenCut(4, true), TextLayoutEngine.hyphenatePrefix("responsibility", 5f, unit))
     }
 
     @Test
-    fun `never cuts inside the first or last letters`() {
-        // Two letters before the hyphen is too few.
-        assertNull(TextLayoutEngine.hyphenatePrefix("understood", 3f, unit))
-        // "understoo-" would leave one letter after it, so the cut moves back.
-        assertEquals(HyphenCut(6, true), TextLayoutEngine.hyphenatePrefix("understood", 10f, unit))
-        assertEquals(HyphenCut(6, true), TextLayoutEngine.hyphenatePrefix("understand", 9f, unit))
+    fun `one letter stays on each side`() {
+        // Two letters each way is the floor, and a tail that would be shorter
+        // takes one letter less rather than refusing the cut.
+        assertEquals(HyphenCut(7, true), TextLayoutEngine.hyphenatePrefix("understood", 8f, unit))
+        assertEquals(HyphenCut(8, true), TextLayoutEngine.hyphenatePrefix("understood", 10f, unit))
+        assertNull(TextLayoutEngine.hyphenatePrefix("Something", 2f, unit))
+        assertNull(TextLayoutEngine.hyphenatePrefix("Something", 1f, unit))
     }
 
     @Test
@@ -75,58 +58,14 @@ class HyphenTest {
     }
 
     @Test
-    fun `the letter after the hyphen is a consonant`() {
-        // Consonant-vowel is refused: "Presid-ent" and "Famil-ies" cannot
-        // happen, the cut moves back to the vowel before the consonant.
-        assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("Presiden", 10f, unit))
-        assertEquals(HyphenCut(4, true), TextLayoutEngine.hyphenatePrefix("Families", 6f, unit))
-        // Vowel-consonant, the ordinary English break.
-        assertEquals(HyphenCut(4, true), TextLayoutEngine.hyphenatePrefix("Freedom", 6f, unit))
-        // Consonant-consonant, as in "Guar-dian".
-        assertEquals(HyphenCut(4, true), TextLayoutEngine.hyphenatePrefix("Guardian", 7f, unit))
-        // A word of vowels only has no boundary to cut on.
-        assertNull(TextLayoutEngine.hyphenatePrefix("aeiouae", 6f, unit))
-    }
-
-    @Test
-    fun `a contraction stays on the last piece`() {
-        // "President's" measures its letters without the 's, so the cut lands
-        // before "dent" rather than on the d-e boundary.
-        assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("President's", 8f, unit))
-        assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("children's", 8f, unit))
-    }
-
-    @Test
-    fun `trailing punctuation is not a letter to keep`() {
-        // A word whose letters are too few is not hyphenated because of its
-        // punctuation either - "hurt?!" is "hurt".
-        assertNull(TextLayoutEngine.hyphenatePrefix("hurt?!", 5f, unit))
-    }
-
-    @Test
-    fun `a stored hyphen break too short to be current is not reused`() {
-        // A crop pinned these lines under an older rule; they are wrapped again.
-        org.junit.Assert.assertTrue(
-            TextLayoutEngine.staleHyphenBreak(listOf("Mistre-", "ss")),
-        )
-        org.junit.Assert.assertTrue(
-            TextLayoutEngine.staleHyphenBreak(listOf("stoppi-", "ng")),
-        )
-        // The lines a drag just pinned leave three letters or more, so they are
-        // kept: the release must not snap back to an unbroken word (1.292).
-        org.junit.Assert.assertFalse(
-            TextLayoutEngine.staleHyphenBreak(listOf("respon-", "sibility")),
-        )
-        org.junit.Assert.assertFalse(
-            TextLayoutEngine.staleHyphenBreak(listOf("Rudolf-", "sama,")),
-        )
-        // Plain lines, and a hyphen with no word continuing below, are kept.
-        org.junit.Assert.assertFalse(
-            TextLayoutEngine.staleHyphenBreak(listOf("plain lines", "here")),
-        )
-        org.junit.Assert.assertFalse(
-            TextLayoutEngine.staleHyphenBreak(listOf("wait -", "...")),
-        )
+    fun `any letter is a legal cut`() {
+        // No syllable rule: consonant-vowel and vowel-vowel both pass, and the
+        // contraction is cut like any other letters.
+        assertEquals(HyphenCut(7, true), TextLayoutEngine.hyphenatePrefix("President's", 8f, unit))
+        assertEquals(HyphenCut(4, true), TextLayoutEngine.hyphenatePrefix("Families", 5f, unit))
+        assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("aeiouae", 6f, unit))
+        assertEquals(HyphenCut(7, true), TextLayoutEngine.hyphenatePrefix("frightening,", 8f, unit))
+        assertEquals(HyphenCut(6, true), TextLayoutEngine.hyphenatePrefix("together,", 8f, unit))
     }
 
     @Test

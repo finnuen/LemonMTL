@@ -1698,50 +1698,30 @@ They belong to Lemon MTL alone. No other project carries them.
 - **A long word hyphenates only when the text overflows** (1.180). `layout()`
   lays the text out whole first and that pass is untouched, so a box that fits
   renders exactly as it always did - checked pixel for pixel against the
-  previous build. Only when that pass overflows does a second search run with
+  previous build. Only when that pass overflows does a second pass run with
   hyphenation on (`layoutHorizontal(hyphenate = true)`): a word that does not
   fit the rest of the line, or a line of its own, is cut at the longest prefix
-  that fits plus `-`, and the rest carries on. The limits live in
-  `TextLayoutEngine.hyphenatePrefix` (JVM-tested): at least six letters to be
-  cut at all, three before the hyphen and three after, so "understood" is
-  "under-" / "stood" and never "u-nderstood". **The room picks the cut**
-  (1.293): among the cuts that leave three letters on each side, the longest one
-  the line holds wins, so narrowing the box walks the hyphen left - "Something"
-  is "Somet-hing" while the line holds five letters and "Some-thing" once it
-  holds four, and "responsibility" takes its widest legal break at the width.
-  **The cut is a syllable break**
-  (1.289): the letter after the hyphen must be a consonant, which admits
-  vowel-consonant ("Free-dom") and consonant-consonant ("Guar-dian") and refuses
-  consonant-vowel and vowel-vowel, so "President" cannot be "Presid-ent" - the
-  cut walks back to "Presi-dent". A possessive or contraction (`'s`, `'d`,
-  `'t`, `'ll`, `'re`, `'ve`, `'m`, straight or curly) stays whole on the last
-  piece and its letters do not count, so "President's" is "Presi-" / "dent's".
-  A symbol is not a letter and never counts toward either side.
-  **There is no character-by-character fallback** (1.291): a word no rule can cut
-  is kept whole and flagged as overflow, its line running past the frame, because
-  a hyphen dropped between two arbitrary letters ("Mistre-" / "ss", "stoppi-" /
-  "ng") reads as a typo. Lines a box pinned under an older rule are dropped and
-  wrapped again when a stored line ends on a hyphen and the next one holds fewer
-  than three letters (`TextLayoutEngine.staleHyphenBreak`, read by
-  `PageRenderer.prepare`), so a bad mark does not outlive the rule that made it;
-  a fresh mark always leaves three or more, which is why the lines a drag or a
-  crop just pinned are kept (1.292 — dropping them snapped a resized box back to
-  one word).
-  **Two things do not count** (1.254):
-  trailing `,`/`.`/`!`/`?`/`;`/`:`/`…` is stripped before the limits are
-  measured and rides on the last piece, so "together," is never "togethe-" /
-  "r," and "hurt?!" is not a six-letter word; and a word that already carries a
-  dash breaks at the last dash whose prefix fits, with no second mark, so
-  "Rudolf-sama," is "Rudolf-" / "sama," - when no dash prefix fits the word
-  moves whole rather than being cut inside the first part. `hyphenatePrefix`
-  therefore answers `HyphenCut(prefix, addHyphen)` or null, and its `room` is
-  the width of the whole piece, the mark included (JVM-tested in `HyphenTest`).
-  **Do not hyphenate in the first pass**:
-  every box in every project would re-break, and "only when it overflows" was
-  the user's choice. The one place a hyphen outlives the pass is a grip
-  release: the drag preview draws the snapped box at an exact size, which can
-  overflow where the auto-fit does not, and the release keeps that layout with
-  the size it was cut for (1.253).
+  that fits plus `-`, and the rest carries on. **The rule is fluid** (1.294):
+  any character is a legal cut, two letters stay on each side of the mark, and
+  a word takes at most one - the box width alone moves the hyphen, which is why
+  the same word reads "Somet-hing" in one frame and "Some-thing" in a narrower
+  one. There is no syllable, contraction or letter-count rule any more; the
+  user ditched them for that control. **The hyphen follows the line, it does
+  not pick the size** (1.294): `layout()` no longer re-runs the size search
+  with hyphenation on, it lays the cut version out at the size the plain fit
+  chose. A word no cut can fit is kept whole and flagged as overflow.
+  **Two things still hold** (1.254): trailing `,`/`.`/`!`/`?`/`;`/`:`/`…` is
+  stripped before the cut is measured and rides on the last piece, and a word
+  that already carries a dash breaks at the last dash whose prefix fits, with
+  no second mark ("Rudolf-sama," is "Rudolf-" / "sama,"); when no dash prefix
+  fits the word moves whole. `hyphenatePrefix` answers
+  `HyphenCut(prefix, addHyphen)` or null, and its `room` is the width of the
+  whole piece, the mark included (JVM-tested in `HyphenTest`).
+  **Do not hyphenate in the first pass**: every box in every project would
+  re-break, and "only when it overflows" was the user's choice. The one place
+  a hyphen outlives the pass is a grip release: the drag preview draws the
+  snapped box at an exact size, which can overflow where the auto-fit does not,
+  and the release keeps that layout with the size it was cut for (1.253).
 - **Resize and move.** Gestures live only in `canvas/CanvasGestures.kt`. A grip
   hit on the single selected layer starts `Mode.RESIZE`; only the four
   **corner** grips exist (`gripPoints`, `BoxMath.handleAt`) - the edge
