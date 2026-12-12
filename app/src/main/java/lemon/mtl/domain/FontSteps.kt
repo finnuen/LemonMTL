@@ -14,9 +14,9 @@ object FontSteps {
     const val STEP = 4
     const val MAX = 300
 
-    fun up(from: Float): Float =
-        (from.roundToInt() + STEP).coerceIn(0, MAX).toFloat()
+    fun up(from: Float, step: Int = STEP): Float =
+        (from.roundToInt() + step).coerceIn(0, MAX).toFloat()
 
-    fun down(from: Float): Float =
-        (from.roundToInt() - STEP).coerceIn(0, MAX).toFloat()
+    fun down(from: Float, step: Int = STEP): Float =
+        (from.roundToInt() - step).coerceIn(0, MAX).toFloat()
 }

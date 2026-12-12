@@ -753,6 +753,8 @@ fun EditorScreen(
                             vm.updateTypography { it.copy(strokeWidth = stroke) }
                         },
                         onFontSizeStep = vm::stepFontSize,
+                        onStrokeStep = vm::stepStrokeWidth,
+                        onFontSizeStepFine = { direction -> vm.stepFontSize(direction, 1) },
                         onFontSizeCommit = vm::setFontSize,
                         onSizeFocus = { focused ->
                             if (focused) vm.beginSizeEdit() else vm.endSizeEdit()

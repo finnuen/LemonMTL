@@ -716,7 +716,18 @@ fun SettingsScreen(
                                 ) {
                                     // One point a tap, like the selection bar's
                                     // outline width (1.249).
-                                    StepButton("<", Modifier.width(30.dp).height(34.dp)) {
+                                    StepButton(
+                                        "<",
+                                        Modifier.width(30.dp).height(34.dp),
+                                        onRepeat = {
+                                            vm.updateSettings {
+                                                it.copy(
+                                                    defaultBorderWidth =
+                                                        (it.defaultBorderWidth - 1f).coerceIn(0f, 32f),
+                                                )
+                                            }
+                                        },
+                                    ) {
                                         vm.updateSettings {
                                             it.copy(
                                                 defaultBorderWidth = (it.defaultBorderWidth - 1f)
@@ -736,7 +747,18 @@ fun SettingsScreen(
                                             },
                                         )
                                     }
-                                    StepButton(">", Modifier.width(30.dp).height(34.dp)) {
+                                    StepButton(
+                                        ">",
+                                        Modifier.width(30.dp).height(34.dp),
+                                        onRepeat = {
+                                            vm.updateSettings {
+                                                it.copy(
+                                                    defaultBorderWidth =
+                                                        (it.defaultBorderWidth + 1f).coerceIn(0f, 32f),
+                                                )
+                                            }
+                                        },
+                                    ) {
                                         vm.updateSettings {
                                             it.copy(
                                                 defaultBorderWidth = (it.defaultBorderWidth + 1f)
@@ -776,7 +798,15 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 // Four points a tap, the font-size step (1.249).
-                                StepButton("<", Modifier.width(30.dp).height(34.dp)) {
+                                StepButton(
+                                    "<",
+                                    Modifier.width(30.dp).height(34.dp),
+                                    onRepeat = {
+                                        vm.updateSettings {
+                                            it.copy(minFontSize = (it.minFontSize - 1f).coerceIn(0f, 96f))
+                                        }
+                                    },
+                                ) {
                                     vm.updateSettings {
                                         it.copy(minFontSize = (it.minFontSize - 4f).coerceIn(0f, 96f))
                                     }
@@ -790,7 +820,15 @@ fun SettingsScreen(
                                         onCommit = { size -> vm.updateSettings { it.copy(minFontSize = size) } },
                                     )
                                 }
-                                StepButton(">", Modifier.width(30.dp).height(34.dp)) {
+                                StepButton(
+                                    ">",
+                                    Modifier.width(30.dp).height(34.dp),
+                                    onRepeat = {
+                                        vm.updateSettings {
+                                            it.copy(minFontSize = (it.minFontSize + 1f).coerceIn(0f, 96f))
+                                        }
+                                    },
+                                ) {
                                     vm.updateSettings {
                                         it.copy(minFontSize = (it.minFontSize + 4f).coerceIn(0f, 96f))
                                     }

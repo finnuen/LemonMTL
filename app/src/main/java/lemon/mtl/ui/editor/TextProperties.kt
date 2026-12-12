@@ -97,7 +97,11 @@ fun TextProperties(
         ) {
             // Four points a tap, the selection bar's step: each selected box steps
             // from its own drawn size (1.197).
-            StepButton("<", Modifier.width(30.dp).height(34.dp)) { vm.stepFontSize(-1) }
+            StepButton(
+                "<",
+                Modifier.width(30.dp).height(34.dp),
+                onRepeat = { vm.stepFontSize(-1, 1) },
+            ) { vm.stepFontSize(-1) }
             NumberField(
                 value = typography.sizeOverride,
                 displayValue = shownSize,
@@ -117,7 +121,11 @@ fun TextProperties(
                     if (focused) vm.beginSizeEdit() else vm.endSizeEdit()
                 },
             )
-            StepButton(">", Modifier.width(30.dp).height(34.dp)) { vm.stepFontSize(1) }
+            StepButton(
+                ">",
+                Modifier.width(30.dp).height(34.dp),
+                onRepeat = { vm.stepFontSize(1, 1) },
+            ) { vm.stepFontSize(1) }
         }
     }
     Spacer(Modifier.height(6.dp))
@@ -193,7 +201,15 @@ fun TextProperties(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 // One point a tap, like the selection bar's outline width.
-                StepButton("<", Modifier.width(30.dp).height(34.dp)) {
+                StepButton(
+                    "<",
+                    Modifier.width(30.dp).height(34.dp),
+                    onRepeat = {
+                        vm.updateTypography {
+                            it.copy(strokeWidth = (it.strokeWidth - 1f).coerceIn(0f, 32f))
+                        }
+                    },
+                ) {
                     vm.updateTypography {
                         it.copy(strokeWidth = (it.strokeWidth - 1f).coerceIn(0f, 32f))
                     }
@@ -210,7 +226,15 @@ fun TextProperties(
                         if (focused) vm.beginSizeEdit() else vm.endSizeEdit()
                     },
                 )
-                StepButton(">", Modifier.width(30.dp).height(34.dp)) {
+                StepButton(
+                    ">",
+                    Modifier.width(30.dp).height(34.dp),
+                    onRepeat = {
+                        vm.updateTypography {
+                            it.copy(strokeWidth = (it.strokeWidth + 1f).coerceIn(0f, 32f))
+                        }
+                    },
+                ) {
                     vm.updateTypography {
                         it.copy(strokeWidth = (it.strokeWidth + 1f).coerceIn(0f, 32f))
                     }

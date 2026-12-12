@@ -1999,7 +1999,15 @@ They belong to Lemon MTL alone. No other project carries them.
   **font size** (4 points a tap) - and the zoom control on the right.
   The four step buttons take the slack with `weight(1f)` and 34 dp height so
   they fill the row and match the number boxes; do not drop them back to the
-  22 dp `StepButton` default. The bar reads the primary selected layer's
+  22 dp `StepButton` default. **A press steps at once and a hold repeats**
+  (1.305): `StepButton` runs its action on the press and then every 100 ms while
+  the finger stays, with no hold delay. The first step is the button's own
+  (border one point, font size four), and the repeats use `onRepeat` - one point
+  either way, so a long hold does not overshoot. The border repeat is
+  `vm.stepStrokeWidth`, which moves each box from its own width; the font repeat
+  is `vm.stepFontSize(direction, 1)`. The same repeat is on the Properties
+  sheet's two pairs and Settings -> Fonts' border width and minimum font size.
+  The bar reads the primary selected layer's
   typography; outline writes through `vm.updateTypography`, size through
   `vm.setFontSize`, and both cover the whole selection in one undo entry.
   **The number is the actual size, and it is live.** `Typography.sizeOverride`

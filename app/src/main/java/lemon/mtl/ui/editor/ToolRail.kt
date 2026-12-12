@@ -270,6 +270,11 @@ fun TextSizeBar(
     onStroke: (Float) -> Unit,
     /** +1 or -1: step each selected box from its own size. */
     onFontSizeStep: (Int) -> Unit,
+    /** The held repeats: [onStrokeStep] moves each box's border, the fine font step moves one point (1.305). */
+    onStrokeStep: (Float) -> Unit = { delta ->
+        onStroke((typography.strokeWidth + delta).coerceIn(0f, 32f))
+    },
+    onFontSizeStepFine: (Int) -> Unit = onFontSizeStep,
     /** A typed value, Done or focus loss: set this exact size on the selection. */
     onFontSizeCommit: (Float) -> Unit,
     /** A size number field took the keyboard, or released it. */
@@ -303,6 +308,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
+                onRepeat = { onStrokeStep(-1f) },
             ) { onStroke((outline - 1f).coerceIn(0f, 32f)) }
             NumberField(
                 value = outline,
@@ -318,6 +324,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
+                onRepeat = { onStrokeStep(1f) },
             ) { onStroke((outline + 1f).coerceIn(0f, 32f)) }
 
             // The box's actual font size. 0 returns to auto-fit; any other
@@ -327,6 +334,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
+                onRepeat = { onFontSizeStepFine(-1) },
             ) { onFontSizeStep(-1) }
             NumberField(
                 value = size,
@@ -350,6 +358,7 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
+                onRepeat = { onFontSizeStepFine(1) },
             ) { onFontSizeStep(1) }
         }
 

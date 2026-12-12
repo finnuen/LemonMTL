@@ -3811,7 +3811,19 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * step buttons use this; a typed value still sets every box to the same
      * absolute size.
      */
-    fun stepFontSize(direction: Int) {
+    /**
+     * Adds [delta] to every selected box's outline width, the repeat of the
+     * border stepper: one press sets the primary's value, the held repeats move
+     * each box from its own (1.305).
+     */
+    fun stepStrokeWidth(delta: Float) {
+        if (_state.value.selectedTexts.isEmpty()) return
+        updateTypography {
+            it.copy(strokeWidth = (it.strokeWidth + delta).coerceIn(0f, 32f))
+        }
+    }
+
+    fun stepFontSize(direction: Int, step: Int = FontSteps.STEP) {
         val ids = _state.value.selectedTexts
         val page = _state.value.page ?: return
         if (ids.isEmpty()) return
@@ -3826,7 +3838,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (layer.id !in ids) continue
             PageRenderer.linesFor(app, page, layer, fonts, defaults)?.let { breaks[layer.id] = it }
             val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
-            val next = if (direction > 0) FontSteps.up(current) else FontSteps.down(current)
+            val next = if (direction > 0) {
+                FontSteps.up(current, step)
+            } else {
+                FontSteps.down(current, step)
+            }
             val exact = if (next > 0f) maxOf(next, 9f) else 0f
             sizes[layer.id] = exact
             if (exact > 0f && kotlin.math.abs(exact - current) >= 0.2f) {
