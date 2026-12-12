@@ -1683,15 +1683,14 @@ They belong to Lemon MTL alone. No other project carries them.
   frame, however much room was left around the text. The fit is a one-time help,
   so the crop now wins, and `bubbleApplied` stays set: a later run does not fit
   the balloon again over the crop.
-  Trimming is refused for a blank box, a turned box that is not a centred
-  horizontal block (the rotation pivots on the frame centre, so a crop that
-  moved it would move the text), Latin set vertically
-  (its transposed frame is positioned from the box's own axes), a box the text
-  already overflows, and a crop that would flip AUTO between horizontal and
-  vertical. It is applied when one side loses more than a pixel and the other
-  grows by no more than the layout tolerances allow (2 px), so a box the text
-  already fills to the edge still crops the other way - that was the "select and
-  deselect does nothing" case.
+  Trimming is forced to the text (1.304): a side that changes by more than a
+  pixel is taken, whether it shrinks or grows, and a box the text overflows is
+  resized to hold the words instead of being refused - that refusal is why a
+  stale tall frame kept refusing to trim. The two structural refusals stay: a
+  turned box that is not a centred horizontal block (the rotation pivots on the
+  frame centre, so a crop that moved it would move the text) and Latin set
+  vertically (its transposed frame is positioned from the box's own axes). A
+  blank box has nothing to trim.
   Selection and crop are one undo step; a second crop of an already tight box
   changes nothing. The crop is a saved edit, not a drawing rule: do not run it
   inside `PageRenderer.draw` or an export.

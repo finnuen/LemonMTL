@@ -290,12 +290,12 @@ object TextFit {
             val box = PageRenderer.tightFrame(context, page, layer, fontStack, defaults)
                 ?: return@map layer
             val current = PageRenderer.frameFor(layer, page)
-            // Only a crop: one side has to lose real space, and the other is
-            // allowed the half-pixel of slack the layout tolerances leave (a
-            // box the text already fills must still crop the other way).
-            val narrows = current.width - box.width > 1f || current.height - box.height > 1f
-            val fits = box.width <= current.width + 2f && box.height <= current.height + 2f
-            if (!narrows || !fits) return@map layer
+            // The box is forced to the text (1.304): a side that changes by
+            // more than the layout tolerances is taken, whether it shrinks or
+            // grows, so the frame always matches what is drawn.
+            val differs = kotlin.math.abs(box.width - current.width) > 1f ||
+                kotlin.math.abs(box.height - current.height) > 1f
+            if (!differs) return@map layer
             changed = true
             // The crop narrows the frame, not the lines: keep the ones the text
             // is on now (1.237).

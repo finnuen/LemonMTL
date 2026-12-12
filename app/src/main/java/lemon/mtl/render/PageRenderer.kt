@@ -368,9 +368,9 @@ object PageRenderer {
         }
         val prepared = prepare(context, layer, frame, text, fontStack, defaults)
         val layout = prepared.layout
-        // A frame the text already overflows is not a box with empty space in
-        // it; trimming it would move the break points.
-        if (layout.overflow) return null
+        // No overflow guard: the box is forced to the text whatever the text
+        // does, so a word that spilled out of the frame gets a box that holds
+        // it rather than one the trim keeps refusing (1.304).
         val layoutFrame = prepared.layoutFrame
         val tight = if (layout.vertical) {
             val columns = layout.columns
