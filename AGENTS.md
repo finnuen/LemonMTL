@@ -1704,13 +1704,12 @@ They belong to Lemon MTL alone. No other project carries them.
   that fits plus `-`, and the rest carries on. The limits live in
   `TextLayoutEngine.hyphenatePrefix` (JVM-tested): at least six letters to be
   cut at all, three before the hyphen and three after, so "understood" is
-  "under-" / "stood" and never "u-nderstood". **The cut sits near the middle**
-  (1.290): every valid cut the room allows is scored by its distance from the
-  word's middle, a consonant pair is nudged ahead of a vowel-consonant break by
-  0.25, and a tie goes to the later cut, so "responsibility" is
-  "respon-sibility" rather than "responsibi-lity" and "Presiden" is
-  "Presi-dent" rather than "Pre-siden". A narrow box still forces an early cut,
-  which is why the room decides it. **The cut is a syllable break**
+  "under-" / "stood" and never "u-nderstood". **The room picks the cut**
+  (1.293): among the cuts that leave three letters on each side, the longest one
+  the line holds wins, so narrowing the box walks the hyphen left - "Something"
+  is "Somet-hing" while the line holds five letters and "Some-thing" once it
+  holds four, and "responsibility" takes its widest legal break at the width.
+  **The cut is a syllable break**
   (1.289): the letter after the hyphen must be a consonant, which admits
   vowel-consonant ("Free-dom") and consonant-consonant ("Guar-dian") and refuses
   consonant-vowel and vowel-vowel, so "President" cannot be "Presid-ent" - the

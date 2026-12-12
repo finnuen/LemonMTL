@@ -132,11 +132,11 @@ object TextLayoutEngine {
     private const val FITTING_ITERATIONS = 18
 
     /**
-     * Hyphenation limits (1.180, 1.289, 1.290). A word is only split from
+     * Hyphenation limits (1.180, 1.289, 1.293). A word is only split from
      * [HYPHEN_MIN_WORD] letters, with at least [HYPHEN_MIN_PREFIX] before the
-     * hyphen and [HYPHEN_MIN_SUFFIX] after it; among the cuts the room allows,
-     * the one nearest the word's middle wins, with a consonant pair preferred
-     * over a vowel-consonant break (see [hyphenatePrefix]).
+     * hyphen and [HYPHEN_MIN_SUFFIX] after it, on a syllable boundary (see
+     * [hyphenatePrefix]); among the cuts the room allows, the longest one wins,
+     * so narrowing the frame walks the hyphen left.
      */
     private const val HYPHEN_MIN_WORD = 6
     private const val HYPHEN_MIN_PREFIX = 3
@@ -231,30 +231,24 @@ object TextLayoutEngine {
         // The letters a cut has to leave behind, measured without a possessive
         // or contraction, whose letters ride on the last piece (1.289).
         val base = core.length - contractionOf(core).length
-        // Every cut that fits the room, keeps three letters on each side and
-        // starts the next piece on a consonant (vowel-consonant and
-        // consonant-consonant pass; consonant-vowel and vowel-vowel do not). The
-        // one closest to the middle of the word wins, so "responsibility" is
-        // "respon-sibility" rather than "responsibi-lity", and a consonant pair
-        // gets a nudge over a vowel-consonant break (1.289, 1.290).
-        val middle = base / 2f
-        var best = -1
-        var bestScore = Float.MAX_VALUE
-        for (cut in HYPHEN_MIN_PREFIX..minOf(fitted, base - HYPHEN_MIN_SUFFIX)) {
+        // The longest cut the room allows that is still a syllable break: the
+        // next piece starts on a consonant (vowel-consonant and
+        // consonant-consonant pass; consonant-vowel and vowel-vowel do not) and
+        // three letters stay on each side. The box width picks among them, so
+        // narrowing the frame walks the hyphen left (1.293).
+        var cut = minOf(fitted, base - HYPHEN_MIN_SUFFIX)
+        while (cut >= HYPHEN_MIN_PREFIX) {
             val before = core[cut - 1]
             val after = core[cut]
-            if (!before.isLetter() || !after.isLetter() || vowel(after)) continue
-            if ((0 until cut).count { core[it].isLetter() } < HYPHEN_MIN_PREFIX) continue
-            if ((cut until base).count { core[it].isLetter() } < HYPHEN_MIN_SUFFIX) continue
-            val score = kotlin.math.abs(cut - middle) - if (vowel(before)) 0f else 0.25f
-            // `<=` takes the later of two equally good cuts, which is the one
-            // that leaves the shorter tail ("Presi-dent", not "Pre-siden").
-            if (best < 0 || score <= bestScore) {
-                best = cut
-                bestScore = score
+            if (before.isLetter() && after.isLetter() && !vowel(after) &&
+                (0 until cut).count { core[it].isLetter() } >= HYPHEN_MIN_PREFIX &&
+                (cut until base).count { core[it].isLetter() } >= HYPHEN_MIN_SUFFIX
+            ) {
+                return HyphenCut(cut, true)
             }
+            cut--
         }
-        return if (best > 0) HyphenCut(best, true) else null
+        return null
     }
 
     fun isCjk(text: String): Boolean = text.any { char ->
