@@ -132,14 +132,34 @@ object TextLayoutEngine {
     private const val FITTING_ITERATIONS = 18
 
     /**
-     * Hyphenation limits (1.180). A word is only split from
+     * Hyphenation limits (1.180, 1.289). A word is only split from
      * [HYPHEN_MIN_WORD] letters, with at least [HYPHEN_MIN_PREFIX] before the
-     * hyphen and [HYPHEN_MIN_SUFFIX] after it, so "understood" becomes
-     * "under-" / "stood" and never "u-nderstood".
+     * hyphen and [HYPHEN_MIN_SUFFIX] after it, and only on a syllable boundary
+     * (see [hyphenatePrefix]), so "understood" becomes "under-" / "stood" and
+     * never "u-nderstood" or "understoo-d".
      */
     private const val HYPHEN_MIN_WORD = 6
     private const val HYPHEN_MIN_PREFIX = 3
-    private const val HYPHEN_MIN_SUFFIX = 2
+    private const val HYPHEN_MIN_SUFFIX = 3
+
+    /**
+     * A possessive or contraction the hyphen never splits: it stays whole on the
+     * last piece and its letters do not count toward [HYPHEN_MIN_SUFFIX], so
+     * "President's" can be "Presi-" / "dent's" (1.289).
+     */
+    private val HYPHEN_CONTRACTIONS =
+        listOf("'s", "'d", "'t", "'ll", "'re", "'ve", "'m")
+
+    /** Vowel for the syllable test: the plain Latin five (1.289). */
+    private fun vowel(char: Char): Boolean = char.lowercaseChar() in "aeiou"
+
+    /** The contraction at the end of [core], or "" when there is none. */
+    private fun contractionOf(core: String): String {
+        val curly = HYPHEN_CONTRACTIONS.firstOrNull {
+            core.endsWith(it.replace('\'', '\u2019'), ignoreCase = true)
+        }
+        return curly ?: HYPHEN_CONTRACTIONS.firstOrNull { core.endsWith(it, ignoreCase = true) } ?: ""
+    }
 
     /**
      * Punctuation that follows a word without being part of it (1.254). It is
@@ -195,8 +215,27 @@ object TextLayoutEngine {
             fitted = index + 1
         }
         if (fitted < HYPHEN_MIN_PREFIX) return null
-        if (core.length - fitted < HYPHEN_MIN_SUFFIX) return null
-        return HyphenCut(fitted, true)
+        // The letters a cut has to leave behind, measured without a possessive
+        // or contraction, whose letters ride on the last piece (1.289).
+        val base = core.length - contractionOf(core).length
+        // The longest cut that fits, walked back until it lands on a syllable
+        // boundary: the letter after the hyphen must be a consonant, which
+        // allows vowel-consonant ("Free-dom") and consonant-consonant
+        // ("Guar-dian") and refuses consonant-vowel ("Presid-ent") and
+        // vowel-vowel alike. A symbol is not a letter and never counts.
+        var cut = minOf(fitted, base - HYPHEN_MIN_SUFFIX)
+        while (cut >= HYPHEN_MIN_PREFIX) {
+            val before = core[cut - 1]
+            val after = core[cut]
+            if (before.isLetter() && after.isLetter() && !vowel(after) &&
+                (0 until cut).count { core[it].isLetter() } >= HYPHEN_MIN_PREFIX &&
+                (cut until base).count { core[it].isLetter() } >= HYPHEN_MIN_SUFFIX
+            ) {
+                return HyphenCut(cut, true)
+            }
+            cut--
+        }
+        return null
     }
 
     fun isCjk(text: String): Boolean = text.any { char ->

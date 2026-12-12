@@ -6,11 +6,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * The hyphen rule (1.180, 1.254): a long word may only be cut where at least
- * three letters stay before the hyphen and two after it, so "understood"
- * becomes "under-" / "stood" and never "u-nderstood" or "understoo-d".
+ * The hyphen rule (1.180, 1.254, 1.289): a long word may only be cut on a
+ * syllable boundary, with at least three letters before the hyphen and three
+ * after it. The letter after the hyphen is a consonant, so vowel-consonant
+ * ("Free-dom") and consonant-consonant ("Guar-dian") pass while consonant-vowel
+ * ("Presid-ent") and vowel-vowel do not.
  *
- * A trailing `,`/`.` never counts as one of those letters, and a word that
+ * A trailing `,`/`.`/`'s` never counts as one of those letters, and a word that
  * already carries a dash breaks at that dash with no second mark.
  *
  * The measurement is faked at one unit per character, so the arithmetic is
@@ -25,7 +27,9 @@ class HyphenTest {
         // The room is for the whole piece, hyphen included: six units hold
         // "under-" (five letters plus the mark).
         assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("understood", 6f, unit))
-        assertEquals(HyphenCut(7, true), TextLayoutEngine.hyphenatePrefix("understood", 8f, unit))
+        // Seven characters fit, but "underst-" would leave the next line
+        // starting on a vowel, so the cut walks back to "unders-".
+        assertEquals(HyphenCut(6, true), TextLayoutEngine.hyphenatePrefix("understood", 8f, unit))
         assertEquals(HyphenCut(4, true), TextLayoutEngine.hyphenatePrefix("impossible", 5f, unit))
     }
 
@@ -33,8 +37,12 @@ class HyphenTest {
     fun `never cuts inside the first or last letters`() {
         // Two letters before the hyphen is too few.
         assertNull(TextLayoutEngine.hyphenatePrefix("understood", 3f, unit))
-        // One letter left after the hyphen is too few.
-        assertNull(TextLayoutEngine.hyphenatePrefix("understood", 10f, unit))
+        // "understoo-" would leave one letter after it, so the cut walks back
+        // until three do.
+        assertEquals(HyphenCut(6, true), TextLayoutEngine.hyphenatePrefix("understood", 10f, unit))
+        // "under-stan" would leave two letters after the hyphen, so the cut
+        // walks back to "unders-".
+        assertEquals(HyphenCut(6, true), TextLayoutEngine.hyphenatePrefix("understand", 9f, unit))
     }
 
     @Test
@@ -50,10 +58,33 @@ class HyphenTest {
     }
 
     @Test
+    fun `the letter after the hyphen is a consonant`() {
+        // Consonant-vowel is refused: "Presid-ent" and "Famil-ies" cannot
+        // happen, the cut moves back to the vowel before the consonant.
+        assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("Presiden", 10f, unit))
+        assertEquals(HyphenCut(4, true), TextLayoutEngine.hyphenatePrefix("Families", 6f, unit))
+        // Vowel-consonant, the ordinary English break.
+        assertEquals(HyphenCut(4, true), TextLayoutEngine.hyphenatePrefix("Freedom", 6f, unit))
+        // Consonant-consonant, as in "Guar-dian".
+        assertEquals(HyphenCut(4, true), TextLayoutEngine.hyphenatePrefix("Guardian", 7f, unit))
+        // A word of vowels only has no boundary to cut on.
+        assertNull(TextLayoutEngine.hyphenatePrefix("aeiouae", 6f, unit))
+    }
+
+    @Test
+    fun `a contraction stays on the last piece`() {
+        // "President's" measures its letters without the 's, so the cut lands
+        // before "dent" rather than on the d-e boundary.
+        assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("President's", 8f, unit))
+        assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("children's", 8f, unit))
+    }
+
+    @Test
     fun `trailing punctuation is not a letter to keep`() {
         // "together," used to be cut as "togethe-" / "r," because the comma
-        // counted as the second letter after the hyphen.
-        assertNull(TextLayoutEngine.hyphenatePrefix("together,", 8f, unit))
+        // counted as the second letter after the hyphen; now the cut leaves
+        // "her" and the comma rides with it.
+        assertEquals(HyphenCut(5, true), TextLayoutEngine.hyphenatePrefix("together,", 8f, unit))
         // A word whose letters are too few is not hyphenated because of its
         // punctuation either - "hurt?!" is "hurt".
         assertNull(TextLayoutEngine.hyphenatePrefix("hurt?!", 5f, unit))

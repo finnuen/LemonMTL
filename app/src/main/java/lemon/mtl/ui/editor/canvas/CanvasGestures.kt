@@ -47,6 +47,8 @@ class CanvasGestureHost(
     var onRemove: (List<Pair<Box, Float>>) -> Unit = {}
     var onPaint: (List<Pair<Box, Float>>, Boolean) -> Unit = { _, _ -> }
     var onPickColor: (Long) -> Unit = {}
+    /** The page-bar eye is crossed: no text box is touchable at all (1.289). */
+    var textHidden: Boolean = false
     var sample: (Offset) -> Long? = { null }
     /** Layer whose drawn text is at a page point, or null; see [hitText]. */
     var textAt: (Float, Float, Float) -> String? = { _, _, _ -> null }
@@ -185,22 +187,32 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         // a tap from the line that is actually under the finger.
                         // A box with no text, or a tap on blank space inside one,
                         // still falls back to the frame.
-                        val textId = host.textAt(
-                            startPage.x,
-                            startPage.y,
-                            TEXT_HIT_SLOP_DP.dp.toPx() / viewport.scale,
-                        )
-                        val hit = textId?.let { id -> host.page.text.firstOrNull { it.id == id } }
-                            ?: Selection.hitTest(
-                                host.page,
+                        val textId = if (host.textHidden) {
+                            null
+                        } else {
+                            host.textAt(
                                 startPage.x,
                                 startPage.y,
-                                HIT_SLOP_DP.dp.toPx() / viewport.scale,
-                                // The selected box wins over an unselected frame
-                                // that happens to sit on top of it, so the box the
-                                // user is working on can always be dragged.
-                                prefer = single,
+                                TEXT_HIT_SLOP_DP.dp.toPx() / viewport.scale,
                             )
+                        }
+                        // A hidden box is not there as far as the finger is
+                        // concerned: tapping it must pan, not select (1.289).
+                        val hit = if (host.textHidden) {
+                            null
+                        } else {
+                            textId?.let { id -> host.page.text.firstOrNull { it.id == id } }
+                                ?: Selection.hitTest(
+                                    host.page,
+                                    startPage.x,
+                                    startPage.y,
+                                    HIT_SLOP_DP.dp.toPx() / viewport.scale,
+                                    // The selected box wins over an unselected frame
+                                    // that happens to sit on top of it, so the box the
+                                    // user is working on can always be dragged.
+                                    prefer = single,
+                                )
+                        }
                         if (hit != null) {
                             mode = Mode.DRAG
                             layerId = hit.id
@@ -420,7 +432,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                                 // when it began a few pixels off it: the release
                                 // point is where the finger aimed.
                                 val releasePage = viewport.toPage(last)
-                                val onBox = !draftDragged && Selection.hitTest(
+                                val onBox = !draftDragged && !host.textHidden && Selection.hitTest(
                                     host.page,
                                     releasePage.x,
                                     releasePage.y,
@@ -532,7 +544,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     // uses.
                     val releasePage = viewport.toPage(last)
                     val slop = HIT_SLOP_DP.dp.toPx() / viewport.scale
-                    val target = if (moved < TAP_SLOP_DP.dp.toPx()) {
+                    val target = if (!host.textHidden && moved < TAP_SLOP_DP.dp.toPx()) {
                         host.textAt(releasePage.x, releasePage.y, slop)
                             ?: Selection.hitTest(host.page, releasePage.x, releasePage.y, slop)?.id
                     } else {

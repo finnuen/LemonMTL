@@ -2240,7 +2240,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Peek at the artwork only: every textbox and the cleanup overlay hide. */
     fun toggleHideAllLayers() {
-        _state.value = _state.value.copy(hideAllLayers = !_state.value.hideAllLayers)
+        val hiding = !_state.value.hideAllLayers
+        _state.value = _state.value.copy(
+            hideAllLayers = hiding,
+            // Nothing on the page is touchable while the eye is crossed, so the
+            // selection goes with it - no invisible box to nudge or crop. Not an
+            // edit: the stacks are left alone (1.289).
+            selectedTexts = if (hiding) emptySet() else _state.value.selectedTexts,
+        )
     }
 
     /** The Text Layer eye: hides every box, or brings them all back. */
@@ -3275,6 +3282,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun nudgeSelectionHeld(dx: Float, dy: Float) = nudge(dx, dy, record = false)
 
     private fun nudge(dx: Float, dy: Float, record: Boolean) {
+        // A hidden layer is not on the page: it cannot be moved by an arrow
+        // either, even if Properties ticks it (1.289).
+        if (_state.value.hideAllLayers) return
         val project = _state.value.project ?: return
         val page = _state.value.page ?: return
         val ids = _state.value.selectedTexts
@@ -3305,6 +3315,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun rotateSelectionHeld(delta: Float) = rotate(delta, record = false)
 
     private fun rotate(delta: Float, record: Boolean) {
+        if (_state.value.hideAllLayers) return
         val project = _state.value.project ?: return
         val page = _state.value.page ?: return
         val ids = _state.value.selectedTexts

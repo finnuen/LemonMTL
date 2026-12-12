@@ -231,6 +231,7 @@ fun EditorCanvas(
         host.page = page
         host.tool = state.tool
         host.selectedTexts = state.selectedTexts
+        host.textHidden = state.hideAllLayers
         host.brushSize = brushSize
         host.onSelect = onSelect
         host.onSelectMany = onSelectMany

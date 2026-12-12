@@ -1703,8 +1703,16 @@ They belong to Lemon MTL alone. No other project carries them.
   fit the rest of the line, or a line of its own, is cut at the longest prefix
   that fits plus `-`, and the rest carries on. The limits live in
   `TextLayoutEngine.hyphenatePrefix` (JVM-tested): at least six letters to be
-  cut at all, three before the hyphen and two after, so "understood" is
-  "under-" / "stood" and never "u-nderstood". The character-by-character pass
+  cut at all, three before the hyphen and three after, so "understood" is
+  "under-" / "stood" and never "u-nderstood". **The cut is a syllable break**
+  (1.289): the letter after the hyphen must be a consonant, which admits
+  vowel-consonant ("Free-dom") and consonant-consonant ("Guar-dian") and refuses
+  consonant-vowel and vowel-vowel, so "President" cannot be "Presid-ent" - the
+  cut walks back to "Presi-dent". A possessive or contraction (`'s`, `'d`,
+  `'t`, `'ll`, `'re`, `'ve`, `'m`, straight or curly) stays whole on the last
+  piece and its letters do not count, so "President's" is "Presi-" / "dent's".
+  A symbol is not a letter and never counts toward either side.
+  The character-by-character pass
   stays as the last resort below both. **Two things do not count** (1.254):
   trailing `,`/`.`/`!`/`?`/`;`/`:`/`…` is stripped before the limits are
   measured and rides on the last piece, so "together," is never "togethe-" /
@@ -2077,7 +2085,13 @@ They belong to Lemon MTL alone. No other project carries them.
   crop cannot paint over artwork beside the hole.
 - **Four kinds of hiding.** `UiState.hideAllLayers` is the page-bar eye and a
   pure view state: the composite is built with no text and no cleanup overlay,
-  and the mask layer is hidden with them. **Holding that eye opens its opacity
+  and the mask layer is hidden with them. **Crossing the eye also clears the text
+  selection and makes every box untouchable** (1.289): `CanvasGestureHost.textHidden`
+  skips `textAt` and `Selection.hitTest` at the press, the draft release and the
+  editor hand-off, so a tap pans and a drag moves the page while the boxes are
+  gone; `toggleHideAllLayers` empties `selectedTexts` without recording an edit,
+  and `nudge`/`rotate` refuse while hidden, so no invisible box can be moved from
+  the arrows. **Holding that eye opens its opacity
   row, and while the row is open the peek is suspended** (1.172): the page, its
   text and the cleanup overlay are drawn, even though the eye is still crossed
   and stays crossed once the row closes. The row itself is not offered under
