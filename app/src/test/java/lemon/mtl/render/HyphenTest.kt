@@ -99,25 +99,28 @@ class HyphenTest {
     }
 
     @Test
-    fun `a stored hyphen break is not reused`() {
+    fun `a stored hyphen break too short to be current is not reused`() {
         // A crop pinned these lines under an older rule; they are wrapped again.
         org.junit.Assert.assertTrue(
-            TextLayoutEngine.pinnedHyphenBreak(listOf("Mistre-", "ss")),
+            TextLayoutEngine.staleHyphenBreak(listOf("Mistre-", "ss")),
         )
         org.junit.Assert.assertTrue(
-            TextLayoutEngine.pinnedHyphenBreak(listOf("stoppi-", "ng")),
+            TextLayoutEngine.staleHyphenBreak(listOf("stoppi-", "ng")),
         )
-        // A word that carries its own dash is re-wrapped too, and lands the same
-        // way, so nothing that was right is lost.
-        org.junit.Assert.assertTrue(
-            TextLayoutEngine.pinnedHyphenBreak(listOf("Rudolf-", "sama,")),
+        // The lines a drag just pinned leave three letters or more, so they are
+        // kept: the release must not snap back to an unbroken word (1.292).
+        org.junit.Assert.assertFalse(
+            TextLayoutEngine.staleHyphenBreak(listOf("respon-", "sibility")),
+        )
+        org.junit.Assert.assertFalse(
+            TextLayoutEngine.staleHyphenBreak(listOf("Rudolf-", "sama,")),
         )
         // Plain lines, and a hyphen with no word continuing below, are kept.
         org.junit.Assert.assertFalse(
-            TextLayoutEngine.pinnedHyphenBreak(listOf("plain lines", "here")),
+            TextLayoutEngine.staleHyphenBreak(listOf("plain lines", "here")),
         )
         org.junit.Assert.assertFalse(
-            TextLayoutEngine.pinnedHyphenBreak(listOf("wait -", "...")),
+            TextLayoutEngine.staleHyphenBreak(listOf("wait -", "...")),
         )
     }
 

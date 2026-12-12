@@ -154,14 +154,16 @@ object TextLayoutEngine {
     private fun vowel(char: Char): Boolean = char.lowercaseChar() in "aeiou"
 
     /**
-     * True when a stored line ends on a hyphen and the next one starts with a
-     * letter: a hyphenation mark, whether an older rule made it or the word has
-     * its own dash. Wrapping again reproduces an own dash at the same size, and
-     * replaces a mark the current rule would not make (1.291).
+     * True when a stored line ends on a hyphen and the next one holds fewer than
+     * [HYPHEN_MIN_SUFFIX] letters: a mark no current rule can make, so the lines
+     * are wrapped again (1.291, 1.292). A fresh hyphenation always leaves three
+     * letters or more, so the lines the drag preview or a crop just pinned are
+     * kept as they are.
      */
-    internal fun pinnedHyphenBreak(lines: List<String>): Boolean =
+    internal fun staleHyphenBreak(lines: List<String>): Boolean =
         lines.zipWithNext().any { (line, next) ->
-            line.trimEnd().endsWith("-") && next.trimStart().firstOrNull()?.isLetter() == true
+            line.trimEnd().endsWith("-") &&
+                next.count { it.isLetter() } in 1 until HYPHEN_MIN_SUFFIX
         }
 
     /** The contraction at the end of [core], or "" when there is none. */

@@ -221,7 +221,7 @@ object PageRenderer {
             layer.breakText == text &&
             layer.breakLines.isNotEmpty() &&
             layer.breakVertical == layoutVertical &&
-            !TextLayoutEngine.pinnedHyphenBreak(layer.breakLines)
+            !TextLayoutEngine.staleHyphenBreak(layer.breakLines)
         ) {
             layer.breakLines
         } else {

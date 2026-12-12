@@ -1722,9 +1722,12 @@ They belong to Lemon MTL alone. No other project carries them.
   is kept whole and flagged as overflow, its line running past the frame, because
   a hyphen dropped between two arbitrary letters ("Mistre-" / "ss", "stoppi-" /
   "ng") reads as a typo. Lines a box pinned under an older rule are dropped and
-  wrapped again when a stored line ends on a hyphen with the word continuing
-  below (`TextLayoutEngine.pinnedHyphenBreak`, read by `PageRenderer.prepare`),
-  so a bad mark does not outlive the rule that made it.
+  wrapped again when a stored line ends on a hyphen and the next one holds fewer
+  than three letters (`TextLayoutEngine.staleHyphenBreak`, read by
+  `PageRenderer.prepare`), so a bad mark does not outlive the rule that made it;
+  a fresh mark always leaves three or more, which is why the lines a drag or a
+  crop just pinned are kept (1.292 — dropping them snapped a resized box back to
+  one word).
   **Two things do not count** (1.254):
   trailing `,`/`.`/`!`/`?`/`;`/`:`/`…` is stripped before the limits are
   measured and rides on the last piece, so "together," is never "togethe-" /
