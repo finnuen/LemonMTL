@@ -1,50 +1,517 @@
-# What is new since 1.0
+# Changelog
+
+Newest first, one section per release.
+
+## Lemon MTL v1.311
+
+- **Hidden text boxes are untouchable**
+  The page bar's eye hid the boxes but left them live: a tap selected an invisible frame and a drag moved it. Crossing the eye now drops the selection with them, so a tap pans, a drag moves the page, and the arrows cannot nudge a box nobody can see. Crossing it back brings the boxes, and you select one again by tapping it.
+
+- **Resizing a box picks where a long word breaks**
+  A long word was cut wherever the room ran out, which produced "responsibi-lity", and a word too small to hyphenate was shredded letter by letter, which produced "Mistre-ss" and "stoppi-ng". The cut now starts the next piece on a consonant, keeps three letters on each side, and takes the longest break the line holds, so the box width walks the hyphen. A word no rule can cut is left whole instead of taking a hyphen in the wrong place, and a resized box keeps the hyphen it just drew.
+
+- **The eraser takes the mask with it**
+  Erasing put the artwork back but left the page's mask alone, so the page looked restored while the next Inpainting still found a hole under that stroke. The eraser now clears the mask inside the same stroke. Undo puts the mask back with the stroke.
+
+- **A translated word fills its box instead of shrinking**
+  When the translation did not fit at the size the box could hold, auto-fit shrank the words and the minimum-size step then grew the frame — often past the balloon it sat in. A hyphen now counts as a way to fill the frame: if breaking a long word lets the text be drawn bigger, the bigger layout is taken, so the translated text keeps the detected box and carries a hyphen where a line ends. The box grows only when even a break cannot reach the minimum size, and where neither layout fits the height, the one whose lines fit the width wins — a mark beats a word running out of the frame.
+
+- **A box is always trimmed to its text**
+  The trim refused a box whose text overflowed it, and refused to grow a frame, so a box that no longer matched its text could sit there through every deselect. Deselecting, or closing the editor, now forces the frame to the text — shrinking or growing it to what is drawn. A blank box, Latin set vertically and a turned box that is not a centred block are still left alone, because a trim there would move the text.
+
+- **A held step runs**
+  The `<` and `>` beside border width and font size now repeat while the finger stays down: one step at once, then every 100 ms, with no hold delay, and the run stops the moment the finger lifts. Every one of them steps a point — on the tap and on each repeat alike — so the button behaves the same whether you tap it or hold it. The same pair of controls in Properties and in Settings → Fonts behaves the same.
+
+- **A long word stops running out of its box**
+  A box narrowed after its lines were cut kept the old wrap, and a pinned size that left room for only three glyphs had no syllable break to take, so a word like “Insecticide?” was drawn straight across the frame with no hyphen. A wrap that no longer fits is cut again, a break that shortens an overflowing line is taken even if the piece left over still spills, and a box on auto-fit gives up its pinned size so the word is hyphenated at a size that does fit. The box you are dragging now shows that break while your finger is still down, instead of hyphenating only once you let go. A size you set yourself is kept, and the box grows instead.
+
+## Lemon MTL v1.288
+
+- **A run in progress names its page, shows how far it has got, and asks before it is stopped**
+  While a run writes a project, opening it says the project is read-only. That notice was one small line with a text-link *Stop run* smaller than the sentence around it, and it sat still: a run left in the background has no row of its own to read. It is now two lines — *Run in progress (page 23 of 30)* over *This project is read-only until it finishes.* — with a percentage and the same hairline progress rule the activity rows use, read from the run itself as it works. *Stop run* is a filled red button and it asks first, like every other Stop — the project list's card for that run asks too — so pages finished are kept, and a stopped run cannot be resumed.
+
+- **Removing a font asks first**
+  Removing an imported font deleted the file outright, and it was the only delete in the app that did not ask. It now names the face, says text boxes using it fall back to the default face, and that the file cannot be brought back from the app.
+
+- **Custom fonts are a tickable list**
+  Each face in Settings → Fonts has a tick on its left and its row number, and a long press drags a run of ticks like the project list. The star and the trash then act on the ticked faces: one row still favourites or removes just itself, the star puts the ticked ones in or out together, and the trash asks once for all of them.
+
+## Lemon MTL v1.275
+
+- **The project list keeps its runs in the footer**
+  A run, export or download no longer adds a strip above the project rows, where it pushed every row down and stacked one bar per job. The rows and *Close Lemon MTL* now share one card at the bottom, like the project card above: about three rows at a time with the rest scrolling inside, the button fixed below them, and the list scrolling clear of the card instead of being cut off behind it. The canvas keeps its own strip, now as tall as the page bar above it.
+
+- **Results are reported in the activity bar**
+  Importing, creating, deleting, restoring, archiving, marking translated and exporting no longer raise a banner over the list: the result appears as a row where the jobs sit, and clears itself after six seconds. A row can carry a second line for what the title cannot say — where an export went, or why an import failed, such as *1 file skipped: not a project, readable page or translation sheet* — and the canvas strip draws the same two lines as the list. An import that reads nothing, in the list or inside a project, fails by name instead of saying nothing new, and a translation sheet whose project is not there reads *1 sheet skipped: no project with that name*. A finished run no longer adds *Processing finished*, since its own row already reads Done. Settings keeps its messages, and other errors keep the red banner.
+
+- **A two-line row has room to breathe**
+  A result and its reason sat two pixels apart with the same tight margin above and below, so the pair read as one cramped block. The row now pads its lines apart and from its edges, while a single-line row keeps the height that matches the page bar.
+
+- **A project name reads as a name**
+  Every row that names one project quotes it — *Created “note”*, *“note” moved to the recycle bin*, *Archived “note”*, *Processing “tensei shoujo 51.2”* — so a title that holds a verb cannot read as the result itself, and every operation words it the same way.
+
+- **A deleted instructions profile says how much it held**
+  Its row in the instructions recycle bin now reads `deleted 2026-12-12 04:00 · 7 words`, counted from the file itself when the bin opens, the same count the profiles list shows under each name.
+
+- **A page delete is refused cleanly in a read-only project**
+  Deleting pages from a project a run is writing used to clear the ticks, move the canvas and report the pages deleted while they stayed. The edit is now refused before anything changes, and the read-only notice is the only feedback.
+
+- **A paused run stays paused**
+  With two runs paused, resuming one made the other start again on its own as soon as that one finished or was stopped. A run the user paused was being counted as "paused by the queue", so the next one to end brought it back. Pressing Pause now also ends that queue: everything else keeps its Paused row and its Resume button until it is asked.
+
+## Lemon MTL v1.257
+
+- **About writes down the things you cannot see**
+  The Gestures card names the hidden holds — a move or rotate step keeps repeating while held, the red trash also clears the fill under a deleted box, and a hold-and-slide ticks a run of rows — and says what a double tap needs. Processing says a swipe does not cancel a run, and Project storage names `Trash/Projects`, `Archived/` and the other folders beside `Projects/`.
+
+- **The Gemini fallback is a model that still exists**
+  The built-in fallback still named `gemini-2.0-flash`, which Google shut down in June 2026, so a build whose model setting was left blank would have failed on every page. It now names `gemini-3.5-flash-lite`, the model the app already sends; a normal install sees no difference.
+
+## Lemon MTL v1.255
+
+- **A failed stage on a page can be dismissed**
+  The red *Inpainting stage failed* line now has a *Dismiss error* entry in the page's three-dot menu, dimmed when that page has no failure. With pages ticked it reads *Dismiss error on N selected pages* and clears those, and Undo brings the line back.
+
+- **The page row reads its resolution first**
+  Each row now reads `1284 × 1826 · 6 text layers`, then `Translated · Cleanup layer` on the next line when there is anything to say, and the red failure line last, instead of the size sitting under the summary.
+
+## Lemon MTL v1.254
+
+- **A word that already has a dash breaks at that dash**
+  `Rudolf-sama,` was cut as `Rudolf-sam` / `a,`. Now the part after the dash moves whole, so it reads `Rudolf-` / `sama,`, with no second hyphen drawn. A compound whose first part does not fit the line moves whole instead of being cut inside it.
+
+- **Trailing punctuation does not count as a letter**
+  A `,` or `.` at the end of a word no longer lets a hyphen leave one letter behind, and a short word like `hurt?!` is no longer long enough to split. The punctuation stays on the last piece.
+
+- **A box you resize keeps the layout the drag showed**
+  A long word the drag hyphenated used to shrink back to one word when the finger lifted. The release now lands on exactly the wrap and size that was on screen, and a text edit drops that pin so the box re-fits as before.
+
+## Lemon MTL v1.252
+
+- **A local HTTPS endpoint with an untrusted certificate can be used**
+  An `https://` local endpoint has a *Skip certificate verification* toggle, off by default; with it off the handshake fails as before, with it on the page text and any key can be read or changed between the phone and the server. Only that endpoint is affected, and the description tells anyone who does not know what it is to leave it off.
+
+- **The provider list puts your endpoints above the presets**
+  The window now reads Favourites, Custom endpoints, Local endpoints, Presets, so the small list someone made sits above the built-in services instead of below them.
+
+## Lemon MTL v1.250
+
+- **A resize release is the drag you saw**
+  Releasing a grip used to re-fit the wrap the box had before the drag, so the text could change size and line count under the finger; the release now fits from the same cleared state the preview draws and keeps exactly that.
+
+- **The default style steps like Properties**
+  Settings → Fonts' Border width and Minimum font size rows carry the same `<` `>` pairs as the Properties sheet, one point and four points a tap, with both number fields 84 dp wide so the two pairs line up.
+
+- **A paused run names why a page failed**
+  The pause banner puts the first skipped page's reason under the count, so a 503 or a 404 from the provider is visible instead of only *1 page failed*.
+
+## Lemon MTL v1.247
+
+- **A scrolling window keeps its buttons and description still**
+  The profiles window, Archived, both recycle bins and the provider picker used to scroll as one block, so the buttons and the explanation slid away with the entries. They stay put now and only the list scrolls under them, with the bar beside the list.
+
+- **Each profile shows its word count**
+  Under the profile's name in the window: *32 words*, *0 words* for the blank one a new profile starts as, read from the guidance file itself.
+
+## Lemon MTL v1.246
+
+- **The project list grows with the page**
+  A list longer than six projects used to get a scroll area of its own inside the project screen, so two scrolls fought for the finger. The rows are part of the page now: the whole screen scrolls as one, a long list keeps going, a new project is still brought into view, and dragging a selection still scrolls at the edges.
+
+- **The instructions hint sits above the profile button**
+  *One file per profile in Lemon MTL/Instructions/ - edit any of them in a text editor.* now follows the *Instructions* headline, before the profile button and the field, instead of after them.
+
+- **The Close Lemon MTL outline reads against the canvas**
+  The pill's outline now uses the field colour - the same one the new-project name box uses - instead of the card border, which nearly vanished on the project screen's canvas.
+
+- **An off switch has a visible knob**
+  The off thumb was drawn in the card-border grey, a shade off the pale track, so the circle barely read. It now uses the secondary-text grey; the checked switch looks the same as before.
+
+## Lemon MTL v1.243
+
+- **A scrolling window shows where it is**
+  The bottom sheets and the dialogs that scroll draw a thin bar on their left, sized and moved by the content: Processing, Properties, Export, the project export sheet, Recycle bin, Archived, both instruction windows, the provider picker, the update window, *delete selected*, and the font, model and stage-model pickers. It is drawn only, so it takes no tap or drag and the list underneath keeps the whole gesture.
+
+- **Archived is dimmed while it is empty, and restores only**
+  *Archived…* beside *New project* is dimmed and does nothing while nothing is archived. The window no longer carries a delete: an archived project that should go for good is restored first and deleted from the project list, so there is one confirmed delete rather than two.
+
+- **A chapter's guidance gets a profile when you ask**
+  The profiles window, opened from a chapter, has `Copy profile and rename` under *+ New profile*. It opens a name dialog with the project's name already in the field and `Create` instead of Rename, and files the guidance the chapter currently runs with - the profile it follows, its own text, or Settings' - as a new profile, which the chapter then uses. Settings' active profile is left alone. Nothing files a chapter's guidance on its own; an imported chapter still keeps its guidance as a profile, exactly as before.
+
+- **Switching away from a chapter's own guidance asks first**
+  Picking another profile while the chapter holds guidance no profile carries opens that same copy dialog: *Create* keeps the text as a profile and then switches, *Switch without copying* drops it and switches, *Cancel* stays where it was.
+
+- **A profile that cannot be saved says so**
+  Copying a chapter's guidance, starting a new profile, switching or renaming one now checks that the file actually landed. If the folder refuses the write, nothing changes and *Could not save the profile.* appears. Before, the new profile looked created and vanished at the next launch, with the chapter quietly falling back to Settings.
+
+## Lemon MTL v1.240
+
+Everything below changed after 1.163, the last published release. This is 1.240: seventy-seven versions later, in one download.
+
+### Highlights
+
+- **Arrow buttons move and turn the selection**
+  With a text box selected, the page bar becomes four arrows and two rotate buttons: the arrows move the box by the step set in Settings → Fonts, the rotate buttons turn it 5° a press. Hold either and it repeats every tenth of a second, and the whole press is one undo.
+
+- **Hold the trash to take a box's fill with it**
+  A tap on the trash beside Run deletes the selected box. Hold it for half a second and the fill under the box is cleared too, so the original artwork comes back under it; one undo restores both.
+
+- **A chapter keeps its own source language**
+  The run sheet's *Source language* row is saved with the chapter, so one project can be Japanese, another Korean or Chinese, while Settings stays on its own default. The pair the run used is what the `.csv`, `.khr` and `export.txt` name. A Korean page uses Hayai OCR v2.7 Supernova, which reads Hangul (about a second a box, 191 MB); CharSpot and the PaddleOCR tiers do not.
+
+- **A project zip carries the languages and guidance it exported with**
+  The *Lemon MTL project* zip writes the exact source/target pair and the guidance into the scene, so an imported chapter keeps both instead of following the new phone's Settings. It carries nothing else of the run: the stage ticks and scope stay on the phone that has the chapter, the stage models and provider are Settings. None of them is in the zip. The guidance is also written beside the scene, with `export.txt` naming the pair and where it came from.
+
+### The run
+
+- **The project keeps its stage ticks, scope, ticked pages, languages and guidance**
+  A chapter owns the stages it ticked, its scope, the pages ticked in its drawer, its source and target language and its guidance, all saved with the project on this phone. A chapter that never ticked its own starts with all five, and a new chapter starts on *Current page* with nothing ticked. An export leaves the ticks, scope and page ticks out, so a *Lemon MTL project* zip carries only the pair and the guidance. The four stage models and the provider are one choice for the app: changing the OCR model in a chapter's sheet changes it in Settings too.
+
+- **The source language belongs to the chapter**
+  The run sheet has a *Source language* row beside the target. Left alone it follows Settings; once picked, a chapter can translate from Japanese, Korean, Chinese or another source while Settings stays where it is. The `.csv` prompt, the `.khr` tag and `export.txt` name the same pair the run used. A Korean page uses *Hayai OCR v2.7 Supernova*, which reads Hangul at about a second a box; CharSpot and the PaddleOCR tiers do not.
+
+- **Old chapters keep following your language settings**
+  Projects made before the run sheet could choose a language carry the old Japanese/English defaults. A chapter now follows *Settings → Translation* until you pick a language in its sheet; a pick, a new project and an imported chapter keep their own pair, and an export records it.
+
+- **The stages run in the order the list shows, one page at a time**
+  Detection, Masking, Inpainting, OCR, Translation, and then the next page. A chapter finishes page by page, so a stop leaves the pages before it whole - translation included - instead of every page half-done. The progress bar is weighted by how long each stage takes on that page and only moves forward.
+
+- **The notification names the page, not the file**
+  The progress line reads `Detecting page 4` for a one-page run, and `Detecting page 1 of 3` when the run covers more pages, counting the pages it will process. Masking, inpainting, reading and translating read the same way. The file name stays in the log, where it is useful.
+
+- **The bubble detector is chosen with detection**
+  Detection's model drop-up has a dimmed *Detector* label above its models, then a divider and a dimmed *Bubble detector* label above *From the detector* and the downloaded bubble models, with their sizes and a tick. It is the same choice as Settings → Pipeline.
+
+- **The provider and the models are one choice for the whole app**
+  The service and its model are picked once, in the run sheet or in Settings → Provider, and every chapter uses them. The four stage models are shared the same way: changing one in a chapter's sheet changes it in Settings too. The stage ticks are the chapter's own on this phone; its languages and guidance are its own everywhere.
+
+- **The run sheet calls the service Provider**
+  The row that picks the translation service is labelled *Provider*, like *Settings → Provider*, instead of *Translator*.
+
+- **Resume is as strong as Stop**
+  The wide run bar used to draw *Resume* at 70% opacity, which read as a disabled control. It now uses the same text colour as *Stop*.
+
+- **A Korean page has a reader**
+  *Hayai OCR v2.7 Supernova* reads Hangul (and English) from the app's text boxes at about a second a box. It is the 191 MB reader, and the other readers do not read Hangul; a Korean chapter picks it.
+
+- **A model name is not cut off**
+  The stage model drop-up measures its longest name plus its size and widens to fit (at least 240 dp, capped to the window), so *Manga OCR CharSpot small*, *PaddleOCR medium (PP-OCRv6)* and *Hayai OCR v2.7 Supernova* all read in full; the menu stays right-aligned to its arrow.
+
+- **A provider with no model skips translation instead of failing**
+  A custom or local endpoint with no model chosen used to fail on every page. The run now drops translation and says why, the way a missing API key does, and names the fix when translation was the only stage.
+
+- **The batch run uses its sheet's stages and the app's models**
+  The project list's sheet keeps its own stage ticks for the batch and uses the models picked in Settings; each ticked project still runs with its own languages and guidance.
+
+- **Settings' Download fetches the models it lists**
+  The Pipeline tab now counts and downloads the models its own pickers name, even with a chapter open behind it.
+
+- **Undo leaves the Processing sheet alone**
+  Undo and redo no longer revert the chapter's language or guidance. Undoing an edit used to flip them back to how they were when it was made.
+
+- **The app no longer warns that a run is slow**
+  The project list's note no longer says on-device stages "can take a while", and the About card no longer tells you to raise Threading "if processing is slow". Both now describe what they do - a run keeps going in the background, and more threads buy more speed - because a page takes seconds. The "overnight" wording in the keep-screen-on row and the log note is gone too.
+
+- **A failed run says so while you are away**
+  A run, or a page fill, that fails now plays the completion chime, the same one a finished run uses, and if the app was in the background it also posts a notification with the reason. Before, the progress notification simply disappeared and the failure was only visible after reopening the app. A failed run still waits as *Paused*, so Resume picks up where it stopped.
+
+- **A failed page no longer stops the run**
+  *Skip failed pages* is on by default. A stage that fails on one page is recorded there, the later stages for that page are skipped, and the run moves on to the next page. The pages drawer prints `<stage names> stage failed` in red under the resolution. If any page was skipped, the run finishes *Paused*, not Done, so Resume retries those pages. A network error, a 400 or a short translation answer skips that page; a provider-wide 401, 403 or 404 still stops the run. *Settings → Pipeline* has the switch.
+
+### Translation guidance
+
+- **An imported chapter keeps the guidance it was exported with**
+  The archive writes the guidance the chapter ran with into the scene; on import it is saved as `Instructions/<project name>.txt`, and the chapter uses that file. Your own profiles are not touched, and editing the profile changes the chapter.
+
+- **The profile button in a chapter's sheet is that chapter's**
+  Choosing a profile in the run sheet changes the open project only. *Settings → Translation* still sets the app default.
+
+- **The sheet no longer pins the chapter's guidance**
+  Switching a profile, or just opening and closing the Processing sheet, used to copy the text into the open project - so it stopped following the profile, and a later switch could overwrite guidance it had. Neither happens now: a chapter follows the active profile until guidance is written into its own sheet.
+
+- **Settings no longer overwrites the open chapter's guidance**
+  Editing the field in *Settings → Translation* used to copy that text into the chapter you had open, replacing guidance it had of its own. The field now changes the default only: a chapter that follows Settings picks the new text up at its next run, and a chapter with its own guidance keeps it.
+
+- **Profiles can be cleaned in one go**
+  Every profile row has a tick. Tick a few and the trash deletes all of them after asking; a single profile still deletes on its own. The last profile cannot be deleted. A name too long for its row is cut in the middle, so the end stays readable. A chapter that used a deleted profile falls back to the one that takes its place, text and all.
+
+- **A deleted profile waits in its own recycle bin**
+  *Recycle bin…* in the profiles window opens over it and lists the guidance files deleted from it, each with *Restore* and *Delete forever*. Its *Empty bin* removes guidance files only; the project bin in `Trash/Projects` is untouched. A folder an older build left directly in `Trash` is moved into `Trash/Projects` once. The button is dimmed while the bin is empty, like the project list's.
+
+- **A renamed or deleted profile stays renamed or deleted**
+  Profiles made before phone storage was granted are copied out once now, not on every load. Before, renaming *Default* left the old name behind as an empty second profile, and a deleted profile came back from the stale private copy.
+
+- **A guidance file that could not be copied is reported**
+  The first-grant copy writes each file under a `.part` name and renames it, retries twice, and leaves the migration unfinished if a file still fails. The profiles window lists the missing files with *Retry*, and the next launch tries once more; the file is not silently dropped. The old single guidance file is moved into the private folder before the grant too, and the pass is serialized.
+
+- **The pending guidance line is where the guidance is edited**
+  Settings → Translation and the run sheet's Output show the same "could not copy" line with *Retry*, so the notice is reachable without opening the profiles window; dismissing the window's line no longer hides the only way to retry.
+
+- **A storage grant reads the guidance from the files**
+  The restore reloads the instructions folder after the mirrored settings, so the editor, the profile list and the pending copy come from the files rather than the older stored text; an external edit is not replaced by saving the preference.
+
+- **Switching provider keeps the profile state**
+  The profile list, its recycle bin and the pending copy line survive a provider switch; before, rebuilding the settings state reset them until the profiles window was opened.
+
+- **The guidance field reads the file when it appears**
+  Opening *Settings → Translation* or the run sheet's Output re-reads the profiles folder, so a guidance file edited in a text editor is what the field shows. A run also reads the folder before it starts, so it sends the guidance the file holds rather than the copy loaded at launch; a draft typed a moment earlier is written first, and a reload never discards keystrokes in the field.
+
+- **A rename to a taken name gets a number**
+  Renaming a profile to a name another profile already holds appends ` (2)`, ` (3)` …, like renaming a project, instead of refusing the rename. A full-length (60-character) name keeps its number instead of being truncated onto the existing file.
+
+- **Renaming a profile starts in the name field**
+  The rename window opens with the keyboard up and the caret in the name, so renaming is tap, type, done.
+
+- **A chapter's guidance says where it comes from**
+  The button above the field names the profile the text belongs to, and the two always match: deleting a profile, or creating one, no longer leaves one profile's name over another's text. Text typed with no profile of its own reads *This project*.
+
+- **A new profile in a chapter's sheet belongs to that chapter**
+  Creating one there gives the open project a blank profile and leaves the default in *Settings → Translation* alone. Saved guidance of the chapter's own is filed as a profile first, so nothing is lost.
+
+### On the page
+
+- **A deleted text box takes its cleanup with it**
+  Hold the trash beside Run for half a second: the box is deleted and the area it was filled in is cleared, so the original artwork comes back under it. A tap still deletes the box alone and leaves the fill. The areas are the ones the fill covered before translation trimmed the box; the whole hold is one undo.
+
+- **The arrows move, turn and repeat**
+  With a box selected, the page bar becomes four arrows that move the selection by the step set in Settings → Fonts, with a rotate button on each side that turns it 5°. Press one: the first step lands at once, then again every tenth of a second until you let go, and one undo puts a whole press back.
+
+- **A held arrow no longer opens the pages drawer**
+  Holding a move or rotate key and letting the thumb drift sideways used to open the pages drawer partway through the hold. The drawer's swipe is off while one of those keys is pressed, so the hold only steps the selection; a normal edge swipe still opens the drawer.
+
+- **A size step, a crop and a resize keep the text on its lines**
+  A word no longer moves to the next line when you step the font size, let go of a corner resize or close the text editor. The app records the lines the text is drawn on and reuses them while the words are unchanged; editing the translation, or changing its face or writing direction, wraps it naturally again.
+
+- **The eraser and the inpaint brush show the cleanup under the mask**
+  With the mask eye on, the canvas now draws the page in three layers: the artwork, then the cleanup layer, then the red mask. The cleanup is shown as itself rather than tinted red, so the previous fills stay readable under the mask; both tools draw it even when the cleanup eye is off. The open opacity row still tints it red.
+
+- **The mask belongs to the eraser and the inpaint brush**
+  Choosing either tool brings the Properties mask eye up, so the red hole is already there, and leaving them takes it down again. The strip's slider is now *Mask* and sets how strongly the red wash is drawn; the cleanup stays underneath, and moving the slider turns the eye back on if it was shut.
+
+- **Font size has a stepper in Properties**
+  The Font size row now wraps its number in `<` and `>`, four points a tap - the same step as the bar above the page. The preset list keeps the left half of the row and the steppers the right, so the number is as wide as Border width's and the two pairs line up.
+
+- **The text tool also moves, resizes and rotates a box**
+  Pressing a box with the text tool selects it. From there a drag moves it, a corner grip resizes it, the grip above turns it, and a long press opens its menu. A tap on empty canvas still draws a new box, and a double tap types into one.
+
+- **Long words hyphenate instead of shrinking the text**
+  When text does not fit at all, long words are split with a hyphen and the box keeps its size. A box whose text fits looks exactly as before.
+
+- **A box the balloon fit touched now trims like any other**
+  A short line in a tall balloon is cut to its text when you deselect it, like any other box.
+
+- **A cropped box no longer leaves its source lettering behind**
+  A fill after a crop still erases the lettering the mask was made for, even outside the new frame. Deleting the box still drops its area, and a project written before this version falls back to the box itself.
+
+- **One opacity slider at a time, each with its own level**
+  The eye's row has a level of its own and draws the page while it is open, even with the layers hidden. The eraser and the inpaint brush carry a second slider beside the brush size; it is the *Mask* now, and only one slider is on screen at a time. Each keeps its value across tool switches, and both apply live while you drag.
+
+- **The magnifier shows where the page ends**
+  Brushing near an edge no longer slides the artwork under the ring.
+
+- **The text steps aside while you paint**
+  With the brush, the eraser or the remove brush in hand, the canvas shows the page without its text layers, so the artwork under a translated line is what you paint on. Switching back to Select, Text or the colour picker brings the words back.
+
+- **The eye is one icon, with a gap around its slash**
+  Every show and hide button uses the same eye. When crossed, the slash cuts a transparent gap through it.
+
+- **Back leaves the editor last**
+  Back closes one thing per press: the text editor, a menu or a sheet, the cleanup opacity row, a non-Select tool, a selected text box. Page ticks stay ticked, and the project closes last.
+
+- **Undo and redo step aside while a text box is edited**
+  With the inline editor open, the title bar's undo and redo arrows are dimmed, so a stray tap cannot revert the scene under the keyboard. Done, Back or a page change brings them back.
+
+- **Tap the source text to copy it**
+  With the inline editor open, the header reads *Source text:* and tapping the source line copies it. The translation field below stays editable, and there is no extra button. Android's own “Copied” is the confirmation.
+
+- **The title bar says which page you are on**
+  It names the page, the imported file and the size: `page 9 · 00149 · 1350×1920`.
+
+### Projects and pages
+
+- **The project row's menu holds every action**
+  A row keeps its tick and a three-dot menu: *Delete*, *Archive*, *Set as translated*, *Rename*. With projects ticked, the first three act on all of them, and archiving asks first.
+
+- **Every project says when it was last opened**
+  It sits on a second line under the details, and the *Last open* sort orders by it. A background run counts as use, so a chapter left processing moves up too.
+
+- **A project's run state sits with its date**
+  *Running*, *Paused* or *Queued* now follows the last-open time on that second line instead of sitting on the page count.
+
+- **A project reopens on the page it was left on**
+  Closing the app no longer sends a chapter back to page 1.
+
+- **Ticked pages stay with the chapter**
+  Pages ticked in the drawer are saved with the project. Leave and reopen and they are still ticked; a deleted page is dropped. A new chapter starts with nothing ticked.
+
+- **The page moves act on the ticked pages**
+  With pages ticked, the page menu reads *Move 2 selected pages up*, *Move 2 selected pages down* and *Move…*, and moves all of them. They move together, a page already at the edge stays put while the rest move, and *Move…* puts the ticked pages at the position you type, in their order.
+
+- **A new project shows up at once**
+  Creating or importing a project scrolls the list to the new row. Before, it landed out of view and the button looked like it had done nothing.
+
+- **A new chapter starts in the language set in Settings**
+  New projects now take the target language from Settings. Before, they always started at English.
+
+- **Leaving a project puts the toolbar back on Select**
+  A brush picked for one page is no longer in hand in the next project.
+
+- **The recycle bin is always on screen**
+  The entry is dimmed while the bin is empty instead of hidden.
+
+### Exports
+
+- **The export quality reads `< 100% >`**
+  The quality is one field with the number and `%` inside it, a 5 % step on either side, and a narrower format dropdown beside it. Typing a value still works.
+
+- **The lowest export quality is 5 %**
+  The stepper stops at 5 %, where the page was unreadable anyway. Typing a lower number gives 5.
+
+- **Small numbers can be typed again**
+  Typing 15 in a field with a minimum of 5 now gives 15. The floor used to rewrite the text as you typed, so it came out as 55. A number above the maximum still snaps down to it.
+
+- **A project archive carries its languages and guidance, and nothing else of the run**
+  Exporting writes the scene with the exact source/target pair and the guidance it used, both marked as chosen, and writes the guidance beside it as `<profile>.txt` (or `project.txt`), plus `export.txt` naming the project, the pair and where the guidance came from. An imported chapter keeps both. The stage ticks, scope, stage models and provider are not in the zip: the ticks and scope stay on the phone, and the models and provider are Settings.
+
+## Lemon MTL v1.163
+
+- **The pages drawer numbers its rows**
+  Every page row starts with its place in the project, before the thumbnail, so the number matches the page bar's n/total, the go-to field and the *Select…* range without counting rows by eye.
+
+- **Lists select by sliding**
+  Long-press a row in the project list, the pages drawer or the layer list and drag up or down: every row the finger passes takes the state of the row it started on, a fast flick cannot skip one, and sliding back puts the rows it left the way they were. Holding near the top or bottom scrolls the list. The project row's long-press menu moved to a three-dot button to make room for the gesture.
+
+## Lemon MTL v1.161
+
+- **The update window lists every release you missed**
+  When the app is a few versions behind, the window now shows the notes of each release between the installed one and the latest — newest first, each under its version number — instead of only the newest one. Up to ten are listed; the release page has the rest.
+
+## Lemon MTL v1.160
+
+- **A downloaded update stays downloaded**
+  The update APK is kept in `Lemon MTL/Updates/` instead of the cache, and the transfer resumes from the byte it stopped at if the app is closed or the connection drops. Cancelling the installer, dismissing the update window or leaving the app no longer costs a second 106 MB download, and the window reads *Update downloaded, install now* once the file is complete.
+
+## Lemon MTL v1.159
+
+- **An export replaces its file cleanly**
+  Exporting over an existing archive now overwrites that same file and moves its modified date, instead of deleting it first and creating a new one; a chosen folder no longer leaves a `(1)` copy beside it. Two exports can no longer run at once and silently overwrite each other.
+
+## Lemon MTL v1.157
+
+- **Updates install from inside the app**
+  A newer release opens a window with each change and its explanation, plus four full-width actions: *Ignore this update* stays quiet until the next release, *Remind me later* closes it for this launch, *Download on GitHub* opens the page, and *Download and install now* fetches the APK and opens Android's installer.
+
+- **A single text box can be re-masked and refilled on its own**
+  Select the broken box, tick *Masking* and *Inpainting*, and run. The chosen masker reads just that box and the fill uses the result, so every other box keeps the mask it had. With *From the detector* a hand-drawn box is masked from its own lettering.
+
+- **The mask is a layer you can see**
+  *Properties* has a *Mask* row with an eye: it draws the mask as a red wash over the page, so even a masking-only run shows what it changed. An export never includes it.
+
+- **Mask dilation can be armed for one run**
+  The masking drop-up in the run sheet now carries *Mask dilation* with a *one run* checkbox. Checked, the value applies to the next successful run, then the box unchecks and the slider returns to the global setting; unchecked, it writes that setting, which Settings → Pipeline still shows.
+
+- **Archived and the recycle bin say which projects are translated**
+  A project marked *Translated* keeps the mark in *Archived…* and in *Recycle bin*: its page count and the mark share one line, and the date sits on the next, so a finished chapter still says so while it waits there or after a wrong delete.
+
+- **The Text tool only draws on empty canvas**
+  A press or tap on an existing text box no longer puts a new box on top of it, and a drag from there pans the page. Double tap a box with the Text tool to open its editor; the tap that follows a box you just made still opens that one too.
+
+- **A light brush has no outline while you draw**
+  The stroke trail is the brush colour alone. The dark hairline that used to surround a white or pale brush is gone, so a white brush on white paper becomes visible when you lift the finger.
+
+- **Hayai OCR is selectable again**
+  *Hayai OCR v2.7 Supernova* is back as a reader at 191 MB: it batches boxes whose crops are alike, reads about a second a text box, and follows vertical and turned text. CharSpot stays the default.
+
+- **Every model downloads from one repository**
+  All 22 files now resolve through `finnuen/lemon-mtl-models`, including the Hayai prefill and decode graphs, so no weight depends on another author's repository.
+
+- **Detection settings sit with detection**
+  The layout model's three thresholds and *Reset to default* appear only when that detector is picked, and *Remove combined text boxes* moved above *Bubble detection*.
+
+## Lemon MTL v1.145
+
+- **Exported pages can be numbered in their own order**
+  Settings → Pipeline → *Remove original name* drops the original page name and names each file `001`, `002` … instead of `001_<original name>`. *Page number digits* beside it sets the width from 0 to 4: three by default, and 0 removes the number so the exported file uses the page's original name. Two pages with the same name get `_2`, `_3` … instead of overwriting each other.
+
+- **A Comic archive can be written as ZIP**
+  Settings → Pipeline → *Export archive as ZIP* writes `<project>.zip` instead of `<project>.cbz`. The export sheet renames the option *Comic archive (ZIP)* and says so.
+
+- **An untranslated page can show its OCR text**
+  Settings → Translation → *Show source if translation is empty* draws the source lettering in a box that has no translation yet, on the canvas and in an export. The stored translation stays empty.
+
+- **About names every pipeline stage**
+  The *This install* card now reads *Detection*, *Bubble*, *Masking*, *OCR* and *Inpainting* before each chosen model, so bubble detection and the detector's own mask are no longer unlabelled.
+
+## Lemon MTL v1.139
+
+- **The app stays usable while a run finishes**
+  A run left executing in the background no longer blocks the project list with a dialog. Its projects read *Running* and open read-only (pan, zoom and selection work; an edit shows a warning), a banner offers *Stop run*, and every other project opens and edits normally.
+
+- **Finished projects move to Archived**
+  Long-press a project and choose *Archive*; its folder moves to `Lemon MTL/Archived`. *Archived…* beside *New project* restores it or deletes it for good.
+
+- **A page switch fits the page**
+  The page you move to is fitted to the screen, so a different page size no longer lands cropped or tiny.
+
+- **A resize previews the snapped size**
+  The drag draws the whole-point size the release stores, so the text no longer shifts when you lift your finger.
+
+- **The Text tool edits without switching**
+  After creating a box, a second tap on it opens the editor; a drag still draws a new box.
+
+- **The instructions field starts at the top**
+  Focusing the guidance textarea leaves the caret at the beginning instead of scrolling the whole text to the bottom.
+
+- **A list run warns first**
+  The run sheet started from the project list says in two lines that the run cannot be undone; create a backup if you aren't sure.
+
+- **The log opens from About**
+  *Open current log* hands this launch's log to a text viewer, and *Open log folder* opens `Lemon MTL/logs` in the Files app.
+
+- **The .khr note warns about flattening**
+  The export sheet says `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED WHEN EXPORTED AS .KHR, DON'T USE IT AS BACKUP.`
+
+## Lemon MTL v1.134
+
+- **The translated sheet is named plainly** - the CSV prompt now asks for `<project> translated.csv`, with a space instead of the underscore, and a returned sheet with either name still finds its project.
+- **The stage model list shows sizes** - the `[▼ | Run]` drop-up is narrower and right-aligned to its arrow, lists each downloaded model's size beside its name with a tick on the current one, and uses a darker panel.
+- **Deleting one PaddleOCR tier keeps the shared dictionary** - the small and medium readers share `paddle_v6_dict_18708.json`; deleting either leaves it for the other, and the last installed tier removes it.
+
+## Lemon MTL v1.131
 
 The end result, not the road that got there: anything that was added and later removed is simply not here. The commit history has the detail.
 
-## Highlights
+### Highlights
 
-- **Auto-fit to bubble** - a balloon model of its own runs after detection, and the translated text is fitted once to 50-150 % of the balloon. At the default 90 % with the comic text bubble detector, a chapter needs far less box-by-box resizing after the run. The minimum font size still wins, and a fitted box is cropped to its text like any other when deselected. A curved outline, a long word or a merged pair can still leave some space, but most balloons are handled.
+- **Auto-fit to bubble** - a balloon model of its own runs after detection, and the translated text is fitted once to 50-150 % of the balloon. At the default 90 % with the comic text bubble detector, a chapter needs far less box-by-box resizing after the run. The minimum font size still wins, and a fitted box keeps the percentage instead of being cropped back to its glyphs. A curved outline, a long word or a merged pair can still leave some space, but most balloons are handled.
 - **About 5-10 seconds a page** - the default stages (AnimeText YOLO12N, the comic bubble detector, the detector's own mask, CharSpot nano, Hayai Inpaint Nano) finish a page in five to ten seconds on a phone, where the earlier pipeline could spend two minutes on one page and leave you watching it.
 - **A dozen chapters in one run** - tick any number of projects and run the same stages on all of them, in order and in the background: start it, lock the phone, go to sleep.
-- **The run sheet's chapter choices belong to the chapter** - the stage ticks, the scope, the source and target language and the guidance are saved with the project; the stage models and provider are app-wide. A run in one chapter no longer changes the next chapter's ticks, scope or languages.
 - **A failed run resumes instead of starting over** - a process kill or a translation that dies leaves the project as a paused run with the stage and page it reached. Resume sends only the pages whose stage is still missing, so the chapter does not pay twice for the work it already finished.
 - **On-device translation in About** - About → Translation service now points to Helldez/BigMoeOnEdge (serve on network → Local endpoint) and fumetodev/Hy-MT2-1.8B-JP-Manga-Finetune-v2-GGUF.
 
-## Pipeline
+### Pipeline
 
 - **Detection is a choice** - AnimeText YOLO12 in five sizes, N by default, or the koharu layout model that also finds balloons, panels and sound effects.
-- **Thresholds are set where they belong** - each AnimeText size uses the score its model card recommends; the layout model gets three sliders under Detection, live when it is picked and hidden when it is not.
-- **Mask dilation** - a slider under Masking grows the hole the inpainter fills, 0 to 12 page pixels. It is applied when the page is filled, not written into the stored mask, so filling a page twice does not compound it. The masking drop-up in the run sheet carries the same slider with a *one run* checkbox: checked, the value applies to the next successful run, then the box unchecks and the slider returns to the global setting.
-- **Hayai OCR is back** - the v2.7 INT4 prefill + INT8 decode reader is selectable again at 191 MB, about a second a text box: it batches boxes whose crops are alike and decodes with its own tokenizer. It reads Korean as well as Japanese, so it is the reader for a Korean chapter; both graphs are mirrored in `finnuen/lemon-mtl-models`, so every weight comes from one place.
-- **Masking is its own stage** - detection always builds the detector's own mask; the run sheet's stage 2 rebuilds it with the comic text mask, which marks just the letters at about a second a box, or keeps the detector's when that is the choice. It runs on boxes already found, so a mask can be changed without detecting again; the stages run detection, masking, inpainting, OCR, translation, and the bar is weighted by how long each takes.
-- **A single text box can be re-masked and refilled alone** - with a box selected and *Masking* ticked, the chosen masker reads just those boxes and stamps the answer into the page mask inside their rectangles only, so a neighbouring balloon keeps the mask it had. The fill then reads that mask instead of the box's ink.
-- **Every model stage picks its model where it runs** - the run sheet's `[▼ | Run]` split lists the models already downloaded for that stage (the current one too), and picking one writes the app's Settings: the sheet and Settings → Pipeline are the same choice (1.210).
+- **Thresholds are set where they belong** - each AnimeText size uses the score its model card recommends; the layout model gets three sliders under Detection, live when it is picked and dimmed when it is not.
+- **Masking is its own stage** - detection always builds the detector's own mask; the run sheet's stage 2 rebuilds it with the comic text mask, which marks just the letters at about a second a box, or keeps the detector's when that is the choice. It runs on boxes already found, so a mask can be changed without detecting again; the pipeline still translates after OCR and fills last.
+- **Every model stage picks its model where it runs** - the run sheet's `[▼ | Run]` split lists the models already downloaded for that stage (the current one too), so switching between them no longer means a trip to Settings.
 - **Model lists open upward** - a stage's arrow lists its downloaded models above the row; Masking used to be the one that opened downward.
-- **A model list shows sizes** - the `[▼ | Run]` drop-up is right-aligned to its arrow, every downloaded model carries its size beside the name with a tick on the current one, and a darker panel keeps it distinct from the run sheet. The panel is as wide as its longest name plus its size needs (at least 240 dp, inside the window), so a name is not cut off.
-- **The bubble detector is picked with detection** - detection's drop-up has a dimmed *Detector* label above its models, then a divider and a dimmed *Bubble detector* label above *From the detector* and the downloaded bubble models, each with its size and a tick. It writes the same setting as Settings → Pipeline, and every row keeps the same height.
-- **Deleting one PaddleOCR tier keeps the shared dictionary** - the small and medium readers share `paddle_v6_dict_18708.json`; deleting either leaves the dictionary for the other, and the last installed tier removes it.
 - **Download all models** - one button under Settings → Pipeline → Downloads fetches every size of every stage, with the remaining size on the label.
 - **The download button says what is there** - when the selected models are installed the button stays, dimmed, reading *Selected model is downloaded* instead of disappearing; *All models are downloaded* does the same for the full catalogue.
-- **Settings' Download fetches the models it lists** - the Pipeline tab counts and downloads the models its own pickers name, even with a chapter open behind it.
 - **The mask follows the lettering** - a caption's dotted frame, a drawn arrow and the paper inside a balloon stay, and a page without a mask is rebuilt from its boxes instead of painted over.
-- **A fresh install starts small and cool** - the defaults are AnimeText YOLO12N, the comic text bubble detector, the detector's own mask, CharSpot nano and Threading at one core: a 37 MB download and the quietest first run. The About tab's *Processing* card says which way to turn each knob when a page comes out wrong or a run needs more speed, and that Android slows a background app: a floating window or split screen can keep the run at full speed because the app stays visible.
+- **A fresh install starts small and cool** - the defaults are AnimeText YOLO12N, the comic text bubble detector, the detector's own mask, CharSpot nano and Threading at one core: a 37 MB download and the quietest first run. The About tab's *Processing* card says which way to turn each knob when a page comes out wrong or a run is slow, and that Android slows a background app: a floating window or split screen can keep the run at full speed because the app stays visible.
 - **About reads in the order it is needed** - updates and the processing tips first, then the translation service and the workflow, project storage, privacy, and the logs last.
 - **OCR is a choice** - Manga OCR CharSpot spots characters with a learned reading order (42 MB, or 7 MB for the nano that a fresh install runs; Japanese only), or PaddleOCR PP-OCRv6 finds and reads lines in two sizes, small and medium: Chinese, Japanese, English and 46 Latin-script languages. Its 6 MB tier is not offered: it has no kana at all.
-- **The provider and the models are one app-wide choice** - the service and its model are picked in the run sheet or in Settings → Provider, and the four stage models are shared the same way (1.210); the stage ticks are the chapter's own on this phone (1.212). The sheet lists only services that have a key (a custom endpoint with a base URL counts), so what it offers is what can run.
-- **The run sheet calls the service Provider** - the row that picks it is labelled *Provider*, like *Settings → Provider*, instead of *Translator*.
-- **A provider with no model skips translation** - a custom or local endpoint with no model chosen used to fail on every page; the run drops translation and says why, the way a missing API key does, and names the fix when translation was the only stage.
+- **The run sheet picks the translator** - a provider dropdown between the target language and the model, listing only services that have a key (a custom endpoint with a base URL counts), so what it offers is what can run.
 - **Any number of custom endpoints** - created from the provider window's *+ Custom endpoint*, each with its own base URL, key, model and favourites, and each renameable and deletable; the list is favourites first, then the services, then yours. A model can be typed in the model window when the endpoint does not list one.
 - **Local endpoints, streamed** - *+ Local endpoint* is a custom endpoint for a model on the phone or the LAN: no key needed, the answer streams in as it is written and the run strip counts the characters received, there is no total timeout (ten minutes between bytes is the only limit), a timeout is not retried, and Stop cancels the request.
-- **A local HTTPS server with an untrusted certificate can be used** - an `https://` local endpoint gets a *Skip certificate verification* toggle, off by default and only for that endpoint; with it off an untrusted certificate still fails as before, and with it on the page text and any key can be read or changed on the network.
-- **Ten translation providers, plus your own** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI, Together, OpenCode Go and DeepL, each with its own key, model and favourites; *+ Custom endpoint* adds any OpenAI-compatible service, including one on your LAN.
-- **The provider list puts your endpoints above the presets** - the window now reads Favourites, Custom endpoints, Local endpoints, Presets, so the small list someone made is above the built-in services instead of below them.
+- **Eleven translation providers** - Gemini, OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI, Together, OpenCode Go and DeepL, each with its own key, model and favourites.
 - **Translation is one page per request** - each page's segments go out together and its answer is written back before the next page starts, so a slow or dropped call costs that page and no more; the .csv export is the way to hand a whole project over in one go.
 - **A model's echoed segment number is dropped** - some models answer `5: Everyone was worried.` instead of the text alone; the number and its colon are removed, while a real time or score (`5:30`, `2:1`) is kept.
 - **Inpainting is the model's job** - every masked pixel goes to LaMa Manga or Hayai Inpaint Nano; nothing in between touches the page.
-- **Stages run alone or together** - a run walks one page at a time through detection, masking, inpainting, OCR and translation, so a chapter finishes page by page and a stop leaves the earlier pages whole; each stage has its own Run too.
+- **Stages run alone or together** - a run with both translation and inpainting reads and saves every page first, then translates, then fills; detection, masking, OCR and translation each have their own Run too.
 
-## Editor
+### Editor
 
 - **Auto-fit typesetting** - the translation is wrapped and sized to the balloon, with font, colour, outline, alignment and writing direction per layer.
 - **Rotation and diagonal text** - a box turns freely and snaps within 6° of 0/90/180/270; two turned detection passes find slanted captions. Turning a box changes only the angle: the font size and the line breaks are exactly what they were at 0°, and the box keeps its footprint.
@@ -53,165 +520,93 @@ The end result, not the road that got there: anything that was added and later r
 - **The brush loupe keeps one size** - the glass no longer grows with the brush: it stays a standard disc, the brush is always a quarter of it, and the magnification follows the brush instead (a 160 px brush is shown below 100 %, a 16 px one enlarged). The brush ring sits where the brush really is even at a page edge, instead of staying fixed in the middle while the artwork shifts.
 - **The brush paints from the first pixel** - every move adds a dab; the old radius-sized step left a short drag doing nothing until the finger had gone far enough. The gesture detector no longer restarts when the tool changes, so the first touch after picking a brush is not lost either.
 - **Edge swipes leave painting tools alone** - the left and right edge strips open the drawer and Properties only with Select or Text, so a brush stroke near the margin cannot open a sidebar.
-- **Font size, and the box follows it** - the size control stores an actual whole-point size; changing it scales the box to fit the lettering without re-wrapping the text, so a larger value no longer overflows the frame and a smaller one no longer needs a grip drag. With several boxes selected, the step moves each from its own size (20 -> 21, 24 -> 25); a typed decimal is rounded up. Dragging a box grip still resizes the font and snaps the fitted size to a whole point, so the number field stops showing decimals after a resize. Focusing the size field also brings the selected box above the keyboard. 0 returns to auto-fit; a legacy decimal size is kept until the box is resized.
+- **Font size, and the box follows it** - the size control stores an actual whole-point size; changing it scales the box to fit the lettering without re-wrapping the text, so a larger value no longer overflows the frame and a smaller one no longer needs a grip drag. With several boxes selected, +4 steps each from its own size (20 -> 24, 24 -> 28); a typed decimal is rounded up. Dragging a box grip still resizes the font and snaps the fitted size to a whole point, so the number field stops showing decimals after a resize. Focusing the size field also brings the selected box above the keyboard. 0 returns to auto-fit; a legacy decimal size is kept until the box is resized.
+- **Font-size steps keep the line breaks** - `<` and `>` scale the box purely in the text's own inner space. The renderer gives a pinned size a 2 % per-side layout margin instead of putting it in the box, so a tight stage-placed box no longer wraps or hyphenates at the next size, and the margin cannot pile up on repeated steps: 28 -> 68 -> 28 returns to the same tall box instead of a wide one with the text in the middle. Tested on the 21 pt "Do you…" box and the "I'm talking to you." box from 28 to 68 pt.
 - **Text fields start at the end** - a rename dialog, the inline editor or a settings field that takes focus puts the caret after the last character instead of before the first, so typing continues the name rather than reversing it. A tap still places the caret, and an edit in the middle keeps its place.
-- **A box is cut to its text when it is left** - deselecting it, closing the editor after typing a translation, or the end of a translation run trims the frame to the lettering the renderer drew, at the size on screen: the text does not move, change size or wrap again. The alignment edge and the block centre stay put, so only the empty space goes; a balloon's roomy frame becomes the text's own box, which then follows the text. In a run that also inpaints, the crop waits for the fill, because the fill reads the roomy frame to build its mask. An imported koharu block fixed with `fit = none` keeps its size and only loses the frame; a turned box that is not a centred horizontal block and a blank box are left alone, and one undo brings the old frame back. A tall narrow box crops too: the frame gets exactly the room auto-fit needs to keep the drawn size, so a two-line translation in a thin vertical balloon no longer keeps its empty space above and below the text. A frame that no longer matches its text is forced to it either way, shrinking or growing: a translation that spilled out of its box is resized to hold the words at the next deselect instead of keeping the spill, and the box the trim produced can then run off the page rather than clip a line.
-- **A cropped box keeps the frame its mask was built from** - a later inpaint-only run still erases the source lettering outside the crop, because the layer remembers the box the mask was made for; deleting the box still drops its area, and a scene from before 1.226 falls back to the current box.
-- **Long words hyphenate instead of shrinking the text** - when the text does not fit at all, a long word is split with a hyphen and the box keeps its size; a box whose text fits looks exactly as before. The split starts the next piece on a consonant and keeps three letters on each side, and the box width picks the break: the longest one the line holds wins, so `Something` is `Somet-hing` at one width and `Some-thing` at a narrower one, `responsibility` takes its widest legal break, `Free-dom` and `Guar-dian` happen while `Presid-ent` and `Famil-ies` cannot, and a possessive stays whole, `Presi-dent's`. A word no rule can cut is left whole rather than split anywhere. The hyphen is also what fills a box after a translation: when a break lets the text be drawn bigger than shrinking would, the broken, bigger layout wins, so the translated text keeps its detected frame instead of the box growing. A wrap stored before the box was narrowed is cut again at the same size, a break that shortens a line running out of the box is taken even when the piece left over still spills, and a box on auto-fit gives up the size a resize pinned when that size leaves no syllable break to take - so `Insecticide?` in a narrow box is hyphenated at a size that fits instead of drawn across the frame.
+- **A box is cut to its text when it is left** - deselecting it, closing the editor after typing a translation, or the end of a translation run trims the frame to the lettering the renderer drew, at the size on screen: the text does not move, change size or wrap again. The alignment edge and the block centre stay put, so only the empty space goes; a balloon's roomy frame becomes the text's own box, which then follows the text. In a run that also inpaints, the crop waits for the fill, because the fill reads the roomy frame to build its mask. An imported koharu block fixed with `fit = none` keeps its size and only loses the frame; a turned box that is not a centred horizontal block and a blank box are left alone, and one undo brings the old frame back. A tall narrow box crops too: the frame gets exactly the room auto-fit needs to keep the drawn size, so a two-line translation in a thin vertical balloon no longer keeps its empty space above and below the text.
 - **The dashed borders are easy to see** - the dashed-square toggle at the right of the page bar draws a 2 dp outline with longer dashes, measured in dp, so the box edges stay readable over screentone and in dark mode.
 - **The font follows the box while it is dragged** - resizing with a corner grip re-fits the text on every frame, not only when the finger lifts.
-- **A resize release is the drag you saw** - releasing the grip used to re-fit the lines the box had before the drag, so the text could change size and line count under the finger; the release now fits from the same cleared state the preview draws, so it keeps the preview's wrap. The preview also measures the same lines the release stores, so a hyphen the release will draw shows while the finger is still down instead of appearing only after it lifts.
-- **The default style steps like Properties** - Settings → Fonts' Border width and Minimum font size rows now carry the same `<` `>` pairs as the Properties sheet, both one point a tap, with both number fields 84 dp wide so the pairs line up.
-- **Custom fonts are a tickable list** - each face in Settings → Fonts carries a tick, its row number and the face drawn in itself, and a long-press drag ticks a run of them. The star and the trash act on the ticks when there are any: one row still toggles or removes just itself, the star sets the ticked ones to the inverse of their own state, and the trash asks once for all of them.
 - **A box the translation pushed past the page stays there** - the page edge no longer clamps a box: growing for a longer translation or the minimum font size can leave it over the margin, and resizing it afterwards does not snap it back inside the artwork.
 - **A rotated box keeps its footprint, and its type** - turning a box no longer grows it or re-wraps its text: the text is laid out in the box's own unrotated frame at the size it already had, then turned with the frame.
 - **A second tap on a paint tool returns to Select** - tap the eraser to paint, tap it again to put Select back; Select itself stays Select.
-- **Leaving a project puts the toolbar back on Select** - a brush picked for one page is not in hand in the next project.
 - **Long press says Unselect for a selected box** - and takes it out of the selection; an unselected box still offers Select and joins the selection. The menu opens just clear of the finger, so lifting after the hold no longer fires its first action.
 - **Finished messages sit above the page controls** - the completion banner is lifted over the page bar and tool row instead of covering them.
-- **About names the install** - version and build, Android version and device, the four pipeline models, the provider and model, and the storage folder with the free space beside them.
+- **About names the install** - version and build, Android version and device, the four pipeline models, the translator and model, and the storage folder with the free space beside them.
 - **Double tap to edit** - tap selects, double tap opens the editor, and a tap on another box hands the editor over.
-- **Tap the source text to copy it** - while the inline editor is open, the header reads *Source text:* and tapping the source line copies it. The translation field stays editable, and Android's own “Copied” is the confirmation.
 - **Undo that covers selections and fills** - replaced overlays are kept by name, so a single undo restores the page.
-- **Cleanup opacity from the eye** - hold the page bar's eye and a slider floats over the bottom of the canvas; it has a level of its own, so judging a fill and inspecting the page do not move each other. It writes while you drag, and an export keeps the real colours. A tap closes the row, and with it closed a tap still hides and shows the page — and while the boxes are hidden none of them can be tapped, dragged or nudged, so the peek is not an editing mode. The eraser and the inpaint brush carry the *Mask* slider beside the brush size instead, and the eye's row is not offered with those two in hand.
-- **The mask is a visible layer** - *Properties* lists a *Mask* row with an eye: it draws the mask as a red wash over the page, so even a masking-only run shows what it changed. An export never includes it.
+- **Instructions in the run sheet** - the same editor as Settings (the profile button and the field), so the guidance can be switched and edited where a run is set up; both places share one component, and the sheet's field is finally multi-line like the other.
+- **The instructions save themselves** - no Save button: the text lands a second after typing stops and immediately when you leave the screen, and *+ New profile* moved into the profile window where it belongs.
+- **The profile list is read when the window opens** - a cold start could show it empty until a profile was created; the window now re-reads the folder and says *Reading profiles…* while it does.
+- **Cleanup opacity from the eye** - hold the page bar's eye and a slider floats over the bottom of the canvas, showing the same 80 % the brush strip edits and previewing it on the page without moving it; a tap closes the row, and with it closed a tap still hides and shows the page.
+- **The eraser paints the cleanup red** - while the eraser is in hand the cleanup overlay is tinted bright red, so the area it will remove is obvious; exports keep the real colours.
 - **A translation that dies no longer costs the chapter** - a page whose request fails on the network is retried twice, and the pages that landed are saved; a run that still fails says which page stopped it and how many are done, so Resume finishes the rest instead of redoing all of it.
 - **Tapping another box while editing moves the editor to it** - the tap is judged where the finger lifts, so a near-miss on the neighbouring box no longer closes the editor and zooms out, and the keyboard stays up across the switch.
 - **A canvas gesture leaves the editor open** - panning, pinching and double-tapping zoom the page under the card instead of finishing the edit; Done, Back, a page change or leaving the project close it. Tapping artwork used to commit the draft and snap the view back, which made it impossible to inspect the box while typing.
 - **A trash beside Run deletes the selected box** - the Run button's shorter red neighbour, dimmed with nothing selected; tap it and undo brings the box back. The long-press menu's Delete is the other route.
 - **The eraser is only an eraser** - double-tapping a text box no longer deletes it; use the long-press menu or the RunBar trash.
-- **A deleted text box can take its cleanup with it** - hold the trash beside Run for half a second: the box goes and the fill under it is hidden, so the original artwork comes back under it. A tap deletes the box alone and leaves the fill; the whole hold is one undo.
 - **The scope pill fits its content** - its right inset now matches its left instead of stretching to the bar and leaving a gap; the trash button takes the freed room on its left, so the row stays even.
-- **The brush loupe shows the stroke being made** - it draws the stroke as it is made instead of the page as it was, so a line the eraser has already removed does not appear in the glass.
+- **A white brush leaves a visible trail** - the live stroke gets a hairline dark edge, so covering lettering on white paper shows where the brush is, and the brush loupe draws the stroke as it is made instead of the page as it was.
 - **The brush loupe is farther and wider** - it magnifies less and sits well clear of the finger, so a line can be aimed without the glass crowding it.
-- **The text steps aside while you paint** - with the brush, the eraser or the remove brush in hand, the canvas draws the page without its text layers, so the artwork under a translated line is what you paint. Select, Text and the colour picker bring the words back; an export always keeps them.
 - **Copy and paste inside both text fields** - source and translation each carry paste and copy at the field's right edge, so text moves in and out without selecting it first.
 - **The global minimum font size is applied once** - after OCR and after translation, a box whose text would draw below it gets a larger **frame** so its auto-fit reaches the minimum; the frame may extend past the page/image rather than keep the text overflowing the box. No font size is pinned, so the box can be reduced afterwards. A size you choose or a box you resize is marked, and a later run leaves it alone; Settings → Fonts → *Apply minimum font size* does the same for the whole project once. A crop's pinned size is not a choice: when it is below the minimum it is raised too, so running Translation only enforces the minimum on boxes that were already cropped. The setting is not a permanent floor.
-- **Outline width and font size from the canvas** - the bar shown with a text box selected carries both: outline and font size each step a point a tap, a press steps at once and a hold repeats every 100 ms (the repeat is a point either way, border and size alike), and the Properties Border width field has the same `<` `>` pair. The *Fit to balloon* and *Sound effect* chips are gone; a box keeps the frame it was drawn on.
-- **Font size has a stepper in Properties** - the Font size row wraps its number in `<` and `>`, one point a tap, repeating while held, the same step as the bar above the page; the preset list keeps the left half and the steppers the right, so the number is as wide as Border width's and the two pairs line up.
+- **Outline width and font size from the canvas** - the bar shown with a text box selected carries both: outline steps a point a tap, font size four points a tap, and the Properties Border width field has the same `<` `>` pair. The *Fit to balloon* and *Sound effect* chips are gone; a box keeps the frame it was drawn on.
 - **The editor fits the box to 50 % of the canvas** - no 250 % ceiling, and the box is shown at a readable share even when it is tiny, with room around it.
 - **Gestures are written down** - the About tab lists them: double tap to edit, hold for the layer menu, hold the eye for cleanup opacity, double tap empty canvas to zoom, and the page arrows' hold-to-jump.
-- **The arrows move, turn and repeat** - with a box selected, the page bar becomes four arrows that move the selection by the step set in Settings → Fonts, with a rotate button on each side that turns it 5°. Press one: the first step lands at once, then again every tenth of a second until you let go, and one undo puts a whole press back.
-- **A held arrow no longer opens the pages drawer** - the drawer's swipe is off while a move or rotate key is pressed, so a thumb that drifts sideways during a hold only steps the selection. A normal edge swipe still opens the drawer.
-- **A size step, a crop and a resize keep the text on its lines** - a word no longer moves to the next line when the font size is stepped, a corner resize is released or the text editor is closed. The lines are recorded and reused while the words are unchanged; editing the translation, or changing its face or writing direction, wraps it naturally again.
-- **The eraser and the inpaint brush show the cleanup under the mask** - the canvas draws artwork, then the cleanup layer, then the red mask, so the previous fills stay readable while erasing or marking a hole. The cleanup is no longer tinted red for those two tools, and is drawn even when its eye is off; the open opacity row still tints it.
-- **The mask belongs to the eraser and the inpaint brush** - choosing either tool brings the mask eye up, and leaving them takes it down again. The strip's slider is now *Mask*: it sets how strongly the red wash is drawn, above the cleanup. Moving the slider turns the eye back on if it was shut. Erasing clears the mask under the stroke, so a page that looks restored is not refilled there by the next run.
-- **Back leaves the editor last** - Back closes one thing per press: the text editor, a menu or a sheet, the cleanup opacity row, a non-Select tool, a selected text box; page ticks stay ticked and the project closes last.
 - **A half-drawn page can no longer flash** - renders run one at a time and a cancelled redraw cannot publish over the page on screen, which is what left a white block until the page was reopened.
 - **A page moves by number** - the row menu's *Move…* takes a destination position, so an imported page at the end of a chapter no longer has to be walked into place one Move up at a time. The Rename and Move dialogs focus their field when they open, so the keyboard is ready without another tap.
-- **The title bar says which page you are on** - it names the page, the imported file and the size: `page 9 · 00149 · 1350×1920`.
 - **Undo history survives leaving a project** - going back to the project list and reopening a project keeps its undo and redo steps for the rest of the session. Only closing the app clears them, unless *Keep undo history* in Settings → Pipeline is on: then up to 20 steps per project are written into the project folder and read back after a restart, keeping the cleanup overlays those steps need instead of sweeping them. *Lemon MTL project* exports can carry the same history (*Include undo history*), so an imported zip comes with its arrows, and a page-scope zip carries only those pages' steps.
-- **Undo and redo step aside while a text box is edited** - with the inline editor open, the title bar's arrows are dimmed, so a stray tap cannot revert the scene under the keyboard. Done, Back or a page change brings them back.
 - **The API key is a small vault, shaped exactly like the Base URL field** - one box with paste and X inside its right edge. Tap it while it is empty (or press the paste button, or long-press a stored key) to unlock it; while focused the whole key is visible and editable, Copy and Cut are removed from its selection menu (including the newer Compose menu, which the old toolbar alone did not reach), and the same paste button puts a clipboard key in (sanitised of line breaks). Once it loses focus it locks again: dimmed, untappable, showing only the first and last few characters (`AIza…GHIJ`). X clears the stored key. The field asks for no password keyboard, and the window keeps `FLAG_SECURE` off, so screen mirroring keeps working while the key is entered. It saves when the field loses focus (a tap on empty space or the keyboard's Done), when the tab or provider changes and when Settings is left, so there is no Save button. A half-typed translation is written before the project closes, so closing from the drawer keeps the last line.
 - **The minimum font size starts at 20 px** - a fresh install (or one that never touched the setting) applies at least 20 px instead of Auto; an explicit Auto or another size is kept.
-- **Ticks everywhere** - pages and projects are ticked, *Select…* there takes all, none or a range, and the delete button deletes what is ticked after asking; the text-box list in Properties has *Select all* / *Deselect all*. Project rows carry their 1-based number at the left, so a range is read off the list instead of counted by eye.
+- **Ticks everywhere** - pages, projects and text boxes are ticked, *Select…* takes all, none or a range, and the delete button deletes what is ticked after asking. Project rows carry their 1-based number at the left, so a range is read off the list instead of counted by eye.
 - **The range hint shows the real list** - *Select…*'s field reads the real last position, `1-15` for a 15-page project or `1-28` for a 28-project list, instead of a fixed `10-20`, so the last position never has to be guessed.
 - **The page rail says what is in a page** - `n text layers`, then `Translated` when every layer has translation text or `Partially translated` when only some do, and `Cleanup layer` when the page has one. It used to say `n layers`, which counted the cleanup and mask as layers too.
-- **A page switch fits the new page** - the next page is fitted to the screen automatically, so a different page size no longer lands cropped or tiny; the zoom percentage still fits on demand.
-- **The Text tool also works on a box** - a tap on an existing box selects it; from there a drag moves it, a corner grip resizes it, the grip above turns it, and a long press opens its menu. A drag that starts on an unselected box still pans, and the release selects it. A tap on empty canvas draws a new box, a drag draws the rectangle, and a double tap opens the box under the finger; the tap that follows a box you just made opens that one too.
-- **Instructions take the caret at the start** - the guidance field starts with the caret at the beginning, so focusing it no longer scrolls the whole text to the bottom.
-- **An untranslated page can show its OCR text** - Settings → Translation → *Show source if translation is empty* draws the source lettering in a box with no translation yet, on the canvas and in exports, while the stored translation stays empty.
 
-## Files
+### Files
 
 - **Five exports** - images (PNG, JPEG or WebP with a quality), CBZ, koharu `.khr`, a project ZIP and a translation CSV, to the app's own tree or a folder you pick.
-- **The export quality reads `< 100% >`** - the quality is one field with the number and `%` inside it, a 5 % step on either side, and a narrower format dropdown beside it; typing a value still works.
-- **The lowest export quality is 5 %** - the stepper stops at 5 %, where the page was unreadable anyway; typing a lower number gives 5.
-- **Small numbers can be typed again** - typing 15 in a field with a minimum of 5 now gives 15; the floor used to rewrite the text as you typed, so it came out as 55. A number above the maximum still snaps down to it.
 - **A koharu round trip keeps the font and the size** - a library face exports as its own family (`BadaBoom BB` no longer becomes CC Wild Words), and the block carries the size the app actually draws, not the 24-point base. Its frame is the balloon the app fitted, and the import picks the exact face again; older `.khr` files that already lost the family cannot be repaired.
 - **A deleted project stays deleted** - a run cancelled just before a delete no longer recreates the folder in Projects, and a project closed just before the app exits writes its undo history again on the way out.
 - **An import reports in the strip** - the project list's Import shows its progress there, like an import inside a project, instead of appearing to do nothing on a batch.
 - **A truncated image is skipped** - an import checks the image's end marker, so a stream that stopped early cannot become a half-black page.
 - **Projects are folders** - plain files in phone storage you can copy or back up, kept out of the gallery.
-- **The project list sorts** - newest first (the default), oldest first, last open, A to Z or Z to A, most or fewest pages. The last-open stamp is stored on the project, so it survives a restart; an older scene falls back to its creation time. Numbers in a name sort by value ("Chapter 2" before "Chapter 10"), the choice is remembered, and the list re-orders at once.
-- **The project row's menu holds every action** - a row keeps its tick and a three-dot menu: *Delete*, *Archive*, *Set as translated*, *Rename*. With projects ticked, the first three act on all of them, and archiving asks first. A translated project reads `… · English · Translated`, and the menu clears the mark too.
-- **Every project says when it was last opened** - it sits on a second line under the details, and the *Last open* sort orders by it. A background run counts as use, so a chapter left processing moves up too.
-- **A project's run state sits with its date** - *Running*, *Paused* or *Queued* follows the last-open time on that second line instead of sitting on the page count.
-- **A project reopens on the page it was left on** - closing the app no longer sends a chapter back to page 1.
-- **Ticked pages stay with the chapter** - pages ticked in the drawer are saved with the project; leaving and reopening restores them, a deleted page is dropped, and a new chapter starts with nothing ticked.
-- **The page moves act on the ticked pages** - with pages ticked, the page menu reads *Move 2 selected pages up*, *Move 2 selected pages down* and *Move…*, and moves all of them together; a page already at the edge stays put while the rest move, and *Move…* puts them at the position you type, in their order.
-- **A new project shows up at once** - creating or importing one scrolls the list to the new row; before, it landed out of view and the button looked like it had done nothing.
-- **A new chapter starts in the language set in Settings** - new projects take the target language from Settings; before, they always started at English.
+- **The project list sorts** - newest first (the default), oldest first, last used, A to Z or Z to A, most or fewest pages. Last used is stored on the project, so it survives a restart; an older scene falls back to its creation time. Numbers in a name sort by value ("Chapter 2" before "Chapter 10"), the choice is remembered, and the list re-orders at once.
+- **A project can be marked translated** - long-press its row and choose *Set as translated*; the row then reads `… · English · Translated`, and the same hold clears it.
 - **Long project names keep their ending** - the title is shortened in the middle, so `Backwater Dungeon: My Trusted Companions Tried to Kill Me chapter 10` reads `Backwater Du…Me chapter 10`.
-- **Deleted projects wait in the recycle bin** - the project trash moves the folder to `Lemon MTL/Trash/Projects` instead of removing it, and the *Recycle bin* entry above the list is always shown, dimmed while the bin is empty, and restores a project or empties the bin. Each entry shows its page count and its *Translated* mark above the deletion time, and the same middle ellipsis keeps a long name clear of Restore. Android's recycle bin handles media only, so a project folder needs its own.
-- **Guidance profiles have a recycle bin too** - the profiles window's *Recycle bin...* opens over it and lists the guidance files deleted from it, each with Restore and Delete forever; its *Empty bin* removes guidance files only, and the project bin is untouched. A folder an earlier build left directly in `Lemon MTL/Trash` is moved into `Trash/Projects` once.
-- **A returned sheet is named plainly** - the export asks for `<project> translated.csv`, with a space instead of the underscore, and a returned file in either form still finds its project.
+- **Deleted projects wait in the recycle bin** - the project trash moves the folder to `Lemon MTL/Trash` instead of removing it, and a Recycle bin entry above the list restores it or empties the bin. Each entry shows its page count beside the deletion time, and the same middle ellipsis keeps a long name clear of Restore. Android's recycle bin handles media only, so a project folder needs its own.
 - **A translation CSV round trip** - the export carries the instructions, and a returned sheet is matched by key, page and index, or a unique source; a blank translation never overwrites.
-- **A project archive carries its languages and guidance, and nothing else of the run** - exporting writes the scene with the exact source/target pair and the guidance it used, both marked as chosen, and the guidance beside it as `<profile>.txt` (or `project.txt`), plus `export.txt` naming the project, the pair and where the guidance came from. An imported chapter keeps both. The stage ticks and scope stay on the phone, and the models and provider are app-wide; none of them is in the zip.
-- **Finished projects move to Archived** - the row menu's *Archive* moves the folder to `Lemon MTL/Archived` and leaves the working list. *Archived…* beside *New project* restores it, and each entry shows its page count and *Translated* mark above the archive date. The entry is dimmed while nothing is archived, and the window has no delete: an archived project that should go is restored first and deleted from the list, which keeps one confirmed delete.
-- **The .khr note warns about flattening** - the export sheet now says `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED WHEN EXPORTED AS .KHR, DON'T USE IT AS BACKUP.`
-- **A Comic archive can be written as ZIP** - Settings → Pipeline → *Export archive as ZIP* writes `<project>.zip` instead of `<project>.cbz`; the export sheet renames the option and says so.
-- **Images can be numbered without the page name** - Settings → Pipeline → *Remove original name* names them `001`, `002` in export order instead of `001_<original name>`, for images and for the entries inside an archive. *Page number digits* sets the prefix width, zero to four, three by default; zero drops the number and names the file after the page. A repeated page name gets `_2`, `_3` … so one page cannot overwrite another.
 - **Projects survive a reinstall** - with all-files access, and so do fonts, models, instructions and settings.
 
-## Runs
+### Runs
 
 - **Runs are sessions** - pause, resume and queue; one runs at a time and the others wait.
-- **A chapter finishes page by page** - one page goes through detection, masking, inpainting, OCR and translation before the next page starts. A stop leaves the pages before it whole, translation included, and the progress bar is weighted per page and still only moves forward.
-- **The notification names the page, not the file** - the progress line reads `Detecting page 4` for a one-page run, and `Detecting page 1 of 3` when the run covers more (a selected range or the whole chapter), counting the pages that will be processed. The same applies to masking, inpainting, reading and translating; the file name stays in the log.
-- **The project keeps its stage ticks, scope, ticked pages, languages and guidance** - what a chapter owns is the stages it ticked, its scope, the pages ticked in its drawer, its source and target language and its guidance, all saved on this phone. A chapter that never ticked its own starts with all five, and a new chapter starts on *Current page* with nothing ticked. An export leaves the ticks, scope and page ticks out, so a zip carries only the pair and the guidance. The four stage models and the provider are the app's (1.210): changing one in a chapter's sheet changes it in Settings too. Settings holds the language defaults a new project starts from.
-- **The source language belongs to the chapter** - the sheet has a *Source language* row beside the target; left alone it follows Settings, and the `.csv` prompt, the `.khr` tag and `export.txt` name the same pair the run used. A chapter made before the row existed follows Settings until a language is picked. A Korean chapter picks Hayai OCR, which reads Hangul; CharSpot and the PaddleOCR tiers do not.
 - **Closing the app pauses** - only Stop ends a run, and Stop asks first.
-- **Resume reads as strongly as Stop** - the wide run bar used to draw the Resume label at 70% opacity, which looked like a disabled control. Both actions now use the same text colour.
 - **A killed run resumes per stage** - the log remembers which stage finished on which page.
 - **A failed run resumes where it stopped** - a translation that dies partway leaves the run paused instead of throwing it away, and Resume sends only the pages whose translation is still missing, not the ones already saved.
-- **A failed page is skipped, not fatal** - Skip failed pages is on by default. A stage that fails on one page is recorded there, the later stages for that page are skipped, and the run continues with the next page. The pages drawer prints `<stages> stage failed` in red under the resolution. If any page was skipped, the run ends *Paused*, so Resume retries those pages. A provider-wide 401/403/404 still stops the run. Settings → Pipeline can turn the switch off.
-- **A paused run names why a page failed** - the pause banner puts the first skipped page's reason under the count, so a 503 or a 404 from the provider is visible instead of only *1 page failed*.
-- **A failed run or page fill is heard** - the chosen completion chime plays, and if the app is in the background a notification carries the reason; the run still waits as *Paused*, so Resume continues from there.
 - **Resume keeps its activity row** - the old failure line's 6-second removal is cancelled when the run is resumed, so the strip shows the run it came back to instead of disappearing.
 - **Run saves the instructions first** - a guidance draft typed in the run sheet is written before the first request, so the page cannot go out with the previous text.
-- **A list run is not a backup** - the run sheet started from the project list warns in capitals that the run cannot be undone; create a backup if you are not sure.
-- **The batch run uses its sheet's stages and the app's models** - the project list's sheet keeps its own stage ticks for the batch and uses the models picked in Settings; each ticked project still runs with its own languages and guidance.
-- **Undo leaves the Processing sheet alone** - undo and redo no longer revert the chapter's language or guidance.
 - **A stage writes only what it owns** - an edit typed while a run works survives.
 - **Background processing and a log** - a foreground service and a wake lock keep a run alive through Home and screen-off, and every launch writes a log file, ten kept.
-- **The log opens from About** - Logs → *Open current log* hands this launch's file to a text viewer, and *Open log folder* opens `Lemon MTL/logs` in the Files app. Before file access is granted the logs are private, so only the file action is offered and the card says where they are.
-- **A swipe from Recents no longer cancels the run** - the run and its log writer live outside the activity, so the service stays up and the chapter finishes while the app is gone. Reopening it keeps the list usable: the projects the run is writing open read-only, with a banner naming its page and percentage above a *Stop run* that asks first, an edit attempt explains it, and other projects stay editable. Close still pauses and closes: the log stays and the next launch offers Resume.
+- **A swipe from Recents no longer cancels the run** - the run and its log writer live outside the activity, so the service stays up and the chapter finishes while the app is gone. Reopening it while the run works shows a *Still processing* dialog (Stop run, or Close Lemon MTL); the notification is the progress. Close still pauses and closes: the log stays and the next launch offers Resume.
 - **A background run is throttled less** - the pipeline's CPU pool runs at display priority, a high-performance Wi-Fi lock keeps the radio awake with the screen off, and Settings → About → Processing offers the battery-optimisation allow-list so Doze and OEM freezers leave the run alone.
 - **The progress notification shows at once** - the foreground service asks the system to show it immediately instead of after its usual delay.
 - **The screen can stay on during a long run** - Settings → Pipeline → *Keep screen on while processing* holds the display awake only while a run or export is working, and lets it sleep once the work ends. Off by default; turn it on for a bulk project, a long chapter, or a run left overnight.
 
-## Translation guidance
-
-- **An imported chapter keeps the guidance it was exported with** - the archive writes the resolved guidance into the scene; on import it is saved as `Instructions/<project name>.txt`, and the chapter uses that file. Your own profiles are not touched, and editing the file changes the chapter. A chapter that followed Settings or a profile now brings that guidance as well.
-- **The profile button in a chapter's sheet is that chapter's** - choosing a profile in the run sheet changes the open project only. *Settings → Translation* still sets the app default.
-- **The sheet no longer pins the chapter's guidance** - switching a profile, or just opening and closing the Processing sheet, used to copy the text into the open project; neither happens now, so a chapter follows the active profile until guidance is written into its own sheet.
-- **Settings no longer overwrites the open chapter's guidance** - editing the field in *Settings → Translation* changes the default only; a chapter that follows Settings picks it up at the next run, and one with its own guidance keeps it.
-- **Profiles can be cleaned in one go** - every profile row has a tick; tick a few and the trash deletes them after asking. A single profile still deletes on its own, and the last profile cannot be deleted. A name too long for its row is cut in the middle, and a chapter that used a deleted profile falls back to the one that takes its place, text and all.
-- **The profiles window's recycle bin dims while empty** - it follows the project list's rule and reads the bin when the window opens, so the button says whether there is anything to restore before it is tapped.
-- **A renamed or deleted profile stays that way** - the profiles made before phone storage was granted are copied out once, not on every load; before, renaming a profile (or deleting one) brought the old private copy back as a second profile with the old name.
-- **A guidance file that could not be copied is reported, not lost** - the first-grant copy writes each file to a `.part` name and renames it, retries twice, and leaves the migration unfinished if a file still fails; the profiles window lists the missing files with *Retry*, and the next launch tries once more. Before, the failure was silent and the file never appeared. The old single guidance file is moved into the private folder before the grant too, so the grant copies it; the pass is serialized.
-- **The pending guidance line is in the instructions card too** - Settings → Translation and the run sheet's Output show the same "could not copy" line with *Retry*, so the notice is reachable without opening the profiles window.
-- **A storage grant reads the guidance from the files** - the restore reloads the instructions folder after the mirrored settings, so the editor, the profile list and the pending copy show the files, not the older stored text; an external edit is not replaced by saving the preference. A resume's reload also notices a changed pending list.
-- **Switching provider keeps the profile state** - the profile list, its recycle bin and the pending copy line survive a provider switch; before, rebuilding the settings state reset them until the profiles window was opened.
-- **The guidance is read from its file when it appears and before a run** - opening *Settings → Translation* or the run sheet's Output re-reads the profiles folder, so a guidance file edited in a text editor is what the field shows; a run reads it again before its plan is built, after a draft still on its debounce has landed. A reload never discards keystrokes in the field, and a chapter that points at a profile of its own redraws when that file changes.
-- **A rename to a taken name gets a number** - renaming a profile to a name another profile holds appends ` (2)`, ` (3)` …, like a project rename, instead of refusing the rename. A full-length (60-character) name keeps its number instead of being truncated onto the existing file.
-- **Renaming a profile starts in the name field** - the window opens with the keyboard up and the caret in the name.
-- **A chapter's guidance says where it comes from** - the button above the field names the profile the text belongs to, and the two always match; text typed with no profile of its own reads *This project*.
-- **Copy profile and rename** - the profiles window opened from a chapter has a button under *+ New profile*. It names a copy of the guidance the chapter currently runs with, the project name already in the field, and points the chapter at the copy; `Create` makes the file, `Cancel` changes nothing. This is how a chapter gets a profile of its own, on request, instead of one appearing on its own.
-- **Switching away from a chapter's own guidance asks first** - picking another profile while the chapter holds text no profile carries opens that same copy dialog instead of switching. *Create* keeps the text and then switches; *Switch without copying* drops it and switches; *Cancel* stays. A chapter already on a profile, or following Settings, switches at once.
-- **A profile that cannot be saved says so** - copying a chapter's guidance, starting a new profile, switching or renaming one now checks that the file was actually written. If it was not, nothing changes and *Could not save the profile.* appears. Before, the new profile looked created and disappeared at the next launch, with the chapter quietly falling back to Settings.
-- **A new profile in a chapter's sheet belongs to that chapter** - it gives the open project a blank profile and leaves the default in *Settings → Translation* alone. Saved guidance of the chapter's own is filed as a profile first, so nothing is lost.
-- **Instructions in the run sheet** - the same editor as Settings (the profile button and the field), so the guidance can be switched and edited where a run is set up; both places share one component, and the sheet's field is multi-line like the other.
-- **The instructions save themselves** - no Save button: the text lands a second after typing stops and immediately when you leave the screen, and *+ New profile* moved into the profile window where it belongs.
-- **The profile list is read when the window opens** - a cold start no longer shows it empty until a profile is created; the window re-reads the folder and says *Reading profiles…* while it does.
-
-## App
-
-- **Updates install from inside the app** - a newer release opens a tall window with its change list and four full-width actions: *Ignore this update* keeps that version quiet until the next release, *Remind me later* closes it for this launch, *Download on GitHub* opens the release page, and *Download and install now* downloads the APK and opens Android's installer.
-
-## Look
+### Look
 
 - **Five palettes, ocean by default** - and the light canvas is a tint of the palette, not white.
-- **The eye is one icon, with a gap around its slash** - every show and hide control uses the same eye; when crossed, the slash cuts a transparent gap through it.
-- **A scrolling window shows where it is** - the sheets and the dialogs that scroll carry a thin bar on their left, sized and moved by the content. It is drawn only and takes no input, so it never catches a tap or a drag meant for the list.
-- **The project list grows with the page** - a list longer than six rows used to get a scroll area of its own inside the page. The rows are part of the page now, so the whole screen scrolls as one, a new project is brought into view, and dragging a selection still scrolls at the edges.
-- **A scrolling window keeps its buttons and description still** - the profiles window, Archived, both recycle bins and the provider picker scroll only their entries now; *+ New profile*, the endpoint buttons, the explanations and the alert buttons stay where they are.
-- **Each profile shows its word count** - under the profile's name, from its file's text: *32 words*, *0 words* for the blank one a profile starts as.
-- **The instructions hint sits above the profile button** - *One file per profile in Lemon MTL/Instructions/* now follows the *Instructions* headline, before the profile button and the field, instead of after them.
-- **The Close Lemon MTL outline reads against the canvas** - the pill draws its outline in the field colour, the same one the new-project name box uses, instead of the card border that nearly vanished on the canvas.
-- **An off switch has a visible knob** - the thumb was drawn in the card-border grey, a shade off the pale track, so the circle barely read. It is the secondary-text grey now, and the checked switch is unchanged.
 
-## Documentation
+### Documentation
 
 - **The README describes the current app** - rewritten around the five-stage pipeline, the model catalogue, storage and the build, with a new overview screenshot, and the third-party licence list covers the current models.
+
+you may need this app too, in case your chatbot doesnt provide download button for the .csv file.
+
+## Lemon MTL v1.0
+
+- **First release.** A native Android port of koharu: detection, OCR and inpainting run on the phone, and translation uses the service you choose (Gemini, OpenAI-compatible, or DeepL).
+- **Editor.** Text layers with their own font, size, colour, outline, alignment, rotation and vertical CJK; brush, eraser, eyedropper and a remove brush that inpaints what you paint.
+- **Projects in phone storage** under `Lemon MTL/Projects/`, plain files that survive an uninstall.
+- **Import** images, ZIP/CBZ chapters, koharu `.khr` projects, Lemon MTL `.zip` archives and a translated `.csv`.
+- **Export** PNG, JPEG or WebP at the quality you pick, a CBZ, a koharu `.khr`, a Lemon MTL `.zip` or the OCR `.csv`, into `Lemon MTL/Exports/<format>/`.
+- **Fonts** are koharu's own Hugging Face set — 1,019 faces, each drawn in its own face in the list, fetched when you pick one, with a search and a star.
+- **Models.** LaMa inpainting ships in the APK; the detection and OCR models (708 MB) download from Hugging Face the first time a run needs them, verified by SHA-256. Until they arrive the app is a working editor.

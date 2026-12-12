@@ -121,6 +121,12 @@ whether or not the changes in it touch them:
 
 They belong to Lemon MTL alone. No other project carries them.
 
+`CHANGELOG.md` collects those notes, newest first, one section per version: a
+`## Lemon MTL v<version>` line, then that release's bullets. It also carries
+the build that is not released yet, at the top, so a release prepends its note
+and leaves the rest alone. The checksum, the size and the two helper links stay
+on the release page and are not part of the changelog section.
+
 ## Where things live
 
 | Path | Job |
