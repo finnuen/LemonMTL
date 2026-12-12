@@ -2070,6 +2070,13 @@ They belong to Lemon MTL alone. No other project carries them.
   resize; the box stays on auto-fit and later text changes still re-fit. The
   live drag preview uses the same `PageRenderer.snapFrame` and forces the
   snapped `sizeOverride`, so the text does not shift when the finger lifts.
+  **The preview measures the lines the release will store** (1.311): the canvas
+  calls `PageRenderer.linesFor` on the snapped layer and hands that layer to
+  `drawTextLayer` with `breakLines` and `breakSize = target`, which is exactly
+  what `resizeLayerBox` writes with no exact size. Drawing the snapped size as
+  an *exact* size instead was not honest at a pivot where no syllable break
+  fits: the preview kept one long line, and the release's own draw cut it
+  again, so the hyphen appeared only after the finger lifted.
   **The release must fit from the preview's state**: stored lines cleared, not
   the lines the layer still carries - reading those fits the old wrap into the
   new frame and lands the text on another size and wrap (1.248).

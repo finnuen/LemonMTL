@@ -391,8 +391,23 @@ fun EditorCanvas(
                 if (interaction.resizingId == layer.id) {
                     val snap = PageRenderer.snapFrame(context, page, layer, frame, fontStack, textDefaults)
                     if (snap != null) {
-                        layer.copy(
+                        // The release stores the lines it measures at the size it
+                        // snapped to, with no exact size, and the draw cuts them
+                        // again when they still do not fit. Measuring them here
+                        // as well makes the preview that same layer, so a line
+                        // cannot be hyphenated only after the finger lifts
+                        // (1.311).
+                        val drawn = layer.copy(
+                            box = snap.second,
                             typography = layer.typography.copy(sizeOverride = snap.first),
+                        )
+                        val lines = PageRenderer.linesFor(context, page, drawn, fontStack, textDefaults)
+                        drawn.copy(
+                            typography = layer.typography.copy(autoFit = true, sizeOverride = 0f),
+                            breakText = lines?.text ?: "",
+                            breakLines = lines?.lines ?: emptyList(),
+                            breakVertical = lines?.vertical ?: false,
+                            breakSize = if (lines == null) 0f else snap.first,
                         ) to snap.second
                     } else {
                         layer to frame
