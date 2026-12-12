@@ -25,6 +25,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +69,8 @@ fun FontsTab(
     onToggleFavorite: (String) -> Unit,
     onSetFavorite: (Set<String>, Boolean) -> Unit,
     onArrowStep: (Int) -> Unit,
-    scrollBy: suspend (Float) -> Unit,
+    /** True while a slide-select runs, so the page's own scroll stands still (1.286). */
+    onSelectingChange: (Boolean) -> Unit = {},
 ) {
     val colors = LocalLemon.current
     val favourites = settings.favoriteFonts
@@ -84,13 +86,19 @@ fun FontsTab(
             compareBy({ if (it.id in favourites) 0 else 1 }, { it.label.lowercase() }),
         )
     }
+    // No edge auto-scroll: the rows live inside the settings page, so the
+    // helper's edge zones (measured on the rows' own height) would scroll the
+    // page almost immediately, which read as the drag swiping the page (1.286).
     val drag = rememberDragSelect(
         itemCount = custom.size,
         selectedIds = selected,
         idAt = { custom.getOrNull(it)?.id },
         onSelection = { selected = it },
-        scrollBy = scrollBy,
+        scrollBy = {},
     )
+    // While the finger is dragging a run of ticks, the page must not scroll
+    // under it: the drag's own edge scroll does that (1.286).
+    LaunchedEffect(drag.active) { onSelectingChange(drag.active) }
     // A tick that the list no longer holds (a font deleted elsewhere) must not
     // keep a control pointing at it.
     val ticked = remember(selected, custom) { selected.filterTo(HashSet()) { id -> custom.any { it.id == id } } }
@@ -158,6 +166,9 @@ fun FontsTab(
                         Modifier
                             .fillMaxWidth()
                             .dragSelectItem(drag, index)
+                            // A rounded wash, not a full-width square: the row
+                            // sits inside the card's corners (1.286).
+                            .clip(RoundedCornerShape(8.dp))
                             .background(
                                 if (isTicked) colors.foreground.copy(alpha = 0.07f)
                                 else androidx.compose.ui.graphics.Color.Transparent,
