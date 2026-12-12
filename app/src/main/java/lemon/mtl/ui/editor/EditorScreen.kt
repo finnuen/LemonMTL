@@ -488,7 +488,9 @@ fun EditorScreen(
                 stages = state.stages,
                 canRun = canRun,
                 runStatus = state.runStatus,
-                selectedTexts = state.selectedTexts,
+                // A crossed eye leaves no box to delete: the trash dims with
+                // the selection it can no longer see (1.297).
+                selectedTexts = if (state.hideAllLayers) emptySet() else state.selectedTexts,
                 onDeleteSelected = { vm.deleteLayers(state.selectedTexts) },
                 onDeleteSelectedWithCleanup = {
                     vm.deleteLayers(state.selectedTexts, withCleanup = true)
@@ -693,7 +695,11 @@ fun EditorScreen(
                                 }
                             }
                         },
-                        selectionCount = state.selectedTexts.size,
+                        // Crossing the eye makes every box untouchable, so the
+                        // canvas offers no selection controls while it is
+                        // crossed - even if Properties selected a layer
+                        // (1.297).
+                        selectionCount = if (state.hideAllLayers) 0 else state.selectedTexts.size,
                         onNudge = vm::nudgeSelection,
                         onNudgeHeld = vm::nudgeSelectionHeld,
                         onRotate = vm::rotateSelection,
@@ -719,7 +725,9 @@ fun EditorScreen(
 
                 // A selected textbox swaps the tool row for a size bar; the
                 // zoom control stays on the right either way.
-                if (state.tool == Tool.SELECT && state.selectedLayers.isNotEmpty()) {
+                if (state.tool == Tool.SELECT && !state.hideAllLayers &&
+                    state.selectedLayers.isNotEmpty()
+                ) {
                     val sizeLayer = state.selectedLayers.first()
                     val sizePage = state.page
                     // The size bar shows what the box is drawn at; with no
