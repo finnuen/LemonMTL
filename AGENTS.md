@@ -186,7 +186,11 @@ They belong to Lemon MTL alone. No other project carries them.
   reopened app keeps the list usable.** `BackgroundRuns.projectIds()` names the
   projects the run is writing; the new view model puts them in
   `UiState.readOnlyProjects`, marks their rows *Running*, and shows a banner
-  with *Stop run*. Opening one gives a view-only editor (pan, zoom, selection;
+  with *Stop run*. The banner reads *Run in progress (page 7 of 30)* over *This
+  project is read-only until it finishes.*, its percentage and hairline rule
+  come from the detached run's own finished keys
+  (`BackgroundRuns.progressFor`), and its *Stop run* is a filled red button that
+  asks first (1.276-1.281). Opening one gives a view-only editor (pan, zoom, selection;
   no move/resize/text/strokes/inpaint/undo/pages/import/export): every edit
   entry point calls `blockReadOnly`, which sets `readOnlyPrompt` and the
   *Read-only project* dialog. `deletePage`/`deletePages` take the
@@ -1205,10 +1209,14 @@ They belong to Lemon MTL alone. No other project carries them.
   session, so a run waiting behind a paused one stays paused with its Resume
   button. `stopRun`/`stop` are per session; `shutdown` cancels the jobs but leaves the
   log, so closing the app is a pause. **Stop asks first**: the bar and the strip
-  call `requestStop`/`requestStopOpenRun`, which set `UiState.stopPrompt`;
+  call `requestStop`/`requestStopOpenRun`, the read-only banner and the project
+  list's card for that run call `requestStopBackgroundRun` (prompt id
+  `STOP_PROMPT_BACKGROUND`, which `confirmStop` routes to `stopBackgroundRun`,
+  and whose dialog drops the *pause it instead* sentence since a read-only
+  project offers no Pause), which set `UiState.stopPrompt`;
   `LemonApp` shows the dialog and `confirmStop` calls `stopRun`. Pause never
-  asks. A page job, an export and the model download stop at once — none has a
-  place to lose — and an import or a font download carries `stoppable = false`,
+  asks. A page job, an export and the model download stop at once - none has a
+  place to lose - and an import or a font download carries `stoppable = false`,
   so its row shows no Stop rather than one that does nothing.
   **A stop cuts what it can.** `LayoutDetector.detect` takes `isCancelled`: it
   skips the passes that have not begun and throws `CancellationException`
@@ -3158,7 +3166,8 @@ These were reviewed and are intended. Do not "fix" them unless the user asks:
 - **Back unwinds one thing at a time**; a non-Select tool consumes one press to
   return to Select, and page ticks do not consume Back.
 - **A swiped task keeps a run**, and the reopened app shows the project
-  read-only with *Stop run* and no live per-page progress.
+  read-only with *Stop run*; its banner names the page and the percentage, while
+  the pages themselves refresh when the run finishes.
 - **Paint tools hide text on the canvas** (view-only; exports keep it). The
   RunBar trash's 500 ms hold also clears the fill under the deleted boxes,
   stored as rectangles; the overlay file is never rewritten.
@@ -3347,9 +3356,10 @@ asking; a perfect round trip would need koharu to share this app's layout.
 - **A swiped task keeps a run, and the reopened app can only follow it
   read-only.** The run job and log writer live on `BackgroundRuns`; the new
   view model marks the run's projects read-only, keeps the list and other
-  projects usable, and offers *Stop run*. It still does not attach live
-  progress: a read-only project's pages are refreshed when it is opened and
-  when the run finishes, not per page, and the page being processed is redone
+  projects usable, and offers *Stop run*. The banner's page and percentage come
+  from that run's sessions and are polled, but the pages themselves are still
+  not refreshed per page: a read-only project's pages are refreshed when it is
+  opened and when the run finishes, and the page being processed is redone
   after a process kill. An export or import still cancels with the task; only
   runs are kept. A process kill or *Close Lemon MTL* during the run leaves the
   log as a paused run.
