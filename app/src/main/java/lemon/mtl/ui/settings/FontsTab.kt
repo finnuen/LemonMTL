@@ -25,6 +25,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,9 +97,10 @@ fun FontsTab(
         onSelection = { selected = it },
         scrollBy = {},
     )
-    // While the finger is dragging a run of ticks, the page must not scroll
-    // under it: the drag's own edge scroll does that (1.286).
+    // While the finger is dragging a run of ticks, the page stands still (1.286).
     LaunchedEffect(drag.active) { onSelectingChange(drag.active) }
+    // Leaving the tab mid-drag must not leave the page's scroll disabled.
+    DisposableEffect(Unit) { onDispose { onSelectingChange(false) } }
     // A tick that the list no longer holds (a font deleted elsewhere) must not
     // keep a control pointing at it.
     val ticked = remember(selected, custom) { selected.filterTo(HashSet()) { id -> custom.any { it.id == id } } }
