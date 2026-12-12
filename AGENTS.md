@@ -995,8 +995,9 @@ on the release page and are not part of the changelog section.
   or the borders button at the right. An earlier pass parked them in
   `Box(weight(1f))` gaps, which laid them over those two corner buttons.
   **A held arrow owns the finger** (1.236): `PageNavBar` reports a hold through
-  `onHoldChange` and `EditorScreen` passes `gesturesEnabled = barHolds == 0` to
-  `ModalNavigationDrawer`. A thumb that drifted sideways while holding an arrow
+  `onHoldChange` and `EditorScreen` passes `gesturesEnabled = barHolds == 0 &&
+  !inputFocused` to `ModalNavigationDrawer` - a focused input owns the edge as
+  well (1.312). A thumb that drifted sideways while holding an arrow
   or rotate key used to open the pages drawer, because `detectTapGestures` does
   not consume moves and the drawer's own swipe took the drag; the count covers
   two fingers on two buttons, and the first/last page hold buttons report it
@@ -1830,9 +1831,14 @@ on the release page and are not part of the changelog section.
   off while a painting tool is in hand** (`Brush`, `Eraser`, `Remove`, `Picker`):
   a brush press that lands within 16 dp of the edge used to be taken by the
   strip, which ate the first stroke and opened a sidebar. `EditorScreen` gates
-  the strips on the tool; the title bar keeps both entry points. After a pinch,
-  the remaining finger must be ignored (`else if (!transformed)`) or the view
-  jumps when the first finger lifts.
+  the strips on the tool; the title bar keeps both entry points. **An input with
+  focus owns the edges too** (1.312): `inputFocused` is true while the inline
+  editor is open (`editingId`) or a canvas number field holds the keyboard
+  (`state.sizeEditing`), and it turns off both the strips and the drawer's own
+  `gesturesEnabled`, so a sideways drag while typing pans the page instead of
+  dragging the pages drawer over it. The title bar's icons still open both.
+  After a pinch, the remaining finger must be ignored (`else if (!transformed)`)
+  or the view jumps when the first finger lifts.
   **Deleting a box is a long press or the RunBar trash.** The eraser's
   double-tap delete was removed while diagnosing a delayed first stroke on the
   phone; it is not needed, and the long-press menu's Delete remains.

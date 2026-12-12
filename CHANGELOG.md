@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.312
+
+- **A swipe while typing no longer opens the pages drawer**
+  With the text card or a size field holding the keyboard, a sideways swipe near the edge dragged the pages drawer in over the page you were typing on, and the 16 dp strip at the edge did the same. Both now step aside while an input has focus: the drawer's own swipe is off and the edge strips are not drawn, so the drag pans the page instead. The title bar's icons still open the pages drawer and Properties, and the swipes come back as soon as the field lets go.
+
 ## Lemon MTL v1.311
 
 - **Hidden text boxes are untouchable**

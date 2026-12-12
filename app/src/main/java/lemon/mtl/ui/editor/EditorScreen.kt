@@ -321,11 +321,17 @@ fun EditorScreen(
         }
     }.value
 
+    // A focused input owns the edges: with the text card or a size field up, a
+    // sideways swipe near the edge was opening the pages drawer (or Properties)
+    // and leaving the box you were typing in (1.312). Both the drawer's own
+    // swipe and the 16 dp canvas strips step aside until the field is done.
+    val inputFocused = editingId != null || state.sizeEditing
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         // A hold on the page bar owns the finger: without this, a sideways
         // drift while holding an arrow or rotate key opens the drawer (1.236).
-        gesturesEnabled = barHolds == 0,
+        gesturesEnabled = barHolds == 0 && !inputFocused,
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = colors.titlebar,
@@ -599,7 +605,7 @@ fun EditorScreen(
                 // both entry points.
                 val dragTool = state.tool == Tool.BRUSH || state.tool == Tool.ERASER ||
                     state.tool == Tool.REMOVE || state.tool == Tool.PICKER
-                if (editingId == null && !dragTool) {
+                if (!inputFocused && !dragTool) {
                     EdgeSwipe(
                         modifier = Modifier
                             .align(Alignment.CenterStart)
