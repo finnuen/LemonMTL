@@ -2,10 +2,13 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.312
+## Lemon MTL v1.313
 
 - **A swipe while typing no longer opens the pages drawer**
   With the text card or a size field holding the keyboard, a sideways swipe near the edge dragged the pages drawer in over the page you were typing on, and the 16 dp strip at the edge did the same. Both now step aside while an input has focus: the drawer's own swipe is off and the edge strips are not drawn, so the drag pans the page instead. The title bar's icons still open the pages drawer and Properties, and the swipes come back as soon as the field lets go.
+
+- **A box opens the editor at a third of the canvas**
+  Double tapping a box zoomed it to half the canvas, leaving a quarter free on each side — not much page around it while you read the source line and type. It now fills a third, so a third is left either side, and the same zoom is used when a size field takes the keyboard.
 
 ## Lemon MTL v1.311
 

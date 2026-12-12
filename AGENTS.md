@@ -1539,10 +1539,11 @@ on the release page and are not part of the changelog section.
   edge reaches the middle of the view (offset range `[half - size, half]`), not
   merely until it reaches the viewport border. Every pan/zoom goes through it;
   do not set `offset` directly. `snapshot()` / `restore()` bracket the inline
-  text editor. `focusOn(rect)` centres a box at **50 %** of the view in both
-  axes (the smaller fit wins), zooming in or out as the box needs, and there
-  is no 250 % ceiling: a tiny box is shown at half the canvas, bounded only by
-  the viewport's own 8x limit.
+  text editor. `focusOn(rect)` centres a box at **a third** of the view in both
+  axes (the smaller fit wins), leaving a third on each side of the tighter axis,
+  zooming in or out as the box needs, and there is no 250 % ceiling: a tiny box
+  is shown at a third of the canvas, bounded only by the viewport's own 8x
+  limit. It used to be half, which left only a quarter either side (1.313).
   **One viewport per project, fitted per page.** `EditorScreen` keeps it with
   `remember(state.project?.id)`, not per page. Every page switch fits the new
   page to the screen: `Canvas` remembers `lastFittedPage`, and a page of a
