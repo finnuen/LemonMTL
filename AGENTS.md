@@ -2128,6 +2128,13 @@ They belong to Lemon MTL alone. No other project carries them.
   `setTool` hides it on the way out of the eraser/remove, and `closeProject`
   drops it with the tool, whichever way it was turned on; the mask is the
   tool's view for as long as the tool is in hand.
+  **The eraser clears the mask under its stroke too** (1.296):
+  `paintStroke(boxes, erase = true)` also calls `MaskPainter.erase`, which
+  paints the stroke's boxes black in a copy of the page's mask and writes it
+  under a fresh name (`newMaskFile`), so the artwork comes back and the next
+  Inpainting has no hole there. Undo points at the mask it replaced, and the
+  canvas rebuilds the wash because `maskWash` keys on `page.maskFile`. A page
+  with no mask, and the Remove brush, are untouched.
   **The paint tools hide the text** (1.204): while the tool is Brush, Eraser or
   Remove, `Canvas` builds the composite from `page.copy(text = emptyList())`, so
   the canvas and the loupe (which samples the composite) show the artwork and the

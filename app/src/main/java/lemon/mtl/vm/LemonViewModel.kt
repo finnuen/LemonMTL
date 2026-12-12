@@ -39,6 +39,7 @@ import lemon.mtl.data.RunLog
 import lemon.mtl.data.SavedPlan
 import lemon.mtl.data.SavedRun
 import lemon.mtl.data.SettingsRepository
+import lemon.mtl.data.MaskPainter
 import lemon.mtl.data.StrokePainter
 import lemon.mtl.data.ApkInstaller
 import lemon.mtl.data.UpdateChecker
@@ -4009,12 +4010,26 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val file = withContext(Dispatchers.IO) {
                 StrokePainter.paint(projects, project.id, page, boxes, erase, _settings.value.brushColor)
             }
+            // The eraser puts the artwork back, so it clears the mask under the
+            // same stroke: a page that looks restored must not still hold a hole
+            // for the next Inpainting (1.296). Null when the page has no mask.
+            val mask = if (erase) {
+                withContext(Dispatchers.IO) { MaskPainter.erase(projects, project.id, page, boxes) }
+            } else {
+                null
+            }
             // The stroke belongs to the page it was drawn on. If the user has
             // turned the page (or left the project) while the overlay was
             // written, attaching it to whatever is active would hand it to the
             // wrong page.
             if (_state.value.project?.id == project.id) {
-                mutatePage(page.id) { it.copy(cleanupFile = file, cleanupCleared = emptyList()) }
+                mutatePage(page.id) {
+                    it.copy(
+                        cleanupFile = file,
+                        cleanupCleared = emptyList(),
+                        maskFile = mask ?: it.maskFile,
+                    )
+                }
                 saveNow()
             } else {
                 withContext(Dispatchers.IO) {
@@ -4023,7 +4038,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         stored.copy(
                             pages = stored.pages.map {
                                 if (it.id == page.id) {
-                                    it.copy(cleanupFile = file, cleanupCleared = emptyList())
+                                    it.copy(
+                                        cleanupFile = file,
+                                        cleanupCleared = emptyList(),
+                                        maskFile = mask ?: it.maskFile,
+                                    )
                                 } else {
                                     it
                                 }
