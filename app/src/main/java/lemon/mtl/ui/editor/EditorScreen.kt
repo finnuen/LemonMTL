@@ -37,7 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -397,17 +396,34 @@ fun EditorScreen(
                     Modifier
                         .fillMaxWidth()
                         .background(colors.primary.copy(alpha = 0.14f))
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        "Run in progress — this project is read-only until it finishes.",
-                        style = LemonType.tiny,
-                        color = colors.foreground,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = vm::stopBackgroundRun) {
-                        Text("Stop run", style = LemonType.tiny, color = colors.destructive)
+                    // Two lines: the notice, then what it means for the page. One
+                    // tiny line read as a footnote beside the button (1.276).
+                    Column(Modifier.weight(1f)) {
+                        Text("Run in progress", style = LemonType.body, color = colors.foreground)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "This project is read-only until it finishes.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    // A button, not a text link: it is the only way out of a
+                    // read-only project, and it sat smaller than the label it
+                    // undoes (1.276).
+                    Box(
+                        Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(colors.destructive.copy(alpha = 0.85f))
+                            .clickable(onClick = vm::stopBackgroundRun)
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Stop run", style = LemonType.label, color = Color.White)
                     }
                 }
             }
