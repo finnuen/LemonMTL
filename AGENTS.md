@@ -1699,9 +1699,13 @@ They belong to Lemon MTL alone. No other project carries them.
   lays the text out whole first and that pass is untouched, so a box that fits
   renders exactly as it always did - checked pixel for pixel against the
   previous build. Only when that pass overflows does a second search run with
-  hyphenation on (`layoutHorizontal(hyphenate = true)`): a word that does not
-  fit the rest of the line, or a line of its own, is cut at the longest prefix
-  that fits plus `-`, and the rest carries on. The limits live in
+  hyphenation on (`layoutHorizontal(hyphenate = true)`), and **the hyphen fills
+  the frame** (1.298): a word that does not fit the rest of the line, or a line
+  of its own, is cut at the longest prefix that fits plus `-`, and if that break
+  lets the text be drawn bigger than the unbroken layout, the bigger one is
+  taken. That is what stops a translated word shrinking to fit a box a hyphen
+  could fill, and it is why the box no longer grows to reach the minimum where a
+  break already reaches it. The limits live in
   `TextLayoutEngine.hyphenatePrefix` (JVM-tested): at least six letters to be
   cut at all, three before the hyphen and three after, so "understood" is
   "under-" / "stood" and never "u-nderstood". **The room picks the cut**

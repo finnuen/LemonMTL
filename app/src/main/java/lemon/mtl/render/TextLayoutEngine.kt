@@ -324,14 +324,17 @@ object TextLayoutEngine {
         // A fixed-line layout has no wrap to search: the lines are what they are.
         if (fixedLines != null) return fit(hyphenate = false)
 
-        // A text that fits whole is laid out exactly as it always was. Only
-        // when it does not fit does a second search allow a long word to be cut
-        // at a hyphen, so a box shrunk for one long word can keep its size
-        // (1.180).
+        // A text that fits whole is laid out exactly as it always was. When it
+        // does not, the hyphen is a way to *fill* the frame rather than a last
+        // resort: if a break lets the text be drawn bigger, the bigger layout is
+        // taken, so a translated word does not shrink to fit a box that a hyphen
+        // would let it fill (1.298).
         var best = fit(hyphenate = false)
-        if (best.overflow && !vertical) {
+        if (!vertical) {
             val hyphenated = fit(hyphenate = true)
-            if (!hyphenated.overflow || hyphenated.totalHeight < best.totalHeight) best = hyphenated
+            if (!hyphenated.overflow && hyphenated.fontSize > best.fontSize + 0.05f) {
+                best = hyphenated
+            }
         }
 
         // Words that do not fit even at the readable floor are kept whole and
