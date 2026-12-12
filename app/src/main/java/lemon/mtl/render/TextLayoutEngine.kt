@@ -153,6 +153,17 @@ object TextLayoutEngine {
     /** Vowel for the syllable test: the plain Latin five (1.289). */
     private fun vowel(char: Char): Boolean = char.lowercaseChar() in "aeiou"
 
+    /**
+     * True when a stored line ends on a hyphen and the next one starts with a
+     * letter: a hyphenation mark, whether an older rule made it or the word has
+     * its own dash. Wrapping again reproduces an own dash at the same size, and
+     * replaces a mark the current rule would not make (1.291).
+     */
+    internal fun pinnedHyphenBreak(lines: List<String>): Boolean =
+        lines.zipWithNext().any { (line, next) ->
+            line.trimEnd().endsWith("-") && next.trimStart().firstOrNull()?.isLetter() == true
+        }
+
     /** The contraction at the end of [core], or "" when there is none. */
     private fun contractionOf(core: String): String {
         val curly = HYPHEN_CONTRACTIONS.firstOrNull {
@@ -289,7 +300,7 @@ object TextLayoutEngine {
             else ->
                 layoutHorizontal(
                     text, size, paint, availableWidth, availableHeight, typography,
-                    allowCharBreak = false, hyphenate = hyphenate,
+                    hyphenate = hyphenate,
                 )
         }
 
@@ -320,27 +331,18 @@ object TextLayoutEngine {
         // A text that fits whole is laid out exactly as it always was. Only
         // when it does not fit does a second search allow a long word to be cut
         // at a hyphen, so a box shrunk for one long word can keep its size
-        // (1.180). The character-by-character pass stays as the last resort.
+        // (1.180).
         var best = fit(hyphenate = false)
         if (best.overflow && !vertical) {
             val hyphenated = fit(hyphenate = true)
             if (!hyphenated.overflow || hyphenated.totalHeight < best.totalHeight) best = hyphenated
         }
 
-        // Words that do not fit even at the readable floor are broken by
-        // character as a last resort, so a long word cannot vanish.
-        if (best.overflow && !vertical) {
-            val fallback = layoutHorizontal(
-                text,
-                best.fontSize,
-                paint,
-                availableWidth,
-                availableHeight,
-                typography,
-                allowCharBreak = true,
-            )
-            if (fallback.overflow.not() || fallback.totalHeight < best.totalHeight) best = fallback
-        }
+        // Words that do not fit even at the readable floor are kept whole and
+        // flagged as overflow. They are never cut by character: a hyphen dropped
+        // between any two letters produced "Mistre-" / "ss" and "stoppi-" / "ng",
+        // which reads as a typo rather than a break (1.291). The line runs past
+        // the frame instead, which the overflow mark already reports.
         return best
     }
 
@@ -399,7 +401,6 @@ object TextLayoutEngine {
         maxWidth: Float,
         maxHeight: Float,
         typography: Typography,
-        allowCharBreak: Boolean,
         hyphenate: Boolean = false,
     ): TextLayout {
         paint.textSize = size
@@ -445,32 +446,11 @@ object TextLayoutEngine {
                     tokenWidth = paint.measureText(token)
                 }
                 if (tokenWidth > maxWidth && current.isEmpty()) {
-                    if (!allowCharBreak) {
-                        // A whole word wider than the line: keep it intact and
-                        // let the fit test reject this size, so the search does
-                        // not choose a size that shreds words into letters.
-                        brokeWord = true
-                        lines += token.trim()
-                        continue
-                    }
-                    // The word has to be cut. A line that ends inside it takes
-                    // a hyphen, and the hyphen's width is reserved while the
-                    // line fills so the mark fits inside the frame. The last
-                    // segment is added after this loop without one.
-                    val hyphen = paint.measureText("-")
-                    val limit = maxWidth - hyphen
-                    for (char in token) {
-                        val charWidth = paint.measureText(char.toString())
-                        if (currentWidth + charWidth > limit && current.isNotEmpty()) {
-                            // A segment that already ends on the word's own dash
-                            // takes no second mark (1.254).
-                            lines += current.toString() + if (current.last() == '-') "" else "-"
-                            current = StringBuilder()
-                            currentWidth = 0f
-                        }
-                        current.append(char)
-                        currentWidth += charWidth
-                    }
+                    // A whole word wider than the line stays intact and lets the
+                    // fit test reject this size: no hyphen is dropped between two
+                    // arbitrary letters (1.291).
+                    brokeWord = true
+                    lines += token.trim()
                     continue
                 }
                 current.append(token)

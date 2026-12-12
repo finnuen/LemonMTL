@@ -99,6 +99,29 @@ class HyphenTest {
     }
 
     @Test
+    fun `a stored hyphen break is not reused`() {
+        // A crop pinned these lines under an older rule; they are wrapped again.
+        org.junit.Assert.assertTrue(
+            TextLayoutEngine.pinnedHyphenBreak(listOf("Mistre-", "ss")),
+        )
+        org.junit.Assert.assertTrue(
+            TextLayoutEngine.pinnedHyphenBreak(listOf("stoppi-", "ng")),
+        )
+        // A word that carries its own dash is re-wrapped too, and lands the same
+        // way, so nothing that was right is lost.
+        org.junit.Assert.assertTrue(
+            TextLayoutEngine.pinnedHyphenBreak(listOf("Rudolf-", "sama,")),
+        )
+        // Plain lines, and a hyphen with no word continuing below, are kept.
+        org.junit.Assert.assertFalse(
+            TextLayoutEngine.pinnedHyphenBreak(listOf("plain lines", "here")),
+        )
+        org.junit.Assert.assertFalse(
+            TextLayoutEngine.pinnedHyphenBreak(listOf("wait -", "...")),
+        )
+    }
+
+    @Test
     fun `a word's own dash is the break`() {
         // "Rudolf-sama," breaks after its dash and the rest moves whole, with
         // no second mark added.
@@ -120,3 +143,4 @@ class HyphenTest {
         assertNull(TextLayoutEngine.hyphenatePrefix("Rudolf-sama,", 6f, unit))
     }
 }
+

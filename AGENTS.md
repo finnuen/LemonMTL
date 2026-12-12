@@ -1718,8 +1718,14 @@ They belong to Lemon MTL alone. No other project carries them.
   `'t`, `'ll`, `'re`, `'ve`, `'m`, straight or curly) stays whole on the last
   piece and its letters do not count, so "President's" is "Presi-" / "dent's".
   A symbol is not a letter and never counts toward either side.
-  The character-by-character pass
-  stays as the last resort below both. **Two things do not count** (1.254):
+  **There is no character-by-character fallback** (1.291): a word no rule can cut
+  is kept whole and flagged as overflow, its line running past the frame, because
+  a hyphen dropped between two arbitrary letters ("Mistre-" / "ss", "stoppi-" /
+  "ng") reads as a typo. Lines a box pinned under an older rule are dropped and
+  wrapped again when a stored line ends on a hyphen with the word continuing
+  below (`TextLayoutEngine.pinnedHyphenBreak`, read by `PageRenderer.prepare`),
+  so a bad mark does not outlive the rule that made it.
+  **Two things do not count** (1.254):
   trailing `,`/`.`/`!`/`?`/`;`/`:`/`…` is stripped before the limits are
   measured and rides on the last piece, so "together," is never "togethe-" /
   "r," and "hurt?!" is not a six-letter word; and a word that already carries a
