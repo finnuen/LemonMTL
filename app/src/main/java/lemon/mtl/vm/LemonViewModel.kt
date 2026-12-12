@@ -3405,7 +3405,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             typography = natural.typography.copy(sizeOverride = target),
                         )
                         val lines = PageRenderer.linesFor(app, released, drawn, fonts, defaults)
-                        LayerEdits.setBreakLines(
+                        val withLines = LayerEdits.setBreakLines(
                             released,
                             layerId,
                             lines?.text ?: "",
@@ -3413,6 +3413,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             lines?.vertical ?: false,
                             if (lines == null) 0f else target,
                         )
+                        // The release trims the box to the text it now draws, so
+                        // a corner dragged taller does not leave empty space above
+                        // and below: the width the drag set stays, the height
+                        // becomes the text's (1.302).
+                        TextFit.tighten(app, withLines, setOf(layerId), fonts, defaults)
                     }
                 }
             } else {

@@ -2059,7 +2059,10 @@ They belong to Lemon MTL alone. No other project carries them.
   them with `TextLayer.breakSize = target`. `prepare` lays a kept wrap out at
   `breakSize` exactly (`autoFit = false`, `size = breakSize`) instead of
   searching for another size, so `fittedFontSize` and the size field report the
-  size the finger saw. The pin belongs to the lines: it is read only while
+  size the finger saw. **The release then trims the frame to the text** (1.302):
+  `resizeLayerBox` runs `TextFit.tighten` over the released layer, so the width
+  the drag set stays and the height becomes the text's - a corner dragged taller
+  no longer leaves empty space above and below the block. The pin belongs to the lines: it is read only while
   `breakLines` are in use, and a text edit clears the lines and so drops it,
   which is why a run's new translation re-fits as before. `scaledFrame` returns
   the frame unchanged for a ratio of one - scaling the inner frame and adding
