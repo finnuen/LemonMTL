@@ -209,6 +209,9 @@ fun FontsTab(
                             size = 28,
                             tint = if (font.id in favourites) colors.primary else colors.mutedForeground,
                             onClick = {
+                                // A drag that ended on this button must not also
+                                // press it (1.285).
+                                if (drag.clickMuted) return@GhostIconButton
                                 if (ticked.isEmpty()) {
                                     onToggleFavorite(font.id)
                                 } else {
@@ -227,6 +230,7 @@ fun FontsTab(
                             // be undone, so it asks first, like every other
                             // delete (1.282); with ticks it asks for all of them.
                             onClick = {
+                                if (drag.clickMuted) return@GhostIconButton
                                 if (ticked.isEmpty()) confirmRemove = font else confirmRemoveMany = true
                             },
                         )
@@ -251,6 +255,7 @@ fun FontsTab(
             confirmButton = {
                 TextButton(onClick = {
                     onRemoveLocal(font.id)
+                    selected = selected - font.id
                     confirmRemove = null
                 }) { Text("Remove", color = colors.destructive) }
             },
