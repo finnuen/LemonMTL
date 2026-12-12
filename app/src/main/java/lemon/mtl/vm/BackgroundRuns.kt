@@ -87,6 +87,14 @@ internal object BackgroundRuns {
             for (pageId in plan.pageIds) {
                 pages++
                 total += session.stages.size
+                // A page that failed and was skipped is done with for this pass:
+                // the run moves on and reports it in the pause banner, so the
+                // page number must move with it (1.281).
+                if (pageId in session.failedPages) {
+                    done += session.stages.size
+                    pagesDone++
+                    continue
+                }
                 val here = session.stages.count { stage ->
                     session.key(projectId, pageId, stage) in session.finished
                 }
