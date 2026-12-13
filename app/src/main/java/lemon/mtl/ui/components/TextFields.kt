@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -91,23 +92,35 @@ fun LemonTextField(
     // Double tapping a word selects it, as a chat app does (1.314). The core
     // text field only places the caret on the second tap, so the word is taken
     // from the caret it has just set: this runs on the Final pass, after the
-    // field has handled the tap, and consumes nothing.
+    // field has handled the tap, and consumes nothing. Only a short press that
+    // stays put counts as a tap, so a drag that happens to end within the
+    // double-tap window cannot replace the range the user just selected.
     val selectWordOnDoubleTap = Modifier.pointerInput(enabled) {
         if (!enabled) return@pointerInput
+        val tapSlop = 24.dp.toPx()
         awaitPointerEventScope {
-            var lastUpAt = 0L
+            var lastTapUpAt = 0L
+            var downAt = 0L
+            var downPos = Offset.Zero
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Final)
                 val change = event.changes.firstOrNull() ?: continue
+                if (change.pressed && !change.previousPressed) {
+                    downAt = change.uptimeMillis
+                    downPos = change.position
+                    continue
+                }
                 if (change.pressed || !change.previousPressed) continue
                 val now = change.uptimeMillis
-                if (now - lastUpAt <= DOUBLE_TAP_MS) {
-                    lastUpAt = 0L
+                val tap = now - downAt <= DOUBLE_TAP_MS &&
+                    (change.position - downPos).getDistance() <= tapSlop
+                if (tap && now - lastTapUpAt <= DOUBLE_TAP_MS) {
+                    lastTapUpAt = 0L
                     val parts = field
                     val word = wordRangeAt(parts.text, parts.selection.end)
                     if (word != null) field = parts.copy(selection = word)
                 } else {
-                    lastUpAt = now
+                    lastTapUpAt = if (tap) now else 0L
                 }
             }
         }

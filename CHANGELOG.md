@@ -2,7 +2,7 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.314
+## Lemon MTL v1.315
 
 - **Double tap a word to select it**
   Tapping twice in a text field only moved the caret, so replacing one word meant holding, dragging and hoping. A double tap now selects the word under the finger — letters and digits, with an apostrophe kept inside "don't" — in the inline editor and in every other field, so cut, copy and replace act on it straight away. A double tap on a space or punctuation still just places the caret.
