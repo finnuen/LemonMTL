@@ -35,14 +35,28 @@ class UntitledTest {
 
     @Test
     fun `the first profile with no project is untitled one`() {
-        assertEquals("untitled 1", Untitled.profileName(emptyList()))
+        assertEquals("untitled 1", Untitled.profileName(0, emptyList()))
     }
 
     @Test
     fun `a profile name moves past the ones on disk`() {
         assertEquals(
             "untitled 4",
-            Untitled.profileName(listOf("untitled 1", "Untitled 3", "Default")),
+            Untitled.profileName(0, listOf("untitled 1", "Untitled 3", "Default")),
         )
+    }
+
+    @Test
+    fun `the profile counter keeps a deleted number from coming back`() {
+        assertEquals("untitled 3", Untitled.profileName(2, emptyList()))
+        assertEquals("untitled 5", Untitled.profileName(4, listOf("untitled 1", "untitled 4")))
+    }
+
+    @Test
+    fun `a profile name is read back as its number`() {
+        assertEquals(3, Untitled.numberOf("untitled 3"))
+        assertEquals(2, Untitled.numberOf(" Untitled 2 "))
+        assertEquals(null, Untitled.numberOf("my untitled 4"))
+        assertEquals(null, Untitled.numberOf("Default"))
     }
 }

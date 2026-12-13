@@ -676,9 +676,13 @@ on the release page and are not part of the changelog section.
   rename, delete; the last profile cannot be deleted). **A new profile is named
   before it exists** (1.334): the button opens a *New profile* dialog prefilled
   with the open project's name, or `untitled N` from `Untitled.profileName` -
-  the next number past the profiles already on disk - when no project is open.
-  *Create* trims the name, numbers one already taken (`uniqueProfileName`), and
-  closes the window; Settings saves its field into the old profile first. A
+  the next number past the stored counter and the profiles already on disk,
+  like a project import (1.335) - when no project is open. *Create* trims the
+  name, numbers one already taken (`uniqueProfileName`), and
+  closes the window; a created `untitled N` moves `untitled_profile_counter`
+  (`noteUntitledProfile`), so a rename or a delete never hands the number to
+  the next profile, while a cancelled dialog moves nothing. Settings saves its
+  field into the old profile first. A
   rename to a name another profile
   already holds gets ` (2)`, ` (3)` … from `uniqueProfileName`, like a project
   rename (1.228); the profile being renamed is excluded, so keeping its own

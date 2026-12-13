@@ -1173,7 +1173,10 @@ fun SettingsScreen(
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfiles,
             onNew = { name -> vm.newInstructionProfile(name) },
-            newProfileName = Untitled.profileName(settings.instructionProfiles),
+            newProfileName = Untitled.profileName(
+                settings.untitledProfileCounter,
+                settings.instructionProfiles,
+            ),
             pendingImports = settings.instructionImportPending,
             importsDismissed = settings.instructionImportDismissed,
             onRetryImports = vm::retryInstructionImports,

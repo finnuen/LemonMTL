@@ -134,6 +134,8 @@ data class SettingsState(
     val instructionProfiles: List<String> = emptyList(),
     /** Words in each profile, by name, for the profiles window (1.247). */
     val instructionWords: Map<String, Int> = emptyMap(),
+    /** The counter behind a new profile's `untitled N`; never reset (1.335). */
+    val untitledProfileCounter: Int = 0,
     /** Guidance files the first-grant copy could not move (1.230). */
     val instructionImportPending: List<String> = emptyList(),
     /** The pending-import line was dismissed for this session (1.230). */

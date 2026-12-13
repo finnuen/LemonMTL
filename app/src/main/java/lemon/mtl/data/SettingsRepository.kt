@@ -347,6 +347,18 @@ class SettingsRepository(context: Context) {
 
     private fun getIntNow(): Int = prefs.getInt("untitled_counter", 0)
 
+    /**
+     * The counter behind a new guidance profile's `untitled N` (1.335).
+     *
+     * The same rule as the project counter: it only moves forward, so a
+     * profile that is renamed or deleted never hands its number to the next
+     * one. It moves when a profile is created, not when the name is merely
+     * shown, so opening the dialog and cancelling costs nothing.
+     */
+    var untitledProfileCounter: Int
+        get() = prefs.getInt("untitled_profile_counter", 0)
+        set(value) = prefs.edit().putInt("untitled_profile_counter", value).apply()
+
     /** Who draws the mask: "" (the detector's own) or a layout model id. */
     var maskModel: String
         get() = prefs.getString("mask_model", "") ?: ""

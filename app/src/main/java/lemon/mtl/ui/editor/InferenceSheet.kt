@@ -606,7 +606,10 @@ fun InferenceSheet(
                 }
             },
             newProfileName = state.project?.name
-                ?: Untitled.profileName(settings.instructionProfiles),
+                ?: Untitled.profileName(
+                    settings.untitledProfileCounter,
+                    settings.instructionProfiles,
+                ),
             ownGuidance = ownGuidance && pickingSlot == 0,
             pendingImports = settings.instructionImportPending,
             importsDismissed = settings.instructionImportDismissed,

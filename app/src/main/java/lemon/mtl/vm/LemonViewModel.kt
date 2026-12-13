@@ -355,6 +355,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             targetLanguage = settings.targetLanguage,
             instructions = settings.instructions,
             instructionProfile = settings.instructionProfile,
+            untitledProfileCounter = settings.untitledProfileCounter,
             geminiKey = settings.key(provider),
             geminiModel = settings.model(provider),
             geminiModels = settings.models(provider),
@@ -1936,8 +1937,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Saves the current text and starts a blank profile. The name is automatic
-     * ("Profile 2"); the modal's rename icon is how it is given a real name.
+     * Moves the profile counter past a just-created `untitled N` (1.335), so a
+     * rename or a delete never hands the number to the next profile. A higher
+     * number wins; a lower typed one is ignored.
+     */
+    private fun noteUntitledProfile(name: String) {
+        val number = Untitled.numberOf(name) ?: return
+        val counter = maxOf(settings.untitledProfileCounter, number)
+        settings.untitledProfileCounter = counter
+        val state = _settings.value
+        if (counter > state.untitledProfileCounter) {
+            _settings.value = state.copy(untitledProfileCounter = counter)
+        }
+    }
+
+    /**
+     * Saves the current text and starts a blank profile named by the user
+     * (1.334). A taken name is numbered; an `untitled N` advances the profile
+     * counter so its number is never handed out again (1.335).
      */
     fun newInstructionProfile(name: String) {
         val clean = name.trim()
@@ -1953,6 +1970,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // launch; leave the active one alone and report it (1.243).
                 if (!projects.writeInstructions(unique, "")) return@withContext null
                 settings.instructionProfile = unique
+                noteUntitledProfile(unique)
                 loadInstructions()
             }
             if (loaded == null) {
@@ -3046,6 +3064,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 val unique = projects.uniqueProfileName(clean)
                 if (!projects.writeInstructions(unique, "")) return@withContext null
                 synchronized(profileTexts) { profileTexts[unique] = "" }
+                noteUntitledProfile(unique)
                 val updated = if (secondary) {
                     // Only the second slot moves; the primary keeps its text,
                     // its own guidance and its name (1.334).
@@ -5625,6 +5644,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.instructionProfile != previous.instructionProfile) {
             settings.instructionProfile = next.instructionProfile
+        }
+        if (next.untitledProfileCounter != previous.untitledProfileCounter) {
+            settings.untitledProfileCounter = next.untitledProfileCounter
         }
         if (next.provider != previous.provider) settings.providerId = next.provider
         if (next.customEndpoints != previous.customEndpoints) {

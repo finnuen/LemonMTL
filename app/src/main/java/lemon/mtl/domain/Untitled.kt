@@ -21,9 +21,13 @@ object Untitled {
 
     /**
      * The starting name for a new guidance profile when no project is open
-     * (1.334): `untitled N`, past the profiles already on disk. Unlike a
-     * project there is no stored counter to keep, because a profile's name is
-     * the only thing that survives its creation.
+     * (1.334): `untitled N` past both the stored counter and the profiles on
+     * disk (1.335), the way a project import is named.
      */
-    fun profileName(names: Collection<String>): String = "untitled ${highest(names) + 1}"
+    fun profileName(stored: Int, names: Collection<String>): String =
+        "untitled ${next(stored, names)}"
+
+    /** The `N` in `untitled N`, or null when the name is something else. */
+    fun numberOf(name: String): Int? =
+        pattern.find(name.trim())?.groupValues?.get(1)?.toIntOrNull()
 }
