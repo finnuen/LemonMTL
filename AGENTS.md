@@ -1770,14 +1770,19 @@ on the release page and are not part of the changelog section.
   short - so a layer with no exact size (`sizeOverride` 0) drops the pin and
   the auto-fit chooses again, which is what a resize would do. An exact size is
   the user's choice and keeps it; the crop grows the frame instead.
-  **A blank row the user typed keeps its height** (1.314). `layoutHorizontal`
-  appends an empty line for a blank paragraph that comes after a line, so
-  `A\n\nB` draws a gap between the two; a blank line at the very end is dropped,
-  since it is a stray newline rather than spacing. The old pass trimmed every
-  line and then filtered the empties, which is why pressing Enter twice looked
-  like nothing happened. The crop and the export read the same `totalHeight`, so
-  the gap survives a deselect and is part of an exported page. A vertical (CJK)
-  layer is unaffected: its columns are packed.
+  **A blank row the user typed keeps its height** (1.314, fixed in 1.316).
+  `layoutHorizontal` appends an empty line for a blank paragraph that comes
+  after a line, so `A\n\nB` draws a gap between the two; a blank line at the very
+  end is dropped, since it is a stray newline rather than spacing. The old pass
+  trimmed every line and then filtered the empties, which is why pressing Enter
+  twice looked like nothing happened. **A line that is only the space left at a
+  wrap is not a row** (1.316): dropping the filter without a guard turned every
+  space-at-a-break into a blank row, which showed as a stray gap in ordinary
+  text ("hole and" / blank / "escape!?"). The wrap now appends a broken line only
+  when it has a character, so the empty lines are exactly the blank paragraphs.
+  The crop and the export read the same `totalHeight`, so the gap survives a
+  deselect and is part of an exported page. A vertical (CJK) layer is unaffected:
+  its columns are packed.
 - **Resize and move.** Gestures live only in `canvas/CanvasGestures.kt`. A grip
   hit on the single selected layer starts `Mode.RESIZE`; only the four
   **corner** grips exist (`gripPoints`, `BoxMath.handleAt`) - the edge

@@ -447,7 +447,11 @@ object TextLayoutEngine {
                         current = StringBuilder()
                         currentWidth = 0f
                     } else {
-                        lines += current.toString().trimEnd()
+                        // A line that is only the space left at the break is not
+                        // a row: the only empty lines that count are the blank
+                        // paragraphs added below (1.315).
+                        val broken = current.toString().trimEnd()
+                        if (broken.isNotBlank()) lines += broken
                         current = StringBuilder()
                         currentWidth = 0f
                     }
