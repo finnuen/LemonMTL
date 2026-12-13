@@ -111,11 +111,6 @@ fun EditorScreen(
     var showExport by remember { mutableStateOf(false) }
     // Held-open cleanup opacity, from the page bar's eye.
     var showCleanupOpacity by remember { mutableStateOf(false) }
-    // How many of the page bar's hold buttons are pressed. The drawer's swipe
-    // is off while one is: a thumb that drifts sideways on a held arrow used to
-    // open the pages drawer instead of only stepping the box (1.236). A count,
-    // not a flag, because two fingers can hold two buttons.
-    var barHolds by remember { mutableStateOf(0) }
     // The brush strip carries the cleanup slider for these two tools, so the
     // eye's floating row steps aside while one of them is in hand (1.173).
     val fillingTool = state.tool == Tool.ERASER || state.tool == Tool.REMOVE
@@ -329,9 +324,13 @@ fun EditorScreen(
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        // A hold on the page bar owns the finger: without this, a sideways
-        // drift while holding an arrow or rotate key opens the drawer (1.236).
-        gesturesEnabled = barHolds == 0 && !inputFocused,
+        // The drawer opens from the 16 dp edge strip and the title bar's
+        // Pages icon, never from a swipe on the page: its own content-wide
+        // swipe stole a box drag in the middle of the screen and slid the
+        // pages list in (1.321). The gesture is left on only while the drawer
+        // is open, where it is the swipe that closes it - and Material's scrim
+        // tap stops working when this is false, so it cannot simply be off.
+        gesturesEnabled = drawerState.isOpen,
         drawerContent = {
             ModalDrawerSheet(
                 drawerContainerColor = colors.titlebar,
@@ -710,9 +709,6 @@ fun EditorScreen(
                         onNudgeHeld = vm::nudgeSelectionHeld,
                         onRotate = vm::rotateSelection,
                         onRotateHeld = vm::rotateSelectionHeld,
-                        onHoldChange = { held ->
-                            barHolds = (barHolds + if (held) 1 else -1).coerceAtLeast(0)
-                        },
                         hidden = state.hideAllLayers,
                         onToggleHidden = vm::toggleHideAllLayers,
                         opacityOpen = cleanupRowOpen,

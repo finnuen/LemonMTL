@@ -994,14 +994,14 @@ on the release page and are not part of the changelog section.
   buttons are evenly spaced and the outer two never reach the eye at the left
   or the borders button at the right. An earlier pass parked them in
   `Box(weight(1f))` gaps, which laid them over those two corner buttons.
-  **A held arrow owns the finger** (1.236): `PageNavBar` reports a hold through
-  `onHoldChange` and `EditorScreen` passes `gesturesEnabled = barHolds == 0 &&
-  !inputFocused` to `ModalNavigationDrawer` - a focused input owns the edge as
-  well (1.312). A thumb that drifted sideways while holding an arrow
-  or rotate key used to open the pages drawer, because `detectTapGestures` does
-  not consume moves and the drawer's own swipe took the drag; the count covers
-  two fingers on two buttons, and the first/last page hold buttons report it
-  too.
+  **The drawer opens from the edge, not from a swipe on the page** (1.321): its
+  content-wide swipe stole a box drag in the middle of the screen, so
+  `ModalNavigationDrawer` gets `gesturesEnabled = drawerState.isOpen` - the
+  swipe is the way to close it, and Material's scrim tap stops working when
+  that is false, so it cannot simply be off. Opening is the 16 dp edge strip
+  and the title bar's Pages icon. A thumb that drifted sideways while holding
+  an arrow used to open the drawer (1.236); with the swipe off while closed
+  that is gone, and `PageNavBar` no longer reports holds to the host.
   **The title bar names the page it is showing** (1.168): `EditorScreen`'s
   subtitle is `page <n> · <label> · <w>×<h>` — `page 9 · 00149 · 1350×1920` —
   where `<n>` is the page's place in the project and `<label>` the imported
@@ -1854,9 +1854,9 @@ on the release page and are not part of the changelog section.
   the strips on the tool; the title bar keeps both entry points. **An input with
   focus owns the edges too** (1.312): `inputFocused` is true while the inline
   editor is open (`editingId`) or a canvas number field holds the keyboard
-  (`state.sizeEditing`), and it turns off both the strips and the drawer's own
-  `gesturesEnabled`, so a sideways drag while typing pans the page instead of
-  dragging the pages drawer over it. The title bar's icons still open both.
+  (`state.sizeEditing`), and it turns off the strips, so a sideways drag while
+  typing pans the page instead of dragging a sidebar over it. The title bar's
+  icons still open both.
   After a pinch, the remaining finger must be ignored (`else if (!transformed)`)
   or the view jumps when the first finger lifts.
   **Deleting a box is a long press or the RunBar trash.** The eraser's
