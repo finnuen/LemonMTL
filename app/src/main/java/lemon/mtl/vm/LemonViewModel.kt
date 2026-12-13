@@ -2829,8 +2829,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         // The second profile is the same reference rule: a missing file is no
         // second text, so the chapter runs with the one it still has (1.329).
+        // A chapter following Settings is named by Settings' active profile, so
+        // the second is compared with that name: the same profile twice is one
+        // profile, exactly as the card shows it (1.332).
+        val source = project.run.guidanceSource(profileKnown = profileText != null)
+        val primaryName = when (source) {
+            GuidanceSource.PROFILE -> profile
+            GuidanceSource.SETTINGS -> s.instructionProfile
+            GuidanceSource.OWN -> ""
+        }
         val second = project.run.instructionsProfile2
-        val secondText = if (second.isBlank() || second == profile) {
+        val secondText = if (second.isBlank() || second == primaryName) {
             null
         } else {
             synchronized(profileTexts) { profileTexts[second] }

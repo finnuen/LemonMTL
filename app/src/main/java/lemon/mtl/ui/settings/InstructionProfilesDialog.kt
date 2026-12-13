@@ -124,7 +124,7 @@ internal fun InstructionProfilesDialog(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "The active profile is the guidance sent with a translation. Each one is a " +
+                        "A profile is guidance sent with a translation. Each one is a " +
                             "file in Lemon MTL/Instructions/.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
@@ -363,8 +363,8 @@ internal fun InstructionProfilesDialog(
             title = { Text("Switch profile?", style = LemonType.heading) },
             text = {
                 Text(
-                    "This chapter's guidance is its own text, and no profile holds it. " +
-                        "Switching will drop it.",
+                    "This chapter's primary guidance is its own text, and no profile holds it. " +
+                        "Switching will drop that text.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                 )

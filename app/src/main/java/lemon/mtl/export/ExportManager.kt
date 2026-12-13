@@ -211,9 +211,16 @@ class ExportManager(
         val fileText = if (ref.isBlank()) null else projects.readInstructions(ref)
         val source = project.run.guidanceSource(profileKnown = fileText != null)
         // The second slot is a name too; a file that is gone is not named and
-        // not sent, so the chapter exports what it still runs with (1.329).
+        // not sent, so the chapter exports what it still runs with (1.329). A
+        // chapter following Settings is named by Settings' active profile, so
+        // the comparison is against that name, not the empty stored one (1.332).
+        val primaryName = when (source) {
+            GuidanceSource.PROFILE -> ref
+            GuidanceSource.SETTINGS -> settings.instructionProfile
+            GuidanceSource.OWN -> ""
+        }
         val secondName = project.run.instructionsProfile2
-            .takeIf { it.isNotBlank() && it != ref }
+            .takeIf { it.isNotBlank() && it != primaryName }
         val secondText = secondName?.let { projects.readInstructions(it) }
         val second = if (secondText != null) secondName else null
         val primary = when (source) {
