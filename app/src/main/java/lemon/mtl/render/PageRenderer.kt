@@ -28,6 +28,14 @@ import kotlin.math.roundToInt
  */
 object PageRenderer {
 
+    /**
+     * How far a stored wrap may sit outside its frame before it is treated as
+     * stale (1.324). A proportional size step keeps the line it had and can land
+     * a pixel over the new inner width; a box narrowed after the lines were cut
+     * is far past this.
+     */
+    private const val PINNED_SLACK_PX = 2f
+
     data class Result(val bitmap: Bitmap, val overflow: Set<String>)
 
     fun render(
@@ -161,6 +169,52 @@ object PageRenderer {
     }
 
     /**
+     * [frame] grown about its centre, when needed, so its inner width holds
+     * [innerWidth] (1.324). A size step scales the box proportionally, and glyph
+     * advances do not scale by exactly that ratio at every size, so the line a
+     * step keeps can come up a few pixels short of room; widening the box keeps
+     * one line one line instead of letting the wrap rule break it. The box only
+     * ever grows, and the height does not change.
+     */
+    fun frameForInnerWidth(frame: Box, strokeWidth: Float, innerWidth: Float): Box {
+        var width = frame.width
+        repeat(4) {
+            val inner = width - insetFor(Box(0f, 0f, width, frame.height), strokeWidth) * 2f
+            if (inner >= innerWidth) {
+                return if (width <= frame.width + 0.01f) {
+                    frame
+                } else {
+                    Box.fromCenter(frame.centerX, frame.centerY, width, frame.height)
+                }
+            }
+            width += innerWidth - inner
+        }
+        return Box.fromCenter(frame.centerX, frame.centerY, width, frame.height)
+    }
+
+    /**
+     * The width the widest of [lines] takes at [size] in [layer]'s face (1.324).
+     * [text] is only for choosing the face, the way the layout does.
+     */
+    fun lineWidth(
+        context: Context,
+        layer: TextLayer,
+        text: String,
+        lines: List<String>,
+        size: Float,
+        fontStack: List<String>,
+    ): Float {
+        if (lines.isEmpty()) return 0f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = FontProvider.forLayer(context, layer.typography.font, fontStack, text)
+            textSize = size
+        }
+        var widest = 0f
+        for (line in lines) widest = maxOf(widest, paint.measureText(line))
+        return widest
+    }
+
+    /**
      * One layer's layout, paint and frame: shared by drawing and by the fitted
      * size the .khr export writes for it.
      */
@@ -256,9 +310,12 @@ object PageRenderer {
         // A pinned wrap wider than its own box is stale: the frame was narrowed
         // after those lines were cut, so keeping them draws a word outside the
         // edge and no hyphen is ever tried (1.308). Wrapping again at the same
-        // size lets the hyphen rule break the word.
+        // size lets the hyphen rule break the word. A couple of pixels are not
+        // stale: a font-size step scales the box proportionally, and the line it
+        // keeps lands within a hair of the new inner width, so a 1 px overflow
+        // must not split a one-line box into two (1.324).
         val rewritten = if (fixedLines != null && !layoutVertical &&
-            pinned.maxLineWidth > layoutFrame.width + 0.5f
+            pinned.maxLineWidth > layoutFrame.width + PINNED_SLACK_PX
         ) {
             TextLayoutEngine.layout(
                 text,

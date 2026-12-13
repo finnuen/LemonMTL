@@ -533,7 +533,13 @@ fun EditorScreen(
                         cleanupViewOpacity = settings.cleanupOpacityView,
                         cleanupPreview = cleanupRowOpen,
                         mask = if (state.showMask) maskWash else null,
-                        maskAlpha = settings.maskOpacity,
+                        // The remove brush draws the mask at its own level; the
+                        // eraser and the Properties eye use the eraser's (1.324).
+                        maskAlpha = if (state.tool == Tool.REMOVE) {
+                            settings.maskOpacityRemove
+                        } else {
+                            settings.maskOpacityEraser
+                        },
                         onSelect = { id, additive ->
                             // Commit a typed font size before the selection it
                             // belongs to changes. While an inline editor is
@@ -667,13 +673,22 @@ fun EditorScreen(
                         color = settings.brushColor,
                         onSize = { size -> vm.updateSettings { it.copy(brushSize = size) } },
                         onColor = vm::setBrushColor,
-                        maskOpacity = settings.maskOpacity,
+                        maskOpacity = if (state.tool == Tool.REMOVE) {
+                            settings.maskOpacityRemove
+                        } else {
+                            settings.maskOpacityEraser
+                        },
                         onMaskOpacity = { value ->
                             // The slider is about the mask; bring it back if the
                             // eye was shut, so a drag is never a no-op (1.239).
                             // It is still the tool's mask, so leaving hides it.
+                            // Each filling tool keeps its own level (1.324).
                             vm.ensureMaskVisible()
-                            vm.updateSettings { it.copy(maskOpacity = value) }
+                            if (state.tool == Tool.REMOVE) {
+                                vm.updateSettings { it.copy(maskOpacityRemove = value) }
+                            } else {
+                                vm.updateSettings { it.copy(maskOpacityEraser = value) }
+                            }
                         },
                     )
                 }

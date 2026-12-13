@@ -1951,10 +1951,14 @@ on the release page and are not part of the changelog section.
   (`cleanupDrawn` includes `fillingTool`). The mask is what shows the area a
   fill will take. `BrushBar` shows a divider after the
   size, then a **Mask** slider that takes the rest of the row (weight 1) with
-  its percentage at the end, for those two tools; it writes `maskOpacity`
-  (`mask_opacity`, 0-1, default 0.5) on `onValueChange` and also turns the
-  mask eye on, so a drag is never a no-op (1.239). `CanvasComposite.render`
-  applies `maskOpacity` as the wash's paint alpha, so the slider does not
+  its percentage at the end, for those two tools; **each tool keeps its own
+  level** (1.325): the eraser writes `maskOpacityEraser` (`mask_opacity_eraser`)
+  and the remove brush `maskOpacityRemove` (`mask_opacity_remove`), both 0-1 and
+  0.5 by default, and both seeded from the single `mask_opacity` an earlier
+  build stored, so the split does not reset an install's level. The slider
+  writes on `onValueChange` and also turns the mask eye on, so a drag is never a
+  no-op (1.239). `CanvasComposite.render` applies the current tool's level as
+  the wash's paint alpha, so the slider does not
   rebuild the page-sized mask bitmap; the wash itself is built opaque. The
   cleanup under it is drawn at the `cleanupOpacity` setting (0.8); the tool's
   slider no longer changes it. `CanvasComposite.render` hands the cleanup
@@ -2091,7 +2095,14 @@ on the release page and are not part of the changelog section.
   `vm.setFontSize` and `stepFontSize` call `PageRenderer.scaledFrame`: it takes
   the frame the renderer lays text out in (`innerFrame`, the outline plus 2 %
   inset) and scales that by `target / current` about the centre to rebuild the
-  drawn frame. The stored box carries no extra margin: adding one at every step
+  drawn frame. **The kept line is then fitted** (1.325): glyph advances do not
+  scale by exactly the size ratio at every point (a 57 -> 58 step measured 11 px
+  wider on `some thing`), so the proportional box can come up a few pixels short
+  and the wrap rule would break a one-line box into two. `fontBox` asks
+  `PageRenderer.lineWidth` for the widest kept line at the new size and grows the
+  box's width about its centre through `frameForInnerWidth` until that line fits;
+  the height is untouched and the box never narrows. The stored box carries no
+  extra margin: adding one at every step
   accumulated, which is why a 70 -> 30 round trip left a wide, short box with the
   text in the middle. A step, a crop and a resize release **keep the lines the
   text is already on** (1.237): `TextLayer.breakText`/`breakLines` (and

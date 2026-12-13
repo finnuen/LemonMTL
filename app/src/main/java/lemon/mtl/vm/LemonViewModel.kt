@@ -407,7 +407,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             skipFailedPages = settings.skipFailedPages,
             cleanupOpacity = settings.cleanupOpacity,
             cleanupOpacityView = settings.cleanupOpacityView,
-            maskOpacity = settings.maskOpacity,
+            maskOpacityEraser = settings.maskOpacityEraser,
+            maskOpacityRemove = settings.maskOpacityRemove,
             persistHistory = settings.persistHistory,
             exportHistory = settings.exportHistory,
             favoriteFonts = settings.favoriteFontList(),
@@ -3719,6 +3720,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         target: Float,
         fonts: List<String>,
         defaults: TextDefaults,
+        lines: List<String> = emptyList(),
     ): Box? {
         if (target <= 0f) return null
         val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
@@ -3729,10 +3731,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // glyph rounding lives in the renderer's layout (so it cannot
         // accumulate); the stored box is a pure proportional scale and a
         // 70 -> 30 round trip returns to the same shape.
-        return PageRenderer.scaledFrame(
+        val scaled = PageRenderer.scaledFrame(
             frame,
             layer.typography.strokeWidth,
             ratio,
+        )
+        if (lines.isEmpty()) return scaled
+        // Glyph advances do not scale by exactly the size ratio at every point,
+        // so the line the step keeps can be a few pixels wider than the
+        // proportionally scaled box. Widen the box to hold it rather than let
+        // the wrap rule break a one-line box into two (1.324).
+        val text = layer.translation.ifBlank { layer.source }
+        val width = PageRenderer.lineWidth(app, layer, text, lines, target, fonts)
+        return PageRenderer.frameForInnerWidth(
+            scaled,
+            layer.typography.strokeWidth,
+            width + 0.5f,
         )
     }
 
@@ -3760,7 +3774,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (exact <= 0f) continue
             val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
             if (kotlin.math.abs(exact - current) < 0.2f) continue
-            fontBox(app, page, layer, exact, fonts, defaults)
+            fontBox(app, page, layer, exact, fonts, defaults, breaks[layer.id]?.lines ?: emptyList())
                 ?.let { boxes[layer.id] = it }
         }
         val now = System.currentTimeMillis()
@@ -3846,7 +3860,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val exact = if (next > 0f) maxOf(next, 9f) else 0f
             sizes[layer.id] = exact
             if (exact > 0f && kotlin.math.abs(exact - current) >= 0.2f) {
-                fontBox(app, page, layer, exact, fonts, defaults)
+                fontBox(app, page, layer, exact, fonts, defaults, breaks[layer.id]?.lines ?: emptyList())
                     ?.let { boxes[layer.id] = it }
             }
         }
@@ -5706,8 +5720,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.cleanupOpacityView != previous.cleanupOpacityView) {
             settings.cleanupOpacityView = next.cleanupOpacityView
         }
-        if (next.maskOpacity != previous.maskOpacity) {
-            settings.maskOpacity = next.maskOpacity
+        if (next.maskOpacityEraser != previous.maskOpacityEraser) {
+            settings.maskOpacityEraser = next.maskOpacityEraser
+        }
+        if (next.maskOpacityRemove != previous.maskOpacityRemove) {
+            settings.maskOpacityRemove = next.maskOpacityRemove
         }
         if (next.favoriteFonts != previous.favoriteFonts) {
             settings.favoriteFonts = next.favoriteFonts.joinToString(",")

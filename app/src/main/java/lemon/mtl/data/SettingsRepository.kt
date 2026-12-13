@@ -575,10 +575,28 @@ class SettingsRepository(context: Context) {
         get() = prefs.getFloat("cleanup_opacity_view", prefs.getFloat("cleanup_opacity", 0.8f))
         set(value) = prefs.edit().putFloat("cleanup_opacity_view", value).apply()
 
-    /** Opacity of the red mask layer on screen; the filling tools' slider (1.239). */
-    var maskOpacity: Float
+    /**
+     * Opacity of the red mask layer on screen, one level per filling tool
+     * (1.324). Both fall back to the single `mask_opacity` an earlier build
+     * stored, so an install keeps the level it had before the split.
+     */
+    var maskOpacityEraser: Float
+        get() = prefs.getFloat("mask_opacity_eraser", legacyMaskOpacity)
+            .coerceIn(0f, 1f)
+        set(value) = prefs.edit()
+            .putFloat("mask_opacity_eraser", value.coerceIn(0f, 1f))
+            .apply()
+
+    var maskOpacityRemove: Float
+        get() = prefs.getFloat("mask_opacity_remove", legacyMaskOpacity)
+            .coerceIn(0f, 1f)
+        set(value) = prefs.edit()
+            .putFloat("mask_opacity_remove", value.coerceIn(0f, 1f))
+            .apply()
+
+    /** The one level both tools used to share; its value seeds each of them. */
+    private val legacyMaskOpacity: Float
         get() = prefs.getFloat("mask_opacity", 0.5f).coerceIn(0f, 1f)
-        set(value) = prefs.edit().putFloat("mask_opacity", value.coerceIn(0f, 1f)).apply()
 
     /** Fill solid balloons and flat boxes from their background before LaMa. */
 
