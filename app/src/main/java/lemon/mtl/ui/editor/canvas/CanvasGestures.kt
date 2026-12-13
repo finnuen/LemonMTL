@@ -99,7 +99,7 @@ private const val TEXT_HIT_SLOP_DP = 6f
 /** Two taps on the same box within this window open the inline editor. */
 private const val DOUBLE_TAP_MS = 320L
 /** How long a finger must rest on a box before its menu appears. */
-private const val LONG_PRESS_MS = 300L
+private const val LONG_PRESS_MS = 400L
 /** Any travel past this cancels the long press, so a drag never opens it. */
 private const val LONG_PRESS_SLOP_DP = 4f
 
@@ -261,7 +261,9 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             // anything else is left to the normal gesture.
             val leavingEdit = editedId != null && !onEditedBox
 
-            // A press that rests on a box opens its menu, 300 ms after it lands.
+            // A press that rests on a box opens its menu, 400 ms after it lands:
+            // Android's own long-press time, which also clears the 320 ms
+            // double-tap window, so a slow pair of taps cannot become a hold.
             // The job is a child of this pointer scope, so a pinch or the end of
             // the gesture cancels it with the gesture; any real travel cancels it
             // first, so a drag never opens the menu. The budget is the small

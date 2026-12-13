@@ -1825,7 +1825,9 @@ on the release page and are not part of the changelog section.
   import, and `LayerEdits.setRole` is kept for it. Every `role == FREE_TEXT`
   comparison must therefore become "not DIALOGUE" when the question is about
   framing, or a sound effect starts balloon-fitting again.
-- **Long press, double tap, edges.** A **300 ms** hold on a box runs
+- **Long press, double tap, edges.** A **400 ms** hold on a box — Android's own
+  long-press time, and longer than the 320 ms double-tap window, so a slow pair
+  of taps cannot become a hold — runs
   `host.onLongPress` and opens `LayerMenuOverlay` at the press point; the
   gesture then skips its release action. The first action reads **Unselect** when
   the held box was already in the selection and **Select** otherwise, and does
