@@ -471,14 +471,23 @@ object TextLayoutEngine {
                 current.append(token)
                 currentWidth += tokenWidth
             }
-            if (current.isNotEmpty()) lines += current.toString().trimEnd()
+            val tail = current.toString().trimEnd()
+            if (tail.isNotBlank()) {
+                lines += tail
+            } else if (paragraph.isBlank() && lines.isNotEmpty()) {
+                // An empty paragraph is a blank row the user typed, and it keeps
+                // its height: "a\n\nb" draws a gap between the two lines, the
+                // way the field shows it (1.314).
+                lines += ""
+            }
         }
+        // A blank row at the very end is a stray newline rather than spacing,
+        // so it does not grow the box.
+        while (lines.isNotEmpty() && lines.last().isBlank()) lines.removeAt(lines.lastIndex)
         if (lines.isEmpty()) lines += ""
-        // A space left at a break, or a trailing space at the end of the
-        // paragraph, used to become a line of nothing: a blank row between
-        // sentences. Trim first, then drop the empties.
-        val cleaned = lines.map { it.trim() }.filter { it.isNotEmpty() }
-        val trimmed = if (cleaned.isEmpty()) listOf("") else cleaned
+        // Trim each line but keep an intentional blank: it is the height the
+        // user asked for, and the old filter dropped it.
+        val trimmed = lines.map { it.trim() }
         var widestTrimmed = 0f
         for (line in trimmed) widestTrimmed = maxOf(widestTrimmed, paint.measureText(line))
         val totalHeight = trimmed.size * lineHeight

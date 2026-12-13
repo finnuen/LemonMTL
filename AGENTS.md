@@ -1770,6 +1770,14 @@ on the release page and are not part of the changelog section.
   short - so a layer with no exact size (`sizeOverride` 0) drops the pin and
   the auto-fit chooses again, which is what a resize would do. An exact size is
   the user's choice and keeps it; the crop grows the frame instead.
+  **A blank row the user typed keeps its height** (1.314). `layoutHorizontal`
+  appends an empty line for a blank paragraph that comes after a line, so
+  `A\n\nB` draws a gap between the two; a blank line at the very end is dropped,
+  since it is a stray newline rather than spacing. The old pass trimmed every
+  line and then filtered the empties, which is why pressing Enter twice looked
+  like nothing happened. The crop and the export read the same `totalHeight`, so
+  the gap survives a deselect and is part of an exported page. A vertical (CJK)
+  layer is unaffected: its columns are packed.
 - **Resize and move.** Gestures live only in `canvas/CanvasGestures.kt`. A grip
   hit on the single selected layer starts `Mode.RESIZE`; only the four
   **corner** grips exist (`gripPoints`, `BoxMath.handleAt`) - the edge
@@ -2279,6 +2287,14 @@ on the release page and are not part of the changelog section.
   `onValueChange`, so moving the caret is not an edit. The instructions fields
   opt into `startCaret`: a tall textarea starts with the caret at the beginning,
   and focusing it no longer scrolls the whole text to the bottom.
+  **A double tap selects a word** (1.314). The core text field only places the
+  caret on the second tap, so `LemonTextField` watches pointer ups on the
+  `Final` pass — after the field has handled the tap — and selects the word
+  around the caret it just set (`wordRangeAt`: letters and digits, with an
+  apostrophe kept inside a contraction). It consumes nothing, so long-press and
+  drag selection keep working; a caret on a space or punctuation selects
+  nothing, which leaves the tap as a plain caret placement. The observer is off
+  for a disabled field (the locked API key).
 - **Typed numbers.** `NumberField` / `HexColorField` keep the text while
   focused and apply valid values live; an outside change wins via `lastSent`,
   but never over a draft the user has touched while the field is focused

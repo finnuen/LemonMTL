@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.314
+
+- **Double tap a word to select it**
+  Tapping twice in a text field only moved the caret, so replacing one word meant holding, dragging and hoping. A double tap now selects the word under the finger — letters and digits, with an apostrophe kept inside "don't" — in the inline editor and in every other field, so cut, copy and replace act on it straight away. A double tap on a space or punctuation still just places the caret.
+
+- **A blank row keeps its height**
+  Pressing Enter twice between two paragraphs drew the text as if the newline was never there, so a gap between two beats could not be made. A blank row is now part of the layout: the canvas, an export and the crop all leave its height, and only a newline at the very end is ignored, because that is a stray keypress rather than spacing.
+
 ## Lemon MTL v1.313
 
 - **A swipe while typing no longer opens the pages drawer**

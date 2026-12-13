@@ -28,6 +28,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
@@ -86,6 +88,30 @@ fun LemonTextField(
             field = TextFieldValue(value, TextRange(if (startCaret) 0 else value.length))
         }
     }
+    // Double tapping a word selects it, as a chat app does (1.314). The core
+    // text field only places the caret on the second tap, so the word is taken
+    // from the caret it has just set: this runs on the Final pass, after the
+    // field has handled the tap, and consumes nothing.
+    val selectWordOnDoubleTap = Modifier.pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        awaitPointerEventScope {
+            var lastUpAt = 0L
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+                val change = event.changes.firstOrNull() ?: continue
+                if (change.pressed || !change.previousPressed) continue
+                val now = change.uptimeMillis
+                if (now - lastUpAt <= DOUBLE_TAP_MS) {
+                    lastUpAt = 0L
+                    val parts = field
+                    val word = wordRangeAt(parts.text, parts.selection.end)
+                    if (word != null) field = parts.copy(selection = word)
+                } else {
+                    lastUpAt = now
+                }
+            }
+        }
+    }
     BasicTextField(
         value = field,
         onValueChange = { next ->
@@ -110,6 +136,7 @@ fun LemonTextField(
             .onFocusChanged {
                 onFocusChanged?.invoke(it.isFocused)
             }
+            .then(selectWordOnDoubleTap)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         decorationBox = { inner ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -181,4 +208,25 @@ fun CommitTextField(
             }
         },
     )
+}
+
+/** How close two taps must be to count as a double tap. */
+private const val DOUBLE_TAP_MS = 320L
+
+/**
+ * The word around [caret] in [text], for a double tap: a run of letters and
+ * digits, with an apostrophe kept inside a contraction so "don't" is one word
+ * (1.314). Null when the caret sits on a space or punctuation, which leaves the
+ * tap as a plain caret placement. Pure, so the boundaries are unit-tested.
+ */
+internal fun wordRangeAt(text: String, caret: Int): TextRange? {
+    if (text.isEmpty()) return null
+    val at = caret.coerceIn(0, text.length)
+    fun isWord(c: Char) = c.isLetterOrDigit() || c == '\'' || c == '\u2019'
+    var start = at
+    var end = at
+    while (start > 0 && isWord(text[start - 1])) start--
+    while (end < text.length && isWord(text[end])) end++
+    if (start == end) return null
+    return TextRange(start, end)
 }
