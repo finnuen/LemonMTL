@@ -19,12 +19,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -195,6 +197,9 @@ fun InferenceSheet(
     val runnableStages = if (forProjects) state.stages else RunScope.stages(state.scope, state.stages)
     val runActive = state.runStatus == RunStatus.RUNNING || state.runStatus == RunStatus.QUEUED
     var showInstructionProfiles by remember { mutableStateOf(false) }
+    // A run from the project list is the one action here that cannot be undone;
+    // the button asks before it starts (1.333).
+    var confirmingBatchRun by remember { mutableStateOf(false) }
     // Which button opened the profiles window: 0 is the chapter's primary, 1
     // its second (1.329). The window returns the pick to that slot.
     var pickingSlot by remember { mutableStateOf(0) }
@@ -374,11 +379,18 @@ fun InferenceSheet(
                     enabled = canRun,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        // The translation request reads `settings.instructions`;
-                        // save what is on screen before the first page goes out.
-                        flushInstructions()
-                        onDismiss()
-                        if (forProjects) onRun?.invoke() else vm.run()
+                        if (forProjects) {
+                            // The list's run touches every ticked project and
+                            // cannot be undone, so the tap opens a confirmation
+                            // instead of starting it (1.333).
+                            confirmingBatchRun = true
+                        } else {
+                            // The translation request reads `settings.instructions`;
+                            // save what is on screen before the first page goes out.
+                            flushInstructions()
+                            onDismiss()
+                            vm.run()
+                        }
                     },
                 )
                 Spacer(Modifier.height(4.dp))
@@ -520,6 +532,44 @@ fun InferenceSheet(
                 Spacer(Modifier.height(28.dp))
             }
         }
+    }
+
+    if (confirmingBatchRun) {
+        AlertDialog(
+            onDismissRequest = { confirmingBatchRun = false },
+            title = {
+                Text(
+                    "Run on ${pluralize(projectCount, "project")}?",
+                    style = LemonType.heading,
+                )
+            },
+            text = {
+                Text(
+                    "The selected stages run on every ticked project, in order. " +
+                        "A run started from this list cannot be undone — create a backup " +
+                        "if you are not sure.",
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmingBatchRun = false
+                        // The batch sheet has no editor, but a run still reads
+                        // Settings' guidance; the flush keeps this path the same
+                        // as the single-project sheet (1.333).
+                        flushInstructions()
+                        onDismiss()
+                        onRun?.invoke()
+                    },
+                ) { Text("Run", color = colors.primary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingBatchRun = false }) { Text("Cancel") }
+            },
+            containerColor = colors.popover,
+        )
     }
 
     if (showInstructionProfiles) {

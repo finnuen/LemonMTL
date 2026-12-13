@@ -3115,7 +3115,11 @@ on the release page and are not part of the changelog section.
   bubble pass is part of detection, not a stage, which is why it lives there.
   Above the primary button the
   project-list sheet warns in capitals, on two lines, that a run started from
-  the list cannot be undone; create a backup if unsure.
+  the list cannot be undone; create a backup if unsure. **Pressing its primary
+  button asks first** (1.333): *Run on N projects?* over the sheet, with *Run*
+  and *Cancel*; Cancel leaves the sheet open, and only *Run* flushes, closes the
+  sheet and calls `runProjects`. The single-project sheet has no such dialog —
+  its run can be paused or resumed, and closing the project keeps it.
   Its content column
   is capped with `heightIn(max = 0.72 * window height)` because a modal sheet
   measures content unbounded; without the cap the Run button falls off the
