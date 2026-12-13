@@ -2,10 +2,10 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.326
+## Lemon MTL v1.327
 
 - **A font-size step keeps a one-line box on one line**
-  Stepping the size scaled the box proportionally, and glyphs do not grow by exactly that ratio, so the line could come up a few pixels short of room and the wrap rule split a single row into two — `some thing` became `some` / `thing`. The box now widens just enough to hold the line it keeps whenever the size changes; a box with several lines keeps its wrap as before.
+  Stepping the size scaled the box proportionally, and glyphs do not grow by exactly that ratio, so the line could come up a few pixels short of room and the wrap rule split a single row into two — `some thing` became `some` / `thing`. The box now widens just enough to hold the line it keeps whenever the size changes, and a vertical box holding Latin - which is turned on its side - grows along the way its line runs; a box with several lines keeps its wrap as before.
 
 - **The eraser and the remove brush keep their own mask opacity**
   The red mask that shows what a fill will take had one strength for both tools, so judging an erase and judging an inpaint moved each other. Each tool now has its own level, remembered separately, and an existing install starts both from the value it had.

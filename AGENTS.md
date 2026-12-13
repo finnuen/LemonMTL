@@ -2100,9 +2100,13 @@ on the release page and are not part of the changelog section.
   wider on `some thing`), so the proportional box can come up a few pixels short
   and the wrap rule would break a one-line box into two. `fontBox` asks
   `PageRenderer.lineWidth` for the widest kept line at the new size and grows the
-  box's width about its centre through `frameForInnerWidth` until that line fits;
-  horizontal boxes only - a vertical box's "lines" are columns, so it is left to
-  the proportional scale. The height is untouched and the box never narrows. The stored box carries no
+  box's extent about its centre through `frameForInnerExtent` until that line fits.
+  Horizontal text grows the width. An upright column box is left to the
+  proportional scale, because a column's "lines" run down the frame and a
+  measured line width says nothing about it. Latin in a vertical box is turned
+  and laid out in a transposed frame, so its lines run across the frame's height
+  and *that* is the side that grows (1.327). One side only, and the box never
+  narrows. The stored box carries no
   extra margin: adding one at every step
   accumulated, which is why a 70 -> 30 round trip left a wide, short box with the
   text in the middle. A step, a crop and a resize release **keep the lines the

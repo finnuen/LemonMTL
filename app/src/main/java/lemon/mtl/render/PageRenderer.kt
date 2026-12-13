@@ -169,27 +169,46 @@ object PageRenderer {
     }
 
     /**
-     * [frame] grown about its centre, when needed, so its inner width holds
-     * [innerWidth] (1.324). A size step scales the box proportionally, and glyph
-     * advances do not scale by exactly that ratio at every size, so the line a
-     * step keeps can come up a few pixels short of room; widening the box keeps
-     * one line one line instead of letting the wrap rule break it. The box only
-     * ever grows, and the height does not change.
+     * [frame] grown about its centre, when needed, so the inner extent the text
+     * is laid out along holds [extent] (1.325). A size step scales the box
+     * proportionally, and glyph advances do not scale by exactly that ratio at
+     * every size, so the line a step keeps can come up a few pixels short of
+     * room; growing the box keeps one line one line instead of letting the wrap
+     * rule break it. Horizontal text grows the width; [alongHeight] grows the
+     * height instead, which is what a Latin layer in a vertical box needs: it is
+     * laid out in a transposed frame whose width is the frame's height, so
+     * widening it would push the box sideways and still leave no room (1.327).
+     * The box only ever grows, and never in both directions at once.
      */
-    fun frameForInnerWidth(frame: Box, strokeWidth: Float, innerWidth: Float): Box {
-        var width = frame.width
-        repeat(4) {
-            val inner = width - insetFor(Box(0f, 0f, width, frame.height), strokeWidth) * 2f
-            if (inner >= innerWidth) {
-                return if (width <= frame.width + 0.01f) {
-                    frame
-                } else {
-                    Box.fromCenter(frame.centerX, frame.centerY, width, frame.height)
-                }
+    fun frameForInnerExtent(
+        frame: Box,
+        strokeWidth: Float,
+        extent: Float,
+        alongHeight: Boolean = false,
+    ): Box {
+        val start = if (alongHeight) frame.height else frame.width
+        val cross = if (alongHeight) frame.width else frame.height
+        var size = start
+        for (attempt in 0 until 6) {
+            val probe = if (alongHeight) {
+                Box(0f, 0f, cross, size)
+            } else {
+                Box(0f, 0f, size, cross)
             }
-            width += innerWidth - inner
+            val inner = if (alongHeight) {
+                innerFrame(probe, strokeWidth).height
+            } else {
+                innerFrame(probe, strokeWidth).width
+            }
+            if (inner >= extent) break
+            size += extent - inner
         }
-        return Box.fromCenter(frame.centerX, frame.centerY, width, frame.height)
+        if (size <= start + 0.01f) return frame
+        return if (alongHeight) {
+            Box.fromCenter(frame.centerX, frame.centerY, frame.width, size)
+        } else {
+            Box.fromCenter(frame.centerX, frame.centerY, size, frame.height)
+        }
     }
 
     /**
@@ -383,6 +402,8 @@ object PageRenderer {
         val text: String,
         val lines: List<String>,
         val vertical: Boolean,
+        /** Latin in a vertical box is laid out in a transposed frame (1.327). */
+        val rotatedLatin: Boolean,
         val size: Float,
     )
 
@@ -404,6 +425,7 @@ object PageRenderer {
             text,
             prepared.layout.lines,
             prepared.layout.vertical,
+            prepared.rotateLatin,
             prepared.layout.fontSize,
         )
     }
