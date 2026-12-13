@@ -2,7 +2,7 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.325
+## Lemon MTL v1.326
 
 - **A font-size step keeps a one-line box on one line**
   Stepping the size scaled the box proportionally, and glyphs do not grow by exactly that ratio, so the line could come up a few pixels short of room and the wrap rule split a single row into two — `some thing` became `some` / `thing`. The box now widens just enough to hold the line it keeps whenever the size changes; a box with several lines keeps its wrap as before.

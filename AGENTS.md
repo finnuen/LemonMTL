@@ -2101,7 +2101,8 @@ on the release page and are not part of the changelog section.
   and the wrap rule would break a one-line box into two. `fontBox` asks
   `PageRenderer.lineWidth` for the widest kept line at the new size and grows the
   box's width about its centre through `frameForInnerWidth` until that line fits;
-  the height is untouched and the box never narrows. The stored box carries no
+  horizontal boxes only - a vertical box's "lines" are columns, so it is left to
+  the proportional scale. The height is untouched and the box never narrows. The stored box carries no
   extra margin: adding one at every step
   accumulated, which is why a 70 -> 30 round trip left a wide, short box with the
   text in the middle. A step, a crop and a resize release **keep the lines the

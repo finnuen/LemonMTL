@@ -3720,7 +3720,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         target: Float,
         fonts: List<String>,
         defaults: TextDefaults,
-        lines: List<String> = emptyList(),
+        /** The kept lines of a horizontal box; null for vertical text, whose
+         *  "lines" are columns and whose width is not a line's width (1.326). */
+        lines: List<String>? = null,
     ): Box? {
         if (target <= 0f) return null
         val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
@@ -3736,11 +3738,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             layer.typography.strokeWidth,
             ratio,
         )
-        if (lines.isEmpty()) return scaled
+        if (lines.isNullOrEmpty()) return scaled
         // Glyph advances do not scale by exactly the size ratio at every point,
         // so the line the step keeps can be a few pixels wider than the
         // proportionally scaled box. Widen the box to hold it rather than let
-        // the wrap rule break a one-line box into two (1.324).
+        // the wrap rule break a one-line box into two (1.325).
         val text = layer.translation.ifBlank { layer.source }
         val width = PageRenderer.lineWidth(app, layer, text, lines, target, fonts)
         return PageRenderer.frameForInnerWidth(
@@ -3774,7 +3776,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (exact <= 0f) continue
             val current = PageRenderer.fittedFontSize(app, page, layer, fonts, defaults)
             if (kotlin.math.abs(exact - current) < 0.2f) continue
-            fontBox(app, page, layer, exact, fonts, defaults, breaks[layer.id]?.lines ?: emptyList())
+            fontBox(app, page, layer, exact, fonts, defaults, breaks[layer.id]?.takeIf { !it.vertical }?.lines)
                 ?.let { boxes[layer.id] = it }
         }
         val now = System.currentTimeMillis()
@@ -3860,7 +3862,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val exact = if (next > 0f) maxOf(next, 9f) else 0f
             sizes[layer.id] = exact
             if (exact > 0f && kotlin.math.abs(exact - current) >= 0.2f) {
-                fontBox(app, page, layer, exact, fonts, defaults, breaks[layer.id]?.lines ?: emptyList())
+                fontBox(app, page, layer, exact, fonts, defaults, breaks[layer.id]?.takeIf { !it.vertical }?.lines)
                     ?.let { boxes[layer.id] = it }
             }
         }
