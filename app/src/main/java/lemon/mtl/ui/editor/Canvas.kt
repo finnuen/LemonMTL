@@ -41,6 +41,7 @@ import lemon.mtl.domain.Frames
 import lemon.mtl.model.Box
 import lemon.mtl.model.Page
 import lemon.mtl.model.TextDefaults
+import lemon.mtl.model.TextLayer
 import lemon.mtl.render.PageRenderer
 import lemon.mtl.render.FontProvider
 import lemon.mtl.render.hitText
@@ -129,6 +130,10 @@ fun EditorCanvas(
     val colors = LocalLemon.current
     val interaction = remember(page.id) { CanvasInteraction() }
     val composite = remember(page.id) { CanvasComposite(page.width, page.height) }
+    // The last measured dragged layer. Its fit depends on the text, the frame's
+    // size and the typography, never on where the box is, so a drag keeps this
+    // and only moves it (1.323); a resize changes the size each frame and misses.
+    val dragMeasure = remember(page.id) { DragMeasure() }
     // One render at a time: a cancelled effect keeps drawing its back buffer
     // while the next one starts, and two writers on one bitmap can show a
     // half-drawn page (a white block) until the next redraw.
@@ -419,14 +424,32 @@ fun EditorCanvas(
             }
             snapped?.let { (layer, frame) ->
                 val canvas = drawContext.canvas.nativeCanvas
+                // One measurement per shape: moving the box only changes where
+                // the same layout is drawn, so the fit is not run again for
+                // every frame of the drag (1.323).
+                val key = DragKey(
+                    layer.copy(box = Box(0f, 0f, frame.width, frame.height)),
+                    fontStack,
+                    FontProvider.revision.value,
+                    textDefaults,
+                )
+                val cached = dragMeasure.measured
+                val measured = if (cached != null && dragMeasure.key == key) {
+                    cached
+                } else {
+                    PageRenderer.measure(context, layer, frame, fontStack, textDefaults).also {
+                        dragMeasure.key = key
+                        dragMeasure.measured = it
+                    }
+                }
                 canvas.save()
                 canvas.scale(scale, scale)
                 canvas.translate(offset.x / scale, offset.y / scale)
-                PageRenderer.drawTextLayer(canvas, context, layer, frame, fontStack, textDefaults)
+                PageRenderer.drawMeasured(canvas, layer, frame, measured)
                 canvas.restore()
             }
 
-            // Chrome for the selection, and — when the Border switch is on —
+            // Chrome for the selection, and â€” when the Border switch is on â€”
             // a dashed outline around every other textbox on the page. Hidden
             // while peeking at the artwork.
             val grips = state.selectedTexts.size == 1
@@ -592,3 +615,18 @@ fun EditorCanvas(
 
 /** The layer whose long-press menu is open, and where it was pressed. */
 private data class LayerMenuState(val id: String, val at: Offset, val before: Set<String>)
+
+/** Everything a drag's measured layout depends on (1.323). */
+private data class DragKey(
+    /** The layer with its box moved to the origin: only the box's size matters. */
+    val layer: TextLayer,
+    val fonts: List<String>,
+    val fontRevision: Int,
+    val defaults: TextDefaults,
+)
+
+/** The one measurement kept for the box under the finger. */
+private class DragMeasure {
+    var key: DragKey? = null
+    var measured: PageRenderer.Measured? = null
+}

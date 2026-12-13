@@ -1786,7 +1786,14 @@ on the release page and are not part of the changelog section.
 - **Resize and move.** Gestures live only in `canvas/CanvasGestures.kt`. A grip
   hit on the single selected layer starts `Mode.RESIZE`; only the four
   **corner** grips exist (`gripPoints`, `BoxMath.handleAt`) - the edge
-  midpoints were removed on request, so do not add them back. The release calls
+  midpoints were removed on request, so do not add them back. **A drag measures
+  once** (1.323): `Canvas` keeps one `PageRenderer.Measured` for the box under
+  the finger (`PageRenderer.measure` / `drawMeasured`), keyed on the layer with
+  its box normalised to the origin, the font stack, the font revision and the
+  text defaults. Moving reuses it and only rebuilds the layout frame from the
+  new position; a resize changes the size every frame and misses by design,
+  which is what keeps its preview honest, and a text, typography or pinned-line
+  change misses through the layer key. The release calls
   `vm.resizeLayerBox`. Moving or resizing sets `autoFrame = false`, because
   `Frames.resolve` otherwise overrides the box with the balloon.
   **A rotated box resizes around the opposite grip.** The finger travel is

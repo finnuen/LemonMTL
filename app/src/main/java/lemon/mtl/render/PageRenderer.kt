@@ -164,12 +164,19 @@ object PageRenderer {
      * One layer's layout, paint and frame: shared by drawing and by the fitted
      * size the .khr export writes for it.
      */
-    private class Prepared(
+    internal class Prepared(
         val layout: TextLayout,
         val layoutFrame: Box,
         val paint: Paint,
         val rotateLatin: Boolean,
     )
+
+    /**
+     * A laid-out layer that can be drawn again somewhere else without being
+     * measured again (1.323): the fit depends on the text, the frame's size and
+     * the typography, never on where the frame sits. A drag reuses one of these.
+     */
+    class Measured internal constructor(internal val prepared: Prepared)
 
     private fun prepare(
         context: Context,
@@ -516,12 +523,71 @@ object PageRenderer {
         defaults: TextDefaults,
         hitSink: ((TextHit) -> Unit)? = null,
     ): Boolean {
-        val typography = layer.typography
         val prepared = prepare(context, layer, frame, displayText(layer, defaults), fontStack, defaults)
-        val layout = prepared.layout
-        val layoutFrame = prepared.layoutFrame
-        val paint = prepared.paint
-        val rotateLatin = prepared.rotateLatin
+        return drawPrepared(
+            canvas,
+            layer,
+            frame,
+            prepared.layout,
+            prepared.layoutFrame,
+            prepared.paint,
+            prepared.rotateLatin,
+            hitSink,
+        )
+    }
+
+    /**
+     * Measures [layer] for a drag, so the frames that follow can draw it without
+     * fitting the text again (1.323). Only the frame's size matters here, which
+     * is why moving a box reuses the result and resizing does not.
+     */
+    fun measure(
+        context: Context,
+        layer: TextLayer,
+        frame: Box,
+        fontStack: List<String>,
+        defaults: TextDefaults,
+    ): Measured = Measured(
+        prepare(context, layer, frame, displayText(layer, defaults), fontStack, defaults),
+    )
+
+    /**
+     * Draws a layer measured by [measure] at [frame], which may sit anywhere: the
+     * layout frame is rebuilt from it, so the text is placed where the box is.
+     */
+    fun drawMeasured(
+        canvas: Canvas,
+        layer: TextLayer,
+        frame: Box,
+        measured: Measured,
+        hitSink: ((TextHit) -> Unit)? = null,
+    ): Boolean {
+        val prepared = measured.prepared
+        val inner = innerFrame(frame, layer.typography.strokeWidth)
+        val layoutFrame = if (prepared.rotateLatin) transposed(inner) else inner
+        return drawPrepared(
+            canvas,
+            layer,
+            frame,
+            prepared.layout,
+            layoutFrame,
+            prepared.paint,
+            prepared.rotateLatin,
+            hitSink,
+        )
+    }
+
+    private fun drawPrepared(
+        canvas: Canvas,
+        layer: TextLayer,
+        frame: Box,
+        layout: TextLayout,
+        layoutFrame: Box,
+        paint: Paint,
+        rotateLatin: Boolean,
+        hitSink: ((TextHit) -> Unit)?,
+    ): Boolean {
+        val typography = layer.typography
 
         // Colours are per layer; the app defaults only seed new text, so a
         // layer edited in Properties keeps what the user chose. There is no
