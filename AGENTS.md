@@ -1841,7 +1841,10 @@ on the release page and are not part of the changelog section.
   drag never opens the menu, and Back closes the menu instead of falling through
   to the close-project prompt. **A release moves a box only when the drag became
   real** (`interaction.draggingId`, set at 3 px): the drift a hold tolerates no
-  longer nudges the box when the finger lifts. A double tap on **empty** canvas calls `host.onZoomAt` (1.75x at the
+  longer nudges the box when the finger lifts. **Moving after the menu is open
+  takes the gesture back** (1.318): a drag past 3 px dismisses the menu and lets
+  the release keep the box where the finger leaves it, instead of dragging the
+  box live and snapping it home because a held press never commits. A double tap on **empty** canvas calls `host.onZoomAt` (1.75x at the
   finger); on a selected box it opens the editor, on an unselected one it zooms
   without keeping the box selected. Invisible 16 dp strips at the canvas edges
   open the drawer (rightwards) and Properties (leftwards); they carry

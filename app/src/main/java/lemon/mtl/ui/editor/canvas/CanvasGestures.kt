@@ -61,6 +61,8 @@ class CanvasGestureHost(
     var onEditText: (String) -> Unit = {}
     /** Long press on a box: show its Select / Hide / Delete menu at a screen point. */
     var onLongPress: (String, Offset, Set<String>) -> Unit = { _, _, _ -> }
+    /** Take the open long-press menu away, e.g. when the drag resumes. */
+    var onDismissLayerMenu: () -> Unit = {}
     /** Select the union the menu's Select action asks for. */
     var onSelectMany: (Set<String>) -> Unit = {}
     /** Put a selection back without recording an edit (double-tap zoom). */
@@ -274,6 +276,10 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     delay(LONG_PRESS_MS)
                     if (!transformed && holdTravel <= holdSlop) {
                         longPressed = true
+                        // The hold selected the box, so a drag that follows can
+                        // move it: the press itself may have landed before the
+                        // selection existed (1.318).
+                        hitWasSelected = true
                         // The drift that was tolerated must not stay on screen
                         // as a half-started drag once the menu opens.
                         interaction.draggingId = null
@@ -308,6 +314,14 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     holdTravel = (change.position - down.position).getDistance()
                     if (holdTravel > holdSlop) longPress?.cancel()
                     val total = change.position - down.position
+                    // Moving after the menu opened takes the gesture back: the
+                    // menu goes, and the release keeps the box where the finger
+                    // leaves it instead of dropping the half-started drag and
+                    // snapping the box home (1.318).
+                    if (longPressed && total.getDistance() > 3f) {
+                        longPressed = false
+                        host.onDismissLayerMenu()
+                    }
                     when (mode) {
                         Mode.PAN -> viewport.panBy(delta)
                         Mode.DRAG -> {

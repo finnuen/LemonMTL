@@ -242,6 +242,7 @@ fun EditorCanvas(
         host.onLongPress = { id, at, before ->
             menu = LayerMenuState(id, at, before)
         }
+        host.onDismissLayerMenu = { menu = null }
         host.onZoomAt = { at -> viewport.zoomAt(1.75f, at) }
         host.editingId = editingId
         host.onMove = { id, dx, dy -> onMoveLayer(id, dx, dy) }
