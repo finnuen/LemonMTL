@@ -529,6 +529,13 @@ fun InferenceSheet(
             profiles = settings.instructionProfiles,
             // The slot that opened the window is the one a row switches.
             active = if (pickingSlot == 1) secondProfile else projectProfile,
+            // The heading names the slot, so the window cannot be mistaken for
+            // the other one (1.329).
+            title = if (pickingSlot == 1) {
+                "Secondary instructions profile"
+            } else {
+                "Primary instructions profile"
+            },
             wordCounts = settings.instructionWords,
             onSelect = { name ->
                 if (pickingSlot == 1) {

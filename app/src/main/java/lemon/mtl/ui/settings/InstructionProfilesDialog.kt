@@ -61,6 +61,12 @@ import lemon.mtl.ui.theme.LocalLemon
 internal fun InstructionProfilesDialog(
     profiles: List<String>,
     active: String,
+    /**
+     * The window's heading. The chapter's card opens it once per slot, so the
+     * heading says which slot the picked profile fills (1.329); Settings keeps
+     * the list's own name.
+     */
+    title: String = "Instructions profiles",
     /** Words in each profile, by name; the row shows the count under it (1.247). */
     wordCounts: Map<String, Int> = emptyMap(),
     onSelect: (String) -> Unit,
@@ -113,7 +119,7 @@ internal fun InstructionProfilesDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Instructions profiles", style = LemonType.heading) },
+        title = { Text(title, style = LemonType.heading) },
         text = {
             // The buttons and the description stay; only the profiles scroll
             // under them (1.247).

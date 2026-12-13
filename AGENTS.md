@@ -964,7 +964,9 @@ on the release page and are not part of the changelog section.
   *Secondary instructions profile* - and one field per profile; each field saves
   into its own file, and an empty second slot shows no second field. Naming the
   profile the primary already shows clears the slot (`selectProjectInstructionProfile2`),
-  in either direction, so one profile stays one profile. Nothing is merged on
+  in either direction, so one profile stays one profile. The profiles window it
+  opens is titled for the slot it fills, and a chosen second slot carries the
+  line about re-selecting the primary profile to go back to one. Nothing is merged on
   disk: `domain/combineGuidance` joins the two texts with `\n\n---\n\n` at the
   moment a run, a `.csv` export or a project zip needs one string, so an edit to
   either file is what the next send carries and a paused run keeps the text it

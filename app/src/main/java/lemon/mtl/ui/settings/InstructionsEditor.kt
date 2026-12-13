@@ -106,6 +106,13 @@ internal fun InstructionsEditor(
                 onDraftChange = onSecondDraftChange,
                 // One button, one text box: an unused slot has nothing to edit.
                 showField = secondProfile.isNotBlank(),
+                // The way back to one profile is not obvious: naming the primary
+                // again is what clears this slot (1.329).
+                hint = if (secondProfile.isNotBlank()) {
+                    "Re-select Primary instructions profile to use only one profile."
+                } else {
+                    null
+                },
             )
         }
         if (pendingImports.isNotEmpty()) {
@@ -145,6 +152,8 @@ private fun GuidanceField(
     minHeight: Int,
     onDraftChange: (String) -> Unit,
     showField: Boolean = true,
+    /** A line between the button and the field, for a rule the field cannot say (1.329). */
+    hint: String? = null,
 ) {
     var draft by remember(key) { mutableStateOf(text) }
     var saved by remember(key) { mutableStateOf(text) }
@@ -188,6 +197,15 @@ private fun GuidanceField(
             onOpenProfiles()
         },
     )
+    if (hint != null) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            hint,
+            style = LemonType.tiny,
+            color = LocalLemon.current.mutedForeground,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     if (showField) {
         Spacer(Modifier.height(6.dp))
         LemonTextField(
