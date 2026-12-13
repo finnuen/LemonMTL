@@ -1833,10 +1833,15 @@ on the release page and are not part of the changelog section.
   placed 10 dp right and below the press and then clamped, so the finger that
   opened it is never over an action and its release cannot fire one (that was
   invisible while the action was always Select, and deselected the box once it
-  became Unselect). Any travel past
-  `LONG_PRESS_SLOP_DP` (4 dp) cancels the job, so a drag never opens the menu,
-  and Back closes the menu instead of falling through to the close-project
-  prompt. A double tap on **empty** canvas calls `host.onZoomAt` (1.75x at the
+  became Unselect). **The hold measures how far the finger has gone from where
+  it landed**, not the path it wobbled along, and allows the same 10 dp a tap
+  does (`TAP_SLOP_DP`, 1.317): a thumb that shakes in place used to cancel its
+  own hold after 4 dp of accumulated jitter and read as a tap instead, which is
+  why the menu only appeared some of the time. A real drag cancels the job, so a
+  drag never opens the menu, and Back closes the menu instead of falling through
+  to the close-project prompt. **A release moves a box only when the drag became
+  real** (`interaction.draggingId`, set at 3 px): the drift a hold tolerates no
+  longer nudges the box when the finger lifts. A double tap on **empty** canvas calls `host.onZoomAt` (1.75x at the
   finger); on a selected box it opens the editor, on an unselected one it zooms
   without keeping the box selected. Invisible 16 dp strips at the canvas edges
   open the drawer (rightwards) and Properties (leftwards); they carry

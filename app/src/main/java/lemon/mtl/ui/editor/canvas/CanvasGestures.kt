@@ -98,8 +98,6 @@ private const val TEXT_HIT_SLOP_DP = 6f
 private const val DOUBLE_TAP_MS = 320L
 /** How long a finger must rest on a box before its menu appears. */
 private const val LONG_PRESS_MS = 500L
-/** Any travel past this cancels the long press, so a drag never opens it. */
-private const val LONG_PRESS_SLOP_DP = 4f
 
 fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
     // The tool is read from the host when a touch begins, not a key: restarting
@@ -261,16 +259,25 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
 
             // A press that rests on a box opens its menu. The job is a child of
             // this pointer scope, so a pinch or the end of the gesture cancels
-            // it with the gesture. Any real travel cancels it first: holding
-            // still is what opens the menu, a drag must never do it.
+            // it with the gesture. A real move cancels it first: what counts is
+            // how far the finger has gone **from where it landed**, not the path
+            // it wobbled along, so a thumb that shakes in place still holds
+            // (1.317). The budget is the same 10 dp a tap allows, which is why
+            // a press that would still be a tap can also be a hold.
             var longPress: Job? = null
             var longPressed = false
+            val holdSlop = TAP_SLOP_DP.dp.toPx()
+            var holdTravel = 0f
             if (mode == Mode.DRAG && layerId != null) {
                 val id = layerId!!
                 longPress = launch {
                     delay(LONG_PRESS_MS)
-                    if (!transformed && moved < LONG_PRESS_SLOP_DP.dp.toPx()) {
+                    if (!transformed && holdTravel <= holdSlop) {
                         longPressed = true
+                        // The drift that was tolerated must not stay on screen
+                        // as a half-started drag once the menu opens.
+                        interaction.draggingId = null
+                        interaction.dragDelta = Offset.Zero
                         host.onSelect(id, false)
                         host.onLongPress(id, down.position, selectionAtDown)
                     }
@@ -298,7 +305,8 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     val delta = change.position - last
                     last = change.position
                     moved += delta.getDistance()
-                    if (moved > LONG_PRESS_SLOP_DP.dp.toPx()) longPress?.cancel()
+                    holdTravel = (change.position - down.position).getDistance()
+                    if (holdTravel > holdSlop) longPress?.cancel()
                     val total = change.position - down.position
                     when (mode) {
                         Mode.PAN -> viewport.panBy(delta)
@@ -404,7 +412,13 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         val id = layerId
                         val dx = interaction.dragDelta.x / viewport.scale
                         val dy = interaction.dragDelta.y / viewport.scale
-                        if (id != null && hitWasSelected && (abs(dx) > 0.5f || abs(dy) > 0.5f)) {
+                        // The drag has to have become real (the preview is what
+                        // makes it real at 3 px): a press that wobbled a pixel or
+                        // two while the user meant to tap or hold must not nudge
+                        // the box (1.317).
+                        if (id != null && hitWasSelected && interaction.draggingId == id &&
+                            (abs(dx) > 0.5f || abs(dy) > 0.5f)
+                        ) {
                             host.onMove(id, dx, dy)
                         }
                     }
