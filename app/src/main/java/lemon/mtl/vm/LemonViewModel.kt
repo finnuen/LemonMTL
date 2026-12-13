@@ -56,6 +56,7 @@ import lemon.mtl.domain.LayerEdits
 import lemon.mtl.domain.PageOrder
 import lemon.mtl.domain.RunScope
 import lemon.mtl.domain.Untitled
+import lemon.mtl.domain.combineGuidance
 import lemon.mtl.domain.pluralize
 import lemon.mtl.domain.wordCount
 import lemon.mtl.export.ExportFormat
@@ -702,7 +703,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val name = projects.uniqueProfileName(project.name)
         if (!projects.writeInstructions(name, text)) return null
         synchronized(profileTexts) { profileTexts[name] = text }
-        val updated = project.copy(run = project.run.copy(instructionsProfile = name))
+        val updated = project.copy(
+            run = project.run.copy(
+                instructionsProfile = name,
+                // The imported text is the chapter's guidance now; a profile
+                // name that rode along in the scene is not on this phone (1.329).
+                instructionsProfile2 = "",
+            ),
+        )
         projects.save(updated)
         val state = _settings.value
         _settings.value = state.copy(
@@ -1776,6 +1784,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun settleInstructionWrites() {
         instructionsJob?.join()
         projectInstructionsJob?.join()
+        secondInstructionsJob?.join()
     }
 
     /** Applies a folder read only when it would change something on screen. */
@@ -1980,12 +1989,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             // The open project points at its profile by name (1.189), so the
             // rename has to follow it or the chapter would fall back to its
-            // cached copy.
+            // cached copy. Either slot may name the file (1.329).
             val open = _state.value.project
-            if (open != null && open.run.instructionsProfile == from) {
-                val updated = open.copy(run = open.run.copy(instructionsProfile = renamed))
-                _state.value = _state.value.copy(project = updated)
-                scheduleSave(updated)
+            if (open != null) {
+                val run = open.run
+                val primary = if (run.instructionsProfile == from) renamed else run.instructionsProfile
+                val second = if (run.instructionsProfile2 == from) renamed else run.instructionsProfile2
+                if (primary != run.instructionsProfile || second != run.instructionsProfile2) {
+                    val updated = open.copy(
+                        run = run.copy(
+                            instructionsProfile = primary,
+                            instructionsProfile2 = second,
+                        ),
+                    )
+                    _state.value = _state.value.copy(project = updated)
+                    scheduleSave(updated)
+                }
             }
             applyInstructions(withContext(Dispatchers.IO) { loadInstructions() })
         }
@@ -2015,14 +2034,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 applyInstructions(loaded)
                 // The open chapter may point at one of the deleted files. It has
                 // nothing of its own left to keep, so it follows the profile that
-                // took their place - label and text together (1.194).
+                // took their place - label and text together (1.194). Losing the
+                // main profile loses the pair with it; losing only the second
+                // leaves the chapter on the profile it still has (1.329).
                 val open = _state.value.project
-                if (open != null && open.run.instructionsProfile in names) {
-                    val updated = open.copy(
-                        run = open.run.copy(instructionsProfile = "", instructionsChosen = false),
-                    )
-                    _state.value = _state.value.copy(project = updated)
-                    scheduleSave(updated)
+                if (open != null) {
+                    val run = open.run
+                    val primaryGone = run.instructionsProfile in names
+                    val secondGone = run.instructionsProfile2 in names
+                    if (primaryGone || secondGone) {
+                        val updated = open.copy(
+                            run = run.copy(
+                                instructionsProfile = if (primaryGone) "" else run.instructionsProfile,
+                                instructionsProfile2 = "",
+                                instructionsChosen = if (primaryGone) false else run.instructionsChosen,
+                            ),
+                        )
+                        _state.value = _state.value.copy(project = updated)
+                        scheduleSave(updated)
+                    }
                 }
             }
             refreshInstructionTrash()
@@ -2798,6 +2828,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             synchronized(profileTexts) { profileTexts[profile] }
         }
+        // The second profile is the same reference rule: a missing file is no
+        // second text, so the chapter runs with the one it still has (1.329).
+        val second = project.run.instructionsProfile2
+        val secondText = if (second.isBlank() || second == profile) {
+            null
+        } else {
+            synchronized(profileTexts) { profileTexts[second] }
+        }
         return project.effectiveRun(
             // An untouched chapter starts with every stage; the list's ticks
             // belong to the batch sheet only (1.217).
@@ -2810,6 +2848,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             defaultTargetLanguage = s.targetLanguage,
             defaultInstructions = s.instructions,
             profileInstructions = profileText,
+            secondProfileInstructions = secondText,
         )
     }
 
@@ -2902,11 +2941,63 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val text = synchronized(profileTexts) { profileTexts[name] } ?: return
         val updated = project.copy(
             instructions = text,
-            run = project.run.copy(instructionsChosen = true, instructionsProfile = name),
+            run = project.run.copy(
+                instructionsChosen = true,
+                instructionsProfile = name,
+                // A second slot naming the same file is the same profile, not a
+                // pair: picking it as the primary leaves one (1.329).
+                instructionsProfile2 = project.run.instructionsProfile2.takeIf { it != name }.orEmpty(),
+            ),
         )
         if (updated == project) return
         _state.value = _state.value.copy(project = updated)
         scheduleSave(updated)
+    }
+
+    /**
+     * The sheet's second profile (1.329). It is a reference, not a copy: the
+     * text is read when the run, the `.csv` export or the zip needs it, so an
+     * edit to either file is what the next send carries.
+     *
+     * Naming the profile the primary already shows clears the slot, which is
+     * how a chapter goes back to one profile without touching its text. The
+     * primary's name is the one its button shows: its own profile, Settings'
+     * when it follows Settings, and none when the text lives in the scene.
+     */
+    fun selectProjectInstructionProfile2(name: String) {
+        val project = _state.value.project ?: return
+        if (isReadOnly(project.id)) return
+        val primary = project.run.instructionsProfile
+        val known = primary.isNotBlank() &&
+            synchronized(profileTexts) { profileTexts.containsKey(primary) }
+        val primaryName = when (project.run.guidanceSource(known)) {
+            GuidanceSource.PROFILE -> primary
+            GuidanceSource.SETTINGS -> _settings.value.instructionProfile
+            GuidanceSource.OWN -> ""
+        }
+        val next = if (name.isBlank() || name == primaryName) "" else name
+        if (next.isNotEmpty() && synchronized(profileTexts) { !profileTexts.containsKey(next) }) return
+        if (next == project.run.instructionsProfile2) return
+        val updated = project.copy(run = project.run.copy(instructionsProfile2 = next))
+        _state.value = _state.value.copy(project = updated)
+        scheduleSave(updated)
+    }
+
+    /**
+     * The second field of the sheet's card (1.329) saves into the second
+     * profile's file. The scene keeps no copy of it: the file is the one
+     * source, so the field and every other chapter using that profile agree.
+     */
+    fun setProjectSecondInstructions(text: String) {
+        val project = _state.value.project ?: return
+        if (isReadOnly(project.id)) return
+        val name = project.run.instructionsProfile2
+        if (name.isBlank()) return
+        if (synchronized(profileTexts) { profileTexts[name] } == text) return
+        synchronized(profileTexts) { profileTexts[name] = text }
+        secondInstructionsJob = viewModelScope.launch(Dispatchers.IO) {
+            instructionWrites.withLock { projects.writeInstructions(name, text) }
+        }
     }
 
     /**
@@ -2927,11 +3018,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 val ref = project.run.instructionsProfile
                 val known = ref.isNotBlank() &&
                     synchronized(profileTexts) { profileTexts.containsKey(ref) }
-                val text = when (project.run.guidanceSource(known)) {
+                val primary = when (project.run.guidanceSource(known)) {
                     GuidanceSource.PROFILE -> projects.readInstructions(ref)
                     GuidanceSource.OWN -> project.instructions
                     GuidanceSource.SETTINGS -> _settings.value.instructions
                 }.orEmpty()
+                // The pair is copied as the text the chapter actually sends, so
+                // one file holds what two used to (1.329).
+                val second = project.run.instructionsProfile2
+                    .takeIf { it.isNotBlank() && it != ref }
+                    ?.let { projects.readInstructions(it) }
+                val text = combineGuidance(primary, second)
                 if (text.isBlank()) return@withContext null
                 val copy = projects.uniqueProfileName(name)
                 // Nothing points at the copy until the file is really there; a
@@ -2949,6 +3046,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         run = project.run.copy(
                             instructionsChosen = true,
                             instructionsProfile = profile,
+                            // A copy is one file again (1.329).
+                            instructionsProfile2 = "",
                         ),
                     ),
                     copy,
@@ -3014,7 +3113,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 synchronized(profileTexts) { profileTexts[name] = "" }
                 val updated = filed.copy(
                     instructions = "",
-                    run = filed.run.copy(instructionsChosen = true, instructionsProfile = name),
+                    run = filed.run.copy(
+                        instructionsChosen = true,
+                        instructionsProfile = name,
+                        // The new blank profile is the chapter's guidance now; a
+                        // second slot would leave it paired (1.329).
+                        instructionsProfile2 = "",
+                    ),
                 )
                 projects.save(updated)
                 name to updated
@@ -5540,6 +5645,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var instructionsJob: Job? = null
     /** The newest write of a chapter's own profile, joined before a run (1.235). */
     private var projectInstructionsJob: Job? = null
+    /** The newest write of the chapter's second profile, joined with it (1.329). */
+    private var secondInstructionsJob: Job? = null
     /**
      * Serialises guidance file writes, so the write a reload waits for is the
      * last one, not whichever IO thread finished first (1.235). Kotlin's mutex

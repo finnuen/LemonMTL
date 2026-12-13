@@ -220,6 +220,57 @@ class RunChoicesTest {
     }
 
     @Test
+    fun `a second profile is joined after the first`() {
+        // Two profiles are names, not a merged file (1.329): each is read and
+        // the send gets the primary, a rule, then the second.
+        val chapter = project(
+            run = RunChoices(
+                instructionsChosen = true,
+                instructionsProfile = "general",
+                instructionsProfile2 = "names",
+            ),
+            instructions = "stale copy",
+        )
+        val run = chapter.effectiveRun(
+            defaultStages = defaults,
+            defaultDetectorModel = "yolo12n",
+            defaultOcrModel = "charspot-nano",
+            defaultInpaintModel = "hayai-nano",
+            defaultMaskModel = "",
+            defaultSourceLanguage = "Japanese",
+            defaultTargetLanguage = "English",
+            defaultInstructions = "global guidance",
+            profileInstructions = "keep honorifics",
+            secondProfileInstructions = "katakana = the name",
+        )
+        assertEquals("keep honorifics\n\n---\n\nkatakana = the name", run.instructions)
+        assertEquals("keep honorifics", run.primaryInstructions)
+        assertEquals("katakana = the name", run.secondaryInstructions)
+        assertEquals(GuidanceSource.PROFILE, run.guidanceSource)
+    }
+
+    @Test
+    fun `a missing second profile leaves the first alone`() {
+        val chapter = project(
+            run = RunChoices(instructionsProfile = "general", instructionsProfile2 = "gone"),
+        )
+        val run = chapter.effectiveRun(
+            defaultStages = defaults,
+            defaultDetectorModel = "yolo12n",
+            defaultOcrModel = "charspot-nano",
+            defaultInpaintModel = "hayai-nano",
+            defaultMaskModel = "",
+            defaultSourceLanguage = "Japanese",
+            defaultTargetLanguage = "English",
+            defaultInstructions = "global guidance",
+            profileInstructions = "keep honorifics",
+            secondProfileInstructions = null,
+        )
+        assertEquals("keep honorifics", run.instructions)
+        assertEquals("", run.secondaryInstructions)
+    }
+
+    @Test
     fun `an unknown stage name falls back to the defaults`() {
         // A stage renamed or removed between builds must not empty the run.
         val stale = project(

@@ -113,7 +113,8 @@ fun InferenceSheet(
     val ownGuidance = run != null &&
         run.guidanceSource == GuidanceSource.OWN &&
         run.instructions.isNotBlank()
-    val canCopyGuidance = run?.instructions?.isNotBlank() == true
+    val canCopyGuidance = run != null &&
+        (run.primaryInstructions.isNotBlank() || run.secondaryInstructions.isNotBlank())
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // A modal sheet measures its content with an unbounded height; cap it so
     // the column can scroll instead of pushing Run off the screen.
@@ -196,15 +197,31 @@ fun InferenceSheet(
     val runnableStages = if (forProjects) state.stages else RunScope.stages(state.scope, state.stages)
     val runActive = state.runStatus == RunStatus.RUNNING || state.runStatus == RunStatus.QUEUED
     var showInstructionProfiles by remember { mutableStateOf(false) }
+    // Which button opened the profiles window: 0 is the chapter's primary, 1
+    // its second (1.329). The window returns the pick to that slot.
+    var pickingSlot by remember { mutableStateOf(0) }
+    // The second profile the chapter names, when its file is still here and it
+    // is not the profile the primary already shows.
+    val secondProfile = choices.instructionsProfile2.takeIf {
+        it.isNotBlank() &&
+            it != choices.instructionsProfile &&
+            it != projectProfile &&
+            it in settings.instructionProfiles
+    }.orEmpty()
     // What the editor shows: this project's own guidance, or Settings' for a
-    // project that never wrote one (1.181).
-    val shownInstructions = run?.instructions ?: settings.instructions
+    // project that never wrote one (1.181). The two slots are shown apart
+    // (1.329); what a run sends is their join.
+    val shownInstructions = run?.primaryInstructions ?: settings.instructions
+    val shownSecond = if (secondProfile.isBlank()) "" else run?.secondaryInstructions.orEmpty()
     // The editor keeps its own draft; this mirror exists only so a Run can save
     // it first. It is read in the click handlers, never during composition, so a
     // keystroke does not recompose the sheet. Keyed on the guidance source, so a
     // deleted profile or a new one reseeds it (1.194).
     val instructionsDraft = remember(projectProfile, state.project?.id) {
         mutableStateOf(shownInstructions)
+    }
+    val secondDraft = remember(secondProfile, state.project?.id) {
+        mutableStateOf(shownSecond)
     }
     fun saveInstructions(text: String) {
         if (state.project != null) {
@@ -213,8 +230,14 @@ fun InferenceSheet(
             vm.updateSettings { it.copy(instructions = text) }
         }
     }
+    fun saveSecondInstructions(text: String) {
+        if (state.project != null) vm.setProjectSecondInstructions(text)
+    }
     fun flushInstructions() {
         if (instructionsDraft.value != shownInstructions) saveInstructions(instructionsDraft.value)
+        if (secondProfile.isNotBlank() && secondDraft.value != shownSecond) {
+            saveSecondInstructions(secondDraft.value)
+        }
     }
     val canRun = (forProjects || state.runStatus == RunStatus.IDLE) &&
         pagesForScope > 0 && runnableStages.isNotEmpty()
@@ -475,6 +498,7 @@ fun InferenceSheet(
                     onOpenProfiles = {
                         // An empty list means the folder has not been read yet,
                         // not that there are no profiles.
+                        pickingSlot = 0
                         vm.refreshInstructionProfiles()
                         showInstructionProfiles = true
                     },
@@ -483,6 +507,16 @@ fun InferenceSheet(
                     pendingImports = settings.instructionImportPending,
                     onRetryImports = vm::retryInstructionImports,
                     onAppear = vm::reloadInstructions,
+                    // The chapter's second slot, one field per profile (1.329).
+                    secondProfile = secondProfile,
+                    secondInstructions = shownSecond,
+                    onSaveSecond = { text -> saveSecondInstructions(text) },
+                    onOpenSecondProfiles = {
+                        pickingSlot = 1
+                        vm.refreshInstructionProfiles()
+                        showInstructionProfiles = true
+                    },
+                    onSecondDraftChange = { secondDraft.value = it },
                 )
                 }
                 Spacer(Modifier.height(28.dp))
@@ -493,9 +527,16 @@ fun InferenceSheet(
     if (showInstructionProfiles) {
         InstructionProfilesDialog(
             profiles = settings.instructionProfiles,
-            active = projectProfile,
+            // The slot that opened the window is the one a row switches.
+            active = if (pickingSlot == 1) secondProfile else projectProfile,
             wordCounts = settings.instructionWords,
-            onSelect = vm::selectProjectInstructionProfile,
+            onSelect = { name ->
+                if (pickingSlot == 1) {
+                    vm.selectProjectInstructionProfile2(name)
+                } else {
+                    vm.selectProjectInstructionProfile(name)
+                }
+            },
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfiles,
             // The sheet's switch is the chapter's, so a new profile belongs to
@@ -506,7 +547,7 @@ fun InferenceSheet(
                 vm::newInstructionProfile
             },
             projectName = state.project?.name,
-            ownGuidance = ownGuidance,
+            ownGuidance = ownGuidance && pickingSlot == 0,
             canCopyGuidance = canCopyGuidance,
             onCopyForProject = { name, thenSelect -> vm.copyProjectGuidance(name, thenSelect) },
             pendingImports = settings.instructionImportPending,

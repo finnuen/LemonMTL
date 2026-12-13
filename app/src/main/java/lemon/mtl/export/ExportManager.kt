@@ -17,6 +17,7 @@ import lemon.mtl.data.ProjectRepository
 import lemon.mtl.data.moveIntoPlace
 import lemon.mtl.domain.HistoryEntry
 import lemon.mtl.domain.HistorySnapshot
+import lemon.mtl.domain.combineGuidance
 import lemon.mtl.data.SettingsRepository
 import lemon.mtl.model.GuidanceSource
 import lemon.mtl.model.Page
@@ -198,20 +199,34 @@ class ExportManager(
      */
     private data class Guidance(
         val text: String,
-        /** The profile's name when one holds it. */
+        /** The primary profile's name when one holds the text. */
         val profile: String?,
+        /** The second profile's name, when the chapter uses two (1.329). */
+        val second: String?,
         val source: GuidanceSource,
     )
 
     private fun guidanceOf(project: Project): Guidance {
         val ref = project.run.instructionsProfile
         val fileText = if (ref.isBlank()) null else projects.readInstructions(ref)
-        return when (project.run.guidanceSource(profileKnown = fileText != null)) {
-            GuidanceSource.PROFILE -> Guidance(fileText.orEmpty(), ref, GuidanceSource.PROFILE)
-            GuidanceSource.OWN -> Guidance(project.instructions, null, GuidanceSource.OWN)
-            GuidanceSource.SETTINGS ->
-                Guidance(settings.instructions, null, GuidanceSource.SETTINGS)
+        val source = project.run.guidanceSource(profileKnown = fileText != null)
+        // The second slot is a name too; a file that is gone is not named and
+        // not sent, so the chapter exports what it still runs with (1.329).
+        val secondName = project.run.instructionsProfile2
+            .takeIf { it.isNotBlank() && it != ref }
+        val secondText = secondName?.let { projects.readInstructions(it) }
+        val second = if (secondText != null) secondName else null
+        val primary = when (source) {
+            GuidanceSource.PROFILE -> fileText.orEmpty()
+            GuidanceSource.OWN -> project.instructions
+            GuidanceSource.SETTINGS -> settings.instructions
         }
+        return Guidance(
+            text = combineGuidance(primary, secondText),
+            profile = if (source == GuidanceSource.PROFILE) ref else null,
+            second = second,
+            source = source,
+        )
     }
 
     /**
@@ -264,6 +279,10 @@ class ExportManager(
                 languagesChosen = true,
                 instructionsChosen = if (pinned) true else project.run.instructionsChosen,
                 instructionsProfile = if (pinned) "" else project.run.instructionsProfile,
+                // The joined text is pinned into the scene, so the archive does
+                // not carry a second name that may not exist on the next phone
+                // (1.329).
+                instructionsProfile2 = if (pinned) "" else project.run.instructionsProfile2,
             ),
         )
         val written = HashSet<String>()
@@ -323,10 +342,12 @@ class ExportManager(
         // A project whose guidance lives in a profile (an imported chapter,
         // 1.189) files it under that name; one holding its own text is named for
         // what it is, and one following Settings for the profile it follows.
-        val base = when (guidance.source) {
-            GuidanceSource.PROFILE -> safeName(guidance.profile.orEmpty())
-            GuidanceSource.OWN -> "project"
-            GuidanceSource.SETTINGS -> safeName(settingsProfile)
+        // Two profiles are one joined note, named for what it is (1.329).
+        val base = when {
+            guidance.second != null -> "project"
+            guidance.source == GuidanceSource.PROFILE -> safeName(guidance.profile.orEmpty())
+            guidance.source == GuidanceSource.OWN -> "project"
+            else -> safeName(settingsProfile)
         }
         val guidanceName = when {
             guidance.text.isBlank() -> null
@@ -339,10 +360,15 @@ class ExportManager(
             zip.write(guidance.text.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
         }
+        val primaryName = when (guidance.source) {
+            GuidanceSource.PROFILE -> guidance.profile.orEmpty()
+            GuidanceSource.OWN -> "this project's own"
+            GuidanceSource.SETTINGS -> settingsProfile
+        }
         val instructions = when {
             guidanceName == null -> "none"
-            guidance.source == GuidanceSource.PROFILE ->
-                "${guidance.profile}, see $guidanceName"
+            guidance.second != null -> "$primaryName and ${guidance.second}, see $guidanceName"
+            guidance.source == GuidanceSource.PROFILE -> "$primaryName, see $guidanceName"
             guidance.source == GuidanceSource.OWN -> "this project's own, see $guidanceName"
             else -> "$settingsProfile, see $guidanceName"
         }

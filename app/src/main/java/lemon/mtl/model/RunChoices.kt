@@ -1,6 +1,7 @@
 package lemon.mtl.model
 
 import kotlinx.serialization.Serializable
+import lemon.mtl.domain.combineGuidance
 
 /**
  * What one project keeps of its own run setup: its stage ticks, its run scope,
@@ -33,6 +34,13 @@ data class RunChoices(
      * instead of an invisible override, and the sheet names it.
      */
     val instructionsProfile: String = "",
+    /**
+     * A second profile this project adds to the first, when it wants one (1.329).
+     * The two are never merged on disk: their texts are joined when a run, a
+     * `.csv` export or a project zip needs one string, and the separator lives
+     * in `domain/combineGuidance`.
+     */
+    val instructionsProfile2: String = "",
     /**
      * True once the sheet's Source language or Target language row was used
      * (1.199). Every scene written before that carries the data-class defaults
@@ -149,8 +157,13 @@ data class EffectiveRun(
     val maskModel: String,
     val sourceLanguage: String,
     val targetLanguage: String,
+    /** The primary and the second profile's text, joined for the request (1.329). */
     val instructions: String,
-    /** Which of the three guidance rules produced [instructions] (1.194). */
+    /** The primary text as its source holds it, before any join (1.329). */
+    val primaryInstructions: String,
+    /** The second profile's text; blank when the chapter uses one (1.329). */
+    val secondaryInstructions: String,
+    /** Which of the three guidance rules produced [primaryInstructions] (1.194). */
     val guidanceSource: GuidanceSource,
 )
 
@@ -171,6 +184,11 @@ data class EffectiveRun(
  * resolves the file, so this function stays pure. A null here for a project
  * that names a profile means the profile is gone: the chapter follows Settings
  * (1.194) instead of using the copy its scene kept.
+ *
+ * [secondProfileInstructions] is the second profile's text, when one is named
+ * and its file is there (1.329). The two texts are joined with the rule in
+ * `combineGuidance`; the sheet gets them apart so each field can edit its own
+ * profile.
  */
 fun Project.effectiveRun(
     defaultStages: Set<Stage>,
@@ -182,10 +200,17 @@ fun Project.effectiveRun(
     defaultTargetLanguage: String,
     defaultInstructions: String,
     profileInstructions: String? = null,
+    secondProfileInstructions: String? = null,
 ): EffectiveRun {
     val source = run.guidanceSource(profileKnown = profileInstructions != null)
     val (sourceLanguage, targetLanguage) =
         languages(defaultSourceLanguage, defaultTargetLanguage)
+    val primaryInstructions = when (source) {
+        GuidanceSource.PROFILE -> profileInstructions ?: ""
+        GuidanceSource.OWN -> instructions
+        GuidanceSource.SETTINGS -> defaultInstructions
+    }
+    val secondaryInstructions = secondProfileInstructions.orEmpty()
     return EffectiveRun(
         // A chapter that never ticked a stage follows the app default; once it
         // did, its own set wins, empty included (1.212).
@@ -196,11 +221,9 @@ fun Project.effectiveRun(
         maskModel = defaultMaskModel,
         sourceLanguage = sourceLanguage,
         targetLanguage = targetLanguage,
-        instructions = when (source) {
-            GuidanceSource.PROFILE -> profileInstructions ?: ""
-            GuidanceSource.OWN -> instructions
-            GuidanceSource.SETTINGS -> defaultInstructions
-        },
+        instructions = combineGuidance(primaryInstructions, secondaryInstructions),
+        primaryInstructions = primaryInstructions,
+        secondaryInstructions = secondaryInstructions,
         guidanceSource = source,
     )
 }

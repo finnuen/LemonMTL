@@ -959,6 +959,21 @@ on the release page and are not part of the changelog section.
   `setProjectInstructions` refuses to recreate a missing file and ignores a save
   that changes nothing, which is why opening and closing the sheet no longer
   pins the chapter to a copy of Settings' guidance.
+  **A chapter can add one more profile, never more than two** (1.329). The
+  chapter's card carries two buttons - *Primary instructions profile* and
+  *Secondary instructions profile* - and one field per profile; each field saves
+  into its own file, and an empty second slot shows no second field. Naming the
+  profile the primary already shows clears the slot (`selectProjectInstructionProfile2`),
+  in either direction, so one profile stays one profile. Nothing is merged on
+  disk: `domain/combineGuidance` joins the two texts with `\n\n---\n\n` at the
+  moment a run, a `.csv` export or a project zip needs one string, so an edit to
+  either file is what the next send carries and a paused run keeps the text it
+  started with. The scene keeps both names (`RunChoices.instructionsProfile2`);
+  a chapter following Settings joins Settings' text with its second profile,
+  which is the general-rule + per-title case. Deleting the primary clears both
+  slots; deleting only the second clears that one. Settings itself stays a
+  single profile, and the project archive pins the joined text and clears both
+  names, so an imported chapter starts on one profile again.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap
