@@ -32,4 +32,17 @@ class UntitledTest {
             Untitled.next(0, listOf("untitled", "untitled 1 extra", "my untitled 4", "untitled x")),
         )
     }
+
+    @Test
+    fun `the first profile with no project is untitled one`() {
+        assertEquals("untitled 1", Untitled.profileName(emptyList()))
+    }
+
+    @Test
+    fun `a profile name moves past the ones on disk`() {
+        assertEquals(
+            "untitled 4",
+            Untitled.profileName(listOf("untitled 1", "Untitled 3", "Default")),
+        )
+    }
 }

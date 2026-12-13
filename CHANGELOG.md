@@ -2,7 +2,7 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.333
+## Lemon MTL v1.334
 
 - **A chapter can run two guidance profiles together**
   The instructions card in a chapter's run sheet now has a primary and a secondary profile, each with its own field, and the profiles window is titled for the slot it fills. A general profile for the whole book — keep the honorifics — and a per-title one for names can finally travel side by side: the translation request, a `.csv` export and a project zip receive the two texts joined with a `---` rule, while each field still saves into its own file, so editing one never touches the other. Naming the primary again in the secondary slot clears it, and a line under that slot says so. Settings keeps its single profile.
@@ -12,6 +12,9 @@ Newest first, one section per release.
 
 - **A run over the project list asks first**
   The list's run walks every ticked project and cannot be undone, so pressing *Run selected stages on ticked projects* now opens a confirmation naming how many projects it will process. *Cancel* leaves the sheet exactly as it was; only *Run* starts it.
+
+- **A new profile is named first, and lands in the slot you opened**
+  The profiles window's *+ New profile* now asks for a name instead of creating one silently — prefilled with the open project's name, or `untitled n` in Settings — and the profile is equipped in the slot whose button opened the window: a secondary-slot profile no longer replaces the primary, and a primary-slot profile leaves the secondary in place.
 
 ## Lemon MTL v1.327
 

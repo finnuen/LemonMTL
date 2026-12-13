@@ -53,6 +53,7 @@ import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.RunChoices
 import lemon.mtl.ai.Providers
 import lemon.mtl.domain.RunScope
+import lemon.mtl.domain.Untitled
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
 import lemon.mtl.ui.components.NoOverscroll
@@ -594,13 +595,18 @@ fun InferenceSheet(
             },
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfiles,
-            // The sheet's switch is the chapter's, so a new profile belongs to
-            // it and Settings' active profile stays as it was (1.194).
-            onNew = if (state.project != null) {
-                vm::newProjectInstructionProfile
-            } else {
-                vm::newInstructionProfile
+            // A new profile lands in the slot whose window was opened: the
+            // primary replaces itself and keeps the second, the secondary is
+            // added beside the primary, which stays as it was (1.334).
+            onNew = { name ->
+                if (state.project != null) {
+                    vm.newProjectInstructionProfile(name, secondary = pickingSlot == 1)
+                } else {
+                    vm.newInstructionProfile(name)
+                }
             },
+            newProfileName = state.project?.name
+                ?: Untitled.profileName(settings.instructionProfiles),
             ownGuidance = ownGuidance && pickingSlot == 0,
             pendingImports = settings.instructionImportPending,
             importsDismissed = settings.instructionImportDismissed,

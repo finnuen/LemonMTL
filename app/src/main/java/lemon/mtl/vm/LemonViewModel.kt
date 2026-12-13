@@ -1939,22 +1939,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * Saves the current text and starts a blank profile. The name is automatic
      * ("Profile 2"); the modal's rename icon is how it is given a real name.
      */
-    fun newInstructionProfile() {
+    fun newInstructionProfile(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
         val current = _settings.value
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 projects.writeInstructions(current.instructionProfile, current.instructions)
-                val taken = projects.instructionProfiles().toSet()
-                var index = taken.size + 1
-                var name = "Profile $index"
-                while (name in taken) {
-                    index++
-                    name = "Profile $index"
-                }
+                // The typed name is the profile's; one already taken is
+                // numbered, as a rename would be (1.334).
+                val unique = projects.uniqueProfileName(clean)
                 // A profile whose file never landed would vanish at the next
                 // launch; leave the active one alone and report it (1.243).
-                if (!projects.writeInstructions(name, "")) return@withContext null
-                settings.instructionProfile = name
+                if (!projects.writeInstructions(unique, "")) return@withContext null
+                settings.instructionProfile = unique
                 loadInstructions()
             }
             if (loaded == null) {
@@ -3009,71 +3007,76 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * "+ New profile" inside the sheet (1.194): a blank profile the open chapter
-     * adopts at once. Same gesture as in Settings, but it leaves Settings' own
-     * active profile alone, because the sheet's switch is the chapter's.
+     * "+ New profile" inside the sheet (1.194): a blank profile named by the
+     * user (numbered when taken) is created and equipped in the slot whose
+     * window asked for it (1.334).
      *
-     * Guidance the chapter typed itself and no profile holds is filed first,
-     * the way an imported chapter's is (1.189), so adopting a blank profile
-     * cannot throw it away.
+     * A secondary-slot profile is added beside the primary: its text, its own
+     * guidance and its profile are untouched. A primary-slot profile replaces
+     * the primary and keeps the secondary. Guidance the chapter typed itself is
+     * filed first only when the primary is the slot being replaced, so a
+     * secondary slot never touches it, and a failed file leaves everything as
+     * it was (1.243).
      */
-    fun newProjectInstructionProfile() {
+    fun newProjectInstructionProfile(name: String, secondary: Boolean = false) {
         val project = _state.value.project
         if (project == null) {
-            newInstructionProfile()
+            newInstructionProfile(name)
             return
         }
         if (isReadOnly(project.id)) return
+        val clean = name.trim()
+        if (clean.isEmpty()) return
         viewModelScope.launch {
             val created = withContext(Dispatchers.IO) {
-                // Only text that lives nowhere but the scene needs a file; a
-                // chapter already on a profile keeps it (and the file stays).
-                val ref = project.run.instructionsProfile
-                val known = ref.isNotBlank() &&
-                    synchronized(profileTexts) { profileTexts.containsKey(ref) }
-                val filed = if (project.run.guidanceSource(profileKnown = known) == GuidanceSource.OWN) {
-                    // A failed write leaves the text where it is; do not start a
-                    // blank profile that would replace it (1.243).
-                    fileImportedGuidance(project) ?: return@withContext null
-                } else {
+                // The primary's own text is filed before a blank profile
+                // replaces it; a secondary slot has nothing to file.
+                val filed = if (secondary) {
                     project
+                } else {
+                    val ref = project.run.instructionsProfile
+                    val known = ref.isNotBlank() &&
+                        synchronized(profileTexts) { profileTexts.containsKey(ref) }
+                    if (project.run.guidanceSource(profileKnown = known) == GuidanceSource.OWN) {
+                        fileImportedGuidance(project) ?: return@withContext null
+                    } else {
+                        project
+                    }
                 }
-                val taken = projects.instructionProfiles().toSet()
-                var index = taken.size + 1
-                var name = "Profile $index"
-                while (name in taken) {
-                    index++
-                    name = "Profile $index"
+                val unique = projects.uniqueProfileName(clean)
+                if (!projects.writeInstructions(unique, "")) return@withContext null
+                synchronized(profileTexts) { profileTexts[unique] = "" }
+                val updated = if (secondary) {
+                    // Only the second slot moves; the primary keeps its text,
+                    // its own guidance and its name (1.334).
+                    filed.copy(run = filed.run.copy(instructionsProfile2 = unique))
+                } else {
+                    filed.copy(
+                        instructions = "",
+                        run = filed.run.copy(
+                            instructionsChosen = true,
+                            instructionsProfile = unique,
+                            // The second slot is kept, not cleared (1.334).
+                            instructionsProfile2 = project.run.instructionsProfile2,
+                        ),
+                    )
                 }
-                if (!projects.writeInstructions(name, "")) return@withContext null
-                synchronized(profileTexts) { profileTexts[name] = "" }
-                val updated = filed.copy(
-                    instructions = "",
-                    run = filed.run.copy(
-                        instructionsChosen = true,
-                        instructionsProfile = name,
-                        // The new blank profile is the chapter's guidance now; a
-                        // second slot would leave it paired (1.329).
-                        instructionsProfile2 = "",
-                    ),
-                )
                 projects.save(updated)
-                name to updated
+                unique to updated
             }
             if (created == null) {
                 _state.value = _state.value.copy(error = "Could not save the profile.")
                 return@launch
             }
-            val (name, updated) = created
-            val profiles = _settings.value.instructionProfiles
+            val (unique, updated) = created
             val state = _settings.value
             _settings.value = state.copy(
-                instructionProfiles = if (name in state.instructionProfiles) {
+                instructionProfiles = if (unique in state.instructionProfiles) {
                     state.instructionProfiles
                 } else {
-                    (state.instructionProfiles + name).sortedBy { it.lowercase() }
+                    (state.instructionProfiles + unique).sortedBy { it.lowercase() }
                 },
-                instructionWords = state.instructionWords + (name to 0),
+                instructionWords = state.instructionWords + (unique to 0),
             )
             if (_state.value.project?.id == updated.id) {
                 _state.value = _state.value.copy(project = updated)

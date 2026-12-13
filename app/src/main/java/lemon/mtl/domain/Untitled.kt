@@ -18,4 +18,12 @@ object Untitled {
 
     fun next(stored: Int, names: Collection<String>): Int =
         maxOf(stored, highest(names)) + 1
+
+    /**
+     * The starting name for a new guidance profile when no project is open
+     * (1.334): `untitled N`, past the profiles already on disk. Unlike a
+     * project there is no stored counter to keep, because a profile's name is
+     * the only thing that survives its creation.
+     */
+    fun profileName(names: Collection<String>): String = "untitled ${highest(names) + 1}"
 }

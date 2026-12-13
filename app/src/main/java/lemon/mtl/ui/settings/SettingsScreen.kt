@@ -72,6 +72,7 @@ import kotlinx.coroutines.launch
 import lemon.mtl.BuildConfig
 import lemon.mtl.data.LogFiles
 import lemon.mtl.data.UpdateState
+import lemon.mtl.domain.Untitled
 import lemon.mtl.export.MAX_EXPORT_DIGITS
 import lemon.mtl.export.MIN_EXPORT_DIGITS
 import lemon.mtl.model.Fonts
@@ -1171,7 +1172,8 @@ fun SettingsScreen(
             onSelect = vm::selectInstructionProfile,
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfiles,
-            onNew = vm::newInstructionProfile,
+            onNew = { name -> vm.newInstructionProfile(name) },
+            newProfileName = Untitled.profileName(settings.instructionProfiles),
             pendingImports = settings.instructionImportPending,
             importsDismissed = settings.instructionImportDismissed,
             onRetryImports = vm::retryInstructionImports,

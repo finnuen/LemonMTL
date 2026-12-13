@@ -72,8 +72,13 @@ internal fun InstructionProfilesDialog(
     onSelect: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (Set<String>) -> Unit,
-    /** Starts a blank profile; the editor saves its text into the old one first. */
-    onNew: () -> Unit,
+    /**
+     * Creates a blank profile with the name the window asked for (1.334). The
+     * host equips it in the slot whose button opened this window.
+     */
+    onNew: (String) -> Unit,
+    /** The name the new-profile dialog opens with: the project's, or `untitled N`. */
+    newProfileName: String,
     /**
      * The chapter's guidance lives in its scene, not in a profile file. Picking
      * another profile would drop it, so the window asks first (1.330; the copy
@@ -97,6 +102,9 @@ internal fun InstructionProfilesDialog(
     val scroll = rememberScrollState()
     var renaming by remember { mutableStateOf<String?>(null) }
     var nameDraft by remember { mutableStateOf("") }
+    // The new-profile dialog and the name it will create (1.334).
+    var creating by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
     // The profile the chapter asked for while its own text was in the way; the
     // guard names the loss and the switch follows (1.330).
     var guardPick by remember { mutableStateOf<String?>(null) }
@@ -119,8 +127,8 @@ internal fun InstructionProfilesDialog(
             Column(Modifier.heightIn(max = 360.dp)) {
                 Column(Modifier.padding(start = 14.dp)) {
                     OutlineButton("+ New profile", Modifier.fillMaxWidth()) {
-                        onNew()
-                        onDismiss()
+                        newName = newProfileName
+                        creating = true
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
@@ -382,6 +390,43 @@ internal fun InstructionProfilesDialog(
             },
             dismissButton = {
                 TextButton(onClick = { guardPick = null }) { Text("Cancel") }
+            },
+            containerColor = colors.popover,
+        )
+    }
+
+    // A new profile is named before its file exists; the host then equips it in
+    // the slot that opened this window (1.334).
+    if (creating) {
+        val newFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(150)
+            newFocus.requestFocus()
+        }
+        AlertDialog(
+            onDismissRequest = { creating = false },
+            title = { Text("New profile", style = LemonType.heading) },
+            text = {
+                LemonTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    placeholder = "Profile name",
+                    modifier = Modifier.fillMaxWidth(),
+                    focusRequester = newFocus,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newName.isNotBlank(),
+                    onClick = {
+                        onNew(newName.trim())
+                        creating = false
+                        onDismiss()
+                    },
+                ) { Text("Create", color = colors.primary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { creating = false }) { Text("Cancel") }
             },
             containerColor = colors.popover,
         )

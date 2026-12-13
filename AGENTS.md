@@ -673,8 +673,13 @@ on the release page and are not part of the changelog section.
   pipeline reads `settings.instructions` when it sends a page, so a draft typed
   in the same second must be written before the first request, not a frame
   later by the sheet's dispose. **The window holds `[+ New profile]`** (switch,
-  rename, delete; the last profile cannot be deleted), and creating one saves
-  the field into the old profile first. A rename to a name another profile
+  rename, delete; the last profile cannot be deleted). **A new profile is named
+  before it exists** (1.334): the button opens a *New profile* dialog prefilled
+  with the open project's name, or `untitled N` from `Untitled.profileName` -
+  the next number past the profiles already on disk - when no project is open.
+  *Create* trims the name, numbers one already taken (`uniqueProfileName`), and
+  closes the window; Settings saves its field into the old profile first. A
+  rename to a name another profile
   already holds gets ` (2)`, ` (3)` … from `uniqueProfileName`, like a project
   rename (1.228); the profile being renamed is excluded, so keeping its own
   name is a no-op. The suffix is sized to stay inside the 60-character name cap
@@ -686,12 +691,15 @@ on the release page and are not part of the changelog section.
   field when it opens** (1.196) - the project rename's 150 ms wait, because the
   window is not focus-ready in the first composition - so a rename is tap, type,
   done rather than tap, then tap again.
-  **`[+ New profile]` belongs to the window it was opened from** (1.194): in
-  Settings it starts the next profile for the app default, while in a chapter's
-  sheet `newProjectInstructionProfile` files any text the chapter holds only in
-  its scene as a profile of its own and then points the chapter at the new blank
-  one - Settings' active profile is left alone, because the sheet's switch is the
-  chapter's.
+  **`[+ New profile]` belongs to the slot whose window was opened** (1.194,
+  1.334): from a chapter's primary slot the new profile replaces the primary and
+  the secondary is kept; from the secondary slot it becomes the secondary and
+  the primary's text, own guidance and profile are untouched; in Settings it
+  becomes the app default's active profile. `newProjectInstructionProfile`
+  files guidance the chapter typed itself only when the primary is the slot
+  being replaced, so a secondary-slot creation never touches it. Settings'
+  active profile is left alone from the sheet, because the sheet's switch is
+  the chapter's.
   **`Copy profile and rename` was removed in 1.330** (1.242-1.329): it filed the
   chapter's current guidance as a profile named after the project, which was the
   manual way to pair a general rule with a per-title one. Two profile slots do
