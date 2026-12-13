@@ -56,7 +56,6 @@ import lemon.mtl.domain.LayerEdits
 import lemon.mtl.domain.PageOrder
 import lemon.mtl.domain.RunScope
 import lemon.mtl.domain.Untitled
-import lemon.mtl.domain.combineGuidance
 import lemon.mtl.domain.pluralize
 import lemon.mtl.domain.wordCount
 import lemon.mtl.export.ExportFormat
@@ -2997,78 +2996,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         synchronized(profileTexts) { profileTexts[name] = text }
         secondInstructionsJob = viewModelScope.launch(Dispatchers.IO) {
             instructionWrites.withLock { projects.writeInstructions(name, text) }
-        }
-    }
-
-    /**
-     * Files the open chapter's guidance as a profile of its own, named by the
-     * user (numbered when taken), and points the chapter at it (1.242).
-     *
-     * It copies whatever the chapter actually runs with - the profile it
-     * follows, its own text in the scene, or Settings' - so `Copy profile and
-     * rename` works from all three states. [thenSelect] is a profile the sheet
-     * was about to switch to when the guard asked to copy the own text first:
-     * once the text is safe, the chapter moves on to it.
-     */
-    fun copyProjectGuidance(name: String, thenSelect: String? = null) {
-        val project = _state.value.project ?: return
-        if (isReadOnly(project.id)) return
-        viewModelScope.launch {
-            val outcome = withContext(Dispatchers.IO) {
-                val ref = project.run.instructionsProfile
-                val known = ref.isNotBlank() &&
-                    synchronized(profileTexts) { profileTexts.containsKey(ref) }
-                val primary = when (project.run.guidanceSource(known)) {
-                    GuidanceSource.PROFILE -> projects.readInstructions(ref)
-                    GuidanceSource.OWN -> project.instructions
-                    GuidanceSource.SETTINGS -> _settings.value.instructions
-                }.orEmpty()
-                // The pair is copied as the text the chapter actually sends, so
-                // one file holds what two used to (1.329).
-                val second = project.run.instructionsProfile2
-                    .takeIf { it.isNotBlank() && it != ref }
-                    ?.let { projects.readInstructions(it) }
-                val text = combineGuidance(primary, second)
-                if (text.isBlank()) return@withContext null
-                val copy = projects.uniqueProfileName(name)
-                // Nothing points at the copy until the file is really there; a
-                // failed write leaves the chapter exactly as it was (1.243).
-                if (!projects.writeInstructions(copy, text)) return@withContext null
-                synchronized(profileTexts) { profileTexts[copy] = text }
-                val target = thenSelect?.let { picked ->
-                    val pickedText = synchronized(profileTexts) { profileTexts[picked] }
-                    if (pickedText != null) picked to pickedText else null
-                }
-                val (profile, chosen) = target ?: (copy to text)
-                Triple(
-                    project.copy(
-                        instructions = chosen,
-                        run = project.run.copy(
-                            instructionsChosen = true,
-                            instructionsProfile = profile,
-                            // A copy is one file again (1.329).
-                            instructionsProfile2 = "",
-                        ),
-                    ),
-                    copy,
-                    wordCount(text),
-                )
-            } ?: run {
-                _state.value = _state.value.copy(error = "Could not save the profile.")
-                return@launch
-            }
-            val (updated, copy, words) = outcome
-            val state = _settings.value
-            _settings.value = state.copy(
-                instructionProfiles = if (copy in state.instructionProfiles) {
-                    state.instructionProfiles
-                } else {
-                    (state.instructionProfiles + copy).sortedBy { it.lowercase() }
-                },
-                instructionWords = state.instructionWords + (copy to words),
-            )
-            _state.value = _state.value.copy(project = updated)
-            scheduleSave(updated)
         }
     }
 

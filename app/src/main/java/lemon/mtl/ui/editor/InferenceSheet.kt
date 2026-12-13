@@ -109,12 +109,10 @@ fun InferenceSheet(
         GuidanceSource.SETTINGS -> settings.instructionProfile
     }
     // Guidance the chapter holds itself, with no file behind it: picking another
-    // profile asks to copy it first rather than dropping it (1.242).
+    // profile warns before dropping it, now that the copy action is gone (1.330).
     val ownGuidance = run != null &&
         run.guidanceSource == GuidanceSource.OWN &&
         run.instructions.isNotBlank()
-    val canCopyGuidance = run != null &&
-        (run.primaryInstructions.isNotBlank() || run.secondaryInstructions.isNotBlank())
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // A modal sheet measures its content with an unbounded height; cap it so
     // the column can scroll instead of pushing Run off the screen.
@@ -553,10 +551,7 @@ fun InferenceSheet(
             } else {
                 vm::newInstructionProfile
             },
-            projectName = state.project?.name,
             ownGuidance = ownGuidance && pickingSlot == 0,
-            canCopyGuidance = canCopyGuidance,
-            onCopyForProject = { name, thenSelect -> vm.copyProjectGuidance(name, thenSelect) },
             pendingImports = settings.instructionImportPending,
             importsDismissed = settings.instructionImportDismissed,
             onRetryImports = vm::retryInstructionImports,

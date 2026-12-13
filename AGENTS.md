@@ -692,33 +692,29 @@ on the release page and are not part of the changelog section.
   its scene as a profile of its own and then points the chapter at the new blank
   one - Settings' active profile is left alone, because the sheet's switch is the
   chapter's.
-  **`Copy profile and rename` is the explicit way to make a chapter's profile**
-  (1.242): it sits under *+ New profile* in the window opened from a chapter
-  (never in Settings, which has no project), opens a name dialog prefilled with
-  the project's name and `Create` instead of Rename, and files whatever the
-  chapter currently runs with - the profile it follows, its own scene text, or
-  Settings' - into `Instructions/<name>.txt`, numbered when taken, then points
-  the chapter at it. Settings' active profile is left alone. This is the manual
-  replacement for the automatic profile that was proposed and rejected: a
-  chapter's guidance is never filed behind the user's back. The import path
-  still files an imported chapter's guidance (`fileImportedGuidance`, 1.189) -
-  that is unchanged.
-  **Picking another profile while the chapter holds its own text asks first**
-  (1.242): `InstructionProfilesDialog` takes `ownGuidance`; a row then opens the
-  same copy dialog instead of switching, and its *Switch without copying*
-  carries on to the picked profile. Nothing is filed unless the user names it.
-  A chapter following a profile or Settings switches at once, as before.
+  **`Copy profile and rename` was removed in 1.330** (1.242-1.329): it filed the
+  chapter's current guidance as a profile named after the project, which was the
+  manual way to pair a general rule with a per-title one. Two profile slots do
+  that directly now, so the button, the copy dialog and
+  `LemonViewModel.copyProjectGuidance` are gone. The import path still files an
+  imported chapter's guidance (`fileImportedGuidance`, 1.189) - that is
+  unchanged.
+  **Picking another profile while the chapter holds its own text warns first**
+  (1.330): `InstructionProfilesDialog` takes `ownGuidance`, and a row then opens
+  a *Switch profile?* dialog naming the loss, with *Switch anyway* and *Cancel*.
+  The chapter's scene text is dropped, not filed, because there is no copy action
+  left; a chapter following a profile or Settings switches at once.
   **A profile write that fails is reported, not assumed** (1.243):
   `ProjectRepository.writeInstructions` answers whether the file landed, and
-  every path that is about to point something at a new name checks it - the
-  copy, *+ New profile* in Settings and in the sheet, a Settings switch, a
+  every path that is about to point something at a new name checks it -
+  *+ New profile* in Settings and in the sheet, a Settings switch, a
   rename, and the import filing (`fileImportedGuidance`, which then leaves the
   guidance in the scene). Nothing names a file that is not there; the failure
   shows *Could not save the profile.* and the chapter or the active profile
   stays as it was. Before, the new profile looked created, then vanished at the
   next launch while the chapter quietly fell back to Settings.
   **The window's buttons and description stay; only the list scrolls** (1.247):
-  *+ New profile*, *Copy profile and rename*, the line about the files and the
+  *+ New profile*, the line about the files and the
   pending-copy notice sit in a fixed block, and the profiles scroll under them
   in their own block (`heightIn(max = 360.dp)` around both, `weight(1f, fill =
   false)` on the list, which also carries the bar). Archived, both recycle bins

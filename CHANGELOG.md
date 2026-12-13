@@ -2,10 +2,13 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.329
+## Lemon MTL v1.330
 
 - **A chapter can run two guidance profiles together**
   The instructions card in a chapter's run sheet now has a primary and a secondary profile, each with its own field, and the profiles window is titled for the slot it fills. A general profile for the whole book — keep the honorifics — and a per-title one for names can finally travel side by side: the translation request, a `.csv` export and a project zip receive the two texts joined with a `---` rule, while each field still saves into its own file, so editing one never touches the other. Naming the primary again in the secondary slot clears it, and a line under that slot says so. Settings keeps its single profile.
+
+- **`Copy profile and rename` is gone**
+  It filed a chapter's guidance as a new profile so a general rule and a per-title one could be paired by hand; the two profile slots do that directly now, so the button and its name dialog are removed. A chapter still holding its own text warns before a switch drops it, instead of offering to copy it.
 ## Lemon MTL v1.327
 
 - **A font-size step keeps a one-line box on one line**

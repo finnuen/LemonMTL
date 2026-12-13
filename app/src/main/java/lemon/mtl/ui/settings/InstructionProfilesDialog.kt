@@ -75,18 +75,11 @@ internal fun InstructionProfilesDialog(
     /** Starts a blank profile; the editor saves its text into the old one first. */
     onNew: () -> Unit,
     /**
-     * The open chapter's name, when the window was opened from its run sheet:
-     * `Copy profile and rename` names a copy of the chapter's guidance after it,
-     * and picking another profile asks to copy the chapter's own text first
-     * (1.242). Null in Settings, where there is no project.
+     * The chapter's guidance lives in its scene, not in a profile file. Picking
+     * another profile would drop it, so the window asks first (1.330; the copy
+     * that used to be offered was removed when two profiles made it redundant).
      */
-    projectName: String? = null,
-    /** The chapter's guidance lives in its scene, not in a profile file. */
     ownGuidance: Boolean = false,
-    /** False when the chapter has no guidance text, so there is nothing to copy. */
-    canCopyGuidance: Boolean = true,
-    /** Writes the chapter's guidance into a new profile; [thenSelect] follows. */
-    onCopyForProject: (String, String?) -> Unit = { _, _ -> },
     /** Deleted profiles in `Trash/Instructions`, and their actions (1.222). */
     trash: List<ProjectRepository.TrashedInstruction> = emptyList(),
     onRefreshTrash: () -> Unit = {},
@@ -104,9 +97,9 @@ internal fun InstructionProfilesDialog(
     val scroll = rememberScrollState()
     var renaming by remember { mutableStateOf<String?>(null) }
     var nameDraft by remember { mutableStateOf("") }
-    // A copy of the chapter's guidance waiting for its name; [thenSelect] is the
-    // profile the sheet asked for before the guard asked to copy first (1.242).
-    var copying by remember { mutableStateOf<CopyRequest?>(null) }
+    // The profile the chapter asked for while its own text was in the way; the
+    // guard names the loss and the switch follows (1.330).
+    var guardPick by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<String?>(null) }
     var ticked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirming by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -128,16 +121,6 @@ internal fun InstructionProfilesDialog(
                     OutlineButton("+ New profile", Modifier.fillMaxWidth()) {
                         onNew()
                         onDismiss()
-                    }
-                    if (projectName != null) {
-                        Spacer(Modifier.height(6.dp))
-                        OutlineButton(
-                            "Copy profile and rename",
-                            Modifier.fillMaxWidth(),
-                            enabled = canCopyGuidance,
-                        ) {
-                            copying = CopyRequest(thenSelect = null)
-                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
@@ -194,9 +177,10 @@ internal fun InstructionProfilesDialog(
                                 )
                                 .clickable {
                                     // A chapter carrying its own text would lose it
-                                    // in the switch, so ask to copy it first (1.242).
+                                    // in the switch, so say so before it happens
+                                    // (1.330; the copy option was removed).
                                     if (ownGuidance) {
-                                        copying = CopyRequest(thenSelect = name)
+                                        guardPick = name
                                     } else {
                                         onSelect(name)
                                         onDismiss()
@@ -370,91 +354,36 @@ internal fun InstructionProfilesDialog(
         )
     }
 
-    copying?.let { request ->
-        CopyProfileDialog(
-            initial = projectName.orEmpty(),
-            note = if (request.thenSelect != null) {
-                "This chapter's guidance is not a profile yet. Name a copy to keep it, " +
-                    "or switch without it."
-            } else {
-                null
+    // The chapter's own text is not a file, so picking a profile would drop it.
+    // The copy that used to be offered is gone (1.330): two profiles cover the
+    // case it was written for, and what is left is a warning, not a copy.
+    guardPick?.let { picked ->
+        AlertDialog(
+            onDismissRequest = { guardPick = null },
+            title = { Text("Switch profile?", style = LemonType.heading) },
+            text = {
+                Text(
+                    "This chapter's guidance is its own text, and no profile holds it. " +
+                        "Switching will drop it.",
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
+                )
             },
-            onSwitchWithoutCopy = request.thenSelect?.let { picked ->
-                {
-                    onSelect(picked)
-                    copying = null
-                    onDismiss()
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        guardPick = null
+                        onSelect(picked)
+                        onDismiss()
+                    },
+                ) {
+                    Text("Switch anyway", color = colors.destructive)
                 }
             },
-            onCreate = { name ->
-                onCopyForProject(name, request.thenSelect)
-                copying = null
-                onDismiss()
+            dismissButton = {
+                TextButton(onClick = { guardPick = null }) { Text("Cancel") }
             },
-            onDismiss = { copying = null },
+            containerColor = colors.popover,
         )
     }
-}
-
-/** A copy waiting for its name, and the profile the chapter asked for first. */
-private data class CopyRequest(val thenSelect: String?)
-
-/**
- * Names a copy of the chapter's guidance. The field opens with the project's
- * name in it and `Create` instead of Rename, because it makes a new profile
- * rather than renaming one (1.242). [onSwitchWithoutCopy] is the guard's way
- * out: the chapter's own text goes, and the switch it asked for happens.
- */
-@Composable
-private fun CopyProfileDialog(
-    initial: String,
-    note: String?,
-    onSwitchWithoutCopy: (() -> Unit)?,
-    onCreate: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = LocalLemon.current
-    var name by remember(initial) { mutableStateOf(initial) }
-    // Focused on open, like the rename dialog: the project name is already in
-    // the field, so Create is one tap away.
-    val nameFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(150)
-        nameFocus.requestFocus()
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Copy profile", style = LemonType.heading) },
-        text = {
-            Column {
-                if (note != null) {
-                    Text(note, style = LemonType.small, color = colors.mutedForeground)
-                    Spacer(Modifier.height(10.dp))
-                }
-                LemonTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = "Profile name",
-                    modifier = Modifier.fillMaxWidth(),
-                    focusRequester = nameFocus,
-                )
-                if (onSwitchWithoutCopy != null) {
-                    Spacer(Modifier.height(6.dp))
-                    TextButton(onClick = onSwitchWithoutCopy) {
-                        Text("Switch without copying", color = colors.destructive)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = name.isNotBlank(),
-                onClick = { onCreate(name.trim()) },
-            ) { Text("Create", color = colors.primary) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-        containerColor = colors.popover,
-    )
 }
