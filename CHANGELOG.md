@@ -2,7 +2,7 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.318
+## Lemon MTL v1.319
 
 - **Double tap a word to select it**
   Tapping twice in a text field only moved the caret, so replacing one word meant holding, dragging and hoping. A double tap now selects the word under the finger — letters and digits, with an apostrophe kept inside "don't" — in the inline editor and in every other field, so cut, copy and replace act on it straight away. A double tap on a space or punctuation still just places the caret.
@@ -10,8 +10,8 @@ Newest first, one section per release.
 - **A blank row keeps its height**
   Pressing Enter twice between two paragraphs drew the text as if the newline was never there, so a gap between two beats could not be made. A blank row is now part of the layout: the canvas, an export and the crop all leave its height, and only a newline at the very end is ignored, because that is a stray keypress rather than spacing. A line break inside ordinary text never invents one, so a wrapped paragraph keeps its even spacing.
 
-- **A held box opens its menu more reliably**
-  The press that shows Select / Hide / Delete was cancelled by a thumb that moved a few pixels while it rested, and that same drift could nudge the box instead, so the menu sometimes never appeared. The hold now measures how far the finger has gone from where it landed rather than the whole wobbling path, and tolerates the same 10 dp a tap does; a real drag still cancels it. A drift that never becomes a drag no longer moves the box when the finger lifts. Moving on after the menu appears takes the gesture back instead: the menu goes, and the box stays where you leave it rather than moving under your finger and snapping home when you let go.
+- **A held box opens its menu at 300 ms, and moving keeps the move**
+  The hold that shows Select / Hide / Delete waited half a second; it now waits a third of one. Moving on after the menu appears takes the gesture back: the menu goes, and the box stays where you release it, instead of following your finger and snapping home.
 
 ## Lemon MTL v1.313
 

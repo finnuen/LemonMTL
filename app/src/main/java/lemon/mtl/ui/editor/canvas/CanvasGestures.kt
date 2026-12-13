@@ -99,7 +99,9 @@ private const val TEXT_HIT_SLOP_DP = 6f
 /** Two taps on the same box within this window open the inline editor. */
 private const val DOUBLE_TAP_MS = 320L
 /** How long a finger must rest on a box before its menu appears. */
-private const val LONG_PRESS_MS = 500L
+private const val LONG_PRESS_MS = 300L
+/** Any travel past this cancels the long press, so a drag never opens it. */
+private const val LONG_PRESS_SLOP_DP = 4f
 
 fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
     // The tool is read from the host when a touch begins, not a key: restarting
@@ -259,28 +261,24 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             // anything else is left to the normal gesture.
             val leavingEdit = editedId != null && !onEditedBox
 
-            // A press that rests on a box opens its menu. The job is a child of
-            // this pointer scope, so a pinch or the end of the gesture cancels
-            // it with the gesture. A real move cancels it first: what counts is
-            // how far the finger has gone **from where it landed**, not the path
-            // it wobbled along, so a thumb that shakes in place still holds
-            // (1.317). The budget is the same 10 dp a tap allows, which is why
-            // a press that would still be a tap can also be a hold.
+            // A press that rests on a box opens its menu, 300 ms after it lands.
+            // The job is a child of this pointer scope, so a pinch or the end of
+            // the gesture cancels it with the gesture; any real travel cancels it
+            // first, so a drag never opens the menu. The budget is the small
+            // wobble of a resting thumb, not the 10 dp a tap allows.
             var longPress: Job? = null
             var longPressed = false
-            val holdSlop = TAP_SLOP_DP.dp.toPx()
-            var holdTravel = 0f
             if (mode == Mode.DRAG && layerId != null) {
                 val id = layerId!!
                 longPress = launch {
                     delay(LONG_PRESS_MS)
-                    if (!transformed && holdTravel <= holdSlop) {
+                    if (!transformed && moved < LONG_PRESS_SLOP_DP.dp.toPx()) {
                         longPressed = true
                         // The hold selected the box, so a drag that follows can
                         // move it: the press itself may have landed before the
                         // selection existed (1.318).
                         hitWasSelected = true
-                        // The drift that was tolerated must not stay on screen
+                        // The wobble that was tolerated must not stay on screen
                         // as a half-started drag once the menu opens.
                         interaction.draggingId = null
                         interaction.dragDelta = Offset.Zero
@@ -311,8 +309,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     val delta = change.position - last
                     last = change.position
                     moved += delta.getDistance()
-                    holdTravel = (change.position - down.position).getDistance()
-                    if (holdTravel > holdSlop) longPress?.cancel()
+                    if (moved > LONG_PRESS_SLOP_DP.dp.toPx()) longPress?.cancel()
                     val total = change.position - down.position
                     // Moving after the menu opened takes the gesture back: the
                     // menu goes, and the release keeps the box where the finger
@@ -426,13 +423,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         val id = layerId
                         val dx = interaction.dragDelta.x / viewport.scale
                         val dy = interaction.dragDelta.y / viewport.scale
-                        // The drag has to have become real (the preview is what
-                        // makes it real at 3 px): a press that wobbled a pixel or
-                        // two while the user meant to tap or hold must not nudge
-                        // the box (1.317).
-                        if (id != null && hitWasSelected && interaction.draggingId == id &&
-                            (abs(dx) > 0.5f || abs(dy) > 0.5f)
-                        ) {
+                        if (id != null && hitWasSelected && (abs(dx) > 0.5f || abs(dy) > 0.5f)) {
                             host.onMove(id, dx, dy)
                         }
                     }
