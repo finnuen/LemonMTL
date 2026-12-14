@@ -27,11 +27,11 @@ import lemon.mtl.ui.theme.LocalLemon
 
 /**
  * The menu a long press on a textbox opens: Select (or Unselect when the box
- * was already selected), Hide, Delete.
+ * was already selected), Process, Hide, Delete.
  *
- * One row of three actions at the point that was held, clamped inside the
- * canvas so an edge press still shows the whole menu. A tap anywhere else
- * closes it; that scrim is drawn under the row, so the actions win the tap.
+ * One row of actions at the point that was held, clamped inside the canvas so
+ * an edge press still shows the whole menu. A tap anywhere else closes it; that
+ * scrim is drawn under the row, so the actions win the tap.
  */
 @Composable
 fun LayerMenuOverlay(
@@ -43,6 +43,8 @@ fun LayerMenuOverlay(
     onSelect: () -> Unit,
     onHide: () -> Unit,
     onDelete: () -> Unit,
+    /** Run stages 2-5 on the held box (1.354). */
+    onProcess: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -50,7 +52,7 @@ fun LayerMenuOverlay(
     // root handler and asked whether to close the whole project.
     BackHandler { onDismiss() }
     val density = LocalDensity.current
-    val width = with(density) { 244.dp.toPx() }
+    val width = with(density) { 260.dp.toPx() }
     val height = with(density) { 48.dp.toPx() }
     // Leave the held point just outside the row: the long press that opened the
     // menu is still under the finger, and its release must not land on the
@@ -79,6 +81,7 @@ fun LayerMenuOverlay(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         MenuItem(if (selected) "Unselect" else "Select", colors.foreground, onSelect)
+        MenuItem("Process", colors.foreground, onProcess)
         MenuItem("Hide", colors.foreground, onHide)
         MenuItem("Delete", colors.destructive, onDelete)
     }

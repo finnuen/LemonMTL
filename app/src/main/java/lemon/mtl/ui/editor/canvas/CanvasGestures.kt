@@ -233,6 +233,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                             mode = Mode.DRAFT
                             draftDragged = false
                             interaction.draft = defaultTextBox(startPage, host.page)
+                            interaction.draftAt = down.position
                         }
                     }
                 }
@@ -377,6 +378,9 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                             }
                         }
                         Mode.DRAFT -> {
+                            // The loupe follows the finger even before the
+                            // draft counts as a drag (1.354).
+                            interaction.draftAt = change.position
                             if (!draftDragged && total.getDistance() > TAP_SLOP_DP.dp.toPx()) {
                                 draftDragged = true
                             }

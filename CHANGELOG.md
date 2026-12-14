@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.354
+
+- **The Text tool shows a loupe while you draw a box**
+  The finger no longer hides the corner being placed: a magnified disc with a crosshair follows it while a new text box is drawn, the same loupe the eyedropper uses.
+
+- **Long-press a box to Process it**
+  The box menu gains *Process*, which runs masking, inpainting, OCR and translation on that box — stages 2-5, no detection — so a spot the detector missed can be re-read and re-translated in one tap. An open text editor is committed first.
+
 ## Lemon MTL v1.353
 
 - **The eye card shows the stored mask level on opening**

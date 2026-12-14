@@ -4296,6 +4296,27 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         runWith(setOf(stage))
     }
 
+    /**
+     * The layer menu's Process (1.354): the held box is selected, and stages
+     * 2-5 - masking, inpainting, OCR and translation - run on it. Detection is
+     * left out because the box is already placed.
+     */
+    fun processText(id: String) {
+        val project = _state.value.project ?: return
+        if (blockReadOnly(project.id)) return
+        val page = _state.value.page ?: return
+        if (page.text.none { it.id == id }) return
+        if (_state.value.running) {
+            _state.value = _state.value.copy(error = "Wait for the current work to finish.")
+            return
+        }
+        _state.value = _state.value.copy(
+            selectedTexts = setOf(id),
+            scope = Scope.SELECTED_TEXT,
+        )
+        runWith(setOf(Stage.MASKING, Stage.INPAINTING, Stage.OCR, Stage.TRANSLATION))
+    }
+
     private fun runWith(requested: Set<Stage>) {
         // The guidance the run sends is the profile files, not the preference:
         // let a draft still on its debounce land and pick up a file edited

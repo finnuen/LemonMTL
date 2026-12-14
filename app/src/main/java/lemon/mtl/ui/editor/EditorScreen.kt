@@ -595,6 +595,13 @@ fun EditorScreen(
                         onRestoreSelection = vm::restoreSelection,
                         onToggleLayer = { id -> vm.toggleVisibility(id) },
                         onDeleteLayer = { id -> vm.deleteLayers(setOf(id)) },
+                        onProcessText = { id ->
+                            // The menu's Process re-translates the box; commit
+                            // an open editor first so its draft cannot land
+                            // over the run's answer.
+                            if (editingId != null) finishEdit()
+                            vm.processText(id)
+                        },
                         onMoveLayer = { id, dx, dy -> vm.moveLayerBox(id, dx, dy) },
                         onResizeLayer = { id, box -> vm.resizeLayerBox(id, box) },
                         onRotateLayer = { id, angle -> vm.rotateLayer(id, angle) },

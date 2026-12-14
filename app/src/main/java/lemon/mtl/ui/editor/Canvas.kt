@@ -103,6 +103,8 @@ fun EditorCanvas(
     onRestoreSelection: (Set<String>) -> Unit,
     onToggleLayer: (String) -> Unit,
     onDeleteLayer: (String) -> Unit,
+    /** The layer menu's Process: stages 2-5 on the held box (1.354). */
+    onProcessText: (String) -> Unit,
     onMoveLayer: (String, Float, Float) -> Unit,
     onResizeLayer: (String, Box) -> Unit,
     onRotateLayer: (String, Float) -> Unit,
@@ -568,6 +570,21 @@ fun EditorCanvas(
                     colors = colors,
                 )
             }
+
+            // The Text tool's drafting loupe: a new box's corner sits under the
+            // finger, so a magnified disc above it with a crosshair shows the
+            // exact pixel being placed (1.354).
+            val draftAt = interaction.draftAt
+            if (state.tool == Tool.TEXT && draftAt != null) {
+                drawLoupe(
+                    image = composite.image,
+                    pickAt = draftAt,
+                    pagePoint = viewport.toPage(draftAt),
+                    pageScale = viewport.scale,
+                    sample = null,
+                    colors = colors,
+                )
+            }
         }
 
         // The long-press menu lives inside the canvas so its point is in the
@@ -597,6 +614,10 @@ fun EditorCanvas(
                 },
                 onHide = {
                     onToggleLayer(open.id)
+                    menu = null
+                },
+                onProcess = {
+                    onProcessText(open.id)
                     menu = null
                 },
                 onDelete = {

@@ -29,6 +29,8 @@ class CanvasInteraction {
     var rotateAngle by mutableStateOf<Float?>(null)
 
     var draft by mutableStateOf<Rect?>(null)
+    /** Screen point under the Text tool's drafting finger; the loupe follows it (1.354). */
+    var draftAt by mutableStateOf<Offset?>(null)
     var strokeBoxes by mutableStateOf<List<Pair<Box, Float>>>(emptyList())
     var brushAt by mutableStateOf<Offset?>(null)
     /** Screen point under the eyedropper; the loupe follows it while held. */
@@ -48,6 +50,7 @@ class CanvasInteraction {
         rotatingId = null
         rotateAngle = null
         draft = null
+        draftAt = null
         strokeBoxes = emptyList()
         brushAt = null
         pickAt = null
