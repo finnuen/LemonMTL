@@ -1,6 +1,5 @@
 package lemon.mtl.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -18,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,7 +34,8 @@ import kotlin.math.roundToInt
  * 2 dp of travel is one percent, so a full 0-100 % sweep is 200 dp - long
  * enough to land on a value, short enough to cross in one swipe. The value is
  * written as the finger moves, so the layer follows it; the number is rounded
- * for display only.
+ * for display only. The background fills to the value, so the level reads at a
+ * glance as well as from the number (1.348).
  */
 @Composable
 fun DragPercent(
@@ -55,7 +57,15 @@ fun DragPercent(
         modifier
             .height(28.dp)
             .clip(RoundedCornerShape(7.dp))
-            .background(colors.well)
+            // The fill is the value: the well shows through the part not taken
+            // yet, so the level reads at a glance as well as from the number.
+            .drawBehind {
+                drawRect(colors.well)
+                drawRect(
+                    color = colors.primary.copy(alpha = 0.20f),
+                    size = Size(size.width * draft, size.height),
+                )
+            }
             .border(1.dp, colors.foreground.copy(alpha = 0.12f), RoundedCornerShape(7.dp))
             .pointerInput(perPercent) {
                 detectDragGestures { change, drag ->

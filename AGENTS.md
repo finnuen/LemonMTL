@@ -1978,9 +1978,10 @@ on the release page and are not part of the changelog section.
   layer does not swap the silhouette. The content
   description names the tap (*Hide all layers* / *Show all layers*). It edits
   **its own value** (`cleanupOpacityView`), not the filling tools' level, in the
-  same slider style (primary thumb and track, muted remainder, 28 dp), and while
-  it is open the canvas draws the cleanup at that alpha for *every* tool - a
-  number that changes nothing on screen is a slider that looks broken.
+  same sliding `DragPercent` box as the strip (1.348), full width in the card
+  and filled to the value; while it is open the canvas draws the cleanup at
+  that alpha for *every* tool - a number that changes nothing on screen is a
+  slider that looks broken.
   **It is hidden while the eraser or the inpaint brush is in hand** (1.173):
   those two carry the same controls beside the brush size, and two sliders for
   one overlay is one too many. `EditorScreen` decides with `fillingTool` -
@@ -2012,7 +2013,8 @@ on the release page and are not part of the changelog section.
   **Opacity** and two compact value boxes, **Cleanup** and **Mask** (1.347);
   each is a `DragPercent`, which slides under a horizontal drag (2 dp per
   percent, like finnCrop's volume box) instead of a track, so both fit beside
-  the size controls. The cleanup box writes `cleanupOpacityEraser`/
+  the size controls; its background fills to the level, so the value reads
+  without the number (1.348). The cleanup box writes `cleanupOpacityEraser`/
   `cleanupOpacityRemove`; the mask box writes `maskOpacityEraser`/
   `maskOpacityRemove` and also turns the mask eye on, so a drag is never a
   no-op (1.239). Both are 0-1; the mask levels are seeded from the single
@@ -2927,7 +2929,8 @@ on the release page and are not part of the changelog section.
   black.
 - **Brush strip and eyedropper.** `BrushBar` is one row: size for Brush, Eraser
   and Remove; the eraser and remove also carry *Opacity* with two sliding value
-  boxes, *Cleanup* and *Mask*, one level each per tool (1.347); the compact
+  boxes, *Cleanup* and *Mask*, one level each per tool (1.347), each filled to
+  its percentage (1.348); the compact
   `ColorRow` for Brush and the Picker — Eraser and
   Remove do not read `brushColor`, so they get no swatches. **Each of the three
   keeps its own size** (1.343): `brush_size`, `eraser_size` and `remove_size`,

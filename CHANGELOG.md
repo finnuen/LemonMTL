@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.348
+
+- **The eye uses the same sliding cleanup box**
+  The page bar's cleanup card now shows *Cleanup: 80%* as the same drag box as the eraser strip, not a slider; drag it sideways to change the page's cleanup level.
+
+- **The opacity boxes fill to their level**
+  Each *Cleanup* and *Mask* box fills from the left to its percentage, so the level reads at a glance as well as from the number.
+
 ## Lemon MTL v1.347
 
 - **Cleanup and mask opacity are separate sliding boxes**
