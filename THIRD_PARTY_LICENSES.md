@@ -41,8 +41,9 @@ or other third-party weights. They are downloaded on request and never bundled.
 ## Fonts
 
 No font file ships in the APK. *Settings → Fonts* lists the faces of the
-`mayocream/fonts` collection that the koharu desktop downloads from, and fetches
-a face the first time it is picked; the previews come from the same dataset.
+`mayocream/fonts` collection that the koharu desktop downloads from (mirrored
+at `finnuen/lemon-mtl-fonts`), and fetches a face the first time it is picked;
+the previews come from the same dataset.
 Those faces are commercial or proprietary, each with its own terms, and this
 project grants no right to redistribute them:
 

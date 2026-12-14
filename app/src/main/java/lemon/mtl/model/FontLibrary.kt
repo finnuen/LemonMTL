@@ -15,8 +15,8 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The font library: the faces koharu desktop itself downloads, from
- * `huggingface.co/datasets/mayocream/fonts`.
+ * The font library: the faces koharu desktop itself downloads, mirrored from
+ * `mayocream/fonts` to `huggingface.co/datasets/finnuen/lemon-mtl-fonts`.
  *
  * Nothing is bundled but the index (`assets/font_catalog.json`, names and sizes
  * only — 1,019 faces, 100 KB). A face is fetched the first time it is used and
@@ -35,7 +35,7 @@ object FontLibrary {
     const val PREFIX = "hf:"
 
     private const val INDEX = "font_catalog.json"
-    private const val BASE = "https://huggingface.co/datasets/mayocream/fonts/resolve/main/"
+    private const val BASE = "https://huggingface.co/datasets/finnuen/lemon-mtl-fonts/resolve/main/"
 
     /** One face: the file in the dataset, its name, and what it covers. */
     data class Entry(

@@ -30,7 +30,8 @@ object KoharuFonts {
     /**
      * The dataset face nearest a family/weight/italic, as an app font id.
      *
-     * The koharu font catalog is the same `mayocream/fonts` set the app's
+     * The koharu font catalog is the same `mayocream/fonts` set (mirrored as
+     * `finnuen/lemon-mtl-fonts`) the app's
      * library indexes, so a family that came from it resolves to the exact
      * face - the old bundled ids for the eighteen, `hf:<file>` for the rest -
      * instead of falling back to CC Wild Words. Null when the catalog has no

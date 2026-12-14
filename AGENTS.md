@@ -2400,8 +2400,11 @@ on the release page and are not part of the changelog section.
   (`max(3px, 1.5 % of the short side)`) to survive the thumbnail scale; the
   primary is in the `produceState` keys so a theme change redraws it.
 - **No font is bundled; the picker searches koharu's library.** The faces come
-  from `huggingface.co/datasets/mayocream/fonts` — 1,019 faces, 2.8 GB, the same
-  set koharu desktop downloads. The font dropdown (`FontPicker`) lists the whole
+  from `huggingface.co/datasets/finnuen/lemon-mtl-fonts` — 1,019 faces, 2.8 GB,
+  a mirror of `mayocream/fonts`, the same set koharu desktop downloads. Every
+  downloadable asset comes from finnuen's own accounts: fonts from this dataset,
+  models from `finnuen/lemon-mtl-models`, APK updates from `finnuen/LemonMTL`
+  on GitHub (1.375). The font dropdown (`FontPicker`) lists the whole
   library plus the imported faces, with a star and search; **Settings → Fonts**
   keeps only the imported `.ttf`/`.otf` files, at the bottom of the tab, where
   they can be added, starred, sorted and removed. **The custom-font list has a

@@ -139,8 +139,9 @@ sheet. The two bubble models are for text-only
 detectors such as AnimeText; the layout model already supplies its own balloons.
 
 Fonts are not bundled either: the 1,019 faces come from koharu's
-`mayocream/fonts` dataset and download on first use, with CC Wild Words and CC
-Wild Words Lower fetched at first launch. The model index is
+`mayocream/fonts` collection, mirrored at `finnuen/lemon-mtl-fonts`, and
+download on first use, with CC Wild Words and CC Wild Words Lower fetched at
+first launch. The model index is
 `assets/models_remote.json`; the weights are mirrored in
 `finnuen/lemon-mtl-models` on Hugging Face.
 

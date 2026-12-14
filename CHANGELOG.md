@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.375
+
+- **Fonts download from the app's own Hugging Face mirror**
+  The font library and its previews now come from `finnuen/lemon-mtl-fonts` on Hugging Face, an exact mirror of `mayocream/fonts`, instead of the upstream collection. Font ids, files and checksums are unchanged, so already-downloaded faces keep working.
+
 ## Lemon MTL v1.374
 
 - **The type block stays in place with nothing selected**

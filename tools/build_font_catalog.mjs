@@ -1,5 +1,6 @@
-// Builds app/src/main/assets/font_catalog.json from mayocream/fonts' index.json.
-// Run with: node tools/build_font_catalog.mjs
+// Builds app/src/main/assets/font_catalog.json from finnuen/lemon-mtl-fonts'
+// index.json (the mirror of mayocream/fonts). Run with:
+// node tools/build_font_catalog.mjs
 //
 // The dataset is what koharu desktop downloads its faces from: 640 families,
 // 1,019 faces. The app bundles only this index — names, sizes and the SHA-256
@@ -12,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const INDEX_URL = "https://huggingface.co/datasets/mayocream/fonts/resolve/main/index.json";
+const INDEX_URL = "https://huggingface.co/datasets/finnuen/lemon-mtl-fonts/resolve/main/index.json";
 const OUT = join(HERE, "..", "app", "src", "main", "assets", "font_catalog.json");
 
 const CJK_SCRIPTS = new Set(["jpan", "hans", "hant", "kore", "hang", "kana", "hani"]);
@@ -42,7 +43,7 @@ fonts.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" })
 
 const catalog = {
   version: 1,
-  source: "https://huggingface.co/datasets/mayocream/fonts",
+  source: "https://huggingface.co/datasets/finnuen/lemon-mtl-fonts",
   generated: new Date().toISOString().slice(0, 10),
   fonts,
 };
