@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.366
+
+- **The text layer list gets the Select… dialog**
+  Properties now opens the same Select… window as the page and project lists instead of a Select all / Deselect all link. Its left button selects every layer, or clears them when all are ticked; the new *Invert selection* button on the right flips the ticks; a typed range still adds to them.
+
+- **The page and project Select… dialogs have Invert selection**
+  Their separate Select all and Deselect all buttons are now one left button — select all, or clear when every row is ticked — and *Invert selection* on the right flips the ticks.
+
 ## Lemon MTL v1.365
 
 - **Keep undo history warns about file explorer clutter**

@@ -176,8 +176,9 @@ fun PageRailContent(
                         .clickable(enabled = sortable) { sorting = true }
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                 )
-                // One entry point for ticking a lot: all, none, or a range, and
-                // a range adds to what is ticked rather than replacing it.
+                // One entry point for ticking a lot: select all / deselect all,
+                // the inverse, or a range, and a range adds to what is ticked
+                // rather than replacing it.
                 Text(
                     "Select…",
                     style = LemonType.tiny,
@@ -275,9 +276,14 @@ fun PageRailContent(
             title = "Select pages",
             unit = "page",
             total = project.pages.size,
-            selectedCount = state.selectedPages.size,
+            selectedCount = project.pages.count { it.id in state.selectedPages },
             onAll = { vm.selectPages(project.pages.map { it.id }.toSet()) },
             onNone = { vm.clearPageSelection() },
+            onInvert = {
+                vm.setPageSelection(
+                    project.pages.map { it.id }.toSet() - state.selectedPages,
+                )
+            },
             onRange = { positions ->
                 vm.selectPages(
                     project.pages

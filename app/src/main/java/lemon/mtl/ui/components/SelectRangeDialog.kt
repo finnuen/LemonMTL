@@ -26,23 +26,27 @@ import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
- * How to tick more than one row at a time: all of them, none of them, or a
- * range of positions.
+ * How to tick more than one row at a time: all of them (or none, when they are
+ * all ticked already), the inverse of what is ticked, or a range of positions.
  *
- * It only ever **adds** to the ticks already there — a user who ticked pages
- * 1, 2 and 3 by hand and then asks for 10-20 ends up with all six. Unticking is
- * what "Deselect all" is for, and it is the only thing in here that removes
- * one, so a range can never quietly undo a hand-made selection.
+ * The left button toggles the lot the way the text layer's old Select all /
+ * Deselect all link did: everything not ticked -> tick all, all ticked -> clear
+ * them. The right button inverts the ticks. A range only ever **adds** to the
+ * ticks already there — a user who ticked pages 1, 2 and 3 by hand and then asks
+ * for 10-20 ends up with all six — so a range can never quietly undo a
+ * hand-made selection (1.366).
  */
 @Composable
 fun SelectRangeDialog(
     title: String,
-    /** What a row is called: "page", "project". */
+    /** What a row is called: "page", "project", "text layer". */
     unit: String,
     total: Int,
     selectedCount: Int,
     onAll: () -> Unit,
     onNone: () -> Unit,
+    /** Flip every row: ticked become unticked and the rest ticked. */
+    onInvert: () -> Unit,
     onRange: (Set<Int>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -52,6 +56,9 @@ fun SelectRangeDialog(
     // The hint is the actual last position, so a caller with 42 pages does not
     // have to guess whether the list is 20, 38 or 42 long. A range starts at 1.
     val rangeHint = if (total > 0) "1-$total" else "No positions"
+    // The one button both selects everything and clears it, like the text
+    // layer's old link: all ticked -> the next press is Deselect all.
+    val allSelected = total > 0 && selectedCount >= total
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -70,20 +77,22 @@ fun SelectRangeDialog(
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlineButton(
-                        text = "Select all ($total)",
+                        text = if (allSelected) "Deselect all" else "Select all ($total)",
                         modifier = Modifier.weight(1f),
                         enabled = total > 0,
+                        compact = true,
                         onClick = {
-                            onAll()
+                            if (allSelected) onNone() else onAll()
                             onDismiss()
                         },
                     )
                     OutlineButton(
-                        text = "Deselect all",
+                        text = "Invert selection",
                         modifier = Modifier.weight(1f),
-                        enabled = selectedCount > 0,
+                        enabled = total > 0,
+                        compact = true,
                         onClick = {
-                            onNone()
+                            onInvert()
                             onDismiss()
                         },
                     )

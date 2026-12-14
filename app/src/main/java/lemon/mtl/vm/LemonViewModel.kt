@@ -3258,17 +3258,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         selectText(null)
     }
 
-    /** Ticks every textbox on the page; when all are ticked, clears them. */
-    fun toggleAllTextSelection() {
-        val page = _state.value.page ?: return
-        if (page.text.isEmpty()) return
-        val before = _state.value.selectedTexts
-        val all = page.text.mapTo(HashSet()) { it.id }
-        val next = if (before.containsAll(all)) emptySet<String>() else all
-        if (next == before) return
-        changeSelection(next, before)
-    }
-
     /**
      * Moves the selection, cutting each box that leaves it down to its text.
      *

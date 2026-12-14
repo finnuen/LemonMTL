@@ -435,8 +435,9 @@ fun StartScreen(
                         Spacer(Modifier.width(8.dp))
                     }
                     if (projects.isNotEmpty()) {
-                        // The same entry point as the pages rail: all, none, or
-                        // a range, and a range adds instead of replacing.
+                        // The same entry point as the pages rail: select all /
+                        // deselect all, the inverse, or a range, and a range adds
+                        // instead of replacing.
                         Text(
                             "Select…",
                             style = LemonType.tiny,
@@ -703,9 +704,10 @@ fun StartScreen(
             title = "Select projects",
             unit = "project",
             total = projects.size,
-            selectedCount = selected.size,
+            selectedCount = projects.count { it.id in selected },
             onAll = { selectedProjects = selected + projects.map { it.id } },
             onNone = { selectedProjects = emptySet() },
+            onInvert = { selectedProjects = projects.map { it.id }.toSet() - selected },
             onRange = { positions ->
                 selectedProjects = selected + projects
                     .filterIndexed { index, _ -> index + 1 in positions }

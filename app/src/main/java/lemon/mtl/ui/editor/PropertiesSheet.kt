@@ -63,6 +63,7 @@ import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
@@ -138,6 +139,7 @@ fun PropertiesSheet(
     var textExpanded by remember { mutableStateOf(true) }
     /** Which layers the header's trash is about to delete, or null when idle. */
     var deletingLayers by remember { mutableStateOf<Set<String>?>(null) }
+    var selectingLayers by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -255,15 +257,16 @@ fun PropertiesSheet(
                     Text("Layers", style = LemonType.label, color = colors.foreground)
                     Spacer(Modifier.weight(1f))
                     if (layers.isNotEmpty()) {
-                        // One tick for the lot; the same control clears them again.
-                        val allTicked = state.selectedTexts.containsAll(layers.map { it.id })
+                        // The same entry point as the pages rail and the project
+                        // list: select all / deselect all, the inverse, or a
+                        // range (1.366).
                         Text(
-                            if (allTicked) "Deselect all" else "Select all",
+                            "Select…",
                             style = LemonType.tiny,
                             color = colors.primary,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .clickable { vm.toggleAllTextSelection() }
+                                .clickable { selectingLayers = true }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                         Spacer(Modifier.width(6.dp))
@@ -413,6 +416,28 @@ fun PropertiesSheet(
                 vm.deleteLayers(ids)
             },
             onDismiss = { deletingLayers = null },
+        )
+    }
+
+    if (selectingLayers) {
+        val allIds = layers.mapTo(HashSet()) { it.id }
+        SelectRangeDialog(
+            title = "Select text layers",
+            unit = "text layer",
+            total = layers.size,
+            selectedCount = layers.count { it.id in state.selectedTexts },
+            onAll = { vm.selectTexts(allIds) },
+            onNone = { vm.selectTexts(emptySet()) },
+            onInvert = { vm.selectTexts(allIds - state.selectedTexts) },
+            onRange = { positions ->
+                vm.selectTexts(
+                    state.selectedTexts + layers
+                        .filterIndexed { index, _ -> index + 1 in positions }
+                        .map { it.id }
+                        .toSet(),
+                )
+            },
+            onDismiss = { selectingLayers = false },
         )
     }
 }

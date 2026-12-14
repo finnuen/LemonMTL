@@ -2045,10 +2045,10 @@ on the release page and are not part of the changelog section.
   export always draws the overlay at full strength, so the page a reader gets is
   the page that was cleaned.
 - **Multi-select in Properties.** A layer row selects that layer; the tick on
-  its left adds or removes it, exactly like a page tick. **Select all** and
-  **Deselect all** in the layer list mean "all not ticked -> tick everything,
-  all ticked -> clear", so a partial selection is completed rather than
-  cleared. Pages and projects moved to **Select...**, below.
+  its left adds or removes it, exactly like a page tick. **Select…** in the
+  layer list opens the shared select dialog (1.366): its left button means "all
+  not ticked -> tick everything, all ticked -> clear", so a partial selection is
+  completed rather than cleared, and *Invert selection* flips the ticks.
   The sheet is one scroll sized by its content:
   type controls above, layer list below, capped with the **same 72 % of the
   window** as the Processing sheet (`heightIn(max = 0.72 * container height)` in
@@ -2071,20 +2071,23 @@ on the release page and are not part of the changelog section.
   Do not put the type
   block in its own fixed-height scroll pane again - it reads as a window and was
   rejected.
-  **A list is ticked through one Select... dialog.** The pages rail and the
-  project list show *Select...* where *Select all* used to sit. It opens
-  `ui/components/SelectRangeDialog`: *Select all*, *Deselect all*, and a range
-  field parsed by `domain/parsePositions` - "10-20", "3", "1-3, 7"; a
-  backwards range is the same range, a number past the end is clamped, and a
-  junk token is skipped without losing the rest. **A range adds to the tick,
-  it never replaces it** (tick pages 1-3 by hand, ask for 10-20, all six are
-  ticked); only *Deselect all* clears anything. Positions are 1-based rows as
-  the list is shown: the pages drawer prints that number before each thumbnail
-  (`PageRow`'s `position`, from `itemsIndexed`) and the project list prints it
-  at the left of every row (`ProjectRow`'s `position`), so the range field
-  does not ask the user to count rows. `vm.selectPages` unions and
-  `vm.clearPageSelection` is the only clear - keep that asymmetry, because a
-  dialog that silently dropped a hand-made selection is what this replaced.
+  **A list is ticked through one Select… dialog.** The pages rail, the project
+  list and the text-layer list (1.366) show *Select…*. It opens
+  `ui/components/SelectRangeDialog`: a left button that selects everything, or
+  clears the ticks when every row is already ticked (the text layer's old
+  Select all / Deselect all link, now shared); *Invert selection* on the right,
+  which flips every row; and a range field parsed by `domain/parsePositions` -
+  "10-20", "3", "1-3, 7"; a backwards range is the same range, a number past
+  the end is clamped, and a junk token is skipped without losing the rest. **A
+  range adds to the tick, it never replaces it** (tick pages 1-3 by hand, ask
+  for 10-20, all six are ticked); the left button clears only when all are
+  ticked, and *Invert selection* flips the set (1.366). Positions are 1-based
+  rows as the list is shown: the pages drawer prints that number before each
+  thumbnail (`PageRow`'s `position`, from `itemsIndexed`) and the project list
+  prints it at the left of every row (`ProjectRow`'s `position`), so the range
+  field does not ask the user to count rows. The range path only unions
+  (`vm.selectPages`); `vm.clearPageSelection` clears and `vm.setPageSelection`
+  replaces, which is what *Invert selection* uses on the pages.
   The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
 - **A list selects by sliding.** `ui/components/DragSelect.kt` gives the project
