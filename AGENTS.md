@@ -2963,7 +2963,7 @@ on the release page and are not part of the changelog section.
   changing one does not move the others. `SettingsState.brushSizeFor(tool)` is
   what the bar, the cursor and the loupe read; the VM writes the field for the
   tool in hand. The Picker holds
-  the finger down and `CanvasInteraction.pickAt` drives `drawLoupe` (3x disc,
+  the finger down and `CanvasInteraction.pickAt` drives `drawLoupe` (5x disc,
   crosshair, colour swatch) over the canvas; the release samples
   `composite.sample(viewport.toPage(last))`, and `vm.setBrushColor` remembers
   the colour in the shared palette. **Brush, eraser and remove get the same
@@ -2975,12 +2975,12 @@ on the release page and are not part of the changelog section.
   (`BRUSH_LOUPE_RADIUS` 62 dp, capped at 45 % of a tiny view) and the brush is
   always a quarter of it (`BRUSH_LOUPE_INNER`): the magnification follows the
   brush, so a 16 px brush is enlarged and a 160 px one is shown below 100 %
-  instead of turning the disc into a huge one. The disc falls below the finger
-  when there is no room above it. **The sample window is never clamped.** The
-  disc shows the page pixels around the finger and leaves the canvas colour
-  where the page is not, so at a page edge the page simply stops inside the
-  glass and the background shows beyond it; the brush ring stays dead centre
-  under the finger instead of the artwork sliding out from beneath it. The
+  instead of turning the disc into a huge one. The disc clamps at the top edge
+  instead of falling below the finger (1.359/1.360). **The sample window is never
+  clamped.** The disc shows the page pixels around the finger and leaves the
+  canvas colour where the page is not, so at a page edge the page simply stops
+  inside the glass and the background shows beyond it; the brush ring stays dead
+  centre under the finger instead of the artwork sliding out from beneath it. The
   eyedropper's loupe (`drawLoupe`) follows the same rule through
   `drawWindow`, which is also what keeps its crosshair on the pixel the release
   reads; it magnifies 5x (1.356). Do not reintroduce a clamped source

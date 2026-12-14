@@ -76,7 +76,7 @@ fun DrawScope.drawBrushLoupe(
     brushRadius: Float,
     colors: LemonColors,
     live: LiveStroke? = null,
-    /** How far above the canvas the glass may reach; see [drawLoupe] (1.359). */
+    /** How far above the canvas the glass may reach; see [drawLoupe] (1.360). */
     topInset: Float = 0f,
 ) {
     if (pageScale <= 0f) return
@@ -86,7 +86,7 @@ fun DrawScope.drawBrushLoupe(
     val inner = outer * BRUSH_LOUPE_INNER
 
     // Above the finger, clamped at the top and the sides like the eyedropper's
-    // disc: it covers the run bar rather than flipping below the finger (1.359).
+    // disc: it covers the bars rather than flipping below the finger (1.360).
     val margin = outer + 8f
     val lift = brushRadius + outer + BRUSH_LOUPE_GAP
     val cx = at.x.coerceIn(margin, (size.width - margin).coerceAtLeast(margin))
@@ -257,7 +257,7 @@ fun DrawScope.drawLoupe(
     val bottom = (size.height - margin).coerceAtLeast(top)
     val cx = pickAt.x.coerceIn(margin, (size.width - margin).coerceAtLeast(margin))
     // The disc stays above the finger and clamps at the top, like it clamps at
-    // the sides; it does not flip below when it reaches the bar (1.359).
+    // the sides; it does not flip below when it reaches the bars (1.360).
     val cy = pickAt.y - lift
     val center = Offset(cx, cy.coerceIn(top, bottom))
     val circle = Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius)

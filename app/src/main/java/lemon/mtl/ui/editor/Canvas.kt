@@ -323,7 +323,7 @@ fun EditorCanvas(
             // The page drawing is clipped to the canvas, as clipToBounds used
             // to: a zoomed page must not paint over the bars. The loupes are
             // drawn after this clip is restored, so a disc near the top can
-            // cover the run bar instead of flipping under the finger (1.359).
+            // cover the top bars instead of flipping under the finger (1.360).
             val pageClip = drawContext.canvas.nativeCanvas.save()
             drawContext.canvas.nativeCanvas.clipRect(0f, 0f, size.width, size.height)
 
@@ -550,12 +550,12 @@ fun EditorCanvas(
                 )
             }
 
-            // The page is done; the glass may reach up over the run bar.
+            // The page is done; the glass may reach up over the top bars.
             drawContext.canvas.nativeCanvas.restoreToCount(pageClip)
 
             // A brush-side loupe: while the finger is down, one disc centred on
-            // it shows the artwork around the brush at 2.5x, with the loupe ring
-            // and the brush's true size drawn over it.
+            // it shows the artwork around the brush at the disc's magnification,
+            // with the loupe ring and the brush's true size drawn over it.
             val brushAt = interaction.brushAt
             if (brushAt != null &&
                 (state.tool == Tool.BRUSH || state.tool == Tool.ERASER || state.tool == Tool.REMOVE)
