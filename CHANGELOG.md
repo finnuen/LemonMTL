@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.346
+
+- **The eraser's opacity slider now fades the cleanup layer too**
+  The eraser and the remove brush draw the cleanup layer and the red mask at one level, set by the strip's *Opacity* slider (it was labelled *Mask*), so dragging it shows the artwork through both. Each tool keeps its own level, and the page bar's eye still has its separate cleanup opacity for inspecting the page.
+
 ## Lemon MTL v1.345
 
 - **Toggle descriptions keep clear of the switch**

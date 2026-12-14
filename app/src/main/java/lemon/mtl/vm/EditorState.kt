@@ -247,11 +247,12 @@ data class SettingsState(
      * next one. On by default; off makes the first failure stop the run.
      */
     val skipFailedPages: Boolean = true,
-    /** How strongly the cleanup overlay is drawn under a filling tool; 0.8 by default. */
-    val cleanupOpacity: Float = 0.8f,
     /** How strongly the eye's own slider draws the cleanup layer; 0.8 by default. */
     val cleanupOpacityView: Float = 0.8f,
-    /** How strongly the red mask layer is drawn under the eraser; half by default (1.324). */
+    /**
+     * The filling tool's overlay opacity: the cleanup layer and the red mask
+     * both draw at it (1.346). One value per tool.
+     */
     val maskOpacityEraser: Float = 0.5f,
     /** The same for the remove (inpaint) brush, a level of its own (1.324). */
     val maskOpacityRemove: Float = 0.5f,

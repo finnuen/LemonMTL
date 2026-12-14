@@ -601,17 +601,13 @@ class SettingsRepository(context: Context) {
         get() = prefs.getBoolean("remove_combined_boxes", true)
         set(value) = prefs.edit().putBoolean("remove_combined_boxes", value).apply()
 
-    /** Opacity of the cleanup overlay while a tool that edits it is in hand. */
-    var cleanupOpacity: Float
-        get() = prefs.getFloat("cleanup_opacity", 0.8f)
-        set(value) = prefs.edit().putFloat("cleanup_opacity", value).apply()
-
     /**
      * The page bar's eye: the same overlay as the rest of the page sees it.
      * A second value, because judging a fill and inspecting the page sit at
      * different strengths and neither should move the other (1.173). Until the
-     * view's own slider is touched it reads the tool's value, so an install
-     * that only ever had one number does not jump when the second one arrives.
+     * view's own slider is touched it reads the legacy `cleanup_opacity` an
+     * earlier build stored, so an install that only ever had one number does
+     * not jump when the second one arrives.
      */
     var cleanupOpacityView: Float
         get() = prefs.getFloat("cleanup_opacity_view", prefs.getFloat("cleanup_opacity", 0.8f))

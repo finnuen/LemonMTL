@@ -166,14 +166,14 @@ fun BrushBar(
     color: Long,
     onSize: (Float) -> Unit,
     onColor: (Long) -> Unit,
-    maskOpacity: Float = 0.5f,
-    onMaskOpacity: (Float) -> Unit = {},
+    overlayOpacity: Float = 0.5f,
+    onOverlayOpacity: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
     val showSize = tool != Tool.PICKER
     val showColor = tool == Tool.BRUSH || tool == Tool.PICKER
-    val showMask = tool == Tool.ERASER || tool == Tool.REMOVE
+    val showOpacity = tool == Tool.ERASER || tool == Tool.REMOVE
     val index = BRUSH_STEPS.indexOfFirst { it >= size }.let { if (it < 0) BRUSH_STEPS.lastIndex else it }
     Row(
         modifier
@@ -199,26 +199,26 @@ fun BrushBar(
         if (tool == Tool.PICKER) {
             Text("Hold to pick", style = LemonType.tiny, color = colors.mutedForeground)
         }
-        if (showMask) {
-            // Right of the size, behind a divider: how strongly the red mask
-            // layer sits over the cleanup and the artwork, so the hole can be
-            // read without losing the page under it. The slider takes the rest
-            // of the row (1.239).
+        if (showOpacity) {
+            // Right of the size, behind a divider: how strongly the filling
+            // tool's two overlays sit over the artwork - the cleanup layer and
+            // the red mask, at one level (1.346). The slider takes the rest of
+            // the row (1.239).
             Box(
                 Modifier
                     .width(1.dp)
                     .height(16.dp)
                     .background(colors.foreground.copy(alpha = 0.15f)),
             )
-            Text("Mask", style = LemonType.tiny, color = colors.mutedForeground)
-            var draft by remember(maskOpacity) { mutableFloatStateOf(maskOpacity) }
+            Text("Opacity", style = LemonType.tiny, color = colors.mutedForeground)
+            var draft by remember(overlayOpacity) { mutableFloatStateOf(overlayOpacity) }
             Slider(
                 value = draft,
                 // Live, like the eye's slider: the overlay follows the thumb
                 // rather than a frame after it lifts (1.171).
                 onValueChange = {
                     draft = it
-                    onMaskOpacity(it)
+                    onOverlayOpacity(it)
                 },
                 valueRange = 0f..1f,
                 modifier = Modifier
