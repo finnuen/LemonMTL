@@ -180,6 +180,7 @@ fun CommitTextField(
     singleLine: Boolean = false,
     placeholder: String = "",
     minHeight: Int = 52,
+    enabled: Boolean = true,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     var local by remember { mutableStateOf(value) }
@@ -208,6 +209,7 @@ fun CommitTextField(
         placeholder = placeholder,
         singleLine = singleLine,
         minHeight = minHeight,
+        enabled = enabled,
         trailing = trailing,
         onFocusChanged = { isFocused ->
             if (isFocused) {

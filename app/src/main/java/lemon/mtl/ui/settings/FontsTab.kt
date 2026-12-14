@@ -151,39 +151,38 @@ fun FontsTab(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OutlineButton(text = "Add local font", icon = Icons.Filled.Add, onClick = onAddLocal)
-            Spacer(Modifier.weight(1f))
-            if (custom.isNotEmpty()) {
-                Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
-                Spacer(Modifier.width(6.dp))
-                SortMenu(
-                    currentLabel = settings.fontSort.label,
-                    choices = FontSort.entries.map { it.label },
-                    onSelect = { index -> onSort(FontSort.entries[index]) },
-                )
-            }
         }
-        if (custom.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (ticked.isNotEmpty()) {
-                    Text(
-                        "${ticked.size} selected",
-                        style = LemonType.tiny,
-                        color = colors.mutedForeground,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                }
-                Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(4.dp))
+        // Sort and Select share one row (1.374), like the other lists; both
+        // stay in place, dimmed while the list is empty.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val hasFonts = custom.isNotEmpty()
+            Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
+            Spacer(Modifier.width(6.dp))
+            SortMenu(
+                currentLabel = settings.fontSort.label,
+                choices = FontSort.entries.map { it.label },
+                enabled = hasFonts,
+                onSelect = { index -> onSort(FontSort.entries[index]) },
+            )
+            Spacer(Modifier.weight(1f))
+            if (ticked.isNotEmpty()) {
                 Text(
-                    "Select…",
+                    "${ticked.size} selected",
                     style = LemonType.tiny,
-                    color = colors.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { selecting = true }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    color = colors.mutedForeground,
                 )
+                Spacer(Modifier.width(6.dp))
             }
+            Text(
+                "Select…",
+                style = LemonType.tiny,
+                color = if (hasFonts) colors.primary else colors.mutedForeground.copy(alpha = 0.45f),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = hasFonts) { selecting = true }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+            )
         }
         Spacer(Modifier.height(10.dp))
 

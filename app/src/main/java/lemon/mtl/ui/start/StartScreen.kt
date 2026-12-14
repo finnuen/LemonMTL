@@ -421,37 +421,37 @@ fun StartScreen(
                         .padding(horizontal = 18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (projects.isNotEmpty()) {
-                        Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
-                        Spacer(Modifier.width(6.dp))
-                        SortMenu(
-                            currentLabel = settings.projectSort.label,
-                            choices = ProjectSort.entries.map { it.label },
-                            onSelect = { index ->
-                                vm.updateSettings { it.copy(projectSort = ProjectSort.entries[index]) }
-                            },
-                        )
-                    }
+                    // Sort and Select stay in place, dimmed when there are no
+                    // projects, so the header never shifts (1.374).
+                    val hasProjects = projects.isNotEmpty()
+                    Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
+                    Spacer(Modifier.width(6.dp))
+                    SortMenu(
+                        currentLabel = settings.projectSort.label,
+                        choices = ProjectSort.entries.map { it.label },
+                        enabled = hasProjects,
+                        onSelect = { index ->
+                            vm.updateSettings { it.copy(projectSort = ProjectSort.entries[index]) }
+                        },
+                    )
                     Spacer(Modifier.weight(1f))
                     if (selected.isNotEmpty()) {
                         Text("${selected.size} selected", style = LemonType.tiny, color = colors.mutedForeground)
                         Spacer(Modifier.width(8.dp))
                     }
-                    if (projects.isNotEmpty()) {
-                        // The same entry point as the pages rail: select all /
-                        // deselect all, the inverse, or a range, and a range adds
-                        // instead of replacing.
-                        Text(
-                            "Select…",
-                            style = LemonType.tiny,
-                            color = colors.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { selectingProjects = true }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
+                    // The same entry point as the pages rail: select all /
+                    // deselect all, the inverse, or a range, and a range adds
+                    // instead of replacing.
+                    Text(
+                        "Select…",
+                        style = LemonType.tiny,
+                        color = if (hasProjects) colors.primary else colors.mutedForeground.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = hasProjects) { selectingProjects = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
                     // Shown even when empty, dimmed: a hidden button made the
                     // recycle bin undiscoverable until something had already
                     // been deleted.

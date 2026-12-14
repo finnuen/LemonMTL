@@ -2072,10 +2072,21 @@ on the release page and are not part of the changelog section.
   count; a 3-digit number overflows visibly into the clear space instead of
   wrapping. **Every checkbox is that same `RowTick`** (1.373): the project and
   page rows no longer use a wider 30–32 dp ghost button, so every list matches
-  the 24 dp box and 20 dp glyph. **Every ticked list prints its count**:
+  the 24 dp box and 20 dp glyph. **The type block is always shown** (1.374):
+  with no layer selected it stays in place — dimmed to 40 % and blank (empty
+  font, colour, size, direction, rotation, border, preview, source and
+  translation) — instead of being replaced by a hint line, so selecting a box
+  changes contents without moving the layer list. Its controls take `enabled`
+  (`FontPicker`, `ColorRow`, `StepButton`, `PropertyChip`, `NumberField`,
+  `HexColorField`, `CommitTextField`, `DropdownField`); `TextboxPreview` takes
+  a nullable layer and draws an empty box for none. **Every ticked list prints its count**:
   projects, pages, layers, Archived, profiles and fonts all show
   `N selected` in the header beside *Select…* (layers and fonts gained it in
-  1.373). **Text layers have no reorder arrows** (1.373): stacking order changes
+  1.373). **Sort and Select… are dimmed, not hidden, when a list is empty**
+  (1.374): the project, page, layer, Archived, profile and custom-font headers
+  all keep the two controls in place — `SortMenu` takes `enabled`, the link is
+  `clickable(enabled = false)` in the muted 45 % colour — so nothing shifts
+  when the first entry arrives. **Text layers have no reorder arrows** (1.373): stacking order changes
   nothing the user sees (the boxes are placed, not flowed), so the layer row
   ends at the eye and the trash; the old Move up/Move down buttons,
   `vm.reorderLayer` and `LayerEdits.reorder` are gone. **Select…** in the layer list opens the shared
@@ -2396,7 +2407,9 @@ on the release page and are not part of the changelog section.
   they can be added, starred, sorted and removed. **The custom-font list has a
   Sort menu** (`model/FontSort.kt`, persisted in `font_sort`, 1.373):
   *Favourites first* (the old order, still the default), *A → Z* and *Z → A*;
-  the star and the number order follow the list as shown. `FontCatalog.ids()` is the picker list,
+  the star and the number order follow the list as shown. Sort and Select…
+  share one row under the Add button (1.374), dimmed while the list is empty.
+  `FontCatalog.ids()` is the picker list,
   `FontCatalog.local()`/`settings.localFonts` the custom section. The APK holds
   only `assets/font_catalog.json` (names, files, sizes, 100 KB, built by
   `tools/build_font_catalog.mjs`). `FontLibrary` resolves an id and downloads the

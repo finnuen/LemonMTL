@@ -41,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -192,18 +193,18 @@ fun PropertiesSheet(
                 }
                 Spacer(Modifier.height(6.dp))
 
-                if (primary == null) {
-                    Text(
-                        "Tick a layer below to edit its text and type.",
-                        style = LemonType.small,
-                        color = colors.mutedForeground,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                } else {
+                // The type block is always present, dimmed and blank with no
+                // layer selected, so selecting a box changes its contents
+                // without moving the layer list (1.374).
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .alpha(if (primary != null) 1f else 0.4f),
+                ) {
                     TextProperties(
                         vm = vm,
                         primary = primary,
-                        effectiveSize = effectiveFontSize,
+                        effectiveSize = if (primary != null) effectiveFontSize else 0f,
                         favorites = favorites,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -217,36 +218,46 @@ fun PropertiesSheet(
                     FieldLabel("Source text")
                     Spacer(Modifier.height(3.dp))
                     CommitTextField(
-                        value = primary.source,
-                        onCommit = { text -> vm.setSourceText(primary.id, text) },
+                        value = primary?.source.orEmpty(),
+                        onCommit = { text -> primary?.let { vm.setSourceText(it.id, text) } },
                         modifier = Modifier.fillMaxWidth(),
                         minHeight = 40,
-                        trailing = {
-                            ClipboardActions(
-                                value = primary.source,
-                                clipLabel = "Source text",
-                                pasteLabel = "Paste source text",
-                                copyLabel = "Copy source text",
-                                onPaste = { text -> vm.setSourceText(primary.id, text) },
-                            )
+                        enabled = primary != null,
+                        trailing = if (primary != null) {
+                            {
+                                ClipboardActions(
+                                    value = primary.source,
+                                    clipLabel = "Source text",
+                                    pasteLabel = "Paste source text",
+                                    copyLabel = "Copy source text",
+                                    onPaste = { text -> vm.setSourceText(primary.id, text) },
+                                )
+                            }
+                        } else {
+                            null
                         },
                     )
                     Spacer(Modifier.height(8.dp))
                     FieldLabel("Translation")
                     Spacer(Modifier.height(3.dp))
                     CommitTextField(
-                        value = primary.translation,
-                        onCommit = { text -> vm.setTranslation(primary.id, text) },
+                        value = primary?.translation.orEmpty(),
+                        onCommit = { text -> primary?.let { vm.setTranslation(it.id, text) } },
                         modifier = Modifier.fillMaxWidth(),
                         minHeight = 44,
-                        trailing = {
-                            ClipboardActions(
-                                value = primary.translation,
-                                clipLabel = "Translation",
-                                pasteLabel = "Paste translation",
-                                copyLabel = "Copy translation",
-                                onPaste = { text -> vm.setTranslation(primary.id, text) },
-                            )
+                        enabled = primary != null,
+                        trailing = if (primary != null) {
+                            {
+                                ClipboardActions(
+                                    value = primary.translation,
+                                    clipLabel = "Translation",
+                                    pasteLabel = "Paste translation",
+                                    copyLabel = "Copy translation",
+                                    onPaste = { text -> vm.setTranslation(primary.id, text) },
+                                )
+                            }
+                        } else {
+                            null
                         },
                     )
                     Spacer(Modifier.height(10.dp))
@@ -266,21 +277,20 @@ fun PropertiesSheet(
                         )
                         Spacer(Modifier.width(6.dp))
                     }
-                    if (layers.isNotEmpty()) {
-                        // The same entry point as the pages rail and the project
-                        // list: select all / deselect all, the inverse, or a
-                        // range (1.366).
-                        Text(
-                            "Select…",
-                            style = LemonType.tiny,
-                            color = colors.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { selectingLayers = true }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                    }
+                    // The same entry point as the pages rail and the project
+                    // list: select all / deselect all, the inverse, or a range
+                    // (1.366). Dimmed, not gone, when there are no layers (1.374).
+                    val layersSelectable = layers.isNotEmpty()
+                    Text(
+                        "Select…",
+                        style = LemonType.tiny,
+                        color = if (layersSelectable) colors.primary else colors.mutedForeground.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = layersSelectable) { selectingLayers = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(
                         "${layers.size} text",
                         style = LemonType.tiny,

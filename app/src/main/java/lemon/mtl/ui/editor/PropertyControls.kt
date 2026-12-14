@@ -22,6 +22,7 @@ fun PropertyChip(
     selected: Boolean,
     modifier: Modifier = Modifier,
     dense: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -30,7 +31,7 @@ fun PropertyChip(
             .height(if (dense) 30.dp else 32.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(if (selected) colors.primary else colors.muted)
-            .clickable { onClick() }
+            .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = if (dense) 8.dp else 12.dp),
         contentAlignment = Alignment.Center,
     ) {

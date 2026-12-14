@@ -45,6 +45,7 @@ private const val STEP_REPEAT_MS = 100L
 fun StepButton(
     label: String,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onRepeat: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -54,7 +55,9 @@ fun StepButton(
     // restarting under the finger.
     val newestClick by rememberUpdatedState(onClick)
     val newestRepeat by rememberUpdatedState(onRepeat)
-    val gesture = if (onRepeat == null) {
+    val gesture = if (!enabled) {
+        Modifier
+    } else if (onRepeat == null) {
         Modifier.clickable { newestClick() }
     } else {
         Modifier

@@ -33,6 +33,7 @@ import lemon.mtl.ui.theme.LocalLemon
 fun SortMenu(
     currentLabel: String,
     choices: List<String>,
+    enabled: Boolean = true,
     onSelect: (Int) -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -41,14 +42,14 @@ fun SortMenu(
         Text(
             "$currentLabel \u25BE",
             style = LemonType.tiny,
-            color = colors.primary,
+            color = if (enabled) colors.primary else colors.mutedForeground.copy(alpha = 0.45f),
             modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
-                .clickable { open = true }
+                .clickable(enabled = enabled) { open = true }
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         )
         DropdownMenu(
-            expanded = open,
+            expanded = open && enabled,
             onDismissRequest = { open = false },
             modifier = Modifier
                 .background(colors.popover)

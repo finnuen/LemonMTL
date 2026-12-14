@@ -55,6 +55,8 @@ fun NumberField(
     onEditingChanged: ((Boolean) -> Unit)? = null,
     /** A unit drawn inside the field's right edge, such as `%`. */
     suffix: String = "",
+    /** False draws the field dimmed, blank and unfocusable (1.374). */
+    enabled: Boolean = true,
 ) {
     var text by remember { mutableStateOf(formatNumber(displayValue, decimals)) }
     var focused by remember { mutableStateOf(false) }
@@ -66,8 +68,12 @@ fun NumberField(
     var dirty by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
-    LaunchedEffect(value, displayValue, focused) {
-        if (!focused) {
+    LaunchedEffect(value, displayValue, focused, enabled) {
+        if (!enabled) {
+            text = ""
+            lastSent = value
+            dirty = false
+        } else if (!focused) {
             text = formatNumber(displayValue, decimals)
             lastSent = value
             dirty = false
@@ -128,6 +134,7 @@ fun NumberField(
         },
         modifier = modifier,
         placeholder = placeholder,
+        enabled = enabled,
         keyboardOptions = KeyboardOptions(
             keyboardType = if (decimals == 0) KeyboardType.Number else KeyboardType.Decimal,
             imeAction = ImeAction.Done,
@@ -170,7 +177,9 @@ fun NumberField(
     )
 }
 
-/** `#RRGGBB` field with the same keep-what-you-typed behaviour as [NumberField]. */
+/**
+ * `#RRGGBB` field with the same keep-what-you-typed behaviour as [NumberField].
+ */
 @Composable
 fun HexColorField(
     value: Long,
@@ -178,6 +187,8 @@ fun HexColorField(
     modifier: Modifier = Modifier,
     /** Fires when editing ends (Done or focus loss), not on every keystroke. */
     onCommitFinished: ((Long) -> Unit)? = null,
+    /** False draws the field dimmed, blank and unfocusable (1.374). */
+    enabled: Boolean = true,
 ) {
     var text by remember { mutableStateOf(formatHex(value)) }
     var focused by remember { mutableStateOf(false) }
@@ -186,8 +197,12 @@ fun HexColorField(
     var dirty by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
-    LaunchedEffect(value, focused) {
-        if (!focused) {
+    LaunchedEffect(value, focused, enabled) {
+        if (!enabled) {
+            text = ""
+            lastSent = value
+            dirty = false
+        } else if (!focused) {
             text = formatHex(value)
             lastSent = value
             dirty = false
@@ -234,6 +249,7 @@ fun HexColorField(
         },
         modifier = modifier,
         placeholder = "#FFFFFF",
+        enabled = enabled,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(
             onDone = {

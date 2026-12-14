@@ -45,36 +45,37 @@ import lemon.mtl.ui.theme.LocalLemon
  */
 @Composable
 fun TextboxPreview(
-    layer: TextLayer,
+    layer: TextLayer?,
     fontStack: List<String>,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val colors = LocalLemon.current
-    val text = layer.text.ifBlank { layer.source }
+    val text = layer?.let { it.text.ifBlank { it.source } }.orEmpty()
     val fontRevision by FontProvider.revision.collectAsState()
 
     val bitmap by produceState<Bitmap?>(
         null,
-        layer.id,
+        layer?.id,
         text,
-        layer.typography,
-        layer.angle,
-        layer.box,
+        layer?.typography,
+        layer?.angle,
+        layer?.box,
         fontStack,
         colors.primary,
         fontRevision,
     ) {
         value = withContext(Dispatchers.Default) {
+            val current = layer ?: return@withContext null
             if (text.isBlank()) return@withContext null
-            val width = layer.box.width.toInt().coerceIn(16, 900)
-            val height = layer.box.height.toInt().coerceIn(16, 900)
+            val width = current.box.width.toInt().coerceIn(16, 900)
+            val height = current.box.height.toInt().coerceIn(16, 900)
             val preview = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(preview)
             val frame = Box(0f, 0f, width.toFloat(), height.toFloat())
             // The renderer draws `translation`; copy it in so the preview shows
             // the text being edited even before it is committed.
-            val sample = layer.copy(box = frame, autoFrame = false, translation = text)
+            val sample = current.copy(box = frame, autoFrame = false, translation = text)
             PageRenderer.drawTextLayer(canvas, context, sample, frame, fontStack, TextDefaults())
             // The textbox frame, in the primary the canvas uses around a
             // selected box. Thick enough to survive the thumbnail's scale.
@@ -109,7 +110,7 @@ fun TextboxPreview(
                     .padding(8.dp),
                 contentScale = ContentScale.Fit,
             )
-        } else {
+        } else if (layer != null) {
             Text(
                 "No text yet",
                 style = LemonType.tiny,

@@ -82,6 +82,7 @@ fun FontPicker(
     fonts: List<String>,
     favorites: Set<String>,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     onSelect: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
 ) {
@@ -118,7 +119,7 @@ fun FontPicker(
                 .clip(RoundedCornerShape(8.dp))
                 .background(colors.background)
                 .border(1.dp, colors.input, RoundedCornerShape(8.dp))
-                .clickable {
+                .clickable(enabled = enabled) {
                     query = ""
                     open = true
                 }
@@ -140,7 +141,7 @@ fun FontPicker(
         }
     }
 
-    if (!open) return
+    if (!open || !enabled) return
 
     AlertDialog(
         onDismissRequest = { open = false },

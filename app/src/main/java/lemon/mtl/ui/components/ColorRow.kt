@@ -45,6 +45,7 @@ fun ColorRow(
     value: Long,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    enabled: Boolean = true,
     onChange: (Long) -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -78,7 +79,7 @@ fun ColorRow(
                             if (selected) colors.primary else colors.border,
                             CircleShape,
                         )
-                        .clickable { apply(swatch) },
+                        .clickable(enabled = enabled) { apply(swatch) },
                 )
             }
             if (compact) {
@@ -89,7 +90,7 @@ fun ColorRow(
                         .size(22.dp)
                         .clip(CircleShape)
                         .border(1.dp, colors.input, CircleShape)
-                        .clickable { pickerOpen = true },
+                        .clickable(enabled = enabled) { pickerOpen = true },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("+", style = LemonType.tiny, color = colors.mutedForeground)
@@ -105,14 +106,15 @@ fun ColorRow(
                         onCommit = onChange,
                         onCommitFinished = { finished -> ColorHistory.remember(finished) },
                         modifier = Modifier.fillMaxWidth(),
+                        enabled = enabled,
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                OutlineButton("Colour box") { pickerOpen = true }
+                OutlineButton("Colour box", enabled = enabled) { pickerOpen = true }
             }
         }
     }
-    if (pickerOpen) {
+    if (pickerOpen && enabled) {
         ColorPickerDialog(
             initial = if (opaque) value else 0xFF000000L,
             onDismiss = { pickerOpen = false },

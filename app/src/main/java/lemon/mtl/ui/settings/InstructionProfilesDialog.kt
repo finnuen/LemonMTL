@@ -179,9 +179,11 @@ internal fun InstructionProfilesDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
                         Spacer(Modifier.width(6.dp))
+                        val hasProfiles = profiles.isNotEmpty()
                         SortMenu(
                             currentLabel = sort.label,
                             choices = InstructionSort.entries.map { it.label },
+                            enabled = hasProfiles,
                             onSelect = { index -> onSort(InstructionSort.entries[index]) },
                         )
                         Spacer(Modifier.weight(1f))
@@ -193,17 +195,15 @@ internal fun InstructionProfilesDialog(
                             )
                             Spacer(Modifier.width(6.dp))
                         }
-                        if (profiles.isNotEmpty()) {
-                            Text(
-                                "Select…",
-                                style = LemonType.tiny,
-                                color = colors.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { selecting = true }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                            )
-                        }
+                        Text(
+                            "Select…",
+                            style = LemonType.tiny,
+                            color = if (hasProfiles) colors.primary else colors.mutedForeground.copy(alpha = 0.45f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(enabled = hasProfiles) { selecting = true }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
                     }
                 }
                 Spacer(Modifier.height(10.dp))
@@ -311,7 +311,7 @@ internal fun InstructionProfilesDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss) { Text("Close", color = colors.primary) }
         },
         dismissButton = {
             TextButton(

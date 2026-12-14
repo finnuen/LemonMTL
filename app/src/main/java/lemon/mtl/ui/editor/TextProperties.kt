@@ -17,6 +17,7 @@ import lemon.mtl.model.Align
 import lemon.mtl.model.FontCatalog
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.TextLayer
+import lemon.mtl.model.Typography
 import lemon.mtl.model.WritingMode
 import lemon.mtl.ui.components.ColorRow
 import lemon.mtl.ui.components.DropdownField
@@ -43,24 +44,28 @@ import lemon.mtl.vm.LemonViewModel
 @Composable
 fun TextProperties(
     vm: LemonViewModel,
-    primary: TextLayer,
+    primary: TextLayer?,
     /** The size the box is drawn at when its own floor is 0 (auto). */
     effectiveSize: Float = 0f,
     favorites: Set<String> = emptySet(),
 ) {
     val colors = LocalLemon.current
-    val typography = primary.typography
+    // Nothing selected (1.374): the block stays in place, dimmed and blank,
+    // so selecting a box never pushes the layer list down.
+    val enabled = primary != null
+    val typography = primary?.typography ?: Typography()
     val shownSize = effectiveSize
     val sizeLabel = if (shownSize <= 0f) "Auto" else formatNumber(shownSize, 1)
 
     FieldLabel("Font")
     Spacer(Modifier.height(3.dp))
     FontPicker(
-        value = typography.font,
+        value = if (enabled) typography.font else "",
         // The whole library plus the imported files; the picker searches them.
         fonts = FontCatalog.ids(),
         favorites = favorites,
         modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
         onSelect = { family -> vm.updateTypography { it.copy(font = family) } },
         onToggleFavorite = vm::toggleFavoriteFont,
     )
@@ -69,7 +74,8 @@ fun TextProperties(
     FieldLabel("Colour")
     Spacer(Modifier.height(3.dp))
     ColorRow(
-        value = typography.color,
+        value = if (enabled) typography.color else 0L,
+        enabled = enabled,
         onChange = { color -> vm.updateTypography { it.copy(color = color) } },
     )
     Spacer(Modifier.height(6.dp))
@@ -81,9 +87,11 @@ fun TextProperties(
     // pairs line up (1.198).
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DropdownField(
-            value = sizeLabel,
+            value = if (enabled) sizeLabel else "",
+            placeholder = "",
             options = listOf(0f to "Auto") + SIZE_STEPS.map { it to it.toInt().toString() },
             modifier = Modifier.weight(1f),
+            enabled = enabled,
             onSelect = { size ->
                 // An exact size: the box is resized to the size that draws at
                 // this font size. 0 returns to auto-fit.
@@ -100,6 +108,7 @@ fun TextProperties(
             StepButton(
                 "<",
                 Modifier.width(30.dp).height(34.dp),
+                enabled = enabled,
                 onRepeat = { vm.stepFontSize(-1) },
             ) { vm.stepFontSize(-1) }
             NumberField(
@@ -113,6 +122,7 @@ fun TextProperties(
                 focusDecimals = 1,
                 modifier = Modifier.weight(1f),
                 placeholder = "Auto",
+                enabled = enabled,
                 // Typing waits for Done or focus loss; a half-typed number
                 // would resize the box once per digit.
                 onCommit = { },
@@ -124,6 +134,7 @@ fun TextProperties(
             StepButton(
                 ">",
                 Modifier.width(30.dp).height(34.dp),
+                enabled = enabled,
                 onRepeat = { vm.stepFontSize(1) },
             ) { vm.stepFontSize(1) }
         }
@@ -146,8 +157,9 @@ fun TextProperties(
                             Align.CENTER -> "Center"
                             Align.END -> "End"
                         },
-                        selected = typography.alignment == align,
+                        selected = enabled && typography.alignment == align,
                         dense = true,
+                        enabled = enabled,
                         modifier = Modifier.weight(1f),
                         onClick = { vm.updateTypography { it.copy(alignment = align) } },
                     )
@@ -158,17 +170,23 @@ fun TextProperties(
             FieldLabel("Direction")
             Spacer(Modifier.height(3.dp))
             DropdownField(
-                value = when (typography.writingMode) {
-                    WritingMode.AUTO -> "Auto"
-                    WritingMode.HORIZONTAL -> "Horizontal"
-                    WritingMode.VERTICAL -> "Vertical"
+                value = if (!enabled) {
+                    ""
+                } else {
+                    when (typography.writingMode) {
+                        WritingMode.AUTO -> "Auto"
+                        WritingMode.HORIZONTAL -> "Horizontal"
+                        WritingMode.VERTICAL -> "Vertical"
+                    }
                 },
+                placeholder = "",
                 options = listOf(
                     WritingMode.AUTO to "Auto",
                     WritingMode.HORIZONTAL to "Horizontal",
                     WritingMode.VERTICAL to "Vertical",
                 ),
                 modifier = Modifier.fillMaxWidth(),
+                enabled = enabled,
                 onSelect = { mode -> vm.updateTypography { it.copy(writingMode = mode) } },
             )
         }
@@ -181,7 +199,7 @@ fun TextProperties(
             Spacer(Modifier.height(3.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "${Rotation.normalize(primary.angle).toInt()}\u00B0",
+                    if (primary != null) "${Rotation.normalize(primary.angle).toInt()}\u00B0" else "",
                     style = LemonType.small,
                     color = colors.foreground,
                 )
@@ -189,7 +207,8 @@ fun TextProperties(
                     label = "Reset",
                     selected = false,
                     dense = true,
-                    onClick = { vm.resetLayerAngle(primary.id) },
+                    enabled = enabled,
+                    onClick = { primary?.let { vm.resetLayerAngle(it.id) } },
                 )
             }
         }
@@ -204,6 +223,7 @@ fun TextProperties(
                 StepButton(
                     "<",
                     Modifier.width(30.dp).height(34.dp),
+                    enabled = enabled,
                     onRepeat = {
                         vm.updateTypography {
                             it.copy(strokeWidth = (it.strokeWidth - 1f).coerceIn(0f, 32f))
@@ -221,6 +241,7 @@ fun TextProperties(
                     decimals = 1,
                     modifier = Modifier.weight(1f),
                     placeholder = "0",
+                    enabled = enabled,
                     onCommit = { stroke -> vm.updateTypography { it.copy(strokeWidth = stroke) } },
                     onEditingChanged = { focused ->
                         if (focused) vm.beginSizeEdit() else vm.endSizeEdit()
@@ -229,6 +250,7 @@ fun TextProperties(
                 StepButton(
                     ">",
                     Modifier.width(30.dp).height(34.dp),
+                    enabled = enabled,
                     onRepeat = {
                         vm.updateTypography {
                             it.copy(strokeWidth = (it.strokeWidth + 1f).coerceIn(0f, 32f))
@@ -247,7 +269,8 @@ fun TextProperties(
     FieldLabel("Border colour")
     Spacer(Modifier.height(3.dp))
     ColorRow(
-        value = typography.strokeColor,
+        value = if (enabled) typography.strokeColor else 0L,
+        enabled = enabled,
         onChange = { color -> vm.updateTypography { it.copy(strokeColor = color) } },
     )
 }

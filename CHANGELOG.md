@@ -2,6 +2,20 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.374
+
+- **The type block stays in place with nothing selected**
+  In Properties, clearing the selection now leaves the font, colour, size and other type controls in place, dimmed and blank, instead of replacing them with a hint line. Selecting a text box changes what they show without pushing the Layers list up and down.
+
+- **Sort and Select stay visible when a list is empty**
+  On the project list, the pages drawer, the Layers header, Archived, Instructions and Custom fonts, the `Sort` and `Select…` controls are now dimmed rather than hidden while the list has no rows.
+
+- **Custom fonts keep Sort and Select on one row**
+  In Settings → Fonts, the `Sort` menu and `Select…` now share a single row under `Add local font`.
+
+- **Close buttons on dialogs match**
+  The instruction profiles window and the page menu now use the same primary-coloured `Close` as the other dialogs.
+
 ## Lemon MTL v1.373
 
 - **Custom fonts can be sorted**
