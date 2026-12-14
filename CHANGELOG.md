@@ -2,20 +2,10 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.385
+## Lemon MTL v1.386
 
-- **Project card bottom air matches the visible side spacing**
-  The spacer under the project list is 12 dp, so with the last row's 8 dp bottom padding the card has 20 dp below the row — optically even with the side whitespace around the row content.
-
-## Lemon MTL v1.384
-
-- **Project card bottom air matches the side padding**
-  The spacer under the project list is 4 dp, so with the last row's 8 dp bottom padding the card has 12 dp below the row — the same 12 dp inset as the rows' left and right sides.
-
-## Lemon MTL v1.383
-
-- **Project list bottom padding matches the gaps between rows**
-  The space under the last project row is now 16 dp (8 dp row padding plus an 8 dp spacer), the same as the 16 dp gap between two rows.
+- **Project card spacing is back to the 1.382 layout**
+  The bottom-padding experiments from 1.383–1.385 are reverted; the project list rows and card padding are the same as 1.382 again.
 
 ## Lemon MTL v1.382
 

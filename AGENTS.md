@@ -2096,11 +2096,8 @@ on the release page and are not part of the changelog section.
   all keep the two controls in place — `SortMenu` takes `enabled`, the link is
   `clickable(enabled = false)` in the muted 45 % colour — so nothing shifts
   when the first entry arrives. **List rows match 1.365 with five spots eased**
-  (1.381–1.385): project rows use 12 dp horizontal and 8 dp vertical padding
-  plus a 12 dp bottom spacer, so the card's bottom air is 20 dp; that matches
-  the visible side whitespace (about 20 dp right of the centred menu icon,
-  ~28 dp left of the number), since 12 dp logical sides looked thinner than
-  the bottom; Archived and both recycle bins
+  (1.381–1.382): project rows use 8 dp vertical padding plus a 2 dp bottom
+  spacer so the card's bottom air stays 10 dp; Archived and both recycle bins
   use 4 dp row padding with a compact clickable `Text` Restore (not Material's
   48 dp `TextButton`) and 30 dp delete icons; text-layer rows use 1 dp outside
   and 4 dp inside. Everything else stays at the 1.365 sizes: custom fonts 2 dp
