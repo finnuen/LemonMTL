@@ -334,7 +334,7 @@ fun PropertiesSheet(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { textExpanded = !textExpanded }
-                            .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(

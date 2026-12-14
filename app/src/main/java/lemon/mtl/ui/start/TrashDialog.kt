@@ -1,5 +1,6 @@
 package lemon.mtl.ui.start
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -21,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
@@ -101,13 +104,20 @@ internal fun TrashDialog(
                                     translated = entry.translated,
                                 )
                             }
-                            TextButton(onClick = { onRestore(entry) }) {
-                                Text("Restore", color = colors.primary)
-                            }
+                            Text(
+                                "Restore",
+                                style = LemonType.body,
+                                color = colors.primary,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onRestore(entry) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
                             GhostIconButton(
                                 Icons.Filled.Delete,
                                 "Delete forever",
-                                size = 30,
+                                size = 26,
                                 tint = colors.destructive,
                             ) { confirmForget = entry }
                         }

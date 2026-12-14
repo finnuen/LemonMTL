@@ -2,10 +2,10 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.377
+## Lemon MTL v1.378
 
-- **List entries sit closer together**
-  The vertical padding between rows is reduced across the project list, `Archived`, both recycle bins, the instruction-profile list, custom fonts, text layers and pages, so entries read as a tight list instead of spaced blocks.
+- **List rows sit compactly again**
+  The vertical gaps between rows are reduced throughout: less padding on the project list, `Archived`, both recycle bins, the profile list, custom fonts, text layers, static layer rows, pages and picker lists, smaller row icon buttons, and a compact `Restore` action so the archive and recycle bins are no longer stretched to Material's 48 dp button height.
 
 ## Lemon MTL v1.376
 
