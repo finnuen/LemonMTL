@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.345
+
+- **Toggle descriptions keep clear of the switch**
+  The description under a Settings toggle ran right up to the switch, so a long line looked clipped. Every toggle now leaves a gap before the switch, the same width throughout Settings.
+
 ## Lemon MTL v1.344
 
 - **The page-image switch no longer disappears**
