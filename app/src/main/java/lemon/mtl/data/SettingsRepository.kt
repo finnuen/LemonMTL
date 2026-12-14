@@ -11,6 +11,7 @@ import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.InstructionSort
+import lemon.mtl.model.FontSort
 import lemon.mtl.model.ProjectSort
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
@@ -116,6 +117,15 @@ class SettingsRepository(context: Context) {
     fun instructionSort(): InstructionSort =
         runCatching { InstructionSort.valueOf(instructionSortName) }
             .getOrDefault(InstructionSort.NAME_ASC)
+
+    /** How the custom-font list is ordered. */
+    var fontSortName: String
+        get() = prefs.getString("font_sort", FontSort.FAVOURITES.name)
+            ?: FontSort.FAVOURITES.name
+        set(value) = prefs.edit().putString("font_sort", value).apply()
+
+    fun fontSort(): FontSort =
+        runCatching { FontSort.valueOf(fontSortName) }.getOrDefault(FontSort.FAVOURITES)
 
     /** The AI service selected for translation. */
     var providerId: String

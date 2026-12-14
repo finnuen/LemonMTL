@@ -95,17 +95,6 @@ object LayerEdits {
         return page.copy(text = page.text.filterNot { it.id in ids })
     }
 
-    /** Moves a layer up (+1, later in draw order) or down (-1). */
-    fun reorder(page: Page, layerId: String, delta: Int): Page {
-        val list = page.text.toMutableList()
-        val index = list.indexOfFirst { it.id == layerId }
-        val target = index + delta
-        if (index < 0 || target !in list.indices) return page
-        val layer = list.removeAt(index)
-        list.add(target, layer)
-        return page.copy(text = list)
-    }
-
     private fun update(page: Page, layerId: String, transform: (TextLayer) -> TextLayer): Page {
         if (page.text.none { it.id == layerId }) return page
         return replace(page, page.text.first { it.id == layerId }.let(transform))

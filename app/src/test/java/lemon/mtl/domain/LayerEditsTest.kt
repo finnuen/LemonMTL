@@ -100,12 +100,6 @@ class LayerEditsTest {
     }
 
     @Test
-    fun `reorder moves a layer within the stack`() {
-        val reordered = LayerEdits.reorder(page(layer("a"), layer("b"), layer("c")), "a", 2)
-        assertEquals(listOf("b", "c", "a"), reordered.text.map { it.id })
-    }
-
-    @Test
     fun `delete removes only the named layers`() {
         val deleted = LayerEdits.delete(page(layer("a"), layer("b")), setOf("a"))
         assertEquals(listOf("b"), deleted.text.map { it.id })

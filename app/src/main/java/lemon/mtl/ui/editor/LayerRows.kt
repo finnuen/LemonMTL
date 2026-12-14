@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
@@ -31,7 +29,7 @@ import lemon.mtl.ui.components.RowTickAndNumber
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
-/** One text layer in the stack, with its tick, reorder, visibility and delete actions. */
+/** One text layer in the stack, with its tick, visibility and delete actions. */
 @Composable
 fun LayerRow(
     layer: TextLayer,
@@ -42,8 +40,6 @@ fun LayerRow(
     onToggle: () -> Unit,
     onVisibility: () -> Unit,
     onDelete: () -> Unit,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
 ) {
     val colors = LocalLemon.current
     Row(
@@ -83,8 +79,6 @@ fun LayerRow(
                 color = colors.mutedForeground,
             )
         }
-        GhostIconButton(Icons.Filled.ArrowUpward, "Move up", size = 24, tint = colors.mutedForeground, onClick = onMoveUp)
-        GhostIconButton(Icons.Filled.ArrowDownward, "Move down", size = 24, tint = colors.mutedForeground, onClick = onMoveDown)
         EyeButton(
             crossed = !layer.visible,
             contentDescription = "Visibility",

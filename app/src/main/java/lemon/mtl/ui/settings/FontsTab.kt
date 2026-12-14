@@ -36,12 +36,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.FontCatalog
+import lemon.mtl.model.FontSort
 import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.RowTickAndNumber
 import lemon.mtl.ui.components.SelectRangeDialog
+import lemon.mtl.ui.components.SortMenu
 import lemon.mtl.ui.components.StepButton
 import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
@@ -69,6 +71,7 @@ fun FontsTab(
     onRemoveLocalMany: (Set<String>) -> Unit,
     onToggleFavorite: (String) -> Unit,
     onSetFavorite: (Set<String>, Boolean) -> Unit,
+    onSort: (FontSort) -> Unit = {},
     onArrowStep: (Int) -> Unit,
     /** True while a slide-select runs, so the page's own scroll stands still (1.286). */
     onSelectingChange: (Boolean) -> Unit = {},
@@ -82,11 +85,9 @@ fun FontsTab(
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selecting by remember { mutableStateOf(false) }
     var confirmRemoveMany by remember { mutableStateOf(false) }
-    // Favourites first, then A-Z: the list is short enough to show whole.
-    val custom = remember(settings.localFonts, favourites) {
-        settings.localFonts.sortedWith(
-            compareBy({ if (it.id in favourites) 0 else 1 }, { it.label.lowercase() }),
-        )
+    // The chosen order, Favourites first by default (1.373).
+    val custom = remember(settings.localFonts, favourites, settings.fontSort) {
+        settings.fontSort.sorted(settings.localFonts, favourites)
     }
     // No edge auto-scroll: the rows live inside the settings page, so the
     // helper's edge zones (measured on the rows' own height) would scroll the
@@ -142,8 +143,8 @@ fun FontsTab(
         Spacer(Modifier.height(2.dp))
         Text(
             "Your own .ttf/.otf files, copied to Lemon MTL/Fonts and kept for every project. " +
-                "A star puts a face at the top of the list and in the fallback chain, for glyphs " +
-                "the chosen font cannot cover.",
+                "A star puts a face in the fallback chain, for glyphs the chosen font cannot cover, " +
+                "and sorts it first under Favourites first.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
@@ -152,6 +153,27 @@ fun FontsTab(
             OutlineButton(text = "Add local font", icon = Icons.Filled.Add, onClick = onAddLocal)
             Spacer(Modifier.weight(1f))
             if (custom.isNotEmpty()) {
+                Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
+                Spacer(Modifier.width(6.dp))
+                SortMenu(
+                    currentLabel = settings.fontSort.label,
+                    choices = FontSort.entries.map { it.label },
+                    onSelect = { index -> onSort(FontSort.entries[index]) },
+                )
+            }
+        }
+        if (custom.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (ticked.isNotEmpty()) {
+                    Text(
+                        "${ticked.size} selected",
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Spacer(Modifier.weight(1f))
                 Text(
                     "Select…",
                     style = LemonType.tiny,

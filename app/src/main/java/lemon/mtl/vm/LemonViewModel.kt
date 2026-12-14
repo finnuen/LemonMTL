@@ -355,6 +355,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             projectSort = settings.projectSort(),
             archiveSort = settings.archiveSort(),
             instructionSort = settings.instructionSort(),
+            fontSort = settings.fontSort(),
             sourceLanguage = settings.sourceLanguage,
             targetLanguage = settings.targetLanguage,
             instructions = settings.instructions,
@@ -4220,9 +4221,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Layer list ordering: +1 raises the layer in the stack. */
-    fun reorderLayer(layerId: String, delta: Int) =
-        mutateActivePage { LayerEdits.reorder(it, layerId, delta) }
-
     // ---- painting ---------------------------------------------------------
 
     fun paintStroke(boxes: List<Pair<Box, Float>>, erase: Boolean) {
@@ -5805,6 +5803,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.instructionSort != previous.instructionSort) {
             settings.instructionSortName = next.instructionSort.name
         }
+        if (next.fontSort != previous.fontSort) settings.fontSortName = next.fontSort.name
         if (next.sourceLanguage != previous.sourceLanguage) settings.sourceLanguage = next.sourceLanguage
         if (next.targetLanguage != previous.targetLanguage) settings.targetLanguage = next.targetLanguage
         if (next.instructions != previous.instructions) {

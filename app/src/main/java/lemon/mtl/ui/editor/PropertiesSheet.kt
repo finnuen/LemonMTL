@@ -258,6 +258,14 @@ fun PropertiesSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Layers", style = LemonType.label, color = colors.foreground)
                     Spacer(Modifier.weight(1f))
+                    if (state.selectedTexts.isNotEmpty()) {
+                        Text(
+                            "${state.selectedTexts.size} selected",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
                     if (layers.isNotEmpty()) {
                         // The same entry point as the pages rail and the project
                         // list: select all / deselect all, the inverse, or a
@@ -389,8 +397,6 @@ fun PropertiesSheet(
                                             deletingLayers = selected.map { it.id }.toSet()
                                         }
                                     },
-                                    onMoveUp = { vm.reorderLayer(layer.id, 1) },
-                                    onMoveDown = { vm.reorderLayer(layer.id, -1) },
                                 )
                             }
                         }

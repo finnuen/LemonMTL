@@ -28,8 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
@@ -77,6 +75,7 @@ import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.DropUpOrDownPosition
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.RowTick
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.PrimaryButton
@@ -1091,12 +1090,10 @@ private fun ProjectRow(
                     color = colors.mutedForeground,
                 )
             }
-            GhostIconButton(
-                if (ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-                if (ticked) "Deselect project" else "Select project",
-                size = 32,
-                tint = if (ticked) colors.primary else colors.mutedForeground,
-                onClick = onTick,
+            RowTick(
+                selected = ticked,
+                contentDescription = if (ticked) "Deselect project" else "Select project",
+                onToggle = onTick,
             )
             // Rename, Archive, Translated and Delete live here: a row that is
             // read one-handed has no room for three more buttons, and the menu

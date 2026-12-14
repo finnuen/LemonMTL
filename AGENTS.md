@@ -2070,7 +2070,15 @@ on the release page and are not part of the changelog section.
   box leaves 4.5 dp clear, the number is centred in a 10 dp column and followed
   by 4.5 dp (1.370), so the gaps either side are equal and tight for any digit
   count; a 3-digit number overflows visibly into the clear space instead of
-  wrapping. **Select…** in the layer list opens the shared
+  wrapping. **Every checkbox is that same `RowTick`** (1.373): the project and
+  page rows no longer use a wider 30–32 dp ghost button, so every list matches
+  the 24 dp box and 20 dp glyph. **Every ticked list prints its count**:
+  projects, pages, layers, Archived, profiles and fonts all show
+  `N selected` in the header beside *Select…* (layers and fonts gained it in
+  1.373). **Text layers have no reorder arrows** (1.373): stacking order changes
+  nothing the user sees (the boxes are placed, not flowed), so the layer row
+  ends at the eye and the trash; the old Move up/Move down buttons,
+  `vm.reorderLayer` and `LayerEdits.reorder` are gone. **Select…** in the layer list opens the shared
   select dialog (1.366): its left button means "all not ticked -> tick
   everything, all ticked -> clear", so a partial selection is completed rather
   than cleared, and *Invert selection* flips the ticks.
@@ -2385,7 +2393,10 @@ on the release page and are not part of the changelog section.
   set koharu desktop downloads. The font dropdown (`FontPicker`) lists the whole
   library plus the imported faces, with a star and search; **Settings → Fonts**
   keeps only the imported `.ttf`/`.otf` files, at the bottom of the tab, where
-  they can be added, starred and removed. `FontCatalog.ids()` is the picker list,
+  they can be added, starred, sorted and removed. **The custom-font list has a
+  Sort menu** (`model/FontSort.kt`, persisted in `font_sort`, 1.373):
+  *Favourites first* (the old order, still the default), *A → Z* and *Z → A*;
+  the star and the number order follow the list as shown. `FontCatalog.ids()` is the picker list,
   `FontCatalog.local()`/`settings.localFonts` the custom section. The APK holds
   only `assets/font_catalog.json` (names, files, sizes, 100 KB, built by
   `tools/build_font_catalog.mjs`). `FontLibrary` resolves an id and downloads the

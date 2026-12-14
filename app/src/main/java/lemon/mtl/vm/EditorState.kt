@@ -7,6 +7,7 @@ import lemon.mtl.data.ArchiveSort
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.Fonts
+import lemon.mtl.model.FontSort
 import lemon.mtl.model.InstructionSort
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
@@ -131,6 +132,8 @@ data class SettingsState(
     val archiveSort: ArchiveSort = ArchiveSort.LAST_ARCHIVED,
     /** How the instructions-profile window is ordered; see [InstructionSort]. */
     val instructionSort: InstructionSort = InstructionSort.NAME_ASC,
+    /** How the custom-font list is ordered; see [FontSort]. */
+    val fontSort: FontSort = FontSort.FAVOURITES,
     val sourceLanguage: String = "Japanese",
     val targetLanguage: String = "English",
     val instructions: String = "",

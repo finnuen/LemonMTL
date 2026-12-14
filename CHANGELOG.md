@@ -2,6 +2,20 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.373
+
+- **Custom fonts can be sorted**
+  The Custom fonts card gains a `Sort` menu — `Favourites first` (the default), `A → Z` and `Z → A` — and remembers the choice.
+
+- **Every list shows how many rows are ticked**
+  The Layers header and the Custom fonts card now print `N selected` beside `Select…`, like the project, page, `Archived` and profile lists.
+
+- **Every checkbox looks the same**
+  The project and page checkboxes now use the shared 24 dp box and 20 dp glyph of the other lists, so every tickable row matches.
+
+- **Text layers lose the move arrows**
+  The up and down buttons are gone from the layer rows; stacking order changes nothing on the page.
+
 ## Lemon MTL v1.372
 
 - **Deleting every instruction profile leaves `untitled N`**

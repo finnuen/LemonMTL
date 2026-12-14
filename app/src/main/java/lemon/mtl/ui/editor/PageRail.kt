@@ -29,8 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -71,6 +69,7 @@ import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.ui.components.RowTick
 import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
@@ -634,12 +633,10 @@ private fun PageRow(
                 )
             }
         }
-        GhostIconButton(
-            if (ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-            if (ticked) "Deselect page" else "Select page",
-            size = 30,
-            tint = if (ticked) colors.primary else colors.mutedForeground,
-            onClick = onTick,
+        RowTick(
+            selected = ticked,
+            contentDescription = if (ticked) "Deselect page" else "Select page",
+            onToggle = onTick,
         )
         GhostIconButton(Icons.Filled.MoreVert, "Page actions", size = 30, tint = colors.mutedForeground, onClick = onMenu)
     }

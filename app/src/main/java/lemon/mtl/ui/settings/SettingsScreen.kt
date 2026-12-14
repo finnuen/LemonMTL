@@ -875,6 +875,7 @@ fun SettingsScreen(
                         onRemoveLocalMany = vm::removeLocalFonts,
                         onToggleFavorite = vm::toggleFavoriteFont,
                         onSetFavorite = vm::setFavoriteFonts,
+                        onSort = { sort -> vm.updateSettings { it.copy(fontSort = sort) } },
                         onArrowStep = { step -> vm.updateSettings { it.copy(arrowStep = step) } },
                         onSelectingChange = { fontsSelecting = it },
                     )
