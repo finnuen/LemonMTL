@@ -612,9 +612,11 @@ fun StartScreen(
                         }
                     }
                     // With the last row's 8 dp bottom padding this gives the
-                    // card 12 dp bottom air, matching the 12 dp side padding
-                    // of every project row (1.384).
-                    Spacer(Modifier.height(4.dp))
+                    // card 20 dp bottom air. The visible side whitespace is
+                    // ~20 dp on the right (12 dp padding + the centred 32 dp
+                    // menu icon's inset) and ~28 dp on the left (number column),
+                    // so 20 dp reads as even (1.385).
+                    Spacer(Modifier.height(12.dp))
                 }
             }
         }
