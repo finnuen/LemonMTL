@@ -682,7 +682,8 @@ on the release page and are not part of the changelog section.
   pipeline reads `settings.instructions` when it sends a page, so a draft typed
   in the same second must be written before the first request, not a frame
   later by the sheet's dispose. **The window holds `[+ New profile]`** (switch,
-  rename, delete; the last profile cannot be deleted). **A new profile is named
+  rename, delete; the last profile can go too, and a blank `untitled N`
+  replaces it, 1.372). **A new profile is named
   before it exists** (1.334): the button opens a *New profile* dialog prefilled
   with the open project's name, or `untitled N` from `Untitled.profileName` -
   the next number past the stored counter and the profiles already on disk,
@@ -748,7 +749,9 @@ on the release page and are not part of the changelog section.
   offers `A → Z`, `Z → A`, `Most words` and `Least words` (stored in
   `instruction_sort`); the rows are numbered with `RowTickAndNumber`, a long
   press slides a selection, and `Select…` opens the shared dialog. The trash
-  still deletes its own row when nothing is ticked, or the ticks when some are.
+  still deletes its own row when nothing is ticked, or the ticks when some are;
+  deleting the last profile is allowed, and the VM writes a blank `untitled N`
+  and makes it active (1.372).
   **The same editor is in two places**: Settings → Translation and the run
   sheet's Output section share `ui/settings/InstructionsEditor.kt` and
   `InstructionProfilesDialog.kt`, so the two cannot drift - the sheet's copy
@@ -2695,9 +2698,10 @@ on the release page and are not part of the changelog section.
     `<project> / <page> / <text>` via `domain/textBoxLabel`: translation, else
     source, else `Text N` by position.
   - profiles - the trash on a profile row in `InstructionProfilesDialog`, which
-    deletes every ticked profile after `DeleteSelectedDialog` lists them, and
-    refuses a set that names all of them: the editor and every project need one
-    to point at (1.190). A deleted profile is not lost: it moves to
+    deletes every ticked profile after `DeleteSelectedDialog` lists them, and,
+    when the set names every profile (or the only one), writes a blank
+    `untitled N` and makes it active, so one always exists (1.372). A deleted
+    profile is not lost: it moves to
     `Trash/Instructions` and the window's *Recycle bin…* restores it (1.222).
     The tick is there because an import files each
     chapter's guidance as a profile of its own (1.189), so a run of imports

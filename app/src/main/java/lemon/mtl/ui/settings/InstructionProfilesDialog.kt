@@ -134,8 +134,6 @@ internal fun InstructionProfilesDialog(
     // The bin's button is dimmed while it is empty, so the list must be read
     // when the window opens, not only when the bin is opened (1.225).
     LaunchedEffect(Unit) { onRefreshTrash() }
-    // The last profile stays: the editor and every project need one to point at.
-    val allTicked = profiles.isNotEmpty() && profiles.all { it in ticked }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -291,10 +289,11 @@ internal fun InstructionProfilesDialog(
                                     Icons.Filled.Delete,
                                     if (ticked.isEmpty()) "Delete profile" else "Delete ticked profiles",
                                     size = 32,
-                                    // The single delete needs another profile to fall back
-                                    // on; a batch that names every profile would leave
-                                    // none, so it is refused as a whole (1.190).
-                                    enabled = profiles.size > 1 && !allTicked,
+                                    // One profile, or the ticks: the same button,
+                                    // and the ticks win when there are any. The
+                                    // last profile can go too; the VM makes a
+                                    // blank untitled replacement (1.372).
+                                    enabled = profiles.isNotEmpty(),
                                 ) {
                                     // One profile, or the ticks: the same button, and the
                                     // ticks win when there are any (1.190).
@@ -405,7 +404,11 @@ internal fun InstructionProfilesDialog(
             text = {
                 Text(
                     "\u201c$name\u201d and its guidance file move to the Recycle bin, where they can be restored. " +
-                        "A project that used it loses only that slot; its other profile stays.",
+                        if (profiles.size == 1) {
+                            "A new untitled profile is created so there is always one to use."
+                        } else {
+                            "A project that used it loses only that slot; its other profile stays."
+                        },
                     style = LemonType.body,
                 )
             },
@@ -425,10 +428,15 @@ internal fun InstructionProfilesDialog(
 
     if (confirming.isNotEmpty()) {
         val names = confirming.toList().sortedBy { it.lowercase() }
+        val allChosen = profiles.all { it in confirming }
         DeleteSelectedDialog(
             title = "Delete ${pluralize(names.size, "profile", "profiles")}?",
             note = "Their guidance files move to the Recycle bin, and Undo does not bring them back. " +
-                "A project that used one loses only that slot; its other profile stays.",
+                if (allChosen) {
+                    "A new untitled profile is created so there is always one to use."
+                } else {
+                    "A project that used one loses only that slot; its other profile stays."
+                },
             items = names,
             confirmLabel = "Delete profiles",
             onConfirm = {

@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.372
+
+- **Deleting every instruction profile leaves `untitled N`**
+  The profile trash is no longer dimmed when every row is ticked. Deleting all of them — or the only one — moves them to the Recycle bin, creates a blank `untitled N` profile and makes it active, so there is always one to use.
+
 ## Lemon MTL v1.371
 
 - **The Archived list auto-scrolls while sliding**

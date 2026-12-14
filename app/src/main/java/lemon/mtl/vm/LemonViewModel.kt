@@ -2066,25 +2066,34 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Removes one profile, or every ticked one (1.190). The last profile stays,
-     * so there is always a place to type: a set that names all of them is
-     * refused whole rather than half-applied.
+     * Removes one profile, or every ticked one (1.190). A profile always
+     * exists: if the set would leave none, a blank `untitled N` replaces it and
+     * becomes the active one (1.372).
      */
     fun deleteInstructionProfiles(names: Set<String>) {
         if (names.isEmpty()) return
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 val all = projects.instructionProfiles()
-                val kept = all.filterNot { it in names }
-                if (kept.isEmpty()) return@withContext null
                 for (name in names) projects.deleteInstructionProfile(name)
-                if (settings.instructionProfile in names) {
+                var kept = projects.instructionProfiles()
+                if (kept.isEmpty()) {
+                    // Past the names that were just deleted, and past the
+                    // counter, so a removed "untitled 3" is not handed out again.
+                    val replacement = Untitled.profileName(settings.untitledProfileCounter, all)
+                    if (!projects.writeInstructions(replacement, "")) {
+                        return@withContext null
+                    }
+                    kept = listOf(replacement)
+                    settings.instructionProfile = replacement
+                    noteUntitledProfile(replacement)
+                } else if (settings.instructionProfile in names) {
                     settings.instructionProfile = kept.first()
                 }
                 loadInstructions()
             }
             if (loaded == null) {
-                _state.value = _state.value.copy(error = "Keep at least one instructions profile.")
+                _state.value = _state.value.copy(error = "Could not save the replacement profile.")
             } else {
                 applyInstructions(loaded)
                 // A deleted profile clears only the slot that names it, so the
