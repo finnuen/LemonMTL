@@ -2853,6 +2853,10 @@ on the release page and are not part of the changelog section.
   until the profiles window was opened. DeepL ignores the
   model, the prompt instructions and the page image. The page image is off by
   default (`sendPageImage` starts `false`); enabling it only affects Gemini.
+  **The toggle is always shown** (1.344): `Providers.canSendImage(id)` is true
+  only for Gemini's client, and elsewhere the row is dimmed and reads off, with
+  a line saying that client does not send the image - a vision model behind an
+  OpenAI-compatible endpoint still receives no page.
   `ChatTranslator` leaves out `temperature` for reasoning models (o1/o3/o4,
   GPT-5, DeepSeek reasoner): they reject anything but the default and every
   translation returned a 400 before. **OpenCode Go**

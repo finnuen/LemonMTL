@@ -70,6 +70,18 @@ object Providers {
     fun kindOf(id: String): Provider.Kind =
         if (isCustom(id)) Provider.Kind.OPENAI else Provider.from(id).kind
 
+    /**
+     * Whether the client that serves [id] attaches the page image (1.344).
+     *
+     * The image is not a property of the provider's API but of this app's
+     * client: Gemini's native client sends it, the OpenAI-compatible client
+     * deliberately does not, and DeepL ignores prompts and images alike. A
+     * vision model behind an OpenAI-compatible endpoint therefore still
+     * receives no page, which is why the toggle is dimmed there rather than
+     * promising something the client does not do.
+     */
+    fun canSendImage(id: String): Boolean = kindOf(id) == Provider.Kind.GEMINI
+
     /** A custom endpoint always asks for its base URL; a shipped one never does. */
     fun needsBaseUrl(id: String): Boolean =
         isCustom(id) || Provider.from(id).needsBaseUrl

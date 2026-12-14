@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.344
+
+- **The page-image switch no longer disappears**
+  *Send the page image* was hidden for every provider except Gemini, so the setting looked missing when you were on another one. It now stays in Settings → Translation, dimmed and off while the selected provider's client does not send the image, with a line saying only Gemini receives it; switching back to Gemini shows the choice you had.
+
 ## Lemon MTL v1.343
 
 - **Brush, eraser and remove keep their own size**

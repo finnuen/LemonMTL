@@ -598,19 +598,24 @@ fun SettingsScreen(
                             },
                         )
                         Spacer(Modifier.height(10.dp))
-                        // Only Gemini reads the image; ChatTranslator and DeepL
-                        // ignore it, so the switch is not offered where it would
-                        // do nothing.
-                        if (Providers.kindOf(settings.provider) == Provider.Kind.GEMINI) {
-                            ToggleRow(
-                                title = "Send the page image",
-                                description = "Gemini sees the artwork to disambiguate speakers and balloons.",
-                                checked = settings.sendPageImage,
-                                onCheckedChange = { checked ->
-                                    vm.updateSettings { it.copy(sendPageImage = checked) }
-                                },
-                            )
-                        }
+                        // Always shown (1.344): a hidden row made the setting
+                        // look missing as soon as the provider was not Gemini.
+                        // Where the client does not send the image the row is
+                        // dimmed and reads off, and the description says why.
+                        val imageCapable = Providers.canSendImage(settings.provider)
+                        ToggleRow(
+                            title = "Send the page image",
+                            description = if (imageCapable) {
+                                "Gemini sees the artwork to disambiguate speakers and balloons."
+                            } else {
+                                "Only the Gemini client sends the page image; this provider's client does not."
+                            },
+                            checked = imageCapable && settings.sendPageImage,
+                            enabled = imageCapable,
+                            onCheckedChange = { checked ->
+                                if (imageCapable) vm.updateSettings { it.copy(sendPageImage = checked) }
+                            },
+                        )
                         if (Providers.kindOf(settings.provider) != Provider.Kind.DEEPL) {
                             Spacer(Modifier.height(10.dp))
                             FieldLabel("Reasoning")

@@ -56,6 +56,14 @@ class ProvidersTest {
     }
 
     @Test
+    fun `only the Gemini client sends the page image`() {
+        assertTrue(Providers.canSendImage("gemini"))
+        assertFalse(Providers.canSendImage("openai"))
+        assertFalse(Providers.canSendImage("deepl"))
+        assertFalse(Providers.canSendImage("custom-1"))
+    }
+
+    @Test
     fun `the id counter cannot hand out one a restored list already holds`() {
         assertEquals(
             7,
