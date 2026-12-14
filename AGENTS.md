@@ -2922,7 +2922,12 @@ on the release page and are not part of the changelog section.
   black.
 - **Brush strip and eyedropper.** `BrushBar` is one row: size for Brush, Eraser
   and Remove; the compact `ColorRow` for Brush and the Picker — Eraser and
-  Remove do not read `brushColor`, so they get no swatches. The Picker holds
+  Remove do not read `brushColor`, so they get no swatches. **Each of the three
+  keeps its own size** (1.343): `brush_size`, `eraser_size` and `remove_size`,
+  the last two seeded from `brush_size` on the first launch of this build, so
+  changing one does not move the others. `SettingsState.brushSizeFor(tool)` is
+  what the bar, the cursor and the loupe read; the VM writes the field for the
+  tool in hand. The Picker holds
   the finger down and `CanvasInteraction.pickAt` drives `drawLoupe` (3x disc,
   crosshair, colour swatch) over the canvas; the release samples
   `composite.sample(viewport.toPage(last))`, and `vm.setBrushColor` remembers

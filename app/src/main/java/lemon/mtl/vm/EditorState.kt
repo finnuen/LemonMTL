@@ -209,6 +209,9 @@ data class SettingsState(
     val exportHistory: Boolean = false,
     val fontStack: List<String> = Fonts.STACK,
     val brushSize: Float = 48f,
+    /** The eraser and the remove brush each keep their own (1.343). */
+    val eraserSize: Float = 48f,
+    val removeSize: Float = 48f,
     val brushColor: Long = 0xFFFFFFFF,
     val exportTreeUri: String = "",
     /** The export sheet reopens with the last format, pixels and quality. */
@@ -268,4 +271,11 @@ data class SettingsState(
             minFontSize = minFontSize,
             showSourceIfEmpty = showSourceIfEmpty,
         )
+
+    /** The size the paint tool in hand draws with; each keeps its own (1.343). */
+    fun brushSizeFor(tool: Tool): Float = when (tool) {
+        Tool.ERASER -> eraserSize
+        Tool.REMOVE -> removeSize
+        else -> brushSize
+    }
 }

@@ -40,6 +40,22 @@ class SettingsRepository(context: Context) {
 
     init {
         migrateCustomEndpoint()
+        seedBrushSizes()
+    }
+
+    /**
+     * The three paint tools shared one `brush_size` before 1.343. Write the
+     * value it holds into the two new keys once, so the eraser and the remove
+     * brush stop following the brush from the next change on. A phone-storage
+     * copy that already carries the new keys is left as it is.
+     */
+    private fun seedBrushSizes() {
+        if (prefs.contains("eraser_size") && prefs.contains("remove_size")) return
+        val brush = brushSize
+        prefs.edit()
+            .putFloat("eraser_size", prefs.getFloat("eraser_size", brush))
+            .putFloat("remove_size", prefs.getFloat("remove_size", brush))
+            .apply()
     }
 
     /** Fills in settings a previous install left in phone storage. */
@@ -483,6 +499,20 @@ class SettingsRepository(context: Context) {
     var brushSize: Float
         get() = prefs.getFloat("brush_size", 48f)
         set(value) = prefs.edit().putFloat("brush_size", value).apply()
+
+    /**
+     * The eraser and the remove brush keep their own size (1.343). They are
+     * seeded from the shared `brush_size` the first time this build starts, so
+     * an install keeps the size it had, and changing one afterwards leaves the
+     * other two alone.
+     */
+    var eraserSize: Float
+        get() = prefs.getFloat("eraser_size", brushSize)
+        set(value) = prefs.edit().putFloat("eraser_size", value).apply()
+
+    var removeSize: Float
+        get() = prefs.getFloat("remove_size", brushSize)
+        set(value) = prefs.edit().putFloat("remove_size", value).apply()
 
     var brushColor: Long
         get() = prefs.getLong("brush_color", 0xFFFFFFFFL)

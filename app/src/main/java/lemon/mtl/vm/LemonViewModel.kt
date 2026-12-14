@@ -389,6 +389,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             threadMode = settings.threadMode(),
             fontStack = settings.fonts(),
             brushSize = settings.brushSize,
+            eraserSize = settings.eraserSize,
+            removeSize = settings.removeSize,
             brushColor = settings.brushColor,
             exportTreeUri = settings.exportTreeUri,
             exportFormat = settings.exportFormat,
@@ -4254,9 +4256,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         settings.brushColor = color
     }
 
+    /** The size of the paint tool in hand; each keeps its own (1.343). */
     fun setBrushSize(size: Float) {
-        _settings.value = _settings.value.copy(brushSize = size)
-        settings.brushSize = size
+        when (_state.value.tool) {
+            Tool.ERASER -> {
+                _settings.value = _settings.value.copy(eraserSize = size)
+                settings.eraserSize = size
+            }
+            Tool.REMOVE -> {
+                _settings.value = _settings.value.copy(removeSize = size)
+                settings.removeSize = size
+            }
+            else -> {
+                _settings.value = _settings.value.copy(brushSize = size)
+                settings.brushSize = size
+            }
+        }
     }
 
     fun pageFile(page: Page): java.io.File? {
@@ -5841,6 +5856,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             settings.fontStack = tail.joinToString(",")
         }
         if (next.brushSize != previous.brushSize) settings.brushSize = next.brushSize
+        if (next.eraserSize != previous.eraserSize) settings.eraserSize = next.eraserSize
+        if (next.removeSize != previous.removeSize) settings.removeSize = next.removeSize
         if (next.brushColor != previous.brushColor) settings.brushColor = next.brushColor
         if (next.exportTreeUri != previous.exportTreeUri) settings.exportTreeUri = next.exportTreeUri
         if (next.exportFormat != previous.exportFormat) settings.exportFormat = next.exportFormat

@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.343
+
+- **Brush, eraser and remove keep their own size**
+  The three paint tools shared one size, so a 48 px brush also made the eraser and the remove brush 48 px. Each now has its own: the brush keeps the size it had, and the eraser and remove start from that same value the first time this build runs, then stay where they are put. Changing one no longer moves the other two.
+
 ## Lemon MTL v1.342
 
 - **A held trash takes the mask with the cleanup**

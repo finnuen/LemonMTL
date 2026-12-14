@@ -584,7 +584,7 @@ fun EditorScreen(
                         onPaint = { boxes, erase -> vm.paintStroke(boxes, erase) },
                         onPickColor = { color -> vm.setBrushColor(color) },
                         brushColor = settings.brushColor,
-                        brushSize = settings.brushSize,
+                        brushSize = settings.brushSizeFor(state.tool),
                         showBorders = settings.showTextBorders,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -669,9 +669,9 @@ fun EditorScreen(
                 ) {
                     BrushBar(
                         tool = paintTool,
-                        size = settings.brushSize,
+                        size = settings.brushSizeFor(paintTool),
                         color = settings.brushColor,
-                        onSize = { size -> vm.updateSettings { it.copy(brushSize = size) } },
+                        onSize = vm::setBrushSize,
                         onColor = vm::setBrushColor,
                         maskOpacity = if (state.tool == Tool.REMOVE) {
                             settings.maskOpacityRemove
