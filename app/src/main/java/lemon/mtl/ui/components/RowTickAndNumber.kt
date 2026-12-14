@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -26,9 +27,11 @@ import lemon.mtl.ui.theme.LocalLemon
  * layers, archived projects).
  *
  * The tick's 14 dp glyph is centred in its 28 dp box, leaving 7 dp of clear
- * space on its right. The number is centred in a 22 dp column and followed by
- * 7 dp, so the gap on either side of the number is the same — 7 dp plus half
- * the column's spare width — whatever the number's digit count (1.368).
+ * space on its right. The number is centred in a narrow 12 dp column and
+ * followed by 7 dp, so the gap on either side of the number is the same — about
+ * 7 dp plus half the column's spare width — and stays close to the checkbox
+ * (1.368, tightened in 1.369). A 3-digit number overflows visibly into that
+ * clear space instead of wrapping.
  */
 @Composable
 fun RowTickAndNumber(
@@ -58,7 +61,10 @@ fun RowTickAndNumber(
             style = LemonType.tiny,
             color = if (selected) colors.primary else colors.mutedForeground,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(22.dp),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Visible,
+            modifier = Modifier.width(12.dp),
         )
         Spacer(Modifier.width(7.dp))
     }

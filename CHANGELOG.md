@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.369
+
+- **The row numbers sit closer to the checkbox**
+  The number column in the text-layer and archived rows shrinks from 22 dp to 12 dp, pulling the checkbox and the name about two spaces closer to the number while keeping the gaps equal; a 3-digit number overflows visibly instead of wrapping.
+
 ## Lemon MTL v1.368
 
 - **The `Archived` window has `Sort` and a selection**

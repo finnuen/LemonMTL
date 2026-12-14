@@ -2058,8 +2058,10 @@ on the release page and are not part of the changelog section.
   1-based number before the text (1.367), like the page and project rows.
   `RowTickAndNumber` (1.368) lays out the tick and number for both this list and
   the Archived window: a 14 dp glyph in a 28 dp box leaves 7 dp clear, the
-  number is centred in 22 dp and followed by 7 dp, so the gaps either side are
-  equal for any digit count. **Select…** in the layer list opens the shared
+  number is centred in a narrow 12 dp column and followed by 7 dp (1.369), so
+  the gaps either side are equal and close for any digit count; a 3-digit
+  number overflows visibly into the clear space instead of wrapping. **Select…**
+  in the layer list opens the shared
   select dialog (1.366): its left button means "all not ticked -> tick
   everything, all ticked -> clear", so a partial selection is completed rather
   than cleared, and *Invert selection* flips the ticks.
