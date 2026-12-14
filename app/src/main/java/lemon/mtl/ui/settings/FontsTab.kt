@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -42,6 +40,8 @@ import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.OutlineButton
+import lemon.mtl.ui.components.RowTickAndNumber
+import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.ui.components.StepButton
 import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
@@ -80,6 +80,7 @@ fun FontsTab(
     // Ticked rows: the star and the trash act on them when there are any, the
     // way the project list and the layers do (1.283).
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selecting by remember { mutableStateOf(false) }
     var confirmRemoveMany by remember { mutableStateOf(false) }
     // Favourites first, then A-Z: the list is short enough to show whole.
     val custom = remember(settings.localFonts, favourites) {
@@ -147,7 +148,21 @@ fun FontsTab(
             color = colors.mutedForeground,
         )
         Spacer(Modifier.height(8.dp))
-        OutlineButton(text = "Add local font", icon = Icons.Filled.Add, onClick = onAddLocal)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            OutlineButton(text = "Add local font", icon = Icons.Filled.Add, onClick = onAddLocal)
+            Spacer(Modifier.weight(1f))
+            if (custom.isNotEmpty()) {
+                Text(
+                    "Select…",
+                    style = LemonType.tiny,
+                    color = colors.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { selecting = true }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+            }
+        }
         Spacer(Modifier.height(10.dp))
 
         if (custom.isEmpty()) {
@@ -179,30 +194,22 @@ fun FontsTab(
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        GhostIconButton(
-                            if (isTicked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-                            if (isTicked) "Deselect ${font.label}" else "Select ${font.label}",
-                            size = 30,
-                            tint = if (isTicked) colors.primary else colors.mutedForeground,
-                        ) {
-                            // A drag that just ended must not also tick the row
-                            // it lifted from.
-                            if (!drag.clickMuted) {
-                                selected = if (isTicked) selected - font.id else selected + font.id
-                            }
-                        }
-                        // The row number is centred in the gap between the tick
-                        // and the face (1.284). The icon button's box is wider
-                        // than its glyph, which supplies the left half of the
-                        // gap; a spacer on both sides would push it right.
-                        Text(
-                            "${index + 1}",
-                            style = LemonType.tiny,
-                            color = colors.mutedForeground,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.width(22.dp),
+                        RowTickAndNumber(
+                            position = index + 1,
+                            selected = isTicked,
+                            contentDescription = if (isTicked) {
+                                "Deselect ${font.label}"
+                            } else {
+                                "Select ${font.label}"
+                            },
+                            onToggle = {
+                                // A drag that just ended must not also tick the row
+                                // it lifted from.
+                                if (!drag.clickMuted) {
+                                    selected = if (isTicked) selected - font.id else selected + font.id
+                                }
+                            },
                         )
-                        Spacer(Modifier.width(8.dp))
                         Text(
                             font.label,
                             style = LemonType.body,
@@ -294,6 +301,26 @@ fun FontsTab(
                 confirmRemoveMany = false
             },
             onDismiss = { confirmRemoveMany = false },
+        )
+    }
+
+    if (selecting) {
+        val all = custom.mapTo(HashSet()) { it.id }
+        SelectRangeDialog(
+            title = "Select fonts",
+            unit = "font",
+            total = custom.size,
+            selectedCount = ticked.size,
+            onAll = { selected = all },
+            onNone = { selected = emptySet() },
+            onInvert = { selected = all - (selected intersect all) },
+            onRange = { positions ->
+                selected = (selected intersect all) + custom
+                    .filterIndexed { index, font -> index + 1 in positions }
+                    .map { it.id }
+                    .toSet()
+            },
+            onDismiss = { selecting = false },
         )
     }
 }

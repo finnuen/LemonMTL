@@ -354,6 +354,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             palette = settings.palette,
             projectSort = settings.projectSort(),
             archiveSort = settings.archiveSort(),
+            instructionSort = settings.instructionSort(),
             sourceLanguage = settings.sourceLanguage,
             targetLanguage = settings.targetLanguage,
             instructions = settings.instructions,
@@ -5792,6 +5793,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(projects = next.projectSort.sorted(it.projects)) }
         }
         if (next.archiveSort != previous.archiveSort) settings.archiveSortName = next.archiveSort.name
+        if (next.instructionSort != previous.instructionSort) {
+            settings.instructionSortName = next.instructionSort.name
+        }
         if (next.sourceLanguage != previous.sourceLanguage) settings.sourceLanguage = next.sourceLanguage
         if (next.targetLanguage != previous.targetLanguage) settings.targetLanguage = next.targetLanguage
         if (next.instructions != previous.instructions) {

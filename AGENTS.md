@@ -619,7 +619,8 @@ on the release page and are not part of the changelog section.
   chip is `SortMenu`. Each entry starts with `RowTickAndNumber` (tick, 1-based
   position) and the window has a `Select…` dialog; a row's *Restore* restores its
   own entry when nothing is ticked, or every ticked entry when there are ticks
-  (`vm.restoreArchived(List)`, one refresh).
+  (`vm.restoreArchived(List)`, one refresh). Long-press a row and slide to tick
+  a run, like the other checked lists (1.370).
   **A deleted project must not come back through a late save.** A run
   cancelled a moment before `delete()` may still deliver a page save; if
   `directory(id)` no longer finds the folder it would `mkdirs()` a new one and
@@ -743,6 +744,11 @@ on the release page and are not part of the changelog section.
   `SettingsState.instructionWords`: `domain/wordCount` over the texts already in
   memory, refreshed whenever the folder is read or a profile is added, so a new
   blank profile reads *0 words*.
+  **The list sorts and selects** (1.370): a `Sort` menu above the profiles
+  offers `A → Z`, `Z → A`, `Most words` and `Least words` (stored in
+  `instruction_sort`); the rows are numbered with `RowTickAndNumber`, a long
+  press slides a selection, and `Select…` opens the shared dialog. The trash
+  still deletes its own row when nothing is ticked, or the ticks when some are.
   **The same editor is in two places**: Settings → Translation and the run
   sheet's Output section share `ui/settings/InstructionsEditor.kt` and
   `InstructionProfilesDialog.kt`, so the two cannot drift - the sheet's copy
@@ -2056,12 +2062,12 @@ on the release page and are not part of the changelog section.
 - **Multi-select in Properties.** A layer row selects that layer; the tick on
   its left adds or removes it, exactly like a page tick, and the row prints its
   1-based number before the text (1.367), like the page and project rows.
-  `RowTickAndNumber` (1.368) lays out the tick and number for both this list and
-  the Archived window: a 14 dp glyph in a 28 dp box leaves 7 dp clear, the
-  number is centred in a narrow 12 dp column and followed by 7 dp (1.369), so
-  the gaps either side are equal and close for any digit count; a 3-digit
-  number overflows visibly into the clear space instead of wrapping. **Select…**
-  in the layer list opens the shared
+  `RowTickAndNumber` (1.368) lays out the tick and number for the layer,
+  Archived, instruction-profile and custom-font lists: a 20 dp glyph in a 24 dp
+  box leaves 4.5 dp clear, the number is centred in a 10 dp column and followed
+  by 4.5 dp (1.370), so the gaps either side are equal and tight for any digit
+  count; a 3-digit number overflows visibly into the clear space instead of
+  wrapping. **Select…** in the layer list opens the shared
   select dialog (1.366): its left button means "all not ticked -> tick
   everything, all ticked -> clear", so a partial selection is completed rather
   than cleared, and *Invert selection* flips the ticks.
@@ -2088,8 +2094,9 @@ on the release page and are not part of the changelog section.
   block in its own fixed-height scroll pane again - it reads as a window and was
   rejected.
   **A list is ticked through one Select… dialog.** The pages rail, the project
-  list, the text-layer list (1.366) and the Archived window (1.368) show
-  *Select…*. It opens
+  list, the text-layer list (1.366), the Archived window (1.368), the
+  instruction-profile window and the custom-font list (1.370) show *Select…*.
+  It opens
   `ui/components/SelectRangeDialog`: a left button that selects everything, or
   clears the ticks when every row is already ticked (the text layer's old
   Select all / Deselect all link, now shared); *Invert selection* on the right,
@@ -2106,9 +2113,9 @@ on the release page and are not part of the changelog section.
   1-based rows as the list is shown: the pages drawer prints that number before
   each thumbnail (`PageRow`'s `position`, from `itemsIndexed`), the project list
   prints it at the left of every row (`ProjectRow`'s `position`), and the layer
-  list and Archived window print it before each name (`RowTickAndNumber`,
-  1.367/1.368), so the range field does not ask the user to count rows. The
-  range path only unions (`vm.selectPages`); `vm.clearPageSelection` clears and
+  list, Archived window, profile list and font list print it before each name
+  (`RowTickAndNumber`, 1.367/1.368/1.370), so the range field does not ask the
+  user to count rows. The range path only unions (`vm.selectPages`); `vm.clearPageSelection` clears and
   `vm.setPageSelection` replaces, which is what *Invert selection* uses on the
   pages.
   The Cleanup row carries a trash button that clears the page's
@@ -2427,6 +2434,9 @@ on the release page and are not part of the changelog section.
   entry asks first and then deletes the file (1.282): the dialog names the face,
   says its text boxes fall back to the default face, and that the file cannot be
   brought back from the app. It is the one delete with no Trash behind it.
+  The list's rows are numbered and slide-selectable, and it carries the shared
+  `Select…` dialog (1.370); its star and trash act on their own row or on the
+  ticks.
 - **A text field starts at the end.** `LemonTextField` holds a
   `TextFieldValue` whose selection starts after the last character, so a rename
   dialog, the inline editor or a settings field that takes focus does not put

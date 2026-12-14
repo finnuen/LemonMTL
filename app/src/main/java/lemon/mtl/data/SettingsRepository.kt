@@ -10,6 +10,7 @@ import lemon.mtl.ai.Providers
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.cleanCredential
 import lemon.mtl.model.Fonts
+import lemon.mtl.model.InstructionSort
 import lemon.mtl.model.ProjectSort
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
@@ -105,6 +106,16 @@ class SettingsRepository(context: Context) {
 
     fun archiveSort(): ArchiveSort =
         runCatching { ArchiveSort.valueOf(archiveSortName) }.getOrDefault(ArchiveSort.LAST_ARCHIVED)
+
+    /** How the instructions-profile window is ordered. */
+    var instructionSortName: String
+        get() = prefs.getString("instruction_sort", InstructionSort.NAME_ASC.name)
+            ?: InstructionSort.NAME_ASC.name
+        set(value) = prefs.edit().putString("instruction_sort", value).apply()
+
+    fun instructionSort(): InstructionSort =
+        runCatching { InstructionSort.valueOf(instructionSortName) }
+            .getOrDefault(InstructionSort.NAME_ASC)
 
     /** The AI service selected for translation. */
     var providerId: String

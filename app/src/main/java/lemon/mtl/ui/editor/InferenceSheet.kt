@@ -586,6 +586,8 @@ fun InferenceSheet(
                 "Primary instructions profile"
             },
             wordCounts = settings.instructionWords,
+            sort = settings.instructionSort,
+            onSort = { sort -> vm.updateSettings { it.copy(instructionSort = sort) } },
             onSelect = { name ->
                 if (pickingSlot == 1) {
                     vm.selectProjectInstructionProfile2(name)

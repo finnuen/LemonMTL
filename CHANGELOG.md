@@ -2,6 +2,17 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.370
+
+- **The tick rows sit tight and even**
+  The checkbox, the number and the name share one compact layout on the text-layer, archived, instruction-profile and custom-font lists (20 dp glyph in a 24 dp box, a 10 dp number column and a 4.5 dp gap), so the number sits right beside the checkbox with equal space after it.
+
+- **Every checkbox list slides and has `Select…`**
+  Long-press and drag selects a run of rows in the Archived and instruction-profile windows as well as the project, page, layer and font lists; the profile and custom-font lists gain the shared `Select…` dialog with the `Select all`/`Deselect all` toggle, `Invert selection` and a range.
+
+- **Instruction profiles can be sorted**
+  The profiles window has a `Sort` menu: `A → Z`, `Z → A`, `Most words`, `Least words`.
+
 ## Lemon MTL v1.369
 
 - **The row numbers sit closer to the checkbox**

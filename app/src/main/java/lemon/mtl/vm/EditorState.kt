@@ -7,6 +7,7 @@ import lemon.mtl.data.ArchiveSort
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.Fonts
+import lemon.mtl.model.InstructionSort
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
 import lemon.mtl.model.ProjectSort
@@ -128,6 +129,8 @@ data class SettingsState(
     val projectSort: ProjectSort = ProjectSort.NEWEST,
     /** How the Archived window is ordered; see [ArchiveSort]. */
     val archiveSort: ArchiveSort = ArchiveSort.LAST_ARCHIVED,
+    /** How the instructions-profile window is ordered; see [InstructionSort]. */
+    val instructionSort: InstructionSort = InstructionSort.NAME_ASC,
     val sourceLanguage: String = "Japanese",
     val targetLanguage: String = "English",
     val instructions: String = "",

@@ -1,6 +1,7 @@
 package lemon.mtl.ui.start
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,9 @@ import lemon.mtl.ui.components.ProjectMeta
 import lemon.mtl.ui.components.RowTickAndNumber
 import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.ui.components.SortMenu
+import lemon.mtl.ui.components.dragSelectItem
+import lemon.mtl.ui.components.dragSelectSurface
+import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -64,6 +68,15 @@ internal fun ArchivedDialog(
     var selecting by remember { mutableStateOf(false) }
     val sorted = remember(entries, sort) { sort.sorted(entries) }
     val selectedEntries = sorted.filter { it.folder.absolutePath in selected }
+    // Long-press a row and slide: the same selection gesture as the project,
+    // page and layer lists (1.370).
+    val drag = rememberDragSelect(
+        itemCount = sorted.size,
+        selectedIds = selected,
+        idAt = { index -> sorted.getOrNull(index)?.folder?.absolutePath },
+        onSelection = { selected = it },
+        scrollBy = { scroll.scrollBy(it) },
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -119,59 +132,66 @@ internal fun ArchivedDialog(
                         .weight(1f, fill = false)
                         .scrollIndicator(scroll)
                         .padding(start = 14.dp)
-                        .verticalScroll(scroll),
+                        .verticalScroll(scroll, enabled = !drag.active),
                 ) {
-                    if (sorted.isEmpty()) {
-                        Text("Nothing archived.", style = LemonType.body, color = colors.mutedForeground)
-                    }
-                    sorted.forEachIndexed { index, entry ->
-                        val path = entry.folder.absolutePath
-                        val ticked = path in selected
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RowTickAndNumber(
-                                position = index + 1,
-                                selected = ticked,
-                                contentDescription = if (ticked) {
-                                    "Deselect ${entry.name}"
-                                } else {
-                                    "Select ${entry.name}"
-                                },
-                                onToggle = {
-                                    selected = if (ticked) selected - path else selected + path
-                                },
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    entry.name,
-                                    style = LemonType.body,
-                                    color = colors.foreground,
-                                    maxLines = 1,
-                                    // The dialog is narrower than the project list;
-                                    // keep the end of a long name visible rather
-                                    // than clipping it under the Restore button.
-                                    overflow = TextOverflow.MiddleEllipsis,
+                    Column(Modifier.fillMaxWidth().dragSelectSurface(drag)) {
+                        if (sorted.isEmpty()) {
+                            Text("Nothing archived.", style = LemonType.body, color = colors.mutedForeground)
+                        }
+                        sorted.forEachIndexed { index, entry ->
+                            val path = entry.folder.absolutePath
+                            val ticked = path in selected
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .dragSelectItem(drag, index)
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RowTickAndNumber(
+                                    position = index + 1,
+                                    selected = ticked,
+                                    contentDescription = if (ticked) {
+                                        "Deselect ${entry.name}"
+                                    } else {
+                                        "Select ${entry.name}"
+                                    },
+                                    onToggle = {
+                                        if (!drag.clickMuted) {
+                                            selected = if (ticked) selected - path else selected + path
+                                        }
+                                    },
                                 )
-                                ProjectMeta(
-                                    pages = entry.pages,
-                                    verb = "archived",
-                                    at = entry.archivedAt,
-                                    translated = entry.translated,
-                                )
-                            }
-                            TextButton(onClick = {
-                                val targets = selectedEntries.ifEmpty { listOf(entry) }
-                                selected = emptySet()
-                                onRestore(targets)
-                            }) {
-                                Text(
-                                    if (selectedEntries.isEmpty()) "Restore" else "Restore ${selectedEntries.size}",
-                                    color = colors.primary,
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        entry.name,
+                                        style = LemonType.body,
+                                        color = colors.foreground,
+                                        maxLines = 1,
+                                        // The dialog is narrower than the project list;
+                                        // keep the end of a long name visible rather
+                                        // than clipping it under the Restore button.
+                                        overflow = TextOverflow.MiddleEllipsis,
+                                    )
+                                    ProjectMeta(
+                                        pages = entry.pages,
+                                        verb = "archived",
+                                        at = entry.archivedAt,
+                                        translated = entry.translated,
+                                    )
+                                }
+                                TextButton(onClick = {
+                                    if (!drag.clickMuted) {
+                                        val targets = selectedEntries.ifEmpty { listOf(entry) }
+                                        selected = emptySet()
+                                        onRestore(targets)
+                                    }
+                                }) {
+                                    Text(
+                                        if (selectedEntries.isEmpty()) "Restore" else "Restore ${selectedEntries.size}",
+                                        color = colors.primary,
+                                    )
+                                }
                             }
                         }
                     }

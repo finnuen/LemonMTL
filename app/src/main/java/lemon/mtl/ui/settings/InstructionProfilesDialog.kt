@@ -2,6 +2,7 @@ package lemon.mtl.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,12 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
@@ -35,10 +35,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.domain.pluralize
+import lemon.mtl.model.InstructionSort
 import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.OutlineButton
+import lemon.mtl.ui.components.RowTickAndNumber
+import lemon.mtl.ui.components.SelectRangeDialog
+import lemon.mtl.ui.components.SortMenu
+import lemon.mtl.ui.components.dragSelectItem
+import lemon.mtl.ui.components.dragSelectSurface
+import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -69,6 +76,9 @@ internal fun InstructionProfilesDialog(
     title: String = "Instructions profiles",
     /** Words in each profile, by name; the row shows the count under it (1.247). */
     wordCounts: Map<String, Int> = emptyMap(),
+    /** How the list is ordered; four choices, A-Z/Z-A/word counts (1.370). */
+    sort: InstructionSort = InstructionSort.NAME_ASC,
+    onSort: (InstructionSort) -> Unit = {},
     onSelect: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (Set<String>) -> Unit,
@@ -112,6 +122,15 @@ internal fun InstructionProfilesDialog(
     var ticked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirming by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showTrash by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    val sorted = remember(profiles, wordCounts, sort) { sort.sorted(profiles, wordCounts) }
+    val drag = rememberDragSelect(
+        itemCount = sorted.size,
+        selectedIds = ticked,
+        idAt = { index -> sorted.getOrNull(index) },
+        onSelection = { ticked = it },
+        scrollBy = { scroll.scrollBy(it) },
+    )
     // The bin's button is dimmed while it is empty, so the list must be read
     // when the window opens, not only when the bin is opened (1.225).
     LaunchedEffect(Unit) { onRefreshTrash() }
@@ -158,6 +177,36 @@ internal fun InstructionProfilesDialog(
                             }
                         }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
+                        Spacer(Modifier.width(6.dp))
+                        SortMenu(
+                            currentLabel = sort.label,
+                            choices = InstructionSort.entries.map { it.label },
+                            onSelect = { index -> onSort(InstructionSort.entries[index]) },
+                        )
+                        Spacer(Modifier.weight(1f))
+                        if (ticked.isNotEmpty()) {
+                            Text(
+                                "${ticked.size} selected",
+                                style = LemonType.tiny,
+                                color = colors.mutedForeground,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        if (profiles.isNotEmpty()) {
+                            Text(
+                                "Select…",
+                                style = LemonType.tiny,
+                                color = colors.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { selecting = true }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 Column(
@@ -165,87 +214,96 @@ internal fun InstructionProfilesDialog(
                         .weight(1f, fill = false)
                         .scrollIndicator(scroll)
                         .padding(start = 14.dp)
-                        .verticalScroll(scroll),
+                        .verticalScroll(scroll, enabled = !drag.active),
                 ) {
-                    if (profiles.isEmpty()) {
-                        Text(
-                            "Reading profiles…",
-                            style = LemonType.body,
-                            color = colors.mutedForeground,
-                        )
-                    }
-                    profiles.forEach { name ->
-                        val current = name == active
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (current) colors.accent.copy(alpha = 0.18f) else Color.Transparent,
-                                )
-                                .clickable {
-                                    // A chapter carrying its own text would lose it
-                                    // in the switch, so say so before it happens
-                                    // (1.330; the copy option was removed).
-                                    if (ownGuidance) {
-                                        guardPick = name
+                    Column(Modifier.fillMaxWidth().dragSelectSurface(drag)) {
+                        if (sorted.isEmpty()) {
+                            Text(
+                                "Reading profiles…",
+                                style = LemonType.body,
+                                color = colors.mutedForeground,
+                            )
+                        }
+                        sorted.forEachIndexed { index, name ->
+                            val current = name == active
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .dragSelectItem(drag, index)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (current) colors.accent.copy(alpha = 0.18f) else Color.Transparent,
+                                    )
+                                    .clickable {
+                                        if (drag.clickMuted) return@clickable
+                                        // A chapter carrying its own text would lose it
+                                        // in the switch, so say so before it happens
+                                        // (1.330; the copy option was removed).
+                                        if (ownGuidance) {
+                                            guardPick = name
+                                        } else {
+                                            onSelect(name)
+                                            onDismiss()
+                                        }
+                                    }
+                                    .padding(start = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RowTickAndNumber(
+                                    position = index + 1,
+                                    selected = name in ticked,
+                                    contentDescription = if (name in ticked) {
+                                        "Deselect profile"
                                     } else {
-                                        onSelect(name)
-                                        onDismiss()
+                                        "Select profile"
+                                    },
+                                    onToggle = {
+                                        if (!drag.clickMuted) {
+                                            ticked = if (name in ticked) ticked - name else ticked + name
+                                        }
+                                    },
+                                )
+                                // A profile name is a file name and can be long; the end
+                                // of it is what tells two of them apart, so the middle
+                                // goes first, as in the project list (1.190).
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        name,
+                                        style = LemonType.body,
+                                        color = if (current) colors.primary else colors.foreground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.MiddleEllipsis,
+                                    )
+                                    val words = wordCounts[name]
+                                    if (words != null) {
+                                        Text(
+                                            pluralize(words, "word"),
+                                            style = LemonType.tiny,
+                                            color = colors.mutedForeground,
+                                        )
                                     }
                                 }
-                                .padding(start = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            GhostIconButton(
-                                if (name in ticked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-                                if (name in ticked) "Deselect profile" else "Select profile",
-                                size = 32,
-                                tint = if (name in ticked) colors.primary else colors.mutedForeground,
-                                onClick = {
-                                    ticked = if (name in ticked) ticked - name else ticked + name
-                                },
-                            )
-                            // A profile name is a file name and can be long; the end
-                            // of it is what tells two of them apart, so the middle
-                            // goes first, as in the project list (1.190).
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    name,
-                                    style = LemonType.body,
-                                    color = if (current) colors.primary else colors.foreground,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.MiddleEllipsis,
-                                )
-                                val words = wordCounts[name]
-                                if (words != null) {
-                                    Text(
-                                        pluralize(words, "word"),
-                                        style = LemonType.tiny,
-                                        color = colors.mutedForeground,
-                                    )
+                                GhostIconButton(Icons.Filled.Edit, "Rename profile", size = 32) {
+                                    nameDraft = name
+                                    renaming = name
                                 }
-                            }
-                            GhostIconButton(Icons.Filled.Edit, "Rename profile", size = 32) {
-                                nameDraft = name
-                                renaming = name
-                            }
-                            GhostIconButton(
-                                Icons.Filled.Delete,
-                                if (ticked.isEmpty()) "Delete profile" else "Delete ticked profiles",
-                                size = 32,
-                                // The single delete needs another profile to fall back
-                                // on; a batch that names every profile would leave
-                                // none, so it is refused as a whole (1.190).
-                                enabled = profiles.size > 1 && !allTicked,
-                            ) {
-                                // One profile, or the ticks: the same button, and the
-                                // ticks win when there are any (1.190).
-                                val targets = ticked.ifEmpty { setOf(name) }
-                                if (targets.size == 1 && name !in ticked) {
-                                    deleting = name
-                                } else {
-                                    confirming = targets
+                                GhostIconButton(
+                                    Icons.Filled.Delete,
+                                    if (ticked.isEmpty()) "Delete profile" else "Delete ticked profiles",
+                                    size = 32,
+                                    // The single delete needs another profile to fall back
+                                    // on; a batch that names every profile would leave
+                                    // none, so it is refused as a whole (1.190).
+                                    enabled = profiles.size > 1 && !allTicked,
+                                ) {
+                                    // One profile, or the ticks: the same button, and the
+                                    // ticks win when there are any (1.190).
+                                    val targets = ticked.ifEmpty { setOf(name) }
+                                    if (targets.size == 1 && name !in ticked) {
+                                        deleting = name
+                                    } else {
+                                        confirming = targets
+                                    }
                                 }
                             }
                         }
@@ -272,6 +330,25 @@ internal fun InstructionProfilesDialog(
         },
         containerColor = colors.popover,
     )
+
+    if (selecting) {
+        val all = sorted.toSet()
+        SelectRangeDialog(
+            title = "Select profiles",
+            unit = "profile",
+            total = sorted.size,
+            selectedCount = sorted.count { it in ticked },
+            onAll = { ticked = all },
+            onNone = { ticked = emptySet() },
+            onInvert = { ticked = all - (ticked intersect all) },
+            onRange = { positions ->
+                ticked = (ticked intersect all) + sorted
+                    .filterIndexed { index, _ -> index + 1 in positions }
+                    .toSet()
+            },
+            onDismiss = { selecting = false },
+        )
+    }
 
     if (showTrash) {
         InstructionTrashDialog(

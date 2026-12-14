@@ -24,14 +24,14 @@ import lemon.mtl.ui.theme.LocalLemon
 
 /**
  * The checkbox and 1-based row number at the start of a numbered list row (text
- * layers, archived projects).
+ * layers, archived projects, instructions profiles, custom fonts).
  *
- * The tick's 14 dp glyph is centred in its 28 dp box, leaving 7 dp of clear
- * space on its right. The number is centred in a narrow 12 dp column and
- * followed by 7 dp, so the gap on either side of the number is the same — about
- * 7 dp plus half the column's spare width — and stays close to the checkbox
- * (1.368, tightened in 1.369). A 3-digit number overflows visibly into that
- * clear space instead of wrapping.
+ * The tick's 20 dp glyph is centred in a 24 dp box, leaving 4.5 dp of clear
+ * space on its right. The number is centred in a narrow 10 dp column and
+ * followed by 4.5 dp, so the gap on either side of the number is the same and
+ * tight — about 4.5 dp plus half the column's spare width (1.368, tightened in
+ * 1.370). A 3-digit number overflows visibly into that clear space instead of
+ * wrapping.
  */
 @Composable
 fun RowTickAndNumber(
@@ -44,7 +44,7 @@ fun RowTickAndNumber(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(24.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClick = onToggle),
             contentAlignment = Alignment.Center,
@@ -53,7 +53,7 @@ fun RowTickAndNumber(
                 if (selected) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
                 contentDescription = contentDescription,
                 tint = if (selected) colors.primary else colors.mutedForeground,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
         Text(
@@ -64,8 +64,8 @@ fun RowTickAndNumber(
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Visible,
-            modifier = Modifier.width(12.dp),
+            modifier = Modifier.width(10.dp),
         )
-        Spacer(Modifier.width(7.dp))
+        Spacer(Modifier.width(4.5.dp))
     }
 }
