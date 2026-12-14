@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.381
+
+- **Every list row returns to the 1.365 size**
+  Row padding and control sizes now match the 1.365 build across the project, page, `Archived`, recycle bin, profile, custom-font, text-layer and picker lists: 10 dp project rows, 4 dp `Archived` and recycle-bin rows with `TextButton` `Restore`, 2 dp font rows with 28 dp icons, 32 dp profile actions, 1/7 dp layer rows, 8 dp static layer rows and header, 2/6 dp page rows, and the original picker spacing.
+
 ## Lemon MTL v1.380
 
 - **Project rows use the 1.365 height and padding again**

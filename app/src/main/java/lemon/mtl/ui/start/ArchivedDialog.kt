@@ -150,7 +150,7 @@ internal fun ArchivedDialog(
                                 Modifier
                                     .fillMaxWidth()
                                     .dragSelectItem(drag, index)
-                                    .padding(vertical = 3.dp),
+                                    .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RowTickAndNumber(
@@ -186,25 +186,18 @@ internal fun ArchivedDialog(
                                         showDate = sort == ArchiveSort.LAST_ARCHIVED,
                                     )
                                 }
-                                // Compact text action, not a TextButton: Material's
-                                // button enforces a 48 dp touch target and made every
-                                // row taller than its three lines (1.378).
-                                Text(
-                                    if (selectedEntries.isEmpty()) "Restore" else "Restore ${selectedEntries.size}",
-                                    style = LemonType.body,
-                                    color = colors.primary,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable {
-                                            if (!drag.clickMuted) {
-                                                val targets = selectedEntries.ifEmpty { listOf(entry) }
-                                                selected = emptySet()
-                                                onRestore(targets)
-                                            }
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
+                                TextButton(onClick = {
+                                    if (!drag.clickMuted) {
+                                        val targets = selectedEntries.ifEmpty { listOf(entry) }
+                                        selected = emptySet()
+                                        onRestore(targets)
+                                    }
+                                }) {
+                                    Text(
+                                        if (selectedEntries.isEmpty()) "Restore" else "Restore ${selectedEntries.size}",
+                                        color = colors.primary,
+                                    )
+                                }
                             }
                         }
                     }

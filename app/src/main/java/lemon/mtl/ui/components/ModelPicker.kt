@@ -119,7 +119,7 @@ fun ModelPicker(
                                 query = ""
                                 onSelect(typed)
                             }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -159,7 +159,7 @@ fun ModelPicker(
                                         open = false
                                         onSelect(model)
                                     }
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(Modifier.size(16.dp)) {

@@ -230,7 +230,6 @@ internal fun InstructionProfilesDialog(
                                 Modifier
                                     .fillMaxWidth()
                                     .dragSelectItem(drag, index)
-                                    .padding(vertical = 2.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(
                                         if (current) colors.accent.copy(alpha = 0.18f) else Color.Transparent,
@@ -284,14 +283,14 @@ internal fun InstructionProfilesDialog(
                                         )
                                     }
                                 }
-                                GhostIconButton(Icons.Filled.Edit, "Rename profile", size = 26) {
+                                GhostIconButton(Icons.Filled.Edit, "Rename profile", size = 32) {
                                     nameDraft = name
                                     renaming = name
                                 }
                                 GhostIconButton(
                                     Icons.Filled.Delete,
                                     if (ticked.isEmpty()) "Delete profile" else "Delete ticked profiles",
-                                    size = 26,
+                                    size = 32,
                                     // One profile, or the ticks: the same button,
                                     // and the ticks win when there are any. The
                                     // last profile can go too; the VM makes a

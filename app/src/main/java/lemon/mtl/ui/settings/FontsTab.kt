@@ -248,7 +248,7 @@ fun FontsTab(
                                 font.id in favourites -> "Unfavourite ${font.label}"
                                 else -> "Favourite ${font.label}"
                             },
-                            size = 26,
+                            size = 28,
                             tint = if (font.id in favourites) colors.primary else colors.mutedForeground,
                             onClick = {
                                 // A drag that ended on this button must not also
@@ -266,7 +266,7 @@ fun FontsTab(
                         GhostIconButton(
                             Icons.Filled.Delete,
                             if (ticked.isEmpty()) "Remove font" else "Remove ${pluralize(ticked.size, "font")}",
-                            size = 26,
+                            size = 28,
                             tint = colors.mutedForeground,
                             // Deleting the file is the one thing here that cannot
                             // be undone, so it asks first, like every other

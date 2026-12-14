@@ -62,7 +62,7 @@ fun DeleteSelectedDialog(
                         state = listState,
                     ) {
                         itemsIndexed(items) { index, label ->
-                            if (index > 0) Spacer(Modifier.height(4.dp))
+                            if (index > 0) Spacer(Modifier.height(6.dp))
                             Text(label, style = LemonType.small, color = colors.foreground)
                         }
                     }

@@ -48,7 +48,7 @@ fun LayerRow(
             .padding(vertical = 1.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable { onSelect() }
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The tick is the multi-select, as on a page row; the rest of the row
@@ -94,7 +94,7 @@ fun StaticLayerRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = colors.mutedForeground, modifier = Modifier.size(14.dp))
