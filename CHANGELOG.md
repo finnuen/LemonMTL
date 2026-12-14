@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.340
+
+- **A profile created during a run keeps the page the run just merged**
+  The open chapter now takes only the new profile into its state, instead of replacing the whole scene with the copy it read from disk. A page the run merged a moment later stays on screen, and the next save cannot write the chapter without it.
+
 ## Lemon MTL v1.339
 
 - **A read-only project explains a refused profile action**

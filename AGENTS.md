@@ -1011,7 +1011,10 @@ on the release page and are not part of the changelog section.
   (1.339): `ProjectRepository.updateScene` re-reads under the save lock and
   transforms only the run choices, so a page a run wrote while the profile file
   was being created survives. The own-guidance filing path uses it too, and
-  keeps the second slot for a local chapter.
+  keeps the second slot for a local chapter. The open chapter's own state takes
+  only that run-choice change (1.340), never the whole scene read from disk, so
+  a page the run merged after that read is not dropped from the view model
+  either.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap

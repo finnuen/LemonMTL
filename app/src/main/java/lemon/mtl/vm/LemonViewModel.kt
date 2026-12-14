@@ -3090,7 +3090,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // written, so the run choices are applied to the project as it
                 // stands on disk rather than to the snapshot this call started
                 // with (1.339).
-                val updated = projects.updateScene(project.id) { latest ->
+                projects.updateScene(project.id) { latest ->
                     if (secondary) {
                         // Only the second slot moves; the primary keeps its
                         // text, its own guidance and its name (1.334).
@@ -3107,13 +3107,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 } ?: return@withContext null
-                unique to updated
+                unique
             }
             if (created == null) {
                 _state.value = _state.value.copy(error = "Could not save the profile.")
                 return@launch
             }
-            val (unique, updated) = created
+            val unique = created
             val state = _settings.value
             _settings.value = state.copy(
                 instructionProfiles = if (unique in state.instructionProfiles) {
@@ -3123,8 +3123,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 instructionWords = state.instructionWords + (unique to 0),
             )
-            if (_state.value.project?.id == updated.id) {
-                _state.value = _state.value.copy(project = updated)
+            // The disk scene was current when it was read, but this view model
+            // may hold a page the run merged just after that: change only the
+            // run choices here, so the state keeps it (1.340).
+            _state.update { current ->
+                val open = current.project
+                if (open == null || open.id != project.id) return@update current
+                val next = if (secondary) {
+                    open.copy(run = open.run.copy(instructionsProfile2 = unique))
+                } else {
+                    open.copy(
+                        instructions = "",
+                        run = open.run.copy(
+                            instructionsChosen = true,
+                            instructionsProfile = unique,
+                            instructionsProfile2 = open.run.instructionsProfile2,
+                        ),
+                    )
+                }
+                current.copy(project = next)
             }
         }
     }
