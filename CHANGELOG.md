@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.356
+
+- **The text loupe is 1.5×, the eyedropper 5×**
+  The Text tool's drafting glass shows a wider area so the box and its corner fit in the disc; the eyedropper magnifies further, to pick an exact pixel.
+
+- **Process leaves the run settings alone**
+  The box menu's *Process* no longer switches the scope pill or the selection to the selected-text mode. It runs stages 2-5 on the held box directly, so the run settings stay as you had them.
+
 ## Lemon MTL v1.355
 
 - **The drafting loupe shows the text box**

@@ -1332,10 +1332,11 @@ on the release page and are not part of the changelog section.
   ink. This replaced the old per-layer
   "Redo translate" button; a free-text box the user placed can be OCR'd,
   filled and translated the same way. Keep detection out of this path.
-  **The layer menu's Process is this scope in one tap** (1.354): it selects the
-  held box, sets `Scope.SELECTED_TEXT`, and runs masking, inpainting, OCR and
-  translation, so a box the detector missed can be mended without opening the
-  sheet.
+  **The layer menu's Process is this scope in one tap** (1.354): it runs masking,
+  inpainting, OCR and translation on the held box without touching the run
+  settings - `runWith` is handed the scope and ids, so the scope pill and the
+  selection stay as they were (1.356) - and a box the detector missed can be
+  mended without opening the sheet.
 - **Two exits, no warnings.** *Close project* (drawer, left icon, or the system
   back button/gesture) runs `vm.closeProject()` straight away: it saves, stops
   the page job and the export, and returns to the list. It does **not** cancel a
@@ -1903,7 +1904,8 @@ on the release page and are not part of the changelog section.
   runs stages 2-5 on the held box (1.354) - masking, inpainting, OCR and
   translation - and leaves detection out because the box is already placed; an
   open inline editor is committed first, so its draft cannot land over the
-  answer. The row is
+  answer, and the run settings' scope and selection are left alone (1.356). The
+  row is
   placed 10 dp right and below the press and then clamped, so the finger that
   opened it is never over an action and its release cannot fire one (that was
   invisible while the action was always Select, and deselected the box once it
@@ -2974,11 +2976,12 @@ on the release page and are not part of the changelog section.
   under the finger instead of the artwork sliding out from beneath it. The
   eyedropper's loupe (`drawLoupe`) follows the same rule through
   `drawWindow`, which is also what keeps its crosshair on the pixel the release
-  reads. Do not reintroduce a clamped source rectangle: it looked like the page
+  reads; it magnifies 5x (1.356). Do not reintroduce a clamped source
+  rectangle: it looked like the page
   moving under a fixed ring. **The Text tool reuses this loupe for its drafting
-  finger** (1.354), with no sample swatch: the crosshair is the corner being
-  placed, and `draft` draws the box's dashed edge and fill in the glass
-  (1.355). The size ring is a black under-stroke plus a
+  finger** (1.354), at 1.5x (1.356), with no sample swatch: the crosshair is
+  the corner being placed, and `draft` draws the box's dashed edge and fill in
+  the glass (1.355). The size ring is a black under-stroke plus a
   white over-stroke, because a white-only ring vanished on paper and a
   colour-only one on black tone. The `+` at the end of the compact row opens the
   full colour box.

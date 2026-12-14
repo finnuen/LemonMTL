@@ -20,8 +20,8 @@ import lemon.mtl.model.Box
 import lemon.mtl.ui.theme.LemonColors
 import lemon.mtl.vm.Tool
 
-/** How much the loupe magnifies what is on screen. */
-private const val LOUPE_ZOOM = 3f
+/** How much the eyedropper's loupe magnifies what is on screen. */
+private const val LOUPE_ZOOM = 5f
 private val LOUPE_RADIUS = 56.dp
 
 /**
@@ -224,6 +224,8 @@ fun DrawScope.drawLoupe(
     colors: LemonColors,
     /** Radius of a ring around the finger (a brush); the disc sits above it. */
     ringRadius: Float = 0f,
+    /** Magnification relative to the canvas; 5x for the eyedropper, 1.5x for the text box (1.356). */
+    zoom: Float = LOUPE_ZOOM,
     /** The box being drawn, in page pixels; its dashed edge shows in the glass (1.355). */
     draft: Rect? = null,
 ) {
@@ -240,7 +242,7 @@ fun DrawScope.drawLoupe(
 
     // Page pixels across the disc: the on-screen radius divided by both the
     // page zoom and the magnification.
-    val half = (radius / (LOUPE_ZOOM * pageScale)).coerceAtLeast(1f)
+    val half = (radius / (zoom * pageScale)).coerceAtLeast(1f)
     val perPage = radius / half
     val left = pagePoint.x - half
     val top = pagePoint.y - half

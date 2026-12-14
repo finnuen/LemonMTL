@@ -4283,7 +4283,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- pipeline ---------------------------------------------------------
 
-    fun run() = runWith(_state.value.stages)
+    fun run() = runWith(_state.value.stages, _state.value.scope)
 
     /** Runs one stage on its own, from its Run button in the processing sheet. */
     fun runStage(stage: Stage) {
@@ -4293,13 +4293,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        runWith(setOf(stage))
+        runWith(setOf(stage), _state.value.scope)
     }
 
     /**
-     * The layer menu's Process (1.354): the held box is selected, and stages
-     * 2-5 - masking, inpainting, OCR and translation - run on it. Detection is
-     * left out because the box is already placed.
+     * The layer menu's Process (1.354): stages 2-5 - masking, inpainting, OCR
+     * and translation - run on the held box. Detection is left out because the
+     * box is already placed. The run is handed its scope and ids directly, so
+     * the run settings' scope pill and the canvas selection stay as the user
+     * left them (1.356).
      */
     fun processText(id: String) {
         val project = _state.value.project ?: return
@@ -4310,28 +4312,40 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "Wait for the current work to finish.")
             return
         }
-        _state.value = _state.value.copy(
-            selectedTexts = setOf(id),
+        runWith(
+            requested = setOf(Stage.MASKING, Stage.INPAINTING, Stage.OCR, Stage.TRANSLATION),
             scope = Scope.SELECTED_TEXT,
+            textIds = setOf(id),
         )
-        runWith(setOf(Stage.MASKING, Stage.INPAINTING, Stage.OCR, Stage.TRANSLATION))
     }
 
-    private fun runWith(requested: Set<Stage>) {
+    private fun runWith(
+        requested: Set<Stage>,
+        scope: Scope,
+        /** The boxes a selected-text run covers; null means the state's selection. */
+        textIds: Set<String>? = null,
+    ) {
         // The guidance the run sends is the profile files, not the preference:
         // let a draft still on its debounce land and pick up a file edited
         // outside the app before the plan captures its text (1.235). The
         // chapter is the one on screen now; a project closed or swapped during
         // the read is not the one the sheet was opened for.
         val projectId = _state.value.project?.id
+        // Capture the ids with the scope: a later selection change must not
+        // retarget the run, and Process never writes them to the state.
+        val ids = if (scope == Scope.SELECTED_TEXT) {
+            textIds ?: _state.value.selectedTexts
+        } else {
+            null
+        }
         viewModelScope.launch {
             refreshGuidanceForRun()
             if (projectId == null || _state.value.project?.id != projectId) return@launch
-            runWithLoaded(requested)
+            runWithLoaded(requested, scope, ids)
         }
     }
 
-    private fun runWithLoaded(requested: Set<Stage>) {
+    private fun runWithLoaded(requested: Set<Stage>, scope: Scope, textIds: Set<String>?) {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
         if (_state.value.running) return
@@ -4349,8 +4363,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         // A textbox is already placed, so detection has nothing to do; the
         // page mask can still be re-masked for those boxes, so masking stays.
-        val scope = _state.value.scope
-        val textIds = if (scope == Scope.SELECTED_TEXT) _state.value.selectedTexts else null
         if (scope == Scope.SELECTED_TEXT && textIds.isNullOrEmpty()) {
             _state.value = _state.value.copy(error = "Select a text box on the canvas or in Properties first.")
             return
@@ -4366,7 +4378,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        val pages = pagesForScope(project)
+        val pages = pagesForScope(project, scope, textIds)
         if (pages.isEmpty()) {
             _state.value = _state.value.copy(error = "Select at least one page first.")
             return
@@ -5228,12 +5240,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         publishRuns()
     }
 
-    private fun pagesForScope(project: Project): List<Page> = RunScope.pages(
+    private fun pagesForScope(
+        project: Project,
+        scope: Scope,
+        textIds: Set<String>?,
+    ): List<Page> = RunScope.pages(
         project = project,
         page = _state.value.page,
-        scope = _state.value.scope,
+        scope = scope,
         selectedPages = _state.value.selectedPages,
-        selectedTexts = _state.value.selectedTexts,
+        selectedTexts = textIds.orEmpty(),
     )
 
     /** The wide button's Pause half. */

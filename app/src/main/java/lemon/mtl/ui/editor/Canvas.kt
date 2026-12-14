@@ -583,6 +583,7 @@ fun EditorCanvas(
                     pageScale = viewport.scale,
                     sample = null,
                     colors = colors,
+                    zoom = 1.5f,
                     draft = interaction.draft,
                 )
             }
