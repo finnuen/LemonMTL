@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.387
+
+- **A ticked last project row washes to the card edge**
+  The extra 2 dp bottom air now sits inside the last row's own padding instead of a spacer below the list, so selecting the bottom project no longer leaves a thin unwashed strip above the card border.
+
 ## Lemon MTL v1.386
 
 - **Project card spacing is back to the 1.382 layout**

@@ -541,6 +541,7 @@ fun StartScreen(
                                         .dragSelectItem(drag, index)
                                         .bringIntoViewRequester(bringIntoView),
                                     showLastOpen = settings.projectSort == ProjectSort.LAST_OPEN,
+                                    isLast = index == projects.lastIndex,
                                     selectionCount = selected.size,
                                     selectionTranslated = allTickedTranslated,
                                     onOpen = { if (!drag.clickMuted) onOpen(project) },
@@ -611,9 +612,6 @@ fun StartScreen(
                             }
                         }
                     }
-                    // With the row's 8 dp bottom padding this keeps the card's
-                    // bottom air at the 1.365 10 dp (1.382).
-                    Spacer(Modifier.height(2.dp))
                 }
             }
         }
@@ -998,6 +996,8 @@ private fun ProjectRow(
     language: String,
     /** Show the "Last open" date only when that is the chosen sort (1.379). */
     showLastOpen: Boolean = false,
+    /** The last row carries the card's extra 2 dp bottom air in its own wash (1.387). */
+    isLast: Boolean = false,
     dragModifier: Modifier = Modifier,
     /** Ticked projects; 0 makes the row's menu act on this row alone. */
     selectionCount: Int = 0,
@@ -1022,9 +1022,15 @@ private fun ProjectRow(
                 // A long press is the drag-select now; the row menu lives on the
                 // three-dot button at the end of the row.
                 .clickable { onOpen() }
-                // Slightly tighter than 1.365 (10 dp): 8 dp, with a 2 dp
-                // bottom spacer on the list so the card's bottom air stays 10 dp.
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                // Slightly tighter than 1.365 (10 dp): 8 dp, except the last
+                // row takes the extra 2 dp inside its own wash so a ticked last
+                // row reaches the card's bottom edge with no unwashed strip.
+                .padding(
+                    start = 12.dp,
+                    top = 8.dp,
+                    end = 12.dp,
+                    bottom = if (isLast) 10.dp else 8.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The same 1-based row number the Select… range counts with. A LazyRow
