@@ -141,6 +141,11 @@ data class SettingsState(
     val instructionProfile: String = "Default",
     /** Profiles on disk, by name; the modal lists these. */
     val instructionProfiles: List<String> = emptyList(),
+    /**
+     * True once the profiles folder has been read at least once (1.376). Before
+     * that an empty list means "still loading", not "no profiles".
+     */
+    val instructionProfilesLoaded: Boolean = false,
     /** Words in each profile, by name, for the profiles window (1.247). */
     val instructionWords: Map<String, Int> = emptyMap(),
     /** The counter behind a new profile's `untitled N`; never reset (1.335). */

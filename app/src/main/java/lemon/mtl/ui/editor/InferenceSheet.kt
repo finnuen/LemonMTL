@@ -576,6 +576,7 @@ fun InferenceSheet(
     if (showInstructionProfiles) {
         InstructionProfilesDialog(
             profiles = settings.instructionProfiles,
+            profilesLoaded = settings.instructionProfilesLoaded,
             // The slot that opened the window is the one a row switches.
             active = if (pickingSlot == 1) secondProfile else projectProfile,
             // The heading names the slot, so the window cannot be mistaken for

@@ -734,6 +734,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 (state.instructionProfiles + name).sortedBy { it.lowercase() }
             },
             instructionWords = state.instructionWords + (name to wordCount(text)),
+            instructionProfilesLoaded = true,
         )
         return updated
     }
@@ -1750,6 +1751,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 instructionWords = profileWordCounts(),
                 instructionImportPending = pending,
+                // The read completed, even if it found nothing (1.376).
+                instructionProfilesLoaded = true,
                 // A different set of failures is a new notice (1.230).
                 instructionImportDismissed = _settings.value.instructionImportDismissed &&
                     pending == previousPending,
@@ -1834,7 +1837,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             loaded.text == _settings.value.instructions &&
             loaded.active == _settings.value.instructionProfile &&
             loaded.profiles == _settings.value.instructionProfiles &&
-            loaded.pending == _settings.value.instructionImportPending
+            loaded.pending == _settings.value.instructionImportPending &&
+            _settings.value.instructionProfilesLoaded
         ) {
             return
         }
@@ -1858,6 +1862,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             instructionProfile = loaded.active,
             instructions = loaded.text,
             instructionProfiles = loaded.profiles,
+            instructionProfilesLoaded = true,
             instructionWords = profileWordCounts(),
             instructionImportPending = loaded.pending,
             // A different set of failures is a new notice, even after a
@@ -3166,6 +3171,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     (state.instructionProfiles + unique).sortedBy { it.lowercase() }
                 },
                 instructionWords = state.instructionWords + (unique to 0),
+                instructionProfilesLoaded = true,
             )
             // The disk scene was current when it was read, but this view model
             // may hold a page the run merged just after that: change only the
@@ -6048,6 +6054,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val previous = _settings.value
         _settings.value = readSettings().copy(
             instructionProfiles = previous.instructionProfiles,
+            instructionProfilesLoaded = previous.instructionProfilesLoaded,
             instructionTrash = previous.instructionTrash,
             instructionImportPending = previous.instructionImportPending,
             instructionImportDismissed = previous.instructionImportDismissed,

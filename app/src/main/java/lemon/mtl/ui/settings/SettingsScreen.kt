@@ -1175,6 +1175,7 @@ fun SettingsScreen(
     if (showInstructionProfiles) {
         InstructionProfilesDialog(
             profiles = settings.instructionProfiles,
+            profilesLoaded = settings.instructionProfilesLoaded,
             active = settings.instructionProfile,
             wordCounts = settings.instructionWords,
             sort = settings.instructionSort,

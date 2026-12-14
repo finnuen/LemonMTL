@@ -774,8 +774,11 @@ on the release page and are not part of the changelog section.
   instructions at startup, so a dialog opened in the first moments of a cold
   start could show nothing until a profile was created, which refreshed it.
   `vm.refreshInstructionProfiles()` re-reads the folder on open (text left
-  alone, so a draft survives), and an empty list says *Reading profiles…*
-  rather than showing a blank window.
+  alone, so a draft survives). `SettingsState.instructionProfilesLoaded`
+  (1.376) separates loading from empty: false at start, set true by
+  `applyInstructions` and `refreshInstructionProfiles` (and carried across
+  `setProvider`); the dialog says *Reading profiles…* only while false, and
+  *No profiles yet.* once the read finished with an empty list.
   `ProjectRepository.migrateInstructions` moves the old single
   `Instructions.txt` to `Instructions/Default.txt`, copies private profiles out
   **once** after the grant (a marker, `.instructions-migrated`, in the storage

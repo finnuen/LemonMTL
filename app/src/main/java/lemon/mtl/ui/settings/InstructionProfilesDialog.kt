@@ -67,6 +67,8 @@ import lemon.mtl.ui.theme.LocalLemon
 @Composable
 internal fun InstructionProfilesDialog(
     profiles: List<String>,
+    /** False until the folder has been read once (1.376). */
+    profilesLoaded: Boolean = true,
     active: String,
     /**
      * The window's heading. The chapter's card opens it once per slot, so the
@@ -217,7 +219,7 @@ internal fun InstructionProfilesDialog(
                     Column(Modifier.fillMaxWidth().dragSelectSurface(drag)) {
                         if (sorted.isEmpty()) {
                             Text(
-                                "Reading profiles…",
+                                if (profilesLoaded) "No profiles yet." else "Reading profiles…",
                                 style = LemonType.body,
                                 color = colors.mutedForeground,
                             )

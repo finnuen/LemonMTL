@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.376
+
+- **The profile list distinguishes loading from empty**
+  The instructions profiles window now shows `Reading profiles…` only while the folder is still being read. Once the read finishes with no profiles it says `No profiles yet.` instead of keeping the loading sentence.
+
 ## Lemon MTL v1.375
 
 - **Fonts download from the app's own Hugging Face mirror**
