@@ -2291,7 +2291,8 @@ on the release page and are not part of the changelog section.
   under a fresh name (`newMaskFile`), so the artwork comes back and the next
   Inpainting has no hole there. Undo points at the mask it replaced, and the
   canvas rebuilds the wash because `maskWash` keys on `page.maskFile`. A page
-  with no mask, and the Remove brush, are untouched.
+  with no mask, and the Remove brush, are untouched. The held trash's delete
+  uses the same painter (1.342).
   **The paint tools hide the text** (1.204): while the tool is Brush, Eraser or
   Remove, `Canvas` builds the composite from `page.copy(text = emptyList())`, so
   the canvas and the loupe (which samples the composite) show the artwork and the
@@ -2594,7 +2595,8 @@ on the release page and are not part of the changelog section.
     canvas *selection*, not on the layer ticks, so it is not a second batch
     control where the 1.50 row was - it is the only way to delete a selected box
     without a gesture, and it is dimmed with nothing selected. **A 500 ms hold on
-    it also clears the cleanup areas those boxes were filled in** (1.200): see
+    it also clears the cleanup areas those boxes were filled in and the mask
+    under them** (1.200, 1.342): see
     *A deleted text box takes its cleanup with it* below. It is drawn as
     the Run button's shorter red neighbour (same 30 dp, 8 dp corners, 0.85
     fill) and takes `.weight(1f)`: the scope pill is content-width (1.85),
@@ -2673,6 +2675,15 @@ on the release page and are not part of the changelog section.
   A layer filled by the remove brush has no boxes and is untouched; a scene from
   before 1.200 has none until its next fill. The same field is the stored source
   frame the crop debt asks for, if the mask trim is ever moved onto it.
+  **The mask goes with them too** (1.342). The stored mask is a file, not a
+  rectangle list, so the same hold also clears the mask under the deleted
+  boxes: `MaskPainter.erase` paints their current and `maskBox` frames (plus
+  the cleanup areas) black in a copy of the page's mask and writes it under a
+  fresh name, and the delete, the cleanup rectangles and the new `maskFile` are
+  one `mutatePage`, so Undo restores the boxes, the fill and the old mask
+  together. The erase runs on IO, so a held delete on a masked page waits for
+  the mask write; a page with no mask skips it, and a plain tap still leaves
+  the mask alone. Only the mask is rewritten - the overlay stays as it is.
 - **A text box without an instance mask uses ink.** `TextMask.ink` (and
   `stampBoxInk` for balloon text inside `build`) picks the strokes inside a box:
   the local background is the box border, or for a detected box the ring just
@@ -3659,11 +3670,14 @@ asking; a perfect round trip would need koharu to share this app's layout.
   remove-brush stroke inside that rectangle are hidden too. A scene from before
   1.200, a `.khr` import and a history entry recorded before the fill have no
   `cleanupBoxes`, so the hold behaves like a plain delete until the box is
-  filled again. The stored mask is not trimmed - its eye still shows the deleted
-  box's cells, and the next fill drops them through the box trim. **The overlay
-  file is never rewritten**, so nothing is decoded or re-encoded and there is no
-  page-sized bitmap in play; the rectangles are scene data, which also means a
-  build older than 1.206 would draw that fill again if it opened the project.
+  filled again. The stored mask **is** cleared by the same hold since 1.342 (a
+  new mask file with the deleted boxes' frames painted black), so its eye no
+  longer shows those cells; the plain tap still leaves the mask alone, and a
+  scene from before 1.200 has no `cleanupBoxes` but its layer frames still
+  clear the mask. **The overlay file is never rewritten**, so nothing is
+  decoded or re-encoded and there is no page-sized bitmap in play; the
+  rectangles are scene data, which also means a build older than 1.206 would
+  draw that fill again if it opened the project.
 - **The paint tools hide every text layer from the canvas** (1.204). Brush,
   Eraser and Remove render the composite from `page.copy(text = emptyList())`
   (see *Four kinds of hiding*). The selection chrome stays over the empty frame,

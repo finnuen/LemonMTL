@@ -4109,26 +4109,76 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * artwork under the box comes back. The overlay image itself is never
      * touched (1.206) - rewriting a page-sized PNG was a decode and encode of
      * the whole page just to erase a rectangle.
+     *
+     * A held trash also clears the mask under the deleted boxes (1.342). The
+     * mask is a file, not a rectangle list, so it is cleared on IO and the new
+     * name is written in the same mutate as the delete; undo points at the
+     * mask that was replaced.
      */
     fun deleteLayers(ids: Set<String>, withCleanup: Boolean = false) {
         if (ids.isEmpty()) return
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
         val page = _state.value.page ?: return
-        mutatePage(page.id) { current ->
-            val deleted = LayerEdits.delete(current, ids)
-            val areas = if (withCleanup) {
-                CleanupAreas.padded(CleanupAreas.forLayers(current.text, ids))
-            } else {
-                emptyList()
-            }
-            if (areas.isEmpty() || current.cleanupFile == null) {
-                deleted
-            } else {
-                deleted.copy(cleanupCleared = (current.cleanupCleared + areas).distinct())
-            }
+        val cleanupBoxes = if (withCleanup) {
+            CleanupAreas.forLayers(page.text, ids)
+        } else {
+            emptyList()
         }
+        val areas = CleanupAreas.padded(cleanupBoxes)
+        // The mask is a hole under the text, not just the fill: keep the
+        // layer's current and source frames as well as the cleanup areas.
+        val maskAreas = if (withCleanup) {
+            val frames = page.text
+                .filter { it.id in ids }
+                .flatMap { layer -> listOfNotNull(layer.box, layer.maskBox) }
+            CleanupAreas.padded((cleanupBoxes + frames).distinct())
+        } else {
+            emptyList()
+        }
+        if (withCleanup && maskAreas.isNotEmpty() && page.maskFile != null) {
+            viewModelScope.launch {
+                val maskFile = withContext(Dispatchers.IO) {
+                    MaskPainter.eraseBoxes(projects, project.id, page, maskAreas)
+                }
+                // The mask write is IO: the chapter or the page may have gone
+                // while it ran. Applying the delete to another project's page
+                // with the same id would be worse than dropping this one.
+                val open = _state.value.project
+                if (open == null || open.id != project.id || open.pages.none { it.id == page.id }) {
+                    return@launch
+                }
+                applyLayerDelete(page.id, ids, areas, maskFile)
+                _state.value = _state.value.copy(selectedTexts = emptySet())
+            }
+            return
+        }
+        applyLayerDelete(page.id, ids, areas, null)
         _state.value = _state.value.copy(selectedTexts = emptySet())
+    }
+
+    /**
+     * The delete itself, shared by the tap and the held trash: one mutate, so
+     * the boxes, the cleanup rectangles and the mask name undo together.
+     */
+    private fun applyLayerDelete(
+        pageId: String,
+        ids: Set<String>,
+        areas: List<Box>,
+        maskFile: String?,
+    ) {
+        mutatePage(pageId) { current ->
+            val deleted = LayerEdits.delete(current, ids)
+            val cleared = if (areas.isEmpty() || current.cleanupFile == null) {
+                deleted.cleanupCleared
+            } else {
+                (current.cleanupCleared + areas).distinct()
+            }
+            deleted.copy(
+                cleanupCleared = cleared,
+                maskFile = maskFile ?: deleted.maskFile,
+            )
+        }
     }
 
     fun setLayerOpacity(layerId: String, opacity: Float) {

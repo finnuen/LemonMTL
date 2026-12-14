@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.342
+
+- **A held trash takes the mask with the cleanup**
+  Holding the RunBar trash for 500 ms already removed the boxes and the cleanup overlay under them; it now clears the stored mask there too, so the next Inpainting has no hole where the deleted text was. The mask is written under a fresh name, and the boxes, the cleanup rectangles and the mask change undo together. A plain tap still deletes only the boxes.
+
 ## Lemon MTL v1.341
 
 - **A one-page chapter dims its sort action**

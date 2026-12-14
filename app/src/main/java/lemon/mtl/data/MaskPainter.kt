@@ -57,4 +57,15 @@ object MaskPainter {
         projects.invalidate(page)
         return target.name
     }
+
+    /**
+     * The same erase for boxes with no angle: a deleted text box's held trash
+     * clears the mask under the boxes it leaves (1.342).
+     */
+    fun eraseBoxes(
+        projects: ProjectRepository,
+        projectId: String,
+        page: Page,
+        boxes: List<Box>,
+    ): String? = erase(projects, projectId, page, boxes.map { it to 0f })
 }
