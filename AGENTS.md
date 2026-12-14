@@ -2979,7 +2979,9 @@ on the release page and are not part of the changelog section.
   reads; it magnifies 5x (1.356). Do not reintroduce a clamped source
   rectangle: it looked like the page
   moving under a fixed ring. **The Text tool reuses this loupe for its drafting
-  finger** (1.354), at 0.75x (1.357), with no sample swatch: the crosshair is
+  finger** (1.354), at 1x (1.358) with `FilterQuality.Low`, so the glass matches
+  the canvas rather than the brush's crisp nearest-neighbour sampling, and with
+  no sample swatch: the crosshair is
   the corner being placed, and `draft` draws the box's dashed edge and fill in
   the glass (1.355). The size ring is a black under-stroke plus a
   white over-stroke, because a white-only ring vanished on paper and a

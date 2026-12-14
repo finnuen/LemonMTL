@@ -176,6 +176,7 @@ private fun DrawScope.drawWindow(
     dstLeft: Float,
     dstTop: Float,
     perPage: Float,
+    filterQuality: FilterQuality = FilterQuality.None,
 ) {
     val x0 = left.coerceAtLeast(0f)
     val y0 = top.coerceAtLeast(0f)
@@ -202,7 +203,7 @@ private fun DrawScope.drawWindow(
             (dx + sw * perPage).roundToInt() - ix,
             (dy + sh * perPage).roundToInt() - iy,
         ),
-        filterQuality = FilterQuality.None,
+        filterQuality = filterQuality,
     )
 }
 
@@ -224,8 +225,13 @@ fun DrawScope.drawLoupe(
     colors: LemonColors,
     /** Radius of a ring around the finger (a brush); the disc sits above it. */
     ringRadius: Float = 0f,
-    /** Magnification relative to the canvas; 5x for the eyedropper, 0.75x for the text box (1.357). */
+    /** Magnification relative to the canvas; 5x for the eyedropper, 1x for the text box (1.358). */
     zoom: Float = LOUPE_ZOOM,
+    /**
+     * The text box's glass matches the canvas, so it samples smoothly; the
+     * brush and the eyedropper keep crisp nearest-neighbour pixels (1.358).
+     */
+    filterQuality: FilterQuality = FilterQuality.None,
     /** The box being drawn, in page pixels; its dashed edge shows in the glass (1.355). */
     draft: Rect? = null,
 ) {
@@ -263,6 +269,7 @@ fun DrawScope.drawLoupe(
                 dstLeft = dstLeft,
                 dstTop = dstTop,
                 perPage = perPage,
+                filterQuality = filterQuality,
             )
         }
         if (draft != null) {

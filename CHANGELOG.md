@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.358
+
+- **The text loupe is 1:1 with the canvas**
+  The drafting glass shows the page at the canvas's own scale, with smooth sampling instead of the brush loupe's nearest-neighbour pixels, so the box and the artwork stay legible. The eyedropper keeps its 5×.
+
 ## Lemon MTL v1.357
 
 - **The text loupe zooms out to 75 %**
