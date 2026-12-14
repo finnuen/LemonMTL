@@ -2096,8 +2096,9 @@ on the release page and are not part of the changelog section.
   all keep the two controls in place — `SortMenu` takes `enabled`, the link is
   `clickable(enabled = false)` in the muted 45 % colour — so nothing shifts
   when the first entry arrives. **List rows are compact but not cramped**
-  (1.378–1.379): row vertical padding is 6 dp on the project list plus a 4 dp
-  spacer under the last row before the card border, 3 dp on Archived and both
+  (1.378–1.379): the project list keeps the 1.365 row padding — 10 dp above and
+  below, with no extra spacer under the last row before the card border (1.380);
+  Archived and both
   recycle bins, 2 dp on custom fonts (26 dp icon buttons), 2 dp outside profile
   rows (26 dp icon buttons), 5 dp inside static layer rows and 5 dp on the Text
   Layer header; pages stay 1 dp outer / 4 dp inner and layer rows stay 2 dp

@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.380
+
+- **Project rows use the 1.365 height and padding again**
+  The project list row has 10 dp vertical padding, matching the 1.365 build, with no extra spacer under the last row, so the bottom of the card has the same room as before.
+
 ## Lemon MTL v1.379
 
 - **Dates appear only under the sort that explains them**

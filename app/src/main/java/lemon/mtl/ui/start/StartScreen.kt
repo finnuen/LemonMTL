@@ -611,8 +611,6 @@ fun StartScreen(
                             }
                         }
                     }
-                    // A little air below the last row before the card border.
-                    Spacer(Modifier.height(4.dp))
                 }
             }
         }
@@ -1021,7 +1019,8 @@ private fun ProjectRow(
                 // A long press is the drag-select now; the row menu lives on the
                 // three-dot button at the end of the row.
                 .clickable { onOpen() }
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                // Same row padding as 1.365: 10 dp above and below.
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The same 1-based row number the Select… range counts with. A LazyRow
