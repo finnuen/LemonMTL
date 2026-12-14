@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.362
+
+- **The resize glass was removed**
+  Dragging a text box's corner no longer shows a loupe; it did not feel right in use. The drafting, eyedropper and brush glasses are unchanged.
+
 ## Lemon MTL v1.361
 
 - **The brush and eraser glass is live again**

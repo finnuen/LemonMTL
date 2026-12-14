@@ -364,9 +364,6 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                                 interaction.resizeBox = resized
                                 interaction.resizingId = layerId
                                 interaction.resizeHandle = grip
-                                // The glass follows the grip, so the corner
-                                // under the finger is visible (1.361).
-                                interaction.resizeAt = change.position
                             }
                         }
                         Mode.ROTATE -> {

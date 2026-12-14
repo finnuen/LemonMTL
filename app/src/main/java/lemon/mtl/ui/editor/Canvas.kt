@@ -609,31 +609,6 @@ fun EditorCanvas(
                     draft = interaction.draft,
                 )
             }
-
-            // A glass while a resize grip is held: the box's live edge and the
-            // corner under the finger, at the canvas scale, like the drafting
-            // loupe (1.361).
-            val resizeAt = interaction.resizeAt
-            val resizedBox = interaction.resizeBox
-            if (interaction.resizingId != null && resizeAt != null && resizedBox != null) {
-                drawLoupe(
-                    image = composite.image,
-                    pickAt = resizeAt,
-                    pagePoint = viewport.toPage(resizeAt),
-                    pageScale = viewport.scale,
-                    sample = null,
-                    colors = colors,
-                    zoom = 1f,
-                    filterQuality = FilterQuality.Low,
-                    topInset = -loupeTopPx,
-                    draft = Rect(
-                        resizedBox.left,
-                        resizedBox.top,
-                        resizedBox.right,
-                        resizedBox.bottom,
-                    ),
-                )
-            }
         }
 
         // The long-press menu lives inside the canvas so its point is in the
