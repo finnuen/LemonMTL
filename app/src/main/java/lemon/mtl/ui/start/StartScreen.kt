@@ -611,10 +611,10 @@ fun StartScreen(
                             }
                         }
                     }
-                    // With the last row's 8 dp bottom padding this makes the
-                    // card's bottom air 16 dp, the same as the gap between two
-                    // rows (8 + 8 dp) (1.383).
-                    Spacer(Modifier.height(8.dp))
+                    // With the last row's 8 dp bottom padding this gives the
+                    // card 12 dp bottom air, matching the 12 dp side padding
+                    // of every project row (1.384).
+                    Spacer(Modifier.height(4.dp))
                 }
             }
         }
