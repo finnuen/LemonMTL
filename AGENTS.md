@@ -3683,6 +3683,14 @@ asking; a perfect round trip would need koharu to share this app's layout.
   decoded or re-encoded and there is no page-sized bitmap in play; the
   rectangles are scene data, which also means a build older than 1.206 would
   draw that fill again if it opened the project.
+- **The held trash's mask write is not serialised** (1.342). Two narrow
+  consequences, both accepted. A chapter or page change inside the ~100 ms mask
+  write drops the held delete: the boxes stay and the new mask file is orphaned
+  until the next open's sweep. A second held delete inside that window can leave
+  the first box's mask cells white again, because both writes read the same old
+  mask; the page-level trim drops those cells before a fill, so the visible cost
+  is a mask-eye ghost. The 500 ms hold makes both practically unreachable; a
+  mutex around mask writes would close the second if a huge page ever shows it.
 - **The paint tools hide every text layer from the canvas** (1.204). Brush,
   Eraser and Remove render the composite from `page.copy(text = emptyList())`
   (see *Four kinds of hiding*). The selection chrome stays over the empty frame,
