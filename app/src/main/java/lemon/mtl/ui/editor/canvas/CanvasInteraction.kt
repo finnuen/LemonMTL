@@ -23,6 +23,8 @@ class CanvasInteraction {
     var resizingId by mutableStateOf<String?>(null)
     var resizeHandle by mutableStateOf<ResizeHandle?>(null)
     var resizeBox by mutableStateOf<Box?>(null)
+    /** Screen point under a held resize grip; the loupe follows it (1.361). */
+    var resizeAt by mutableStateOf<Offset?>(null)
 
     var rotatingId by mutableStateOf<String?>(null)
     /** Live angle in degrees while the rotate grip is held. */
@@ -47,6 +49,7 @@ class CanvasInteraction {
         resizingId = null
         resizeHandle = null
         resizeBox = null
+        resizeAt = null
         rotatingId = null
         rotateAngle = null
         draft = null

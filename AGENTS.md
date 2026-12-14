@@ -3003,7 +3003,12 @@ on the release page and are not part of the changelog section.
   pending boxes, the tool, the brush colour, the highlighter red, the artwork)
   and draws it inside the clip at the disc's own pixels-per-page ratio: brush
   fills, remove paints the red highlighter, eraser draws the artwork back - the
-  same three cases as the canvas preview, so the two cannot disagree.
+  same three cases as the canvas preview, so the two cannot disagree. The
+  remove trail is one union path at 50 % and has no per-dab outline (1.361);
+  the outline drew a cluster of rings over the artwork. **A glass follows a
+  resize grip too** (1.361): `CanvasInteraction.resizeAt` holds the finger
+  while `resizingId` is set, and the canvas draws the same 1x disc with the
+  live box as the draft, so the corner under the finger is visible.
 - **Settings are mirrored to phone storage.** `data/SettingsMirror.kt` snapshots
   the whole preference map to `Lemon MTL/settings.json` — debounced after a change
   and once at startup — so an uninstall does not take the theme, favourites,

@@ -386,9 +386,10 @@ fun EditorCanvas(
                     }
 
                     Tool.REMOVE -> {
-                        // Highlighter mark: the area the release will erase.
-                        drawPath(strokePath, HIGHLIGHT_RED.copy(alpha = 0.35f))
-                        drawPath(strokePath, HIGHLIGHT_RED.copy(alpha = 0.9f), style = Stroke(1.5f))
+                        // Highlighter mark: one 50 % red trail for the area the
+                        // release will erase. The per-dab outline read as a
+                        // cluster of rings rather than a brush stroke (1.361).
+                        drawPath(strokePath, HIGHLIGHT_RED.copy(alpha = 0.5f))
                     }
 
                     else -> {
@@ -606,6 +607,31 @@ fun EditorCanvas(
                     filterQuality = FilterQuality.Low,
                     topInset = -loupeTopPx,
                     draft = interaction.draft,
+                )
+            }
+
+            // A glass while a resize grip is held: the box's live edge and the
+            // corner under the finger, at the canvas scale, like the drafting
+            // loupe (1.361).
+            val resizeAt = interaction.resizeAt
+            val resizedBox = interaction.resizeBox
+            if (interaction.resizingId != null && resizeAt != null && resizedBox != null) {
+                drawLoupe(
+                    image = composite.image,
+                    pickAt = resizeAt,
+                    pagePoint = viewport.toPage(resizeAt),
+                    pageScale = viewport.scale,
+                    sample = null,
+                    colors = colors,
+                    zoom = 1f,
+                    filterQuality = FilterQuality.Low,
+                    topInset = -loupeTopPx,
+                    draft = Rect(
+                        resizedBox.left,
+                        resizedBox.top,
+                        resizedBox.right,
+                        resizedBox.bottom,
+                    ),
                 )
             }
         }

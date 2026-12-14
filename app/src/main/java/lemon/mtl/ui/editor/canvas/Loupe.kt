@@ -125,22 +125,23 @@ fun DrawScope.drawBrushLoupe(
                     path.addOval(
                         Rect(
                             dstLeft + (box.left - left) * perPage,
-                            dstTop + (box.top - top) * perPage,
+                            dstTop + (box.top - pageTop) * perPage,
                             dstLeft + (box.right - left) * perPage,
-                            dstTop + (box.bottom - top) * perPage,
+                            dstTop + (box.bottom - pageTop) * perPage,
                         ),
                     )
                 }
                 when (stroke.tool) {
                     Tool.ERASER -> stroke.artwork?.let { art ->
                         clipPath(path) {
-                            drawWindow(art, left, top, half * 2f, dstLeft, dstTop, perPage)
+                            drawWindow(art, left, pageTop, half * 2f, dstLeft, dstTop, perPage)
                         }
                     }
 
                     Tool.REMOVE -> {
-                        drawPath(path, stroke.highlight.copy(alpha = 0.35f))
-                        drawPath(path, stroke.highlight.copy(alpha = 0.9f), style = Stroke(1.5f))
+                        // One 50 % trail, like the canvas highlighter; the old
+                        // per-dab outline read as a cluster of rings (1.361).
+                        drawPath(path, stroke.highlight.copy(alpha = 0.5f))
                     }
 
                     else -> drawPath(path, Color(stroke.brushColor))

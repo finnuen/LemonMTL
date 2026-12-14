@@ -2,6 +2,17 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.361
+
+- **The brush and eraser glass is live again**
+  The stroke being made now shows in the magnified glass as the finger moves; an offset put the preview outside the disc, so the glass looked like it was not updating.
+
+- **The inpaint trail is a smooth red mark**
+  The remove brush's preview is one 50 % red trail now, on the canvas and in the glass, instead of a ring around every dab.
+
+- **A glass follows a resize grip**
+  Dragging a text box's corner shows the same 1x glass with the live box drawn in it, so the corner under the finger is visible.
+
 ## Lemon MTL v1.360
 
 - **The loupe also covers the title bar**
