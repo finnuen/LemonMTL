@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.357
+
+- **The text loupe zooms out to 75 %**
+  The drafting glass now shows a wider area than the canvas, so more of the box and its surroundings fit while the finger is down; the eyedropper keeps its 5×.
+
 ## Lemon MTL v1.356
 
 - **The text loupe is 1.5×, the eyedropper 5×**

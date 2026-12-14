@@ -224,7 +224,7 @@ fun DrawScope.drawLoupe(
     colors: LemonColors,
     /** Radius of a ring around the finger (a brush); the disc sits above it. */
     ringRadius: Float = 0f,
-    /** Magnification relative to the canvas; 5x for the eyedropper, 1.5x for the text box (1.356). */
+    /** Magnification relative to the canvas; 5x for the eyedropper, 0.75x for the text box (1.357). */
     zoom: Float = LOUPE_ZOOM,
     /** The box being drawn, in page pixels; its dashed edge shows in the glass (1.355). */
     draft: Rect? = null,
