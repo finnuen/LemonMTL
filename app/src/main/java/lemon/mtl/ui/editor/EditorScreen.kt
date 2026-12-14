@@ -111,10 +111,17 @@ fun EditorScreen(
     var showExport by remember { mutableStateOf(false) }
     // Held-open cleanup opacity, from the page bar's eye.
     var showCleanupOpacity by remember { mutableStateOf(false) }
+    // The eye card's Mask box previews the wash while the card is open; it
+    // does not switch the Properties eye on, so closing the card puts the mask
+    // back where it was (1.352).
+    var maskPreview by remember { mutableStateOf(false) }
     // The brush strip carries the opacity boxes for these two tools, so the
     // eye's floating row steps aside while one of them is in hand (1.173).
     val fillingTool = state.tool == Tool.ERASER || state.tool == Tool.REMOVE
     val cleanupRowOpen = showCleanupOpacity && !fillingTool
+    LaunchedEffect(cleanupRowOpen) {
+        if (!cleanupRowOpen) maskPreview = false
+    }
 
     val page = state.page
     // One viewport per project, not per page: turning the page must keep the
@@ -296,17 +303,19 @@ fun EditorScreen(
     LaunchedEffect(page?.id, page?.cleanupFile) {
         cleanupState.value = withContext(Dispatchers.IO) { page?.let { vm.cleanupBitmap(it) } }
     }
-    // The Properties mask layer's eye. Built only while it is on, and rebuilt
-    // when a run writes a new mask, so a re-masked box shows up at once.
+    // The Properties mask layer's eye, and the eye card's Mask preview: built
+    // while either is on, and rebuilt when a run writes a new mask, so a
+    // re-masked box shows up at once.
     val maskWash = produceState<Bitmap?>(
         initialValue = null,
         page?.maskFile,
         state.showMask,
+        maskPreview,
         colors.destructive,
     ) {
         value = withContext(Dispatchers.Default) {
             val current = page
-            if (!state.showMask || current == null || current.maskFile == null) {
+            if ((!state.showMask && !maskPreview) || current == null || current.maskFile == null) {
                 null
             } else {
                 vm.maskBitmap(current)?.let { mask ->
@@ -539,7 +548,7 @@ fun EditorScreen(
                         },
                         cleanupViewOpacity = settings.cleanupOpacityView,
                         cleanupPreview = cleanupRowOpen,
-                        mask = if (state.showMask) maskWash else null,
+                        mask = if (state.showMask || maskPreview) maskWash else null,
                         // The remove brush draws the mask at its own level; the
                         // eraser and the Properties eye use the eraser's (1.324).
                         // While the eye card is open, its Mask box is the level.
@@ -648,9 +657,9 @@ fun EditorScreen(
                         },
                         maskOpacity = settings.maskOpacityView,
                         onMaskOpacity = { value ->
-                            // The mask box brings the mask eye on, so the drag
-                            // always has something to change (1.239).
-                            vm.ensureMaskVisible()
+                            // Preview the wash while the card is open, but do
+                            // not leave the Properties eye on afterwards.
+                            maskPreview = true
                             vm.updateSettings { it.copy(maskOpacityView = value) }
                         },
                         modifier = Modifier

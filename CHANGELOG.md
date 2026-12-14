@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.352
+
+- **The eye's Mask box no longer leaves the mask on**
+  Using the Mask box in the page bar's opacity card now previews the wash only while the card is open; closing the card returns the mask to whatever its Properties eye says. The eraser strip's Mask box still turns the eye on, because the tool works on it.
+
 ## Lemon MTL v1.351
 
 - **The mask sits under the text**
