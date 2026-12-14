@@ -61,6 +61,7 @@ import lemon.mtl.ui.editor.canvas.drawLoupe
 import lemon.mtl.ui.editor.canvas.LayerMenuOverlay
 import lemon.mtl.ui.editor.canvas.drawRotateGrip
 import lemon.mtl.ui.editor.canvas.drawSelection
+import lemon.mtl.ui.theme.LemonColors
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.Tool
 import lemon.mtl.vm.UiState
@@ -93,6 +94,9 @@ fun EditorCanvas(
     fontStack: List<String>,
     textDefaults: TextDefaults,
     viewport: CanvasViewport,
+    /** The gesture state and the rendered page, shared with the loupe overlay (1.364). */
+    interaction: CanvasInteraction,
+    composite: CanvasComposite,
     editingId: String?,
     /** The box to keep above the keyboard: an inline edit or a size field. */
     focusId: String?,
@@ -126,18 +130,9 @@ fun EditorCanvas(
     mask: Bitmap? = null,
     /** How strongly the wash is drawn; the filling tools' slider (1.239). */
     maskAlpha: Float = 1f,
-    /**
-     * How far above the canvas the loupes may reach, in dp: the title and run
-     * bars' heights, so a glass near the top covers both and stops under the
-     * notification bar instead of flipping below the finger (1.360).
-     */
-    loupeTopInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
-    val loupeTopPx = with(LocalDensity.current) { loupeTopInset.toPx() }
-    val interaction = remember(page.id) { CanvasInteraction() }
-    val composite = remember(page.id) { CanvasComposite(page.width, page.height) }
     // The last measured dragged layer. Its fit depends on the text, the frame's
     // size and the typography, never on where the box is, so a drag keeps this
     // and only moves it (1.323); a resize changes the size each frame and misses.
@@ -550,65 +545,9 @@ fun EditorCanvas(
                 )
             }
 
-            // The page is done; the glass may reach up over the top bars.
+            // The page is done; the glasses are drawn by CanvasLoupeOverlay,
+            // above the canvas and its activity strip (1.364).
             drawContext.canvas.nativeCanvas.restoreToCount(pageClip)
-
-            // A brush-side loupe: while the finger is down, one disc centred on
-            // it shows the artwork around the brush at the disc's magnification,
-            // with the loupe ring and the brush's true size drawn over it.
-            val brushAt = interaction.brushAt
-            if (brushAt != null &&
-                (state.tool == Tool.BRUSH || state.tool == Tool.ERASER || state.tool == Tool.REMOVE)
-            ) {
-                val pagePoint = viewport.toPage(brushAt)
-                drawBrushLoupe(
-                    image = composite.image,
-                    at = brushAt,
-                    pagePoint = pagePoint,
-                    pageScale = viewport.scale,
-                    brushRadius = brushSize * scale / 2f,
-                    colors = colors,
-                    live = interaction.strokeBoxes.takeIf { it.isNotEmpty() }?.let { boxes ->
-                        LiveStroke(boxes, state.tool, brushColor, HIGHLIGHT_RED, sourceImage)
-                    },
-                    topInset = -loupeTopPx,
-                )
-            }
-
-            // The eyedropper's loupe sits over everything while the finger is
-            // down; the release samples the same page point.
-            val pickAt = interaction.pickAt
-            if (state.tool == Tool.PICKER && pickAt != null) {
-                val pagePoint = viewport.toPage(pickAt)
-                drawLoupe(
-                    image = composite.image,
-                    pickAt = pickAt,
-                    pagePoint = pagePoint,
-                    pageScale = viewport.scale,
-                    sample = composite.sample(pagePoint),
-                    colors = colors,
-                    topInset = -loupeTopPx,
-                )
-            }
-
-            // The Text tool's drafting loupe: a new box's corner sits under the
-            // finger, so a magnified disc above it with a crosshair shows the
-            // exact pixel being placed (1.354).
-            val draftAt = interaction.draftAt
-            if (state.tool == Tool.TEXT && draftAt != null) {
-                drawLoupe(
-                    image = composite.image,
-                    pickAt = draftAt,
-                    pagePoint = viewport.toPage(draftAt),
-                    pageScale = viewport.scale,
-                    sample = null,
-                    colors = colors,
-                    zoom = 1f,
-                    filterQuality = FilterQuality.Low,
-                    topInset = -loupeTopPx,
-                    draft = interaction.draft,
-                )
-            }
         }
 
         // The long-press menu lives inside the canvas so its point is in the
@@ -649,6 +588,91 @@ fun EditorCanvas(
                     menu = null
                 },
                 onDismiss = { menu = null },
+            )
+        }
+    }
+}
+
+/**
+ * The loupes, in their own layer above the canvas and the activity strip.
+ *
+ * The strip and the glasses meet at the top of the canvas: the finger that
+ * draws a box or paints a stroke lifts the disc over the strip's rows, and the
+ * glass has to win (1.364). The overlay fills the canvas box and draws outside
+ * its top edge, the same way the canvas' own glasses did.
+ */
+@Composable
+fun CanvasLoupeOverlay(
+    interaction: CanvasInteraction,
+    composite: CanvasComposite,
+    viewport: CanvasViewport,
+    source: Bitmap?,
+    tool: Tool,
+    brushColor: Long,
+    brushSize: Float,
+    colors: LemonColors,
+    loupeTopInset: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val sourceImage = remember(source) { source?.asImageBitmap() }
+    val topPx = with(LocalDensity.current) { loupeTopInset.toPx() }
+    Canvas(modifier = modifier) {
+        val scale = viewport.scale
+        val image = composite.image
+
+        // A brush-side loupe: while the finger is down, one disc centred on it
+        // shows the artwork around the brush at the disc's magnification, with
+        // the loupe ring and the brush's true size drawn over it.
+        val brushAt = interaction.brushAt
+        if (brushAt != null &&
+            (tool == Tool.BRUSH || tool == Tool.ERASER || tool == Tool.REMOVE)
+        ) {
+            drawBrushLoupe(
+                image = image,
+                at = brushAt,
+                pagePoint = viewport.toPage(brushAt),
+                pageScale = scale,
+                brushRadius = brushSize * scale / 2f,
+                colors = colors,
+                live = interaction.strokeBoxes.takeIf { it.isNotEmpty() }?.let { boxes ->
+                    LiveStroke(boxes, tool, brushColor, HIGHLIGHT_RED, sourceImage)
+                },
+                topInset = -topPx,
+            )
+        }
+
+        // The eyedropper's loupe sits over everything while the finger is down;
+        // the release samples the same page point.
+        val pickAt = interaction.pickAt
+        if (tool == Tool.PICKER && pickAt != null) {
+            val pagePoint = viewport.toPage(pickAt)
+            drawLoupe(
+                image = image,
+                pickAt = pickAt,
+                pagePoint = pagePoint,
+                pageScale = scale,
+                sample = composite.sample(pagePoint),
+                colors = colors,
+                topInset = -topPx,
+            )
+        }
+
+        // The Text tool's drafting loupe: a new box's corner sits under the
+        // finger, so a disc above it with a crosshair shows the exact pixel
+        // being placed and the box being drawn (1.354).
+        val draftAt = interaction.draftAt
+        if (tool == Tool.TEXT && draftAt != null) {
+            drawLoupe(
+                image = image,
+                pickAt = draftAt,
+                pagePoint = viewport.toPage(draftAt),
+                pageScale = scale,
+                sample = null,
+                colors = colors,
+                zoom = 1f,
+                filterQuality = FilterQuality.Low,
+                topInset = -topPx,
+                draft = interaction.draft,
             )
         }
     }

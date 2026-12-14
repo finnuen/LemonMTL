@@ -5297,7 +5297,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val mask = Pipeline.maskFromStrokes(page.width, page.height, boxes)
                 val result = runCatching { pipeline.removeRegion(project.id, page, mask) }
-                result.onSuccess { updated -> applyPage(updated, entry.id); playCompletion("Inpainting finished") }
+                result.onSuccess { updated -> applyPage(updated, entry.id) }
                     .onFailure { error ->
                         if (error is kotlinx.coroutines.CancellationException) return@onFailure
                         val message = error.message ?: "Inpainting failed"

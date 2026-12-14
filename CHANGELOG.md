@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.364
+
+- **The inpaint brush is silent**
+  Filling a region by hand no longer plays the completion chime or posts a notification, so patching a page over and over stays quiet. The in-app activity row still shows it running.
+
+- **The glass covers the activity bar**
+  A loupe near the top now draws over the in-progress activity bar instead of under it, so the disc stays visible; the bar keeps its place.
+
 ## Lemon MTL v1.363
 
 - **The inpaint brush fills from the page as it looks**

@@ -167,7 +167,7 @@ on the release page and are not part of the changelog section.
 | `service/ProcessingService.kt` | foreground service + progress notification + wake lock |
 | `service/CompletionSound.kt` | the completion chime (`MediaPlayer`, chosen system sound and volume) |
 | `vm/LemonViewModel.kt` | every command; `vm/EditorState.kt` holds `UiState`, `SettingsState`, `Tool` |
-| `ui/editor/Canvas.kt` | binds the canvas package to the view model; clipped to its bounds |
+| `ui/editor/Canvas.kt` | binds the canvas package to the view model; the page is clipped to its bounds, and `CanvasLoupeOverlay` draws the glasses above the activity strip |
 | `ui/editor/canvas/` | viewport, gestures, live interaction state, double-buffered composite, selection chrome |
 | `ui/editor/ToolRail.kt` | the bottom bar (tools + zoom) and the brush strip |
 | `ui/editor/ExportSheet.kt` | pages, format, save location, export |
@@ -2911,8 +2911,11 @@ on the release page and are not part of the changelog section.
   the request. DeepL hides the row.
 - **Completion chime.** `service/CompletionSound.kt` plays the chosen system
   sound through `MediaPlayer` at `SettingsState.notificationVolume`;
-  `LemonViewModel.playCompletion()` is called on a run, an inpaint and an
-  export, never on import. The progress channel is `IMPORTANCE_LOW` and silent
+  `LemonViewModel.playCompletion()` is called on a run, a page inpaint and an
+  export, never on import. **The manual remove brush is deliberately silent**
+  (1.364): it is used to patch a page over and over, and a chime and a
+  notification per patch were noise; its progress is the activity row. The
+  progress channel is `IMPORTANCE_LOW` and silent
   on purpose: the chime is the signal, for a finish and for a failure alike,
   so do not add a sound to the notification as well. `playCompletion` also
   posts a silent notification
@@ -2992,10 +2995,14 @@ on the release page and are not part of the changelog section.
   the corner being placed, and `draft` draws the box's dashed edge and fill in
   the glass (1.355). **The glass may cover the run bar and the title bar**
   (1.360): the page and its chrome are clipped with an explicit `clipRect`, and
-  the loupes are drawn after that clip is restored, so a disc near the top of
-  the canvas paints over both 44 dp bars and stops under the notification bar
+  `CanvasLoupeOverlay` draws the glasses in a later layer, so a disc near the top
+  of the canvas paints over both 44 dp bars and stops under the notification bar
   (`topInset`, the bars' height) instead of flipping below the finger;
-  `drawBrushLoupe` clamps the same way. The size ring
+  `drawBrushLoupe` clamps the same way. **The glasses sit above the in-app
+  activity strip too** (1.364): `CanvasLoupeOverlay` is a sibling after
+  `ProcessingStrip` in the canvas box and shares the `CanvasInteraction`,
+  `CanvasComposite` and viewport that `EditorScreen` creates, so a disc near the
+  top covers the strip instead of being painted under it. The size ring
   is a black under-stroke plus a
   white over-stroke, because a white-only ring vanished on paper and a
   colour-only one on black tone. The `+` at the end of the compact row opens the
@@ -3242,7 +3249,9 @@ on the release page and are not part of the changelog section.
   single letters. Column order starts at the right for `Align.START`, and
   `Align.END` starts a whole block's width in from the left edge.
 - **Progress strip.** It is an overlay at the top of the canvas, not a row:
-  showing it must not resize the canvas or shift the page. The project list
+  showing it must not resize the canvas or shift the page. The glasses are drawn
+  above it by `CanvasLoupeOverlay` (1.364), so a disc near the top covers the
+  strip's rows instead of being painted under them. The project list
   shows the same entries differently: `ProcessingPanel` puts them in the pinned
   footer above *Close Lemon MTL* (1.258), capped at three rows, never above the
   project rows. Every job that adds an

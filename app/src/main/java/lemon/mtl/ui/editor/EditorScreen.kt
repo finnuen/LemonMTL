@@ -72,6 +72,8 @@ import lemon.mtl.render.FontProvider
 import lemon.mtl.render.PageRenderer
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.ui.editor.canvas.CanvasComposite
+import lemon.mtl.ui.editor.canvas.CanvasInteraction
 import lemon.mtl.ui.editor.canvas.CanvasViewport
 import lemon.mtl.ui.editor.canvas.maskOverlay
 import lemon.mtl.ui.theme.LemonType
@@ -520,6 +522,15 @@ fun EditorScreen(
             )
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                // The gesture state and the rendered page are shared with the
+                // loupe overlay below, which sits above the activity strip
+                // (1.364). A null page gets throwaway instances; the page id
+                // replaces them when a page opens.
+                val canvasPage = page
+                val interaction = remember(canvasPage?.id) { CanvasInteraction() }
+                val composite = remember(canvasPage?.id, canvasPage?.width, canvasPage?.height) {
+                    CanvasComposite(canvasPage?.width ?: 1, canvasPage?.height ?: 1)
+                }
                 if (page == null) {
                     EmptyCanvas(
                         onImport = { if (readOnly) vm.warnReadOnlyEdit() else pickPictures() },
@@ -535,6 +546,8 @@ fun EditorScreen(
                         fontStack = fontChain,
                         textDefaults = textDefaults,
                         viewport = viewport,
+                        interaction = interaction,
+                        composite = composite,
                         editingId = editingId,
                         focusId = editingId ?: if (state.sizeEditing) {
                             state.selectedTexts.singleOrNull()
@@ -615,10 +628,6 @@ fun EditorScreen(
                         brushColor = settings.brushColor,
                         brushSize = settings.brushSizeFor(state.tool),
                         showBorders = settings.showTextBorders,
-                        // The loupes may cover the run bar and the title bar and
-                        // stop under the notification bar instead of flipping
-                        // below the finger (1.360).
-                        loupeTopInset = BarHeight * 2f,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -633,6 +642,23 @@ fun EditorScreen(
                     onDismiss = vm::dismissActivity,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
+
+                // Above the strip: a glass near the top must cover the
+                // activity bar, not sit under it (1.364).
+                if (page != null) {
+                    CanvasLoupeOverlay(
+                        interaction = interaction,
+                        composite = composite,
+                        viewport = viewport,
+                        source = sourceState.value,
+                        tool = state.tool,
+                        brushColor = settings.brushColor,
+                        brushSize = settings.brushSizeFor(state.tool),
+                        colors = colors,
+                        loupeTopInset = BarHeight * 2f,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
 
                 // The drawer can be pulled in from the left edge and the
                 // Properties sheet from the right, as side bars are.
