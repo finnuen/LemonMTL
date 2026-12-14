@@ -569,11 +569,11 @@ private fun PageRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(dragModifier)
-            .padding(vertical = 2.dp)
+            .padding(vertical = 1.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(background)
             .clickable { onClick() }
-            .padding(6.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The page's place, before the thumbnail: the drawer had no number to

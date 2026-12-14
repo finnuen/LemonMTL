@@ -150,7 +150,7 @@ internal fun ArchivedDialog(
                                 Modifier
                                     .fillMaxWidth()
                                     .dragSelectItem(drag, index)
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RowTickAndNumber(

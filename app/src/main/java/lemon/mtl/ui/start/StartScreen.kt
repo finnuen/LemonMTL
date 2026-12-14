@@ -1016,7 +1016,7 @@ private fun ProjectRow(
                 // A long press is the drag-select now; the row menu lives on the
                 // three-dot button at the end of the row.
                 .clickable { onOpen() }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The same 1-based row number the Select… range counts with. A LazyRow

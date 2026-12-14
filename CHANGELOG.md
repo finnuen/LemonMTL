@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.377
+
+- **List entries sit closer together**
+  The vertical padding between rows is reduced across the project list, `Archived`, both recycle bins, the instruction-profile list, custom fonts, text layers and pages, so entries read as a tight list instead of spaced blocks.
+
 ## Lemon MTL v1.376
 
 - **The profile list distinguishes loading from empty**

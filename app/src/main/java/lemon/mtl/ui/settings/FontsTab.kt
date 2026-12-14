@@ -206,8 +206,8 @@ fun FontsTab(
                             .dragSelectItem(drag, index)
                             // The wash is a rounded row with air above and
                             // below it, so two ticked rows do not run together
-                            // into one block (1.286, 1.287).
-                            .padding(vertical = 2.dp)
+                            // into one block (1.286, 1.287), kept tight (1.377).
+                            .padding(vertical = 1.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 if (isTicked) colors.foreground.copy(alpha = 0.07f)

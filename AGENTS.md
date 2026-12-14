@@ -2089,7 +2089,10 @@ on the release page and are not part of the changelog section.
   (1.374): the project, page, layer, Archived, profile and custom-font headers
   all keep the two controls in place — `SortMenu` takes `enabled`, the link is
   `clickable(enabled = false)` in the muted 45 % colour — so nothing shifts
-  when the first entry arrives. **Text layers have no reorder arrows** (1.373): stacking order changes
+  when the first entry arrives. **List rows are tight** (1.377): the project
+  row's vertical padding is 4 dp (was 10), Archived, both recycle bins and the
+  font rows carry 2 dp or less, and the layer and page rows are equally compact.
+  **Text layers have no reorder arrows** (1.373): stacking order changes
   nothing the user sees (the boxes are placed, not flowed), so the layer row
   ends at the eye and the trash; the old Move up/Move down buttons,
   `vm.reorderLayer` and `LayerEdits.reorder` are gone. **Select…** in the layer list opens the shared
