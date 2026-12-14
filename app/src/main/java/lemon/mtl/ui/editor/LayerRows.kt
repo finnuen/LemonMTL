@@ -12,8 +12,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.CheckBox
-import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
@@ -23,13 +21,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.TextRole
 import lemon.mtl.ui.components.EyeButton
 import lemon.mtl.ui.components.GhostIconButton
+import lemon.mtl.ui.components.RowTickAndNumber
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
@@ -59,24 +57,14 @@ fun LayerRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The tick is the multi-select, as on a page row; the rest of the row
-        // is a plain single select.
-        GhostIconButton(
-            if (selected) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
-            if (selected) "Deselect text box" else "Select text box",
-            size = 28,
-            tint = if (selected) colors.primary else colors.mutedForeground,
-            onClick = onToggle,
+        // is a plain single select. The number matches the Select… range field;
+        // RowTickAndNumber keeps the gaps either side equal (1.368).
+        RowTickAndNumber(
+            position = index + 1,
+            selected = selected,
+            contentDescription = if (selected) "Deselect text box" else "Select text box",
+            onToggle = onToggle,
         )
-        // Its place in the list, 1-based, like a page or project row: the
-        // Select… range field counts rows by this number (1.367).
-        Text(
-            "${index + 1}",
-            style = LemonType.tiny,
-            color = if (selected) colors.primary else colors.mutedForeground,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(22.dp),
-        )
-        Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 layer.translation.ifBlank { layer.source }.ifBlank { "Text ${index + 1}" },

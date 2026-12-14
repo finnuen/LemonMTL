@@ -1,0 +1,40 @@
+package lemon.mtl.data
+
+import lemon.mtl.data.ProjectRepository.Archived
+import lemon.mtl.domain.NaturalOrder
+
+/**
+ * How the Archived window orders its entries (1.368): the project list's
+ * orders with "Last archived" in place of "Last open" — an archived project's
+ * open stamp means nothing here — plus "Translated first". The default keeps
+ * the window's old order, newest archived first.
+ */
+enum class ArchiveSort(val label: String) {
+    NEWEST("Newest first"),
+    OLDEST("Oldest first"),
+    LAST_ARCHIVED("Last archived"),
+    NAME_ASC("A \u2192 Z"),
+    NAME_DESC("Z \u2192 A"),
+    PAGES_DESC("Most pages"),
+    PAGES_ASC("Fewest pages"),
+    TRANSLATED_FIRST("Translated first"),
+    ;
+
+    /** [entries] in this order; ties keep their incoming (newest archived) order. */
+    fun sorted(entries: List<Archived>): List<Archived> = when (this) {
+        NEWEST -> entries.sortedByDescending { it.createdAt }
+        OLDEST -> entries.sortedBy { it.createdAt }
+        LAST_ARCHIVED -> entries.sortedByDescending { it.archivedAt }
+        NAME_ASC -> entries.sortedBy { NaturalOrder.key(it.name) }
+        NAME_DESC -> entries.sortedByDescending { NaturalOrder.key(it.name) }
+        PAGES_DESC -> entries.sortedWith(
+            compareByDescending<Archived> { it.pages }.thenBy { NaturalOrder.key(it.name) },
+        )
+        PAGES_ASC -> entries.sortedWith(
+            compareBy<Archived> { it.pages }.thenBy { NaturalOrder.key(it.name) },
+        )
+        TRANSLATED_FIRST -> entries.sortedWith(
+            compareByDescending<Archived> { it.translated }.thenByDescending { it.archivedAt },
+        )
+    }
+}

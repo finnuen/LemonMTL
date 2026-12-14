@@ -97,6 +97,15 @@ class SettingsRepository(context: Context) {
         return runCatching { ProjectSort.valueOf(name) }.getOrDefault(ProjectSort.NEWEST)
     }
 
+    /** How the Archived window is ordered; falls back to last archived. */
+    var archiveSortName: String
+        get() = prefs.getString("archive_sort", ArchiveSort.LAST_ARCHIVED.name)
+            ?: ArchiveSort.LAST_ARCHIVED.name
+        set(value) = prefs.edit().putString("archive_sort", value).apply()
+
+    fun archiveSort(): ArchiveSort =
+        runCatching { ArchiveSort.valueOf(archiveSortName) }.getOrDefault(ArchiveSort.LAST_ARCHIVED)
+
     /** The AI service selected for translation. */
     var providerId: String
         get() = prefs.getString("provider", "gemini") ?: "gemini"

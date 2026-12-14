@@ -612,6 +612,14 @@ on the release page and are not part of the changelog section.
   trash; `archived()` reads the entries, their page counts and the
   `translated` mark, and
   `restoreArchived()` puts one back under `Projects/` with a unique name.
+  **The window sorts, ticks and numbers its entries** (1.368): `data/ArchiveSort.kt`
+  is its own order list (`archive_sort`, default **Last archived** - newest
+  archived first, the window's old order): newest/oldest by creation, last
+  archived, name A-Z/Z-A, most/fewest pages, and **Translated first**; the UI
+  chip is `SortMenu`. Each entry starts with `RowTickAndNumber` (tick, 1-based
+  position) and the window has a `Select…` dialog; a row's *Restore* restores its
+  own entry when nothing is ticked, or every ticked entry when there are ticks
+  (`vm.restoreArchived(List)`, one refresh).
   **A deleted project must not come back through a late save.** A run
   cancelled a moment before `delete()` may still deliver a page save; if
   `directory(id)` no longer finds the folder it would `mkdirs()` a new one and
@@ -2048,10 +2056,13 @@ on the release page and are not part of the changelog section.
 - **Multi-select in Properties.** A layer row selects that layer; the tick on
   its left adds or removes it, exactly like a page tick, and the row prints its
   1-based number before the text (1.367), like the page and project rows.
-  **Select…** in the layer list opens the shared select dialog (1.366): its left
-  button means "all not ticked -> tick everything, all ticked -> clear", so a
-  partial selection is completed rather than cleared, and *Invert selection*
-  flips the ticks.
+  `RowTickAndNumber` (1.368) lays out the tick and number for both this list and
+  the Archived window: a 14 dp glyph in a 28 dp box leaves 7 dp clear, the
+  number is centred in 22 dp and followed by 7 dp, so the gaps either side are
+  equal for any digit count. **Select…** in the layer list opens the shared
+  select dialog (1.366): its left button means "all not ticked -> tick
+  everything, all ticked -> clear", so a partial selection is completed rather
+  than cleared, and *Invert selection* flips the ticks.
   The sheet is one scroll sized by its content:
   type controls above, layer list below, capped with the **same 72 % of the
   window** as the Processing sheet (`heightIn(max = 0.72 * container height)` in
@@ -2075,7 +2086,8 @@ on the release page and are not part of the changelog section.
   block in its own fixed-height scroll pane again - it reads as a window and was
   rejected.
   **A list is ticked through one Select… dialog.** The pages rail, the project
-  list and the text-layer list (1.366) show *Select…*. It opens
+  list, the text-layer list (1.366) and the Archived window (1.368) show
+  *Select…*. It opens
   `ui/components/SelectRangeDialog`: a left button that selects everything, or
   clears the ticks when every row is already ticked (the text layer's old
   Select all / Deselect all link, now shared); *Invert selection* on the right,
@@ -2092,9 +2104,9 @@ on the release page and are not part of the changelog section.
   1-based rows as the list is shown: the pages drawer prints that number before
   each thumbnail (`PageRow`'s `position`, from `itemsIndexed`), the project list
   prints it at the left of every row (`ProjectRow`'s `position`), and the layer
-  list prints it before each layer's text (`LayerRow`'s `index + 1`, 1.367), so
-  the range field does not ask the user to count rows. The range path only
-  unions (`vm.selectPages`); `vm.clearPageSelection` clears and
+  list and Archived window print it before each name (`RowTickAndNumber`,
+  1.367/1.368), so the range field does not ask the user to count rows. The
+  range path only unions (`vm.selectPages`); `vm.clearPageSelection` clears and
   `vm.setPageSelection` replaces, which is what *Invert selection* uses on the
   pages.
   The Cleanup row carries a trash button that clears the page's
@@ -2475,6 +2487,12 @@ on the release page and are not part of the changelog section.
   the last second) and by Close Lemon MTL, at most 20 steps per stack; the
   in-session stack stays at 100. A state that comes back costs no new file,
   because the name *is* the hash of the bytes.
+  **All history files can be cleared at once** (1.368): *Clear all undo history
+  files* under the Settings toggle (with a confirm) deletes every `history/`
+  folder under Projects, Archived and the project trash - in the active tree and
+  the private stand-in - clears the open project's live stack, `sessionHistory`
+  and `historyDirty`, joins an in-flight write first, and toasts `Undo history
+  cleared`. New edits start a fresh history while the toggle is on.
   **Leaving a project keeps its undo/redo in memory** (1.102). `closeProject`
   stores the newest 20 steps of both stacks in `sessionHistory` before it
   clears the open ones, and `openProject` restores them; walking out to the

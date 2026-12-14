@@ -1054,6 +1054,8 @@ class ProjectRepository(private val context: Context) {
         val archivedAt: Long,
         val pages: Int,
         val translated: Boolean = false,
+        /** When the project was created, so "Newest first" means here what it means in the list (1.368). */
+        val createdAt: Long = 0L,
     )
 
     /** Where finished projects wait, beside Projects in the app's tree. */
@@ -1100,10 +1102,45 @@ class ProjectRepository(private val context: Context) {
         ?.filter { it.isDirectory }
         ?.mapNotNull { dir ->
             val project = read(dir) ?: return@mapNotNull null
-            Archived(dir, project.name, deletedAtOf(dir), project.pages.size, project.translated)
+            Archived(
+                dir,
+                project.name,
+                deletedAtOf(dir),
+                project.pages.size,
+                project.translated,
+                project.createdAt,
+            )
         }
         ?.sortedByDescending { it.archivedAt }
         ?: emptyList()
+
+    /**
+     * Deletes every saved undo history folder (1.368): `history/` with its
+     * `s-*.json.gz` entries and index, under Projects, Archived and the project
+     * trash, in the active tree and the private stand-in. Returns how many
+     * folders were removed.
+     */
+    fun clearHistoryFiles(): Int {
+        var removed = 0
+        val roots = listOf(
+            root(),
+            archivedRoot(),
+            trashRoot(),
+            File(context.filesDir, "projects"),
+            File(context.filesDir, ARCHIVED),
+            File(File(context.filesDir, TRASH), PROJECTS),
+            File(context.filesDir, TRASH),
+        ).distinctBy { it.absolutePath }
+        for (parent in roots) {
+            if (!parent.isDirectory) continue
+            parent.listFiles()?.forEach { dir ->
+                if (!dir.isDirectory) return@forEach
+                val history = File(dir, HistoryStore.FOLDER)
+                if (history.isDirectory && history.deleteRecursively()) removed++
+            }
+        }
+        return removed
+    }
 
     /** Puts an archived folder back under Projects, unique-named like a create. */
     fun restoreArchived(entry: Archived): Boolean {

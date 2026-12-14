@@ -3,6 +3,7 @@ package lemon.mtl.vm
 import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.GeminiTranslator
 import lemon.mtl.ai.ThreadMode
+import lemon.mtl.data.ArchiveSort
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.Fonts
@@ -125,6 +126,8 @@ data class SettingsState(
     val palette: String = "ocean",
     /** How the project list is ordered; see [ProjectSort]. */
     val projectSort: ProjectSort = ProjectSort.NEWEST,
+    /** How the Archived window is ordered; see [ArchiveSort]. */
+    val archiveSort: ArchiveSort = ArchiveSort.LAST_ARCHIVED,
     val sourceLanguage: String = "Japanese",
     val targetLanguage: String = "English",
     val instructions: String = "",

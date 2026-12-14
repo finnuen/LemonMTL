@@ -3,6 +3,7 @@ package lemon.mtl.vm
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.ConnectivityManager
+import android.widget.Toast
 import kotlin.math.roundToInt
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -352,6 +353,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             theme = settings.theme,
             palette = settings.palette,
             projectSort = settings.projectSort(),
+            archiveSort = settings.archiveSort(),
             sourceLanguage = settings.sourceLanguage,
             targetLanguage = settings.targetLanguage,
             instructions = settings.instructions,
@@ -1221,16 +1223,43 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun restoreArchived(entry: ProjectRepository.Archived) {
+    /**
+     * Restores [entries] from Archived, one refresh for the lot (1.368). One
+     * entry keeps the single-project wording; a batch reports its count.
+     */
+    fun restoreArchived(entries: List<ProjectRepository.Archived>) {
+        if (entries.isEmpty()) return
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { projects.restoreArchived(entry) }
-            if (!ok) {
-                _state.value = _state.value.copy(error = "Could not restore ${entry.name}")
-                return@launch
+            var restored = 0
+            var singleName: String? = null
+            val failed = ArrayList<String>()
+            withContext(Dispatchers.IO) {
+                for (entry in entries) {
+                    if (projects.restoreArchived(entry)) {
+                        restored++
+                        if (entries.size == 1) singleName = entry.name
+                    } else {
+                        failed += entry.name
+                        PipelineLog.line("restore: ${entry.name} failed")
+                    }
+                }
             }
             refreshProjects()
             refreshArchived()
-            addNote("Restored ${quoted(entry.name)}")
+            if (restored == 1 && failed.isEmpty() && singleName != null) {
+                addNote("Restored ${quoted(singleName)}")
+            } else if (restored > 0) {
+                addNote("Restored ${pluralize(restored, "project", "projects")}")
+            }
+            if (failed.isNotEmpty()) {
+                _state.value = _state.value.copy(
+                    error = if (failed.size == 1) {
+                        "Could not restore ${failed[0]}"
+                    } else {
+                        "Could not restore ${failed.size} projects: ${failed.joinToString(", ")}"
+                    },
+                )
+            }
         }
     }
 
@@ -5762,6 +5791,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // the same projects back, and the list would jump a frame later.
             _state.update { it.copy(projects = next.projectSort.sorted(it.projects)) }
         }
+        if (next.archiveSort != previous.archiveSort) settings.archiveSortName = next.archiveSort.name
         if (next.sourceLanguage != previous.sourceLanguage) settings.sourceLanguage = next.sourceLanguage
         if (next.targetLanguage != previous.targetLanguage) settings.targetLanguage = next.targetLanguage
         if (next.instructions != previous.instructions) {
@@ -6406,6 +6436,37 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { historyStore.write(project, snapshot) }.onFailure { error ->
                 historyDirty = true
                 PipelineLog.line("history: could not write ${project.name}: ${error.message}")
+            }
+        }
+    }
+
+    /**
+     * Deletes every saved undo history folder on disk and clears what would
+     * write one back: the open project's undo stack, the closed projects kept
+     * in this session, and the dirty flag (1.368). A Toast says it finished.
+     */
+    fun clearUndoHistoryFiles() {
+        history.clear()
+        historyDirty = false
+        sessionHistory.clear()
+        syncHistory()
+        val pending = historyWriteJob
+        viewModelScope.launch {
+            val folders = withContext(Dispatchers.IO) {
+                runCatching {
+                    pending?.join()
+                    projects.clearHistoryFiles()
+                }.getOrElse { error ->
+                    PipelineLog.line("history: clear failed (${error.message})")
+                    -1
+                }
+            }
+            if (folders < 0) {
+                _state.value = _state.value.copy(error = "Could not clear the undo history files.")
+                Toast.makeText(getApplication(), "Could not clear undo history", Toast.LENGTH_SHORT).show()
+            } else {
+                addNote("Cleared undo history files")
+                Toast.makeText(getApplication(), "Undo history cleared", Toast.LENGTH_SHORT).show()
             }
         }
     }

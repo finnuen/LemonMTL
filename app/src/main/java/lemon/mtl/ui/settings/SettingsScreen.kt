@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -260,6 +261,7 @@ fun SettingsScreen(
                     onDownloadAllModels = onDownloadAllModels,
                     onCancelModelDownload = onCancelModelDownload,
                     onDeleteModel = vm::deleteModel,
+                    onClearHistory = vm::clearUndoHistoryFiles,
                 )
 
                 SettingsTab.PROVIDERS -> {
@@ -1541,8 +1543,10 @@ private fun PipelineSection(
     onDownloadAllModels: () -> Unit,
     onCancelModelDownload: () -> Unit,
     onDeleteModel: (ModelChoice) -> Unit,
+    onClearHistory: () -> Unit,
 ) {
     val colors = LocalLemon.current
+    var confirmClearHistory by remember { mutableStateOf(false) }
     Card {
         ToggleRow(
             title = "Keep undo history",
@@ -1552,6 +1556,38 @@ private fun PipelineSection(
             checked = settings.persistHistory,
             onCheckedChange = { checked -> update { it.copy(persistHistory = checked) } },
         )
+        Spacer(Modifier.height(4.dp))
+        OutlineButton(
+            text = "Clear all undo history files",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { confirmClearHistory = true },
+        )
+        if (confirmClearHistory) {
+            AlertDialog(
+                onDismissRequest = { confirmClearHistory = false },
+                title = { Text("Clear all undo history files?", style = LemonType.heading) },
+                text = {
+                    Text(
+                        "Every project's saved undo history is deleted, including archived and " +
+                            "trashed projects, and the open project's undo stack is cleared. " +
+                            "New edits start a fresh history while Keep undo history is on.",
+                        style = LemonType.body,
+                        color = colors.foreground,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmClearHistory = false
+                        onClearHistory()
+                    }) { Text("Clear", color = colors.destructive) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClearHistory = false }) { Text("Cancel") }
+                },
+                containerColor = colors.popover,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
 
         Divider()
         Spacer(Modifier.height(10.dp))

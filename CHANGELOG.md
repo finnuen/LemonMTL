@@ -2,6 +2,17 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.368
+
+- **The `Archived` window has `Sort` and a selection**
+  The window gains a `Sort` menu — `Newest first`, `Oldest first`, `Last archived`, `A → Z`, `Z → A`, `Most pages`, `Fewest pages` and `Translated first` — plus a `Select…` dialog and a checkbox with the row number on every entry. A row's `Restore` restores its own project, or every ticked project when there are ticks.
+
+- **The layer and archive rows have even gaps**
+  The checkbox, the number and the text in each text-layer row and archived-project row now share one layout, so the space either side of the number is the same.
+
+- **Undo history files can be cleared**
+  `Settings` → `Pipeline` gains `Clear all undo history files` under `Keep undo history`. It removes every project's `history` folder — the `s-*.json.gz` files and index, including archived and trashed projects — and clears the open project's undo stack; a confirmation names what goes.
+
 ## Lemon MTL v1.367
 
 - **The `Select…` dialog stays open**

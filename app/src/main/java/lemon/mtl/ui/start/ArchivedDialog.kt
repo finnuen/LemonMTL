@@ -1,5 +1,6 @@
 package lemon.mtl.ui.start
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -7,18 +8,29 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import lemon.mtl.data.ArchiveSort
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.ui.components.ProjectMeta
+import lemon.mtl.ui.components.RowTickAndNumber
+import lemon.mtl.ui.components.SelectRangeDialog
+import lemon.mtl.ui.components.SortMenu
 import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -31,15 +43,27 @@ import lemon.mtl.ui.theme.LocalLemon
  * restores only; an archived project that should go for good is restored first
  * and deleted from the list, which keeps one confirmed delete rather than two
  * (1.241).
+ *
+ * Each row is numbered and ticked like a text layer (1.368), with the shared
+ * `Select…` dialog; the row's Restore button restores its own entry when
+ * nothing is ticked, or every ticked entry when there are ticks.
  */
 @Composable
 internal fun ArchivedDialog(
     entries: List<ProjectRepository.Archived>,
-    onRestore: (ProjectRepository.Archived) -> Unit,
+    sort: ArchiveSort,
+    onSort: (ArchiveSort) -> Unit,
+    onRestore: (List<ProjectRepository.Archived>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
     val scroll = rememberScrollState()
+    // Folder paths, not positions: a tick survives a re-sort and the list
+    // shrinking after a restore.
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var selecting by remember { mutableStateOf(false) }
+    val sorted = remember(entries, sort) { sort.sorted(entries) }
+    val selectedEntries = sorted.filter { it.folder.absolutePath in selected }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -54,6 +78,41 @@ internal fun ArchivedDialog(
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(start = 14.dp),
                 )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
+                    Spacer(Modifier.width(6.dp))
+                    SortMenu(
+                        currentLabel = sort.label,
+                        choices = ArchiveSort.entries.map { it.label },
+                        onSelect = { index -> onSort(ArchiveSort.entries[index]) },
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (selectedEntries.isNotEmpty()) {
+                        Text(
+                            "${selectedEntries.size} selected",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    if (sorted.isNotEmpty()) {
+                        Text(
+                            "Select…",
+                            style = LemonType.tiny,
+                            color = colors.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { selecting = true }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
                 Column(
                     Modifier
@@ -62,16 +121,30 @@ internal fun ArchivedDialog(
                         .padding(start = 14.dp)
                         .verticalScroll(scroll),
                 ) {
-                    if (entries.isEmpty()) {
+                    if (sorted.isEmpty()) {
                         Text("Nothing archived.", style = LemonType.body, color = colors.mutedForeground)
                     }
-                    entries.forEach { entry ->
+                    sorted.forEachIndexed { index, entry ->
+                        val path = entry.folder.absolutePath
+                        val ticked = path in selected
                         Row(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            RowTickAndNumber(
+                                position = index + 1,
+                                selected = ticked,
+                                contentDescription = if (ticked) {
+                                    "Deselect ${entry.name}"
+                                } else {
+                                    "Select ${entry.name}"
+                                },
+                                onToggle = {
+                                    selected = if (ticked) selected - path else selected + path
+                                },
+                            )
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     entry.name,
@@ -90,8 +163,15 @@ internal fun ArchivedDialog(
                                     translated = entry.translated,
                                 )
                             }
-                            TextButton(onClick = { onRestore(entry) }) {
-                                Text("Restore", color = colors.primary)
+                            TextButton(onClick = {
+                                val targets = selectedEntries.ifEmpty { listOf(entry) }
+                                selected = emptySet()
+                                onRestore(targets)
+                            }) {
+                                Text(
+                                    if (selectedEntries.isEmpty()) "Restore" else "Restore ${selectedEntries.size}",
+                                    color = colors.primary,
+                                )
                             }
                         }
                     }
@@ -103,4 +183,27 @@ internal fun ArchivedDialog(
         },
         containerColor = colors.popover,
     )
+
+    if (selecting) {
+        SelectRangeDialog(
+            title = "Select archived projects",
+            unit = "project",
+            total = sorted.size,
+            selectedCount = selectedEntries.size,
+            onAll = { selected = sorted.mapTo(HashSet()) { it.folder.absolutePath } },
+            onNone = { selected = emptySet() },
+            onInvert = {
+                val all = sorted.mapTo(HashSet()) { it.folder.absolutePath }
+                selected = all - (selected intersect all)
+            },
+            onRange = { positions ->
+                val all = sorted.mapTo(HashSet()) { it.folder.absolutePath }
+                selected = (selected intersect all) + sorted
+                    .filterIndexed { index, _ -> index + 1 in positions }
+                    .map { it.folder.absolutePath }
+                    .toSet()
+            },
+            onDismiss = { selecting = false },
+        )
+    }
 }

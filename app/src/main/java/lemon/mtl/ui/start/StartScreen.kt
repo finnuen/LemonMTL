@@ -81,6 +81,7 @@ import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.SelectRangeDialog
+import lemon.mtl.ui.components.SortMenu
 import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
 import lemon.mtl.ui.components.rememberDragSelect
@@ -424,9 +425,12 @@ fun StartScreen(
                     if (projects.isNotEmpty()) {
                         Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
                         Spacer(Modifier.width(6.dp))
-                        ProjectSortMenu(
-                            sort = settings.projectSort,
-                            onSelect = { sort -> vm.updateSettings { it.copy(projectSort = sort) } },
+                        SortMenu(
+                            currentLabel = settings.projectSort.label,
+                            choices = ProjectSort.entries.map { it.label },
+                            onSelect = { index ->
+                                vm.updateSettings { it.copy(projectSort = ProjectSort.entries[index]) }
+                            },
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -757,6 +761,8 @@ fun StartScreen(
     if (showArchived) {
         ArchivedDialog(
             entries = state.archived,
+            sort = settings.archiveSort,
+            onSort = { sort -> vm.updateSettings { it.copy(archiveSort = sort) } },
             onRestore = vm::restoreArchived,
             onDismiss = {
                 showArchived = false
@@ -884,65 +890,6 @@ private val openStamp =
     java.text.SimpleDateFormat("dd-MM-yyyy, HH:mm", java.util.Locale.getDefault())
 
 private fun openLabel(at: Long): String = openStamp.format(java.util.Date(at))
-
-/**
- * The project list's order, as one chip: the current order is the button, and
- * the menu lists every [ProjectSort]. The list re-sorts at once, no reload.
- */
-@Composable
-private fun ProjectSortMenu(sort: ProjectSort, onSelect: (ProjectSort) -> Unit) {
-    val colors = LocalLemon.current
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Text(
-            "${sort.label} \u25BE",
-            style = LemonType.tiny,
-            color = colors.primary,
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { open = true }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        )
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            modifier = Modifier
-                .background(colors.popover)
-                .widthIn(min = 190.dp),
-        ) {
-            ProjectSort.entries.forEach { choice ->
-                val selected = choice == sort
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            choice.label,
-                            style = LemonType.body,
-                            color = if (selected) colors.primary else colors.foreground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    leadingIcon = {
-                        if (selected) {
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = colors.primary,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        } else {
-                            Box(Modifier.size(14.dp))
-                        }
-                    },
-                    onClick = {
-                        open = false
-                        onSelect(choice)
-                    },
-                )
-            }
-        }
-    }
-}
 
 /**
  * The model notice at the top of the project page: what is missing, what it
