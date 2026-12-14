@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.365
+
+- **Keep undo history warns about file explorer clutter**
+  The toggle's description now says the kept snapshots can also appear in a file explorer's categorizer, which `.nomedia` does not hide.
+
 ## Lemon MTL v1.364
 
 - **The inpaint brush is silent**

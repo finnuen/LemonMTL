@@ -1089,7 +1089,10 @@ on the release page and are not part of the changelog section.
   configured count.
 - **No gallery spam.** `ProjectRepository` writes `.nomedia` into the public
   root and drops any MediaStore rows already indexed under it; the files stay.
-  Exported PNGs are outside that root and still show in the gallery.
+  Exported PNGs are outside that root and still show in the gallery. `.nomedia`
+  stops the gallery's MediaStore index, not a file manager's own categorizer:
+  the kept `history/s-*.json.gz` steps can still show there as documents, which
+  the *Keep undo history* description says (1.365).
 - **CSV round trip.** `export/TranslationCsv` owns the format:
   `key,page,index,source,translation`, key = `<pageId>/<layerId>`. Import
   matches by key, then page+index, then a unique source; blank translations

@@ -1548,7 +1548,7 @@ private fun PipelineSection(
             title = "Keep undo history",
             description = "Undo and redo still work after you close Lemon MTL. Up to 20 " +
                 "steps per project, kept in its folder - it can make a project a few " +
-                "megabytes bigger.",
+                "megabytes bigger, and spam file explorer categorizer entries.",
             checked = settings.persistHistory,
             onCheckedChange = { checked -> update { it.copy(persistHistory = checked) } },
         )
