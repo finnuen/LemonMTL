@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.341
+
+- **A one-page chapter dims its sort action**
+  *Sort by name* stays in the drawer's header but is dimmed while the chapter has a single page, where there is no order to change; it lights up with the second page, and the header does not shift.
+
 ## Lemon MTL v1.340
 
 - **A profile created during a run keeps the page the run just merged**

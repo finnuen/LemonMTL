@@ -159,18 +159,23 @@ fun PageRailContent(
                 // The chapter in its names' natural order, for an import that
                 // arrived in the picker's order. It asks first: the page order
                 // is the chapter, and a mis-tap must not reshuffle it (1.337).
-                // One page has no order to change, so it is not offered.
-                if (project.pages.size > 1) {
-                    Text(
-                        "Sort by name",
-                        style = LemonType.tiny,
-                        color = colors.primary,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { sorting = true }
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                    )
-                }
+                // One page has no order to change: the action stays in place,
+                // dimmed, so the header does not shift when a chapter grows
+                // from one page to two (1.341).
+                val sortable = project.pages.size > 1
+                Text(
+                    "Sort by name",
+                    style = LemonType.tiny,
+                    color = if (sortable) {
+                        colors.primary
+                    } else {
+                        colors.mutedForeground.copy(alpha = 0.45f)
+                    },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(enabled = sortable) { sorting = true }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
                 // One entry point for ticking a lot: all, none, or a range, and
                 // a range adds to what is ticked rather than replacing it.
                 Text(
