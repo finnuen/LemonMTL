@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.360
+
+- **The loupe also covers the title bar**
+  The drafting, eyedropper and brush glasses now rise over the title bar as well, stopping under the notification bar, so placing a box at the top of the page no longer pushes the glass down over the artwork.
+
 ## Lemon MTL v1.359
 
 - **The loupe covers the run bar**

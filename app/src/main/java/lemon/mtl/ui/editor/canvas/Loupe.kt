@@ -240,8 +240,9 @@ fun DrawScope.drawLoupe(
     /**
      * How far above the canvas's top edge the glass may reach, in canvas
      * pixels (a negative value is the height of the bars it may cover). The
-     * editor passes the run bar's height so the disc can cover it and still
-     * stop under the title bar instead of flipping below the finger (1.359).
+     * editor passes the title and run bars' height, so the disc can cover both
+     * and still stop under the notification bar instead of flipping below the
+     * finger (1.360).
      */
     topInset: Float = 0f,
     /** The box being drawn, in page pixels; its dashed edge shows in the glass (1.355). */

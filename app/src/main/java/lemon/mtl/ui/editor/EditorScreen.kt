@@ -83,6 +83,9 @@ import lemon.mtl.vm.SettingsState
 import lemon.mtl.vm.Tool
 import lemon.mtl.vm.UiState
 
+/** The title bar and the run bar; the loupe may cover both (1.360). */
+private val BarHeight = 44.dp
+
 @Composable
 fun EditorScreen(
     vm: LemonViewModel,
@@ -612,10 +615,10 @@ fun EditorScreen(
                         brushColor = settings.brushColor,
                         brushSize = settings.brushSizeFor(state.tool),
                         showBorders = settings.showTextBorders,
-                        // The loupes may cover the 44 dp run bar and stop under
-                        // the title bar instead of flipping below the finger
-                        // (1.359).
-                        loupeTopInset = 44.dp,
+                        // The loupes may cover the run bar and the title bar and
+                        // stop under the notification bar instead of flipping
+                        // below the finger (1.360).
+                        loupeTopInset = BarHeight * 2f,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -887,7 +890,7 @@ private fun TitleBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(BarHeight)
             .background(colors.titlebar)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -952,7 +955,7 @@ private fun RunBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(BarHeight)
             .background(colors.toolbar)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

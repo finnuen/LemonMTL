@@ -127,9 +127,9 @@ fun EditorCanvas(
     /** How strongly the wash is drawn; the filling tools' slider (1.239). */
     maskAlpha: Float = 1f,
     /**
-     * How far above the canvas the loupes may reach, in dp: the run bar's
-     * height, so a glass near the top covers the bar and stops under the title
-     * bar instead of flipping below the finger (1.359).
+     * How far above the canvas the loupes may reach, in dp: the title and run
+     * bars' heights, so a glass near the top covers both and stops under the
+     * notification bar instead of flipping below the finger (1.360).
      */
     loupeTopInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
