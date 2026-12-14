@@ -612,6 +612,10 @@ fun EditorScreen(
                         brushColor = settings.brushColor,
                         brushSize = settings.brushSizeFor(state.tool),
                         showBorders = settings.showTextBorders,
+                        // The loupes may cover the 44 dp run bar and stop under
+                        // the title bar instead of flipping below the finger
+                        // (1.359).
+                        loupeTopInset = 44.dp,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

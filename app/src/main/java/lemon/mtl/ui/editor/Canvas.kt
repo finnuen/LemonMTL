@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -27,6 +26,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -125,9 +126,16 @@ fun EditorCanvas(
     mask: Bitmap? = null,
     /** How strongly the wash is drawn; the filling tools' slider (1.239). */
     maskAlpha: Float = 1f,
+    /**
+     * How far above the canvas the loupes may reach, in dp: the run bar's
+     * height, so a glass near the top covers the bar and stops under the title
+     * bar instead of flipping below the finger (1.359).
+     */
+    loupeTopInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
+    val loupeTopPx = with(LocalDensity.current) { loupeTopInset.toPx() }
     val interaction = remember(page.id) { CanvasInteraction() }
     val composite = remember(page.id) { CanvasComposite(page.width, page.height) }
     // The last measured dragged layer. Its fit depends on the text, the frame's
@@ -299,7 +307,6 @@ fun EditorCanvas(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .clipToBounds()
                 .background(colors.canvas)
                 .canvasGestures(host),
         ) {
@@ -312,6 +319,13 @@ fun EditorCanvas(
                 offset.x + page.width * scale,
                 offset.y + page.height * scale,
             )
+
+            // The page drawing is clipped to the canvas, as clipToBounds used
+            // to: a zoomed page must not paint over the bars. The loupes are
+            // drawn after this clip is restored, so a disc near the top can
+            // cover the run bar instead of flipping under the finger (1.359).
+            val pageClip = drawContext.canvas.nativeCanvas.save()
+            drawContext.canvas.nativeCanvas.clipRect(0f, 0f, size.width, size.height)
 
             drawRect(
                 color = Color.Black.copy(alpha = 0.35f),
@@ -535,6 +549,9 @@ fun EditorCanvas(
                 )
             }
 
+            // The page is done; the glass may reach up over the run bar.
+            drawContext.canvas.nativeCanvas.restoreToCount(pageClip)
+
             // A brush-side loupe: while the finger is down, one disc centred on
             // it shows the artwork around the brush at 2.5x, with the loupe ring
             // and the brush's true size drawn over it.
@@ -553,6 +570,7 @@ fun EditorCanvas(
                     live = interaction.strokeBoxes.takeIf { it.isNotEmpty() }?.let { boxes ->
                         LiveStroke(boxes, state.tool, brushColor, HIGHLIGHT_RED, sourceImage)
                     },
+                    topInset = -loupeTopPx,
                 )
             }
 
@@ -568,6 +586,7 @@ fun EditorCanvas(
                     pageScale = viewport.scale,
                     sample = composite.sample(pagePoint),
                     colors = colors,
+                    topInset = -loupeTopPx,
                 )
             }
 
@@ -585,6 +604,7 @@ fun EditorCanvas(
                     colors = colors,
                     zoom = 1f,
                     filterQuality = FilterQuality.Low,
+                    topInset = -loupeTopPx,
                     draft = interaction.draft,
                 )
             }

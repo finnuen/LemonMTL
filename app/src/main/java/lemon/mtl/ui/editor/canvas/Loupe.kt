@@ -76,6 +76,8 @@ fun DrawScope.drawBrushLoupe(
     brushRadius: Float,
     colors: LemonColors,
     live: LiveStroke? = null,
+    /** How far above the canvas the glass may reach; see [drawLoupe] (1.359). */
+    topInset: Float = 0f,
 ) {
     if (pageScale <= 0f) return
     val maxRadius = min(size.width, size.height) * 0.45f
@@ -83,12 +85,15 @@ fun DrawScope.drawBrushLoupe(
     if (outer <= 1f) return
     val inner = outer * BRUSH_LOUPE_INNER
 
-    // Above the finger, unless there is no room there, then below it.
+    // Above the finger, clamped at the top and the sides like the eyedropper's
+    // disc: it covers the run bar rather than flipping below the finger (1.359).
     val margin = outer + 8f
     val lift = brushRadius + outer + BRUSH_LOUPE_GAP
     val cx = at.x.coerceIn(margin, (size.width - margin).coerceAtLeast(margin))
-    val cy = if (at.y - lift - outer > 0f) at.y - lift else at.y + lift
-    val center = Offset(cx, cy.coerceIn(margin, (size.height - margin).coerceAtLeast(margin)))
+    val top = topInset + margin
+    val bottom = (size.height - margin).coerceAtLeast(top)
+    val cy = (at.y - lift).coerceIn(top, bottom)
+    val center = Offset(cx, cy)
 
     val disc = Path().apply {
         addOval(Rect(center.x - outer, center.y - outer, center.x + outer, center.y + outer))
@@ -104,13 +109,13 @@ fun DrawScope.drawBrushLoupe(
     // beyond it, so the brush ring stays under the finger. Clamping the window
     // instead slid the artwork out from beneath the ring.
     val left = pagePoint.x - half
-    val top = pagePoint.y - half
+    val pageTop = pagePoint.y - half
     val dstLeft = center.x - outer
     val dstTop = center.y - outer
     clipPath(disc) {
         drawCircle(colors.canvas, outer, center)
         if (image != null) {
-            drawWindow(image, left, top, half * 2f, dstLeft, dstTop, perPage)
+            drawWindow(image, left, pageTop, half * 2f, dstLeft, dstTop, perPage)
             // The stroke so far, in the same magnified space: erased lettering
             // disappears from the glass as it disappears from the page.
             val stroke = live
@@ -232,6 +237,13 @@ fun DrawScope.drawLoupe(
      * brush and the eyedropper keep crisp nearest-neighbour pixels (1.358).
      */
     filterQuality: FilterQuality = FilterQuality.None,
+    /**
+     * How far above the canvas's top edge the glass may reach, in canvas
+     * pixels (a negative value is the height of the bars it may cover). The
+     * editor passes the run bar's height so the disc can cover it and still
+     * stop under the title bar instead of flipping below the finger (1.359).
+     */
+    topInset: Float = 0f,
     /** The box being drawn, in page pixels; its dashed edge shows in the glass (1.355). */
     draft: Rect? = null,
 ) {
@@ -239,10 +251,13 @@ fun DrawScope.drawLoupe(
     val radius = LOUPE_RADIUS.toPx()
     val lift = if (ringRadius > 0f) ringRadius + radius + 10f else radius * 1.55f
     val margin = radius + 8f
+    val top = topInset + margin
+    val bottom = (size.height - margin).coerceAtLeast(top)
     val cx = pickAt.x.coerceIn(margin, (size.width - margin).coerceAtLeast(margin))
-    // Above the finger, unless there is no room there.
-    val cy = if (pickAt.y - lift - radius > 0f) pickAt.y - lift else pickAt.y + lift
-    val center = Offset(cx, cy.coerceIn(margin, (size.height - margin).coerceAtLeast(margin)))
+    // The disc stays above the finger and clamps at the top, like it clamps at
+    // the sides; it does not flip below when it reaches the bar (1.359).
+    val cy = pickAt.y - lift
+    val center = Offset(cx, cy.coerceIn(top, bottom))
     val circle = Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius)
     val disc = Path().apply { addOval(circle) }
 
@@ -251,7 +266,7 @@ fun DrawScope.drawLoupe(
     val half = (radius / (zoom * pageScale)).coerceAtLeast(1f)
     val perPage = radius / half
     val left = pagePoint.x - half
-    val top = pagePoint.y - half
+    val pageTop = pagePoint.y - half
     val dstLeft = center.x - radius
     val dstTop = center.y - radius
 
@@ -264,7 +279,7 @@ fun DrawScope.drawLoupe(
             drawWindow(
                 image = image,
                 left = left,
-                top = top,
+                top = pageTop,
                 size = half * 2f,
                 dstLeft = dstLeft,
                 dstTop = dstTop,
@@ -279,9 +294,9 @@ fun DrawScope.drawLoupe(
             drawDraft(
                 Rect(
                     dstLeft + (draft.left - left) * perPage,
-                    dstTop + (draft.top - top) * perPage,
+                    dstTop + (draft.top - pageTop) * perPage,
                     dstLeft + (draft.right - left) * perPage,
-                    dstTop + (draft.bottom - top) * perPage,
+                    dstTop + (draft.bottom - pageTop) * perPage,
                 ),
                 colors.primary,
             )

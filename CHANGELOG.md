@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.359
+
+- **The loupe covers the run bar**
+  A glass near the top now paints over the run settings, trash and Run buttons and stops under the title bar, instead of jumping below the finger. It hits the top edge and slides along it, the way it already behaves at the sides, and the brush and eyedropper loupes do the same.
+
 ## Lemon MTL v1.358
 
 - **The text loupe is 1:1 with the canvas**

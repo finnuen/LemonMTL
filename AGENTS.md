@@ -2983,7 +2983,12 @@ on the release page and are not part of the changelog section.
   the canvas rather than the brush's crisp nearest-neighbour sampling, and with
   no sample swatch: the crosshair is
   the corner being placed, and `draft` draws the box's dashed edge and fill in
-  the glass (1.355). The size ring is a black under-stroke plus a
+  the glass (1.355). **The glass may cover the run bar** (1.359): the page and
+  its chrome are clipped with an explicit `clipRect`, and the loupes are drawn
+  after that clip is restored, so a disc near the top of the canvas paints over
+  the 44 dp run bar and stops under the title bar (`topInset`) instead of
+  flipping below the finger; `drawBrushLoupe` clamps the same way. The size ring
+  is a black under-stroke plus a
   white over-stroke, because a white-only ring vanished on paper and a
   colour-only one on black tone. The `+` at the end of the compact row opens the
   full colour box.
