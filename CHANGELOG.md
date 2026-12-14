@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.367
+
+- **The `Select…` dialog stays open**
+  `Select all`, `Deselect all`, `Invert selection` and `Add` no longer close the window; each updates the count and the left button in place and shows a short toast — `Selected 5 pages`, `Selection cleared`, `Selection inverted`, `Added 3 pages`. Only `Close`, Back or a tap outside dismisses it.
+
+- **Text layers are numbered**
+  Each row in the Properties layer list now shows its position before its text, 1-based like the page and project rows, so the `Select…` range field can be aimed without counting rows by eye.
+
 ## Lemon MTL v1.366
 
 - **The text layer list gets the Select… dialog**

@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.TextLayer
@@ -66,6 +67,16 @@ fun LayerRow(
             tint = if (selected) colors.primary else colors.mutedForeground,
             onClick = onToggle,
         )
+        // Its place in the list, 1-based, like a page or project row: the
+        // Select… range field counts rows by this number (1.367).
+        Text(
+            "${index + 1}",
+            style = LemonType.tiny,
+            color = if (selected) colors.primary else colors.mutedForeground,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(22.dp),
+        )
+        Spacer(Modifier.width(6.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 layer.translation.ifBlank { layer.source }.ifBlank { "Text ${index + 1}" },

@@ -1,5 +1,6 @@
 package lemon.mtl.ui.components
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
@@ -35,6 +37,10 @@ import lemon.mtl.ui.theme.LocalLemon
  * ticks already there — a user who ticked pages 1, 2 and 3 by hand and then asks
  * for 10-20 ends up with all six — so a range can never quietly undo a
  * hand-made selection (1.366).
+ *
+ * An action does not close the window (1.367): the count and the left button's
+ * label update in place, and a short toast says what happened. Only Close, Back
+ * or a tap outside dismisses it.
  */
 @Composable
 fun SelectRangeDialog(
@@ -51,6 +57,7 @@ fun SelectRangeDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
+    val context = LocalContext.current
     var field by remember { mutableStateOf("") }
     val positions = remember(field, total) { parsePositions(field, total) }
     // The hint is the actual last position, so a caller with 42 pages does not
@@ -82,8 +89,17 @@ fun SelectRangeDialog(
                         enabled = total > 0,
                         compact = true,
                         onClick = {
-                            if (allSelected) onNone() else onAll()
-                            onDismiss()
+                            if (allSelected) {
+                                onNone()
+                                Toast.makeText(context, "Selection cleared", Toast.LENGTH_SHORT).show()
+                            } else {
+                                onAll()
+                                Toast.makeText(
+                                    context,
+                                    "Selected ${pluralize(total, unit, unit + "s")}",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                         },
                     )
                     OutlineButton(
@@ -93,7 +109,7 @@ fun SelectRangeDialog(
                         compact = true,
                         onClick = {
                             onInvert()
-                            onDismiss()
+                            Toast.makeText(context, "Selection inverted", Toast.LENGTH_SHORT).show()
                         },
                     )
                 }
@@ -118,7 +134,11 @@ fun SelectRangeDialog(
                         enabled = positions.isNotEmpty(),
                         onClick = {
                             onRange(positions)
-                            onDismiss()
+                            Toast.makeText(
+                                context,
+                                "Added ${pluralize(positions.size, unit, unit + "s")}",
+                                Toast.LENGTH_SHORT,
+                            ).show()
                         },
                     )
                 }

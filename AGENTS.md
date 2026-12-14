@@ -1707,8 +1707,9 @@ on the release page and are not part of the changelog section.
   neither arrow can revert the scene under the keyboard.
   **A tap on the source text copies it.** The card's header reads
   *Source text:* followed by the OCR line; tapping that line writes it to the
-  clipboard. Android's own “Copied” is the confirmation; there is no app Toast
-  and no separate copy button. The translation field below stays editable.
+  clipboard. Android's own "Copied" is the confirmation; the copy has no app
+  Toast of its own and no separate copy button. The translation field below
+  stays editable.
   **A canvas gesture keeps the editor open**:
   dragging pans or moves, pinching and double-tapping zoom, and the card stays
   put; only Done, Back, a page change or leaving the project finish it. A canvas
@@ -2045,10 +2046,12 @@ on the release page and are not part of the changelog section.
   export always draws the overlay at full strength, so the page a reader gets is
   the page that was cleaned.
 - **Multi-select in Properties.** A layer row selects that layer; the tick on
-  its left adds or removes it, exactly like a page tick. **Select…** in the
-  layer list opens the shared select dialog (1.366): its left button means "all
-  not ticked -> tick everything, all ticked -> clear", so a partial selection is
-  completed rather than cleared, and *Invert selection* flips the ticks.
+  its left adds or removes it, exactly like a page tick, and the row prints its
+  1-based number before the text (1.367), like the page and project rows.
+  **Select…** in the layer list opens the shared select dialog (1.366): its left
+  button means "all not ticked -> tick everything, all ticked -> clear", so a
+  partial selection is completed rather than cleared, and *Invert selection*
+  flips the ticks.
   The sheet is one scroll sized by its content:
   type controls above, layer list below, capped with the **same 72 % of the
   window** as the Processing sheet (`heightIn(max = 0.72 * container height)` in
@@ -2081,13 +2084,19 @@ on the release page and are not part of the changelog section.
   the end is clamped, and a junk token is skipped without losing the rest. **A
   range adds to the tick, it never replaces it** (tick pages 1-3 by hand, ask
   for 10-20, all six are ticked); the left button clears only when all are
-  ticked, and *Invert selection* flips the set (1.366). Positions are 1-based
-  rows as the list is shown: the pages drawer prints that number before each
-  thumbnail (`PageRow`'s `position`, from `itemsIndexed`) and the project list
-  prints it at the left of every row (`ProjectRow`'s `position`), so the range
-  field does not ask the user to count rows. The range path only unions
-  (`vm.selectPages`); `vm.clearPageSelection` clears and `vm.setPageSelection`
-  replaces, which is what *Invert selection* uses on the pages.
+  ticked, and *Invert selection* flips the set (1.366). **An action keeps the
+  dialog open** (1.367): `Select all`, `Deselect all`, `Invert selection` and
+  `Add` update the count and the left button's label in place and show an
+  Android toast (`Selected 5 pages`, `Selection cleared`, `Selection inverted`,
+  `Added 3 pages`); only Close, Back or a tap outside dismisses it. Positions are
+  1-based rows as the list is shown: the pages drawer prints that number before
+  each thumbnail (`PageRow`'s `position`, from `itemsIndexed`), the project list
+  prints it at the left of every row (`ProjectRow`'s `position`), and the layer
+  list prints it before each layer's text (`LayerRow`'s `index + 1`, 1.367), so
+  the range field does not ask the user to count rows. The range path only
+  unions (`vm.selectPages`); `vm.clearPageSelection` clears and
+  `vm.setPageSelection` replaces, which is what *Invert selection* uses on the
+  pages.
   The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
 - **A list selects by sliding.** `ui/components/DragSelect.kt` gives the project
@@ -3462,7 +3471,7 @@ These were reviewed and are intended. Do not "fix" them unless the user asks:
 - **Page ticks persist with the chapter**, and a deleted page is dropped from
   them.
 - **Source text copies on tap** (the `Source text:` line); Android's "Copied"
-  is the only confirmation, and there is no app toast.
+  is the only confirmation, and there is no toast for the copy.
 - **Back unwinds one thing at a time**; a non-Select tool consumes one press to
   return to Select, and page ticks do not consume Back.
 - **A swiped task keeps a run**, and the reopened app shows the project
