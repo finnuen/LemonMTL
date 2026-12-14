@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.350
+
+- **The eye's cleanup slider no longer paints it red**
+  The red tint was a stand-in for the mask before the mask had its own box. The cleanup is now drawn as itself at the chosen opacity, so the fill can be judged without a colour laid over it.
+
+- **The opacity boxes follow the finger 1:1**
+  Dragging across a *Cleanup* or *Mask* box sets the value to the finger's place in it — the left edge is 0 %, the right edge is 100 % — so one pass across the box covers the range on a phone.
+
 ## Lemon MTL v1.349
 
 - **The eye card has both Cleanup and Mask**

@@ -20,7 +20,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.ui.theme.LemonType
@@ -31,11 +30,11 @@ import kotlin.math.roundToInt
  * A compact percentage box that slides under a horizontal drag, like finnCrop's
  * volume box (1.347): no track, the label and the number are the control.
  *
- * 2 dp of travel is one percent, so a full 0-100 % sweep is 200 dp - long
- * enough to land on a value, short enough to cross in one swipe. The value is
- * written as the finger moves, so the layer follows it; the number is rounded
- * for display only. The background fills to the value, so the level reads at a
- * glance as well as from the number (1.348).
+ * The box is the track: the value is the finger's place across it, 1:1 and
+ * clamped at the ends, so a phone-sized box covers 0-100 % in one pass. The
+ * value is written as the finger moves, so the layer follows it; the number is
+ * rounded for display only. The background fills to the value, so the level
+ * reads at a glance as well as from the number (1.348, 1.350).
  */
 @Composable
 fun DragPercent(
@@ -45,14 +44,12 @@ fun DragPercent(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
-    val density = LocalDensity.current
     val latestChange by rememberUpdatedState(onChange)
     var draft by remember { mutableFloatStateOf(value) }
     // An outside change wins, but the state object stays the same: the drag
     // detector holds it, and re-keying it would leave the detector writing to
     // a state the composition no longer reads.
     LaunchedEffect(value) { draft = value }
-    val perPercent = with(density) { 2.dp.toPx() }
     Box(
         modifier
             .height(28.dp)
@@ -67,13 +64,20 @@ fun DragPercent(
                 )
             }
             .border(1.dp, colors.foreground.copy(alpha = 0.12f), RoundedCornerShape(7.dp))
-            .pointerInput(perPercent) {
-                detectDragGestures { change, drag ->
-                    change.consume()
-                    val next = (draft + drag.x / (perPercent * 100f)).coerceIn(0f, 1f)
-                    draft = next
-                    latestChange(next)
-                }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        val next = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        draft = next
+                        latestChange(next)
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        val next = (change.position.x / size.width.toFloat()).coerceIn(0f, 1f)
+                        draft = next
+                        latestChange(next)
+                    },
+                )
             }
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,

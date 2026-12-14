@@ -2008,17 +2008,17 @@ on the release page and are not part of the changelog section.
   while a filling tool is in hand, the view's while the eye row is open, and the
   eraser's otherwise (the Properties eye). The open row also
   draws the overlay when `Page.cleanupVisible` is off, and suspends the eye's
-  hide-all peek, so the slider always has something to change. **The open
-  opacity row tints the cleanup bright red** (1.171; `PageRenderer.draw(
-  cleanupTint = …)`, never on an export). The eraser and the remove brush no
-  longer do (1.238): they draw the cleanup as itself, under the red mask, so the
+  hide-all peek, so the slider always has something to change. **Nothing tints
+  the cleanup** (1.350): the eye row used to draw it bright red, but the mask
+  now has its own box, so the cleanup is drawn as itself at the view's opacity.
+  The eraser and the remove brush draw it as itself under the red mask, so the
   stack reads artwork -> cleanup -> mask, and both tools draw it even when its
   eye is off (`cleanupDrawn` includes `fillingTool`). The mask is what shows the
   area a fill will take. `BrushBar` shows a divider after the size, then
   **Opacity** and two compact value boxes, **Cleanup** and **Mask** (1.347);
-  each is a `DragPercent`, which slides under a horizontal drag (2 dp per
-  percent, like finnCrop's volume box) instead of a track, so both fit beside
-  the size controls; its background fills to the level, so the value reads
+  each is a `DragPercent`, which maps the finger's place across the box 1:1
+  (1.350) instead of a track, so both fit beside the size controls; its
+  background fills to the level, so the value reads
   without the number (1.348). The cleanup box writes `cleanupOpacityEraser`/
   `cleanupOpacityRemove`; the mask box writes `maskOpacityEraser`/
   `maskOpacityRemove` and also turns the mask eye on, so a drag is never a

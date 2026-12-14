@@ -66,8 +66,6 @@ import lemon.mtl.vm.UiState
 
 /** The red used for the remove-brush highlighter. */
 private val HIGHLIGHT_RED = Color(0xFFE53935)
-/** The cleanup overlay is shown bright red while the eraser is in hand. */
-private const val ERASER_CLEANUP_TINT = 0xFFFF2020.toInt()
 
 /**
  * The canvas: composited page, selection chrome, and tool gestures.
@@ -153,11 +151,11 @@ fun EditorCanvas(
         else -> 1f
     }
 
-    // The eye's open opacity row tints the overlay red (1.171). The eraser and
-    // the remove (inpaint) brush no longer do: they draw the cleanup as the
-    // cleanup, under the red mask, so the previous fills and the hole about to
-    // be made read as two layers (1.238).
-    val tintCleanup = cleanupPreview
+    // The eye's open opacity row used to tint the overlay red; the mask now has
+    // its own box, so the cleanup is drawn as itself at the view's opacity
+    // (1.350). The eraser and the remove (inpaint) brush draw it as the cleanup
+    // under the red mask, so the previous fills and the hole about to be made
+    // read as two layers (1.238).
     // Holding the eye opens its opacity row, and the page has to come back for
     // the slider to mean anything: a crossed eye plus an open row kept the
     // text and the cleanup hidden, so the number changed over a blank page
@@ -190,7 +188,6 @@ fun EditorCanvas(
         page.cleanupVisible,
         cleanupDrawn,
         cleanupAlpha,
-        tintCleanup,
         fontRevision,
         mask,
         maskAlpha,
@@ -210,7 +207,6 @@ fun EditorCanvas(
                     interaction.hiddenLayerId,
                     textDefaults,
                     cleanupAlpha,
-                    if (tintCleanup) ERASER_CLEANUP_TINT else null,
                     if (hidden) null else mask,
                     if (hidden) 0f else maskAlpha,
                 )

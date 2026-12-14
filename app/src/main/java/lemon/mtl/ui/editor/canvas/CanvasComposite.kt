@@ -66,7 +66,6 @@ class CanvasComposite(val width: Int, val height: Int) {
         hiddenTextId: String?,
         defaults: TextDefaults,
         cleanupAlpha: Float = 1f,
-        cleanupTint: Int? = null,
         /** The mask layer's wash, in page space; null when its eye is shut. */
         maskOverlay: Bitmap? = null,
         /** How strongly the mask wash is drawn, 0-1 (1.239). */
@@ -88,7 +87,6 @@ class CanvasComposite(val width: Int, val height: Int) {
             defaults = defaults,
             hits = hits,
             cleanupAlpha = cleanupAlpha,
-            cleanupTint = cleanupTint,
         )
         if (maskOverlay != null) {
             // Above the text on purpose: the mask is what the fill will
