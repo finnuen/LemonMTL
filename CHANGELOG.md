@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.383
+
+- **Project list bottom padding matches the gaps between rows**
+  The space under the last project row is now 16 dp (8 dp row padding plus an 8 dp spacer), the same as the 16 dp gap between two rows.
+
 ## Lemon MTL v1.382
 
 - **Five list rows ease down from the 1.365 size toward normal**
