@@ -2121,14 +2121,19 @@ on the release page and are not part of the changelog section.
   The Cleanup row carries a trash button that clears the page's
   cleanup overlay; undo restores it because the file is kept.
 - **A list selects by sliding.** `ui/components/DragSelect.kt` gives the project
-  list, the pages drawer and the layer list the same gesture: long-press a row,
-  then drag up or down, and every row between the anchor and the finger takes
-  the anchor's state - selected if it was not, the reverse if it was. The range
-  is rebuilt from the snapshot taken at the press, so sliding back restores the
-  rows the finger has left, and a fast flick cannot skip one. Rows report their
-  window bounds (`dragSelectItem`), so the helper works on a LazyColumn and on
-  the sheet's plain scrolling Column alike; holding near the top or bottom edge
-  scrolls and re-hit-tests the pointer on every frame. While a drag runs the
+  list, the pages drawer, the layer list, the Archived window, the
+  instruction-profile list and the custom-font list the same gesture: long-press
+  a row, then drag up or down, and every row between the anchor and the finger
+  takes the anchor's state - selected if it was not, the reverse if it was. The
+  range is rebuilt from the snapshot taken at the press, so sliding back restores
+  the rows the finger has left, and a fast flick cannot skip one. Rows report
+  their window bounds (`dragSelectItem`), so the helper works on a LazyColumn and
+  on a plain scrolling Column alike; holding near the top or bottom edge scrolls
+  and re-hit-tests the pointer on every frame **where the list asks for it**:
+  the Archived window's surface is the visible list, so its edges scroll it,
+  while the layer list passes `scrollBy = {}` and the fonts list does too, so a
+  drag never moves the Properties sheet or the Settings page under the finger
+  (1.371). While a drag runs the
   list's own scroll is off (`userScrollEnabled = !state.active`), and for a
   moment after it a row click is ignored (`state.clickMuted`) so the release
   cannot also open or toggle the row. A layer drag records one undo entry at the

@@ -132,9 +132,14 @@ internal fun ArchivedDialog(
                         .weight(1f, fill = false)
                         .scrollIndicator(scroll)
                         .padding(start = 14.dp)
+                        // The surface is the visible list, not the tall content
+                        // inside it, so the edge zones are at the top and bottom
+                        // of what the finger can see and a drag near an edge
+                        // scrolls the list (1.371).
+                        .dragSelectSurface(drag)
                         .verticalScroll(scroll, enabled = !drag.active),
                 ) {
-                    Column(Modifier.fillMaxWidth().dragSelectSurface(drag)) {
+                    Column(Modifier.fillMaxWidth()) {
                         if (sorted.isEmpty()) {
                             Text("Nothing archived.", style = LemonType.body, color = colors.mutedForeground)
                         }

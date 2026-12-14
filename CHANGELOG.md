@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.371
+
+- **The Archived list auto-scrolls while sliding**
+  Dragging a selection to the top or bottom edge now scrolls the archived list, so a long archive can be selected in one gesture.
+
+- **The layer list stays still while sliding**
+  Sliding over the text-layer rows no longer scrolls the Properties sheet at the edges; the rows under the finger stay put.
+
 ## Lemon MTL v1.370
 
 - **The tick rows sit tight and even**

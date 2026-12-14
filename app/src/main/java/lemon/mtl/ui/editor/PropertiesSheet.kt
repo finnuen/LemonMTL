@@ -101,8 +101,10 @@ fun PropertiesSheet(
     val layers = page?.text.orEmpty()
 
     // The layer list is a plain Column inside this sheet's scroll, so the
-    // gesture hit-tests row bounds and scrolls the sheet at the edges. One undo
-    // point covers the whole drag; the selection itself is updated live.
+    // gesture hit-tests row bounds. One undo point covers the whole drag; the
+    // selection itself is updated live. No edge auto-scroll: the rows live in
+    // the sheet's own scroll, and moving that under the finger read as the
+    // sheet jumping (1.371).
     val sheetScroll = rememberScrollState()
     // The type block reads the layer held at the press while the drag runs. A
     // selection that changed mid-gesture would insert the type controls above
@@ -113,7 +115,7 @@ fun PropertiesSheet(
         selectedIds = state.selectedTexts,
         idAt = { layers.getOrNull(it)?.id },
         onSelection = { vm.setTextSelection(it) },
-        scrollBy = { sheetScroll.scrollBy(it) },
+        scrollBy = {},
         onBegin = {
             typeBeforeDrag = selected.firstOrNull()
             vm.beginTextSelectionUndo()
