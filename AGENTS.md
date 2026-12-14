@@ -1980,11 +1980,11 @@ on the release page and are not part of the changelog section.
   **its own values** (`cleanupOpacityView` and `maskOpacityView`), not the
   filling tools' levels, in the same sliding `DragPercent` row as the strip
   (1.348, 1.349): *Opacity* with *Cleanup* and *Mask*, full width in the card,
-  each filled to its value. The Mask box previews the wash while the card is
-  open (`maskPreview`), without switching the Properties eye on; closing the
-  card puts the mask back where it was. While the row is open the canvas draws
-  the cleanup and the mask at these view values, for *every* tool - a number
-  that changes nothing on screen is a slider that looks broken.
+  each filled to its value. The card previews the mask while it is open
+  (`maskPreview`, set with the card), without switching the Properties eye on;
+  closing the card puts the mask back where it was. While the row is open the
+  canvas draws the cleanup and the mask at these view values, for *every* tool -
+  a number that changes nothing on screen is a slider that looks broken.
   **It is hidden while the eraser or the inpaint brush is in hand** (1.173):
   those two carry the same controls beside the brush size, and two sliders for
   one overlay is one too many. `EditorScreen` decides with `fillingTool` -
@@ -2286,8 +2286,8 @@ on the release page and are not part of the changelog section.
   blank page. The Properties **Mask** row's eye is `UiState.showMask`, also
   view-only: `maskOverlay` turns the white-on-black mask into a tinted wash
   that the renderer draws under the text (1.351), and an export never includes
-  it. The wash is built while that eye is on, or while the eye card's Mask box
-  is in use (1.352).
+  it. The wash is built while that eye is on, or while the eye card is open
+  (1.353).
   **The eraser and the remove brush bring the mask up with them** (1.239):
   `vm.setTool` sets `showMask` true for those tools, so the hole is visible
   without opening Properties; the brush strip's **Mask** slider is

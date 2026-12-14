@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.353
+
+- **The eye card shows the stored mask level on opening**
+  Reopening the card used to show 100% in the Mask box but draw nothing until the box was dragged. The card now previews the mask as soon as it opens, at the saved level, and still puts it back when the card closes.
+
 ## Lemon MTL v1.352
 
 - **The eye's Mask box no longer leaves the mask on**

@@ -111,16 +111,16 @@ fun EditorScreen(
     var showExport by remember { mutableStateOf(false) }
     // Held-open cleanup opacity, from the page bar's eye.
     var showCleanupOpacity by remember { mutableStateOf(false) }
-    // The eye card's Mask box previews the wash while the card is open; it
-    // does not switch the Properties eye on, so closing the card puts the mask
-    // back where it was (1.352).
+    // The eye card previews the wash while it is open, so a stored mask level
+    // shows at once; closing it puts the mask back to the Properties eye state
+    // (1.352, 1.353).
     var maskPreview by remember { mutableStateOf(false) }
     // The brush strip carries the opacity boxes for these two tools, so the
     // eye's floating row steps aside while one of them is in hand (1.173).
     val fillingTool = state.tool == Tool.ERASER || state.tool == Tool.REMOVE
     val cleanupRowOpen = showCleanupOpacity && !fillingTool
     LaunchedEffect(cleanupRowOpen) {
-        if (!cleanupRowOpen) maskPreview = false
+        maskPreview = cleanupRowOpen
     }
 
     val page = state.page
@@ -657,9 +657,9 @@ fun EditorScreen(
                         },
                         maskOpacity = settings.maskOpacityView,
                         onMaskOpacity = { value ->
-                            // Preview the wash while the card is open, but do
-                            // not leave the Properties eye on afterwards.
-                            maskPreview = true
+                            // The card previews the wash already; only the
+                            // value changes here, and closing the card puts the
+                            // Properties eye back in charge.
                             vm.updateSettings { it.copy(maskOpacityView = value) }
                         },
                         modifier = Modifier
