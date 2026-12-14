@@ -688,6 +688,28 @@ class ProjectRepository(private val context: Context) {
     }
 
     /**
+     * Applies a scene-level change to the project as it stands on disk (1.339).
+     *
+     * A caller that has to write something else between reading a project and
+     * saving it - filing a guidance profile is the case this was added for -
+     * would otherwise write a snapshot taken before a page a run saved in
+     * between. The transform runs under the lock [savePage] takes, on the scene
+     * the folder holds now, so only what it changes is written and the run's
+     * pages survive.
+     *
+     * Null when the project is gone, being deleted or its scene cannot be read.
+     */
+    fun updateScene(projectId: String, transform: (Project) -> Project): Project? =
+        synchronized(this) {
+            if (projectId in deleting) return@synchronized null
+            val folder = folders[projectId] ?: return@synchronized null
+            val stored = read(folder) ?: return@synchronized null
+            val updated = transform(stored)
+            if (updated != stored) save(updated)
+            updated
+        }
+
+    /**
      * Saves one page into the project as it stands on disk.
      *
      * A run works on its own copy of the project; writing that whole copy back

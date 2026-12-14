@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.339
+
+- **A read-only project explains a refused profile action**
+  While a run is writing a chapter, switching either guidance profile, editing either field or creating a profile used to do nothing. Each now raises the *Read-only project* dialog, like every other edit, and a field closed without a change still asks nothing.
+
+- **Creating a profile no longer risks the page a run just wrote**
+  A profile made from the sheet used to save the chapter from a snapshot taken before its file was written, so a page the run finished in that moment could be overwritten. The run choices are now applied to the scene as it stands on disk, under the same lock the run's page saves use.
+
 ## Lemon MTL v1.338
 
 - **The profile delete confirmation names the Recycle bin**

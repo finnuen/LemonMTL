@@ -1002,6 +1002,16 @@ on the release page and are not part of the changelog section.
   never touches the other slot. Settings itself stays a
   single profile, and the project archive pins the joined text and clears both
   names, so an imported chapter starts on one profile again.
+  **A chapter-level profile action is an edit and says so on a read-only
+  project** (1.339): the primary and second switches, both text fields and
+  *+ New profile* call `blockReadOnly`, so the *Read-only project* dialog
+  explains the refusal instead of the tap doing nothing; the two fields ask
+  only when the save would change something, because the editor flushes on
+  close. **A profile created from the sheet is applied to the scene on disk**
+  (1.339): `ProjectRepository.updateScene` re-reads under the save lock and
+  transforms only the run choices, so a page a run wrote while the profile file
+  was being created survives. The own-guidance filing path uses it too, and
+  keeps the second slot for a local chapter.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above
   the toolbar. The outer arrows are deliberately 30 dp with muted 14 dp glyphs;
   do not "fix" them to 48 dp touch targets — the small size is the anti-mis-tap

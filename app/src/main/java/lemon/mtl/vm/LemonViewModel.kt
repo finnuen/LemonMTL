@@ -698,22 +698,26 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * the profile file could not be written (the chapter then keeps the guidance
      * in its scene, and no name points at a missing file - 1.243).
      */
-    private fun fileImportedGuidance(project: Project): Project? {
+    private fun fileImportedGuidance(project: Project, clearSecond: Boolean = true): Project? {
         if (!project.run.instructionsChosen) return project
         val text = project.instructions
         if (text.isBlank()) return project
         val name = projects.uniqueProfileName(project.name)
         if (!projects.writeInstructions(name, text)) return null
         synchronized(profileTexts) { profileTexts[name] = text }
-        val updated = project.copy(
-            run = project.run.copy(
-                instructionsProfile = name,
-                // The imported text is the chapter's guidance now; a profile
-                // name that rode along in the scene is not on this phone (1.329).
-                instructionsProfile2 = "",
-            ),
-        )
-        projects.save(updated)
+        // The scene may have gained a page since [project] was read; applying
+        // the filed profile to the project as it stands on disk keeps it
+        // (1.339).
+        val updated = projects.updateScene(project.id) { latest ->
+            latest.copy(
+                run = latest.run.copy(
+                    instructionsProfile = name,
+                    // An imported chapter's second name may not exist on this
+                    // phone (1.329); a local one does, and keeps it (1.339).
+                    instructionsProfile2 = if (clearSecond) "" else latest.run.instructionsProfile2,
+                ),
+            )
+        } ?: return null
         val state = _settings.value
         _settings.value = state.copy(
             instructionProfiles = if (name in state.instructionProfiles) {
@@ -2927,7 +2931,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The guidance this project's translation carries (settings hold the default). */
     fun setProjectInstructions(text: String) {
         val project = _state.value.project ?: return
-        if (isReadOnly(project.id)) return
         val profile = project.run.instructionsProfile
         val known = profile.isNotBlank() &&
             synchronized(profileTexts) { profileTexts.containsKey(profile) }
@@ -2939,6 +2942,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // under another profile's name (1.194).
         if (source == GuidanceSource.SETTINGS && text == _settings.value.instructions) {
             if (profile.isBlank()) return
+            if (blockReadOnly(project.id)) return
             // The chapter pointed at a profile that is gone: it adopts the
             // fallback instead of keeping a copy of a file the user deleted.
             val updated = project.copy(
@@ -2956,6 +2960,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             ),
         )
         if (updated == project) return
+        if (blockReadOnly(project.id)) return
         _state.value = _state.value.copy(project = updated)
         scheduleSave(updated)
         // A project whose guidance lives in a profile of its own keeps that file
@@ -2978,7 +2983,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun selectProjectInstructionProfile(name: String) {
         val project = _state.value.project ?: return
-        if (isReadOnly(project.id)) return
+        if (blockReadOnly(project.id)) return
         val text = synchronized(profileTexts) { profileTexts[name] } ?: return
         val updated = project.copy(
             instructions = text,
@@ -3007,7 +3012,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun selectProjectInstructionProfile2(name: String) {
         val project = _state.value.project ?: return
-        if (isReadOnly(project.id)) return
+        if (blockReadOnly(project.id)) return
         val primary = project.run.instructionsProfile
         val known = primary.isNotBlank() &&
             synchronized(profileTexts) { profileTexts.containsKey(primary) }
@@ -3031,10 +3036,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setProjectSecondInstructions(text: String) {
         val project = _state.value.project ?: return
-        if (isReadOnly(project.id)) return
         val name = project.run.instructionsProfile2
         if (name.isBlank()) return
         if (synchronized(profileTexts) { profileTexts[name] } == text) return
+        if (blockReadOnly(project.id)) return
         synchronized(profileTexts) { profileTexts[name] = text }
         secondInstructionsJob = viewModelScope.launch(Dispatchers.IO) {
             instructionWrites.withLock { projects.writeInstructions(name, text) }
@@ -3059,45 +3064,49 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             newInstructionProfile(name)
             return
         }
-        if (isReadOnly(project.id)) return
+        if (blockReadOnly(project.id)) return
         val clean = name.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
             val created = withContext(Dispatchers.IO) {
                 // The primary's own text is filed before a blank profile
-                // replaces it; a secondary slot has nothing to file.
-                val filed = if (secondary) {
-                    project
-                } else {
+                // replaces it; a secondary slot has nothing to file. Filing
+                // keeps the second slot: this chapter is local, so the name it
+                // already has is valid (1.339).
+                if (!secondary) {
                     val ref = project.run.instructionsProfile
                     val known = ref.isNotBlank() &&
                         synchronized(profileTexts) { profileTexts.containsKey(ref) }
                     if (project.run.guidanceSource(profileKnown = known) == GuidanceSource.OWN) {
-                        fileImportedGuidance(project) ?: return@withContext null
-                    } else {
-                        project
+                        fileImportedGuidance(project, clearSecond = false)
+                            ?: return@withContext null
                     }
                 }
                 val unique = projects.uniqueProfileName(clean)
                 if (!projects.writeInstructions(unique, "")) return@withContext null
                 synchronized(profileTexts) { profileTexts[unique] = "" }
                 noteUntitledProfile(unique)
-                val updated = if (secondary) {
-                    // Only the second slot moves; the primary keeps its text,
-                    // its own guidance and its name (1.334).
-                    filed.copy(run = filed.run.copy(instructionsProfile2 = unique))
-                } else {
-                    filed.copy(
-                        instructions = "",
-                        run = filed.run.copy(
-                            instructionsChosen = true,
-                            instructionsProfile = unique,
-                            // The second slot is kept, not cleared (1.334).
-                            instructionsProfile2 = project.run.instructionsProfile2,
-                        ),
-                    )
-                }
-                projects.save(updated)
+                // The scene may have gained a page while the profile file was
+                // written, so the run choices are applied to the project as it
+                // stands on disk rather than to the snapshot this call started
+                // with (1.339).
+                val updated = projects.updateScene(project.id) { latest ->
+                    if (secondary) {
+                        // Only the second slot moves; the primary keeps its
+                        // text, its own guidance and its name (1.334).
+                        latest.copy(run = latest.run.copy(instructionsProfile2 = unique))
+                    } else {
+                        latest.copy(
+                            instructions = "",
+                            run = latest.run.copy(
+                                instructionsChosen = true,
+                                instructionsProfile = unique,
+                                // The second slot is kept, not cleared (1.334).
+                                instructionsProfile2 = latest.run.instructionsProfile2,
+                            ),
+                        )
+                    }
+                } ?: return@withContext null
                 unique to updated
             }
             if (created == null) {
