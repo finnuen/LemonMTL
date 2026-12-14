@@ -22,14 +22,8 @@ import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.Typography
 import lemon.mtl.ui.components.ColorRow
+import lemon.mtl.ui.components.DragPercent
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.StepButton
 import lemon.mtl.ui.editor.canvas.CanvasViewport
@@ -166,8 +161,10 @@ fun BrushBar(
     color: Long,
     onSize: (Float) -> Unit,
     onColor: (Long) -> Unit,
-    overlayOpacity: Float = 0.5f,
-    onOverlayOpacity: (Float) -> Unit = {},
+    cleanupOpacity: Float = 0.8f,
+    onCleanupOpacity: (Float) -> Unit = {},
+    maskOpacity: Float = 0.5f,
+    onMaskOpacity: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
@@ -200,10 +197,10 @@ fun BrushBar(
             Text("Hold to pick", style = LemonType.tiny, color = colors.mutedForeground)
         }
         if (showOpacity) {
-            // Right of the size, behind a divider: how strongly the filling
-            // tool's two overlays sit over the artwork - the cleanup layer and
-            // the red mask, at one level (1.346). The slider takes the rest of
-            // the row (1.239).
+            // Right of the size, behind a divider: the two layers the filling
+            // tools draw, each with its own level (1.347). The boxes slide
+            // under a drag like finnCrop's volume box; a slider would not fit
+            // beside the size controls.
             Box(
                 Modifier
                     .width(1.dp)
@@ -211,32 +208,24 @@ fun BrushBar(
                     .background(colors.foreground.copy(alpha = 0.15f)),
             )
             Text("Opacity", style = LemonType.tiny, color = colors.mutedForeground)
-            var draft by remember(overlayOpacity) { mutableFloatStateOf(overlayOpacity) }
-            Slider(
-                value = draft,
-                // Live, like the eye's slider: the overlay follows the thumb
-                // rather than a frame after it lifts (1.171).
-                onValueChange = {
-                    draft = it
-                    onOverlayOpacity(it)
-                },
-                valueRange = 0f..1f,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(28.dp),
-                colors = SliderDefaults.colors(
-                    thumbColor = colors.primary,
-                    activeTrackColor = colors.primary,
-                    inactiveTrackColor = colors.muted,
-                ),
-            )
-            Text(
-                "${(draft * 100).toInt()}%",
-                style = LemonType.tiny,
-                color = colors.mutedForeground,
-                modifier = Modifier.width(34.dp),
-                textAlign = TextAlign.End,
-            )
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DragPercent(
+                    label = "Cleanup",
+                    value = cleanupOpacity,
+                    onChange = onCleanupOpacity,
+                    modifier = Modifier.weight(1f),
+                )
+                DragPercent(
+                    label = "Mask",
+                    value = maskOpacity,
+                    onChange = onMaskOpacity,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         if (showColor) {
             ColorRow(

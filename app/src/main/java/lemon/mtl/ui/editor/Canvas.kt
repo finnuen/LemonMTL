@@ -115,7 +115,7 @@ fun EditorCanvas(
     brushColor: Long,
     brushSize: Float,
     showBorders: Boolean,
-    /** How strongly a filling tool draws the cleanup overlay; the red mask uses the same value (1.346). */
+    /** How strongly a filling tool draws the cleanup overlay; its own Cleanup box (1.347). */
     cleanupOpacity: Float = 1f,
     /** How strongly the eye's own slider draws it; a value of its own (1.173). */
     cleanupViewOpacity: Float = 1f,

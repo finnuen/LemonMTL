@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.347
+
+- **Cleanup and mask opacity are separate sliding boxes**
+  The eraser and the remove brush now show *Opacity* with two compact boxes, *Cleanup* and *Mask*. Drag either sideways to change it — 2 dp of travel is one percent, and the layer follows the drag. The levels are independent, each tool keeps its own pair, and the page bar's eye still has its own cleanup level for inspecting the page.
+
 ## Lemon MTL v1.346
 
 - **The eraser's opacity slider now fades the cleanup layer too**

@@ -250,8 +250,13 @@ data class SettingsState(
     /** How strongly the eye's own slider draws the cleanup layer; 0.8 by default. */
     val cleanupOpacityView: Float = 0.8f,
     /**
-     * The filling tool's overlay opacity: the cleanup layer and the red mask
-     * both draw at it (1.346). One value per tool.
+     * The cleanup layer's own level for each filling tool (1.347); the mask
+     * below has one too, so the two layers are independent.
+     */
+    val cleanupOpacityEraser: Float = 0.8f,
+    val cleanupOpacityRemove: Float = 0.8f,
+    /**
+     * The red mask's own level for each filling tool (1.324).
      */
     val maskOpacityEraser: Float = 0.5f,
     /** The same for the remove (inpaint) brush, a level of its own (1.324). */

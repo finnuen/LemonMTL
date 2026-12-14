@@ -1669,8 +1669,8 @@ on the release page and are not part of the changelog section.
   commits selection, text creation, strokes, resize and rotate on release. A
   slider keeps a local draft and writes the setting in
   `onValueChangeFinished` (`ThresholdRow`) — not while the finger is down. The
-  exception is the cleanup opacity sliders (1.171), which write on
-  `onValueChange`: a transparency slider that only took effect after the
+  exception is the cleanup and mask opacity boxes (1.171, 1.347), which write
+  as the drag moves: a transparency control that only took effect after the
   release was the complaint it replaced. The
   colour picker's square and hue bar only edit the dialog's draft during a drag;
   `Apply` commits. Do not bind an action to `awaitFirstDown`; long-press stays
@@ -1982,45 +1982,47 @@ on the release page and are not part of the changelog section.
   it is open the canvas draws the cleanup at that alpha for *every* tool - a
   number that changes nothing on screen is a slider that looks broken.
   **It is hidden while the eraser or the inpaint brush is in hand** (1.173):
-  those two carry the same control beside the brush size, and two sliders for
+  those two carry the same controls beside the brush size, and two sliders for
   one overlay is one too many. `EditorScreen` decides with `fillingTool` -
   `cleanupRowOpen = showCleanupOpacity && !fillingTool` draws the card, gates
   the eye's hold, and tells the page bar that the row is not open. The flag
   itself is kept, so switching back to a non-filling tool brings the row back
   at its own value, which is what "the layers opacity slider shows up again"
   means to a user.
-- **One overlay opacity for the filling tools, one for the eye.** The eraser and
-  the remove brush draw the cleanup layer and the red mask at the same level,
-  the tool's own `maskOpacityEraser`/`maskOpacityRemove` (0.5 by default,
-  1.346), set by the strip's *Opacity* slider. `settings.cleanupOpacityView`
-  (default 0.8) is the eye's own value, because judging a fill and inspecting
-  the page sit at different strengths and neither should move the other (1.173).
-  `EditorCanvas` picks the alpha in one order: **the tool's value while the
-  eraser or the remove brush is in hand**, then **the view's value while the
-  eye's row is open**, then full strength for every other tool, the way an
-  export does - a half-transparent cleanup under the text tool looked like a
-  rendering fault. The open row also draws the overlay when
-  `Page.cleanupVisible` is off, and suspends the eye's hide-all peek, so the
-  slider always has something to change. **The open opacity row tints the
-  cleanup bright red** (1.171; `PageRenderer.draw(cleanupTint = …)`, never on an
-  export). The eraser and the remove brush no longer do (1.238): they draw the
-  cleanup as itself, under the red mask, so the stack reads artwork -> cleanup
-  -> mask, and both tools draw it even when its eye is off (`cleanupDrawn`
-  includes `fillingTool`). The mask is what shows the area a fill will take.
-  `BrushBar` shows a divider after the size, then an **Opacity** slider that
-  takes the rest of the row (weight 1) with its percentage at the end, for those
-  two tools; it writes the tool's `maskOpacityEraser` (`mask_opacity_eraser`) or
-  `maskOpacityRemove` (`mask_opacity_remove`), and that one value is used for
-  the cleanup layer and the mask wash (1.346). Both are 0-1 and 0.5 by default,
-  seeded from the single `mask_opacity` an earlier build stored, so the split
-  does not reset an install's level. The slider writes on `onValueChange` and
-  also turns the mask eye on, so a drag is never a no-op (1.239).
-  `CanvasComposite.render` applies the current tool's level as the wash's paint
-  alpha, so the slider does not rebuild the page-sized mask bitmap; the wash
-  itself is built opaque. The same level is handed to `PageRenderer.draw` as
-  `cleanupAlpha`, so the cleanup and the mask fade together. An export always
-  draws the overlay at full strength, so the page a reader gets is the page that
-  was cleaned.
+- **Two overlay levels for the filling tools, one for the eye.** The eraser and
+  the remove brush draw two layers, each with its own level: the cleanup overlay
+  (`cleanupOpacityEraser`/`cleanupOpacityRemove`, 0.8 by default, falling back to
+  the old shared `cleanup_opacity`) and the red mask
+  (`maskOpacityEraser`/`maskOpacityRemove`, 0.5, falling back to `mask_opacity`).
+  `settings.cleanupOpacityView` (default 0.8) is the eye's own value, because
+  judging a fill and inspecting the page sit at different strengths and neither
+  should move the other (1.173). `EditorCanvas` picks the cleanup alpha in one
+  order: **the tool's cleanup level while the eraser or the remove brush is in
+  hand**, then **the view's value while the eye's row is open**, then full
+  strength for every other tool, the way an export does - a half-transparent
+  cleanup under the text tool looked like a rendering fault. The open row also
+  draws the overlay when `Page.cleanupVisible` is off, and suspends the eye's
+  hide-all peek, so the slider always has something to change. **The open
+  opacity row tints the cleanup bright red** (1.171; `PageRenderer.draw(
+  cleanupTint = …)`, never on an export). The eraser and the remove brush no
+  longer do (1.238): they draw the cleanup as itself, under the red mask, so the
+  stack reads artwork -> cleanup -> mask, and both tools draw it even when its
+  eye is off (`cleanupDrawn` includes `fillingTool`). The mask is what shows the
+  area a fill will take. `BrushBar` shows a divider after the size, then
+  **Opacity** and two compact value boxes, **Cleanup** and **Mask** (1.347);
+  each is a `DragPercent`, which slides under a horizontal drag (2 dp per
+  percent, like finnCrop's volume box) instead of a track, so both fit beside
+  the size controls. The cleanup box writes `cleanupOpacityEraser`/
+  `cleanupOpacityRemove`; the mask box writes `maskOpacityEraser`/
+  `maskOpacityRemove` and also turns the mask eye on, so a drag is never a
+  no-op (1.239). Both are 0-1; the mask levels are seeded from the single
+  `mask_opacity` an earlier build stored, the cleanup levels from
+  `cleanup_opacity`, so an install keeps its levels. `CanvasComposite.render`
+  applies the tool's mask level as the wash's paint alpha, so the box does not
+  rebuild the page-sized mask bitmap; the wash itself is built opaque. The
+  tool's cleanup level is handed to `PageRenderer.draw` as `cleanupAlpha`. An
+  export always draws the overlay at full strength, so the page a reader gets is
+  the page that was cleaned.
 - **Multi-select in Properties.** A layer row selects that layer; the tick on
   its left adds or removes it, exactly like a page tick. **Select all** and
   **Deselect all** in the layer list mean "all not ticked -> tick everything,
@@ -2924,9 +2926,9 @@ on the release page and are not part of the changelog section.
   `Paint.alpha` to the layer opacity alone turns a transparent fill opaque
   black.
 - **Brush strip and eyedropper.** `BrushBar` is one row: size for Brush, Eraser
-  and Remove; the eraser and remove also carry an *Opacity* slider that fades
-  the cleanup layer and the red mask together, one level per tool (1.346); the
-  compact `ColorRow` for Brush and the Picker — Eraser and
+  and Remove; the eraser and remove also carry *Opacity* with two sliding value
+  boxes, *Cleanup* and *Mask*, one level each per tool (1.347); the compact
+  `ColorRow` for Brush and the Picker — Eraser and
   Remove do not read `brushColor`, so they get no swatches. **Each of the three
   keeps its own size** (1.343): `brush_size`, `eraser_size` and `remove_size`,
   the last two seeded from `brush_size` on the first launch of this build, so

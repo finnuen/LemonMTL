@@ -614,6 +614,22 @@ class SettingsRepository(context: Context) {
         set(value) = prefs.edit().putFloat("cleanup_opacity_view", value).apply()
 
     /**
+     * The cleanup layer's level for each filling tool (1.347). Both fall back
+     * to the single `cleanup_opacity` an earlier build stored, so an install
+     * keeps the level it had; the two tools are independent once one is moved.
+     */
+    var cleanupOpacityEraser: Float
+        get() = prefs.getFloat("cleanup_opacity_eraser", legacyCleanupOpacity)
+        set(value) = prefs.edit().putFloat("cleanup_opacity_eraser", value).apply()
+
+    var cleanupOpacityRemove: Float
+        get() = prefs.getFloat("cleanup_opacity_remove", legacyCleanupOpacity)
+        set(value) = prefs.edit().putFloat("cleanup_opacity_remove", value).apply()
+
+    private val legacyCleanupOpacity: Float
+        get() = prefs.getFloat("cleanup_opacity", 0.8f)
+
+    /**
      * Opacity of the red mask layer on screen, one level per filling tool
      * (1.324). Both fall back to the single `mask_opacity` an earlier build
      * stored, so an install keeps the level it had before the split.

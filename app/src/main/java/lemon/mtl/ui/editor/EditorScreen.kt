@@ -111,7 +111,7 @@ fun EditorScreen(
     var showExport by remember { mutableStateOf(false) }
     // Held-open cleanup opacity, from the page bar's eye.
     var showCleanupOpacity by remember { mutableStateOf(false) }
-    // The brush strip carries the opacity slider for these two tools, so the
+    // The brush strip carries the opacity boxes for these two tools, so the
     // eye's floating row steps aside while one of them is in hand (1.173).
     val fillingTool = state.tool == Tool.ERASER || state.tool == Tool.REMOVE
     val cleanupRowOpen = showCleanupOpacity && !fillingTool
@@ -529,13 +529,13 @@ fun EditorScreen(
                         } else {
                             null
                         },
-                        // The filling tools' one opacity for the cleanup layer
-                        // and the red mask (1.346): the strip's Opacity slider
-                        // writes the tool's maskOpacity, and both draw at it.
+                        // The filling tool's cleanup level; the red mask has
+                        // its own below (1.347). The strip's two boxes write
+                        // them.
                         cleanupOpacity = if (state.tool == Tool.REMOVE) {
-                            settings.maskOpacityRemove
+                            settings.cleanupOpacityRemove
                         } else {
-                            settings.maskOpacityEraser
+                            settings.cleanupOpacityEraser
                         },
                         cleanupViewOpacity = settings.cleanupOpacityView,
                         cleanupPreview = cleanupRowOpen,
@@ -680,16 +680,26 @@ fun EditorScreen(
                         color = settings.brushColor,
                         onSize = vm::setBrushSize,
                         onColor = vm::setBrushColor,
-                        overlayOpacity = if (state.tool == Tool.REMOVE) {
+                        cleanupOpacity = if (state.tool == Tool.REMOVE) {
+                            settings.cleanupOpacityRemove
+                        } else {
+                            settings.cleanupOpacityEraser
+                        },
+                        onCleanupOpacity = { value ->
+                            if (state.tool == Tool.REMOVE) {
+                                vm.updateSettings { it.copy(cleanupOpacityRemove = value) }
+                            } else {
+                                vm.updateSettings { it.copy(cleanupOpacityEraser = value) }
+                            }
+                        },
+                        maskOpacity = if (state.tool == Tool.REMOVE) {
                             settings.maskOpacityRemove
                         } else {
                             settings.maskOpacityEraser
                         },
-                        onOverlayOpacity = { value ->
-                            // The slider is the tool's opacity for the cleanup
-                            // layer and the red mask; bring the mask back if the
-                            // eye was shut, so a drag is never a no-op (1.239).
-                            // Each filling tool keeps its own level (1.324).
+                        onMaskOpacity = { value ->
+                            // The mask box brings the eye back if it was shut,
+                            // so a drag is never a no-op (1.239).
                             vm.ensureMaskVisible()
                             if (state.tool == Tool.REMOVE) {
                                 vm.updateSettings { it.copy(maskOpacityRemove = value) }
