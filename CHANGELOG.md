@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.336
+
+- **Deleting a profile leaves the other one in place**
+  Removing the primary guidance profile used to clear the secondary slot with it, so one deletion cost a chapter both choices. Now only the slot that names the deleted profile is cleared: the chapter's primary falls back to Settings while its second profile stays, and deleting the second leaves the primary and its text alone. The delete confirmation says the same.
+
 ## Lemon MTL v1.335
 
 - **A new profile is named first, and lands in the slot you opened**

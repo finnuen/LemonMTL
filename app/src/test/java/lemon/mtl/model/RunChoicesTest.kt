@@ -271,6 +271,51 @@ class RunChoicesTest {
     }
 
     @Test
+    fun `deleting the primary profile keeps the second`() {
+        val run = RunChoices(
+            instructionsProfile = "general",
+            instructionsProfile2 = "names",
+            instructionsChosen = true,
+        )
+        val after = run.withoutProfiles(setOf("general"))
+        assertEquals("", after.instructionsProfile)
+        assertEquals("names", after.instructionsProfile2)
+        assertEquals(false, after.instructionsChosen)
+    }
+
+    @Test
+    fun `deleting the second profile leaves the primary alone`() {
+        val run = RunChoices(
+            instructionsProfile = "general",
+            instructionsProfile2 = "names",
+            instructionsChosen = true,
+        )
+        val after = run.withoutProfiles(setOf("names"))
+        assertEquals("general", after.instructionsProfile)
+        assertEquals("", after.instructionsProfile2)
+        assertEquals(true, after.instructionsChosen)
+    }
+
+    @Test
+    fun `deleting an unrelated profile changes nothing`() {
+        val run = RunChoices(instructionsProfile = "general", instructionsProfile2 = "names")
+        assertEquals(run, run.withoutProfiles(setOf("other")))
+    }
+
+    @Test
+    fun `deleting both profiles clears both slots`() {
+        val run = RunChoices(
+            instructionsProfile = "general",
+            instructionsProfile2 = "names",
+            instructionsChosen = true,
+        )
+        val after = run.withoutProfiles(setOf("general", "names"))
+        assertEquals("", after.instructionsProfile)
+        assertEquals("", after.instructionsProfile2)
+        assertEquals(false, after.instructionsChosen)
+    }
+
+    @Test
     fun `an unknown stage name falls back to the defaults`() {
         // A stage renamed or removed between builds must not empty the run.
         val stale = project(

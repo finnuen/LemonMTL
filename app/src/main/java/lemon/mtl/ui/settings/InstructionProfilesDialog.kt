@@ -349,8 +349,8 @@ internal fun InstructionProfilesDialog(
         val names = confirming.toList().sortedBy { it.lowercase() }
         DeleteSelectedDialog(
             title = "Delete ${pluralize(names.size, "profile", "profiles")}?",
-            note = "Their guidance files are removed for good, and Undo does not bring them back. " +
-                "A project that used one falls back to the profile that takes its place.",
+            note = "Their guidance files move to the Recycle bin, and Undo does not bring them back. " +
+                "A project that used one loses only that slot; its other profile stays.",
             items = names,
             confirmLabel = "Delete profiles",
             onConfirm = {

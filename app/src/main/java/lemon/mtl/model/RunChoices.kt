@@ -83,6 +83,22 @@ data class RunChoices(
         else -> GuidanceSource.SETTINGS
     }
 
+    /**
+     * The choices after [names] are deleted (1.336): each slot is cleared only
+     * when it names one of them, so deleting the primary leaves the second in
+     * place. A deleted primary also drops the chosen marker, which is what
+     * makes the chapter follow Settings again; a deleted second leaves the
+     * primary's marker and text alone.
+     */
+    fun withoutProfiles(names: Set<String>): RunChoices {
+        if (names.isEmpty()) return this
+        return copy(
+            instructionsProfile = if (instructionsProfile in names) "" else instructionsProfile,
+            instructionsProfile2 = if (instructionsProfile2 in names) "" else instructionsProfile2,
+            instructionsChosen = if (instructionsProfile in names) false else instructionsChosen,
+        )
+    }
+
     companion object {
         /** The default every fresh project carries. */
         val EMPTY = RunChoices()

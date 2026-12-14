@@ -980,8 +980,11 @@ on the release page and are not part of the changelog section.
   either file is what the next send carries and a paused run keeps the text it
   started with. The scene keeps both names (`RunChoices.instructionsProfile2`);
   a chapter following Settings joins Settings' text with its second profile,
-  which is the general-rule + per-title case. Deleting the primary clears both
-  slots; deleting only the second clears that one. Settings itself stays a
+  which is the general-rule + per-title case. **Deleting a profile clears only
+  the slot that names it** (1.336): `RunChoices.withoutProfiles` blanks the
+  primary and its chosen marker when the primary's file goes, leaving the second
+  untouched, and blanks the second alone when that one goes - a profile action
+  never touches the other slot. Settings itself stays a
   single profile, and the project archive pins the joined text and clears both
   names, so an imported chapter starts on one profile again.
 - **Page bar.** `ui/editor/PageNavBar.kt` is the `« ‹ n/total › »` strip above

@@ -2047,24 +2047,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 _state.value = _state.value.copy(error = "Keep at least one instructions profile.")
             } else {
                 applyInstructions(loaded)
-                // The open chapter may point at one of the deleted files. It has
-                // nothing of its own left to keep, so it follows the profile that
-                // took their place - label and text together (1.194). Losing the
-                // main profile loses the pair with it; losing only the second
-                // leaves the chapter on the profile it still has (1.329).
+                // A deleted profile clears only the slot that names it, so the
+                // other profile in a pair survives (1.336). The primary falls
+                // back to Settings when its file is gone; a deleted second
+                // leaves the chapter on its primary, text and marker alike.
                 val open = _state.value.project
                 if (open != null) {
                     val run = open.run
-                    val primaryGone = run.instructionsProfile in names
-                    val secondGone = run.instructionsProfile2 in names
-                    if (primaryGone || secondGone) {
-                        val updated = open.copy(
-                            run = run.copy(
-                                instructionsProfile = if (primaryGone) "" else run.instructionsProfile,
-                                instructionsProfile2 = "",
-                                instructionsChosen = if (primaryGone) false else run.instructionsChosen,
-                            ),
-                        )
+                    if (run.instructionsProfile in names || run.instructionsProfile2 in names) {
+                        val updated = open.copy(run = run.withoutProfiles(names))
                         _state.value = _state.value.copy(project = updated)
                         scheduleSave(updated)
                     }
