@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.363
+
+- **The inpaint brush fills from the page as it looks**
+  A manual fill now reads the artwork with the cleanup layer applied, not the original lettering under it, so patching a missed spot beside an earlier fill blends into the cleaned page instead of reconstructing what was already removed.
+
 ## Lemon MTL v1.362
 
 - **The resize glass was removed**

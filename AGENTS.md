@@ -2273,6 +2273,13 @@ on the release page and are not part of the changelog section.
   transparent overlay, so a good previous fill is not replaced by nothing.
   **Only masked pixels are written back**, so a model that returns its whole
   crop cannot paint over artwork beside the hole.
+  **A manual fill continues from the page as it looks** (1.363).
+  `removeRegion` composes `pageBitmap` with `cleanupBitmap` - `PageRenderer.draw`
+  over a white page with `page.copy(text = emptyList())` - and hands that to the
+  inpainter, so patching beside an earlier fill reconstructs from the cleaned
+  page instead of the original lettering underneath it. The run's Inpainting
+  stage still reads the original artwork, because its mask is built from those
+  original boxes; only the brush uses the composite.
 - **Four kinds of hiding.** `UiState.hideAllLayers` is the page-bar eye and a
   pure view state: the composite is built with no text and no cleanup overlay,
   and the mask layer is hidden with them. **Crossing the eye also clears the text

@@ -25,6 +25,7 @@ import lemon.mtl.model.Stage
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.WritingMode
 import lemon.mtl.model.withDefaults
+import lemon.mtl.render.PageRenderer
 import lemon.mtl.render.TextFit
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -1535,16 +1536,47 @@ class Pipeline(
     ): Page {
         applyThreading()
         val source = projects.pageBitmap(projectId, page) ?: return page
-        val overlay = inpaint().inpaint(
-            InpaintEngine.Request(
-                source = source,
-                mask = mask,
-                maskScale = TextMask.SCALE,
-            ),
-        )
-        mask.recycle()
+        // What the page looks like now, cleanup included: a patch beside an
+        // earlier fill then continues that fill instead of the original
+        // lettering underneath it (1.363). Text is left out, as it always was.
+        val base = withContext(Threading.cpu) { cleanPage(projectId, page, source) }
+        val overlay = try {
+            inpaint().inpaint(
+                InpaintEngine.Request(
+                    source = base,
+                    mask = mask,
+                    maskScale = TextMask.SCALE,
+                ),
+            )
+        } finally {
+            if (base !== source) base.recycle()
+            mask.recycle()
+        }
         if (overlay == null) return page
         return compositeOverlay(projectId, page, overlay)
+    }
+
+    /**
+     * [source] with the page's cleanup overlay drawn over it and no text: the
+     * page as it looks now. A manual fill should continue from this rather than
+     * from the original artwork, or a patch beside a cleaned area reconstructs
+     * the lettering that is already gone (1.363).
+     */
+    private fun cleanPage(projectId: String, page: Page, source: Bitmap): Bitmap {
+        val cleanup = projects.cleanupBitmap(projectId, page) ?: return source
+        val composed = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(composed)
+        canvas.drawColor(Color.WHITE)
+        PageRenderer.draw(
+            canvas = canvas,
+            context = context,
+            page = page.copy(text = emptyList()),
+            source = source,
+            cleanup = cleanup,
+            fontStack = settings.fonts(),
+            defaults = settings.textDefaults(),
+        )
+        return composed
     }
 
     private fun replaceOverlay(projectId: String, page: Page, overlay: Bitmap): Page {
