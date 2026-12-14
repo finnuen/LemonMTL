@@ -186,18 +186,22 @@ internal fun ArchivedDialog(
                                         showDate = sort == ArchiveSort.LAST_ARCHIVED,
                                     )
                                 }
-                                TextButton(onClick = {
-                                    if (!drag.clickMuted) {
-                                        val targets = selectedEntries.ifEmpty { listOf(entry) }
-                                        selected = emptySet()
-                                        onRestore(targets)
-                                    }
-                                }) {
-                                    Text(
-                                        if (selectedEntries.isEmpty()) "Restore" else "Restore ${selectedEntries.size}",
-                                        color = colors.primary,
-                                    )
-                                }
+                                Text(
+                                    if (selectedEntries.isEmpty()) "Restore" else "Restore ${selectedEntries.size}",
+                                    style = LemonType.body,
+                                    color = colors.primary,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            if (!drag.clickMuted) {
+                                                val targets = selectedEntries.ifEmpty { listOf(entry) }
+                                                selected = emptySet()
+                                                onRestore(targets)
+                                            }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
                             }
                         }
                     }

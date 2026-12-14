@@ -48,7 +48,7 @@ fun LayerRow(
             .padding(vertical = 1.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable { onSelect() }
-            .padding(horizontal = 4.dp, vertical = 7.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The tick is the multi-select, as on a page row; the rest of the row

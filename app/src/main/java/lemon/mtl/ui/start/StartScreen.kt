@@ -611,6 +611,9 @@ fun StartScreen(
                             }
                         }
                     }
+                    // With the row's 8 dp bottom padding this keeps the card's
+                    // bottom air at the 1.365 10 dp (1.382).
+                    Spacer(Modifier.height(2.dp))
                 }
             }
         }
@@ -1019,8 +1022,9 @@ private fun ProjectRow(
                 // A long press is the drag-select now; the row menu lives on the
                 // three-dot button at the end of the row.
                 .clickable { onOpen() }
-                // Same row padding as 1.365: 10 dp above and below.
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                // Slightly tighter than 1.365 (10 dp): 8 dp, with a 2 dp
+                // bottom spacer on the list so the card's bottom air stays 10 dp.
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The same 1-based row number the Select… range counts with. A LazyRow

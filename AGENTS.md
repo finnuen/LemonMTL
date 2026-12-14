@@ -2095,15 +2095,16 @@ on the release page and are not part of the changelog section.
   (1.374): the project, page, layer, Archived, profile and custom-font headers
   all keep the two controls in place — `SortMenu` takes `enabled`, the link is
   `clickable(enabled = false)` in the muted 45 % colour — so nothing shifts
-  when the first entry arrives. **Every list row is back to the 1.365 size**
-  (1.381, after the 1.378–1.380 row-spacing experiments): project rows use
-  10 dp vertical padding with no bottom spacer; Archived and both recycle bins
-  4 dp with `TextButton` Restore and 30 dp delete icons; custom fonts 2 dp with
-  28 dp star/trash; profile rows have 32 dp action icons and no extra vertical
-  padding; layer rows are 1 dp outside and 7 dp inside; static layer rows 8 dp;
-  the Text Layer header 8 dp; pages 2 dp outside and 6 dp inside; picker rows
-  are 7 dp (fonts), 6 dp (models/stages) and 4 dp (providers); delete-selected
-  items 6 dp. Keep those values when touching rows. **Text layers have no reorder arrows** (1.373): stacking order changes
+  when the first entry arrives. **List rows match 1.365 with five spots eased**
+  (1.381–1.382): project rows use 8 dp vertical padding plus a 2 dp bottom
+  spacer so the card's bottom air stays 10 dp; Archived and both recycle bins
+  use 4 dp row padding with a compact clickable `Text` Restore (not Material's
+  48 dp `TextButton`) and 30 dp delete icons; text-layer rows use 1 dp outside
+  and 4 dp inside. Everything else stays at the 1.365 sizes: custom fonts 2 dp
+  with 28 dp star/trash; profile rows 32 dp action icons and no extra vertical
+  padding; static layer rows and the Text Layer header 8 dp; pages 2 dp outside
+  and 6 dp inside; picker rows 7 dp (fonts), 6 dp (models/stages) and 4 dp
+  (providers); delete-selected items 6 dp. **Text layers have no reorder arrows** (1.373): stacking order changes
   nothing the user sees (the boxes are placed, not flowed), so the layer row
   ends at the eye and the trash; the old Move up/Move down buttons,
   `vm.reorderLayer` and `LayerEdits.reorder` are gone. **Select…** in the layer list opens the shared

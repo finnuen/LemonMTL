@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.382
+
+- **Five list rows ease down from the 1.365 size toward normal**
+  Project rows use 8 dp vertical padding with a 2 dp bottom spacer so the card's bottom air stays 10 dp; `Archived` and both recycle bins use a compact `Restore` action instead of Material's 48 dp `TextButton`, so rows fit their text; text-layer rows use 4 dp inner padding. Pages, custom fonts, profiles, static layer rows and pickers stay at their 1.365 sizes.
+
 ## Lemon MTL v1.381
 
 - **Every list row returns to the 1.365 size**
