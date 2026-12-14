@@ -224,6 +224,8 @@ fun DrawScope.drawLoupe(
     colors: LemonColors,
     /** Radius of a ring around the finger (a brush); the disc sits above it. */
     ringRadius: Float = 0f,
+    /** The box being drawn, in page pixels; its dashed edge shows in the glass (1.355). */
+    draft: Rect? = null,
 ) {
     if (pageScale <= 0f) return
     val radius = LOUPE_RADIUS.toPx()
@@ -240,6 +242,10 @@ fun DrawScope.drawLoupe(
     // page zoom and the magnification.
     val half = (radius / (LOUPE_ZOOM * pageScale)).coerceAtLeast(1f)
     val perPage = radius / half
+    val left = pagePoint.x - half
+    val top = pagePoint.y - half
+    val dstLeft = center.x - radius
+    val dstTop = center.y - radius
 
     clipPath(disc) {
         drawCircle(colors.canvas, radius, center)
@@ -249,12 +255,26 @@ fun DrawScope.drawLoupe(
             // pixel the release reads instead of the page sliding under it.
             drawWindow(
                 image = image,
-                left = pagePoint.x - half,
-                top = pagePoint.y - half,
+                left = left,
+                top = top,
                 size = half * 2f,
-                dstLeft = center.x - radius,
-                dstTop = center.y - radius,
+                dstLeft = dstLeft,
+                dstTop = dstTop,
                 perPage = perPage,
+            )
+        }
+        if (draft != null) {
+            // The box being drawn, in the glass: its dashed edge and
+            // transparent fill, so the shape is visible while the finger
+            // covers the corner (1.355).
+            drawDraft(
+                Rect(
+                    dstLeft + (draft.left - left) * perPage,
+                    dstTop + (draft.top - top) * perPage,
+                    dstLeft + (draft.right - left) * perPage,
+                    dstTop + (draft.bottom - top) * perPage,
+                ),
+                colors.primary,
             )
         }
     }

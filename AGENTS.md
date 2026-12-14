@@ -2977,7 +2977,8 @@ on the release page and are not part of the changelog section.
   reads. Do not reintroduce a clamped source rectangle: it looked like the page
   moving under a fixed ring. **The Text tool reuses this loupe for its drafting
   finger** (1.354), with no sample swatch: the crosshair is the corner being
-  placed. The size ring is a black under-stroke plus a
+  placed, and `draft` draws the box's dashed edge and fill in the glass
+  (1.355). The size ring is a black under-stroke plus a
   white over-stroke, because a white-only ring vanished on paper and a
   colour-only one on black tone. The `+` at the end of the compact row opens the
   full colour box.
@@ -3285,7 +3286,8 @@ on the release page and are not part of the changelog section.
   the tool, and a long press opens the layer menu. **A drafting loupe follows
   the finger while a new box is drawn** (1.354): the eyedropper's magnified disc
   with a crosshair, above the finger, so the corner being placed is visible
-  instead of under the thumb. The rule below still holds:
+  instead of under the thumb; the box itself is drawn in the glass, dashed and
+  filled, so its shape is visible too (1.355). The rule below still holds:
   a drag that begins on an *unselected* box pans, and the release selects it.
   A tap creates `defaultTextBox` only on **empty canvas**: a rectangle about a
   quarter of the page's short side wide and half as tall (2:1), centred on the

@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.355
+
+- **The drafting loupe shows the text box**
+  The magnified disc now draws the box being dragged, dashed and filled, so its shape is visible while the finger covers the corner.
+
 ## Lemon MTL v1.354
 
 - **The Text tool shows a loupe while you draw a box**
