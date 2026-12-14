@@ -1977,11 +1977,13 @@ on the release page and are not part of the changelog section.
   glyph at the same proportions; both states share the shape, so toggling a
   layer does not swap the silhouette. The content
   description names the tap (*Hide all layers* / *Show all layers*). It edits
-  **its own value** (`cleanupOpacityView`), not the filling tools' level, in the
-  same sliding `DragPercent` box as the strip (1.348), full width in the card
-  and filled to the value; while it is open the canvas draws the cleanup at
-  that alpha for *every* tool - a number that changes nothing on screen is a
-  slider that looks broken.
+  **its own values** (`cleanupOpacityView` and `maskOpacityView`), not the
+  filling tools' levels, in the same sliding `DragPercent` row as the strip
+  (1.348, 1.349): *Opacity* with *Cleanup* and *Mask*, full width in the card,
+  each filled to its value. The Mask box brings the mask eye on, so its drag
+  always has something to change; while the row is open the canvas draws the
+  cleanup and the mask at these view values, for *every* tool - a number that
+  changes nothing on screen is a slider that looks broken.
   **It is hidden while the eraser or the inpaint brush is in hand** (1.173):
   those two carry the same controls beside the brush size, and two sliders for
   one overlay is one too many. `EditorScreen` decides with `fillingTool` -
@@ -1995,13 +1997,16 @@ on the release page and are not part of the changelog section.
   (`cleanupOpacityEraser`/`cleanupOpacityRemove`, 0.8 by default, falling back to
   the old shared `cleanup_opacity`) and the red mask
   (`maskOpacityEraser`/`maskOpacityRemove`, 0.5, falling back to `mask_opacity`).
-  `settings.cleanupOpacityView` (default 0.8) is the eye's own value, because
-  judging a fill and inspecting the page sit at different strengths and neither
-  should move the other (1.173). `EditorCanvas` picks the cleanup alpha in one
-  order: **the tool's cleanup level while the eraser or the remove brush is in
-  hand**, then **the view's value while the eye's row is open**, then full
-  strength for every other tool, the way an export does - a half-transparent
-  cleanup under the text tool looked like a rendering fault. The open row also
+  `settings.cleanupOpacityView` (default 0.8) is the eye's own cleanup value and
+  `maskOpacityView` (0.5) its own mask value, because judging a fill and
+  inspecting the page sit at different strengths and neither should move the
+  other (1.173, 1.349). `EditorCanvas` picks the cleanup alpha in one order:
+  **the tool's cleanup level while the eraser or the remove brush is in hand**,
+  then **the view's value while the eye's row is open**, then full strength for
+  every other tool, the way an export does - a half-transparent cleanup under
+  the text tool looked like a rendering fault. The mask alpha is the tool's
+  while a filling tool is in hand, the view's while the eye row is open, and the
+  eraser's otherwise (the Properties eye). The open row also
   draws the overlay when `Page.cleanupVisible` is off, and suspends the eye's
   hide-all peek, so the slider always has something to change. **The open
   opacity row tints the cleanup bright red** (1.171; `PageRenderer.draw(

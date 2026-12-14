@@ -410,6 +410,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             keepScreenOn = settings.keepScreenOn,
             skipFailedPages = settings.skipFailedPages,
             cleanupOpacityView = settings.cleanupOpacityView,
+            maskOpacityView = settings.maskOpacityView,
             cleanupOpacityEraser = settings.cleanupOpacityEraser,
             cleanupOpacityRemove = settings.cleanupOpacityRemove,
             maskOpacityEraser = settings.maskOpacityEraser,
@@ -5901,6 +5902,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.cleanupOpacityView != previous.cleanupOpacityView) {
             settings.cleanupOpacityView = next.cleanupOpacityView
+        }
+        if (next.maskOpacityView != previous.maskOpacityView) {
+            settings.maskOpacityView = next.maskOpacityView
         }
         if (next.cleanupOpacityEraser != previous.cleanupOpacityEraser) {
             settings.cleanupOpacityEraser = next.cleanupOpacityEraser

@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.349
+
+- **The eye card has both Cleanup and Mask**
+  The page bar's opacity card now shows the same *Opacity* row as the eraser strip: *Cleanup* and *Mask* boxes, each sliding and filled to its level. The card keeps its own pair of values, so inspecting the page does not move the eraser's or the remove brush's levels; the Mask box brings the mask eye on.
+
 ## Lemon MTL v1.348
 
 - **The eye uses the same sliding cleanup box**

@@ -542,8 +542,11 @@ fun EditorScreen(
                         mask = if (state.showMask) maskWash else null,
                         // The remove brush draws the mask at its own level; the
                         // eraser and the Properties eye use the eraser's (1.324).
+                        // While the eye card is open, its Mask box is the level.
                         maskAlpha = if (state.tool == Tool.REMOVE) {
                             settings.maskOpacityRemove
+                        } else if (cleanupRowOpen) {
+                            settings.maskOpacityView
                         } else {
                             settings.maskOpacityEraser
                         },
@@ -642,6 +645,13 @@ fun EditorScreen(
                         opacity = settings.cleanupOpacityView,
                         onOpacityChange = { value ->
                             vm.updateSettings { it.copy(cleanupOpacityView = value) }
+                        },
+                        maskOpacity = settings.maskOpacityView,
+                        onMaskOpacity = { value ->
+                            // The mask box brings the mask eye on, so the drag
+                            // always has something to change (1.239).
+                            vm.ensureMaskVisible()
+                            vm.updateSettings { it.copy(maskOpacityView = value) }
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)

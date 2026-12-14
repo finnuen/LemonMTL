@@ -249,6 +249,8 @@ data class SettingsState(
     val skipFailedPages: Boolean = true,
     /** How strongly the eye's own slider draws the cleanup layer; 0.8 by default. */
     val cleanupOpacityView: Float = 0.8f,
+    /** The eye card's own mask level, while it is open (1.349). */
+    val maskOpacityView: Float = 0.5f,
     /**
      * The cleanup layer's own level for each filling tool (1.347); the mask
      * below has one too, so the two layers are independent.

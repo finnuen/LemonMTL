@@ -614,6 +614,15 @@ class SettingsRepository(context: Context) {
         set(value) = prefs.edit().putFloat("cleanup_opacity_view", value).apply()
 
     /**
+     * The eye card's own mask level while it is open (1.349), so inspecting the
+     * page does not move the eraser's or the remove brush's level. Falls back
+     * to the legacy `mask_opacity` an earlier build stored.
+     */
+    var maskOpacityView: Float
+        get() = prefs.getFloat("mask_opacity_view", prefs.getFloat("mask_opacity", 0.5f))
+        set(value) = prefs.edit().putFloat("mask_opacity_view", value).apply()
+
+    /**
      * The cleanup layer's level for each filling tool (1.347). Both fall back
      * to the single `cleanup_opacity` an earlier build stored, so an install
      * keeps the level it had; the two tools are independent once one is moved.
