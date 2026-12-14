@@ -159,15 +159,18 @@ fun PageRailContent(
                 // The chapter in its names' natural order, for an import that
                 // arrived in the picker's order. It asks first: the page order
                 // is the chapter, and a mis-tap must not reshuffle it (1.337).
-                Text(
-                    "Sort by name",
-                    style = LemonType.tiny,
-                    color = colors.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { sorting = true }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                )
+                // One page has no order to change, so it is not offered.
+                if (project.pages.size > 1) {
+                    Text(
+                        "Sort by name",
+                        style = LemonType.tiny,
+                        color = colors.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { sorting = true }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
                 // One entry point for ticking a lot: all, none, or a range, and
                 // a range adds to what is ticked rather than replacing it.
                 Text(

@@ -327,7 +327,8 @@ internal fun InstructionProfilesDialog(
             title = { Text("Delete profile?", style = LemonType.heading) },
             text = {
                 Text(
-                    "\u201c$name\u201d and its guidance file will be removed. This cannot be undone.",
+                    "\u201c$name\u201d and its guidance file move to the Recycle bin, where they can be restored. " +
+                        "A project that used it loses only that slot; its other profile stays.",
                     style = LemonType.body,
                 )
             },

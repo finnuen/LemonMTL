@@ -857,7 +857,8 @@ on the release page and are not part of the changelog section.
   It exists because an imported page lands last and
   walking it into place with Move up on a 38-page chapter was the only way.
   **The drawer sorts the chapter by name on request** (1.337): *Sort by name*
-  sits beside *Select…* in its header and asks first, because the page order is
+  sits beside *Select…* in its header (with two or more pages; a single page has
+  no order) and asks first, because the page order is
   the chapter and a mis-tap must not reshuffle it. `domain/PageSort.byName`
   reads the labels through `domain/NaturalOrder`, the same key the project list
   uses, so 2 precedes 10 and a case difference does not decide; an unlabelled

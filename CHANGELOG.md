@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.338
+
+- **The profile delete confirmation names the Recycle bin**
+  A single profile's delete said its guidance file was removed and could not be undone. It moves to the Recycle bin, where it can be restored, and a project that used it loses only that slot.
+
+- **A one-page chapter offers no sort**
+  *Sort by name* is hidden while the chapter has a single page, where there is no order to change and the confirmation would have promised to reorder “all 1 page”.
+
 ## Lemon MTL v1.337
 
 - **The pages drawer can sort a chapter by name**
