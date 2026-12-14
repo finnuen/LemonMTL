@@ -2284,7 +2284,8 @@ on the release page and are not part of the changelog section.
   keep the overlay. A hidden layer draws no chrome, so no grips float over a
   blank page. The Properties **Mask** row's eye is `UiState.showMask`, also
   view-only: `maskOverlay` turns the white-on-black mask into a tinted wash
-  that the composite draws above the text, and an export never includes it.
+  that the renderer draws under the text (1.351), and an export never includes
+  it.
   **The eraser and the remove brush bring the mask up with them** (1.239):
   `vm.setTool` sets `showMask` true for those tools, so the hole is visible
   without opening Properties; the brush strip's **Mask** slider is

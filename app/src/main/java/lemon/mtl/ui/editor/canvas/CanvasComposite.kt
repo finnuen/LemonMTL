@@ -87,20 +87,9 @@ class CanvasComposite(val width: Int, val height: Int) {
             defaults = defaults,
             hits = hits,
             cleanupAlpha = cleanupAlpha,
+            maskOverlay = maskOverlay,
+            maskAlpha = maskAlpha,
         )
-        if (maskOverlay != null) {
-            // Above the text on purpose: the mask is what the fill will
-            // remove, and its lettering must stay visible under it.
-            canvas.drawBitmap(
-                maskOverlay,
-                null,
-                android.graphics.Rect(0, 0, target.width, target.height),
-                android.graphics.Paint().apply {
-                    isFilterBitmap = true
-                    alpha = (maskAlpha.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
-                },
-            )
-        }
         return Rendered(back, hits)
     }
 

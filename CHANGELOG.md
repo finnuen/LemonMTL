@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.351
+
+- **The mask sits under the text**
+  The red mask wash used to be drawn over the translation, so it dimmed the words. It is now drawn between the cleanup layer and the text, so the fill area is still visible and the translation stays readable on top.
+
 ## Lemon MTL v1.350
 
 - **The eye's cleanup slider no longer paints it red**

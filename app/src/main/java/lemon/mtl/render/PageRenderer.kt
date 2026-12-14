@@ -69,6 +69,9 @@ object PageRenderer {
         hits: MutableMap<String, TextHit>? = null,
         /** Opacity of the cleanup overlay on screen; 1 for an export. */
         cleanupAlpha: Float = 1f,
+        /** The mask wash, page-sized; drawn under the text (1.351). */
+        maskOverlay: Bitmap? = null,
+        maskAlpha: Float = 1f,
     ) {
         if (source != null) {
             canvas.drawBitmap(source, null, RectF(0f, 0f, page.width.toFloat(), page.height.toFloat()), null)
@@ -87,6 +90,20 @@ object PageRenderer {
             }
             canvas.drawBitmap(cleanup, null, RectF(0f, 0f, page.width.toFloat(), page.height.toFloat()), paint)
             canvas.restore()
+        }
+        if (maskOverlay != null) {
+            // Under the text: the mask is what the fill will remove, and the
+            // translation stays readable above it (1.351).
+            val alpha = (maskAlpha.coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
+            canvas.drawBitmap(
+                maskOverlay,
+                null,
+                RectF(0f, 0f, page.width.toFloat(), page.height.toFloat()),
+                Paint().apply {
+                    this.alpha = alpha
+                    isFilterBitmap = true
+                },
+            )
         }
         for (layer in page.text) {
             if (!layer.visible || layer.id == hiddenTextId) continue
