@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.337
+
+- **The pages drawer can sort a chapter by name**
+  *Sort by name* sits beside *Select…* in the drawer's header and asks first, because the page order is the chapter. Names are read the way a person reads them, so page 2 comes before page 10 whatever the picker did; the page you are on stays open, Undo brings the old order back, and a chapter already in order is left alone.
+
+- **An image import lands in name order**
+  Picking a chapter as a batch of images used to keep the picker's order, which is the file system's, so `10` could arrive before `2`. The import now sorts the picked files by name, the same way an archive's entries always were, and the existing *Sort by name* fixes a chapter that arrived before this build.
+
 ## Lemon MTL v1.336
 
 - **Deleting a profile leaves the other one in place**

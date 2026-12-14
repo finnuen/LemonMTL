@@ -826,8 +826,10 @@ on the release page and are not part of the changelog section.
   missing so the import fails by name. A stream that stops early still decodes
   - the rows that arrived, black below - which is how one page arrived cropped.
   **Plain images in one batch become one project**, with the pages in the
-  picker's order - a chapter picked as 38 files used to make 38 projects of one
-  page each. Its name is `untitled N` from the counter `SettingsRepository`
+  natural order of their names - a chapter picked as 38 files used to make 38
+  projects of one page each. The import sorts the picked files itself (1.337),
+  as an archive's entries already were, because the picker's order is the file
+  system's: "10" can arrive before "2". Its name is `untitled N` from the counter `SettingsRepository`
   keeps (`untitled_counter`, never reset), so the second import is `untitled 2`
   even after the first was renamed or deleted; `Untitled.highest` raises the
   number past any `untitled N` already on disk. Archives and translation sheets keep their
@@ -854,6 +856,18 @@ on the release page and are not part of the changelog section.
   stays the row's own, like the project list's.
   It exists because an imported page lands last and
   walking it into place with Move up on a 38-page chapter was the only way.
+  **The drawer sorts the chapter by name on request** (1.337): *Sort by name*
+  sits beside *Select…* in its header and asks first, because the page order is
+  the chapter and a mis-tap must not reshuffle it. `domain/PageSort.byName`
+  reads the labels through `domain/NaturalOrder`, the same key the project list
+  uses, so 2 precedes 10 and a case difference does not decide; an unlabelled
+  page goes last, equal names keep their order, and a chapter already in order
+  costs no undo entry. The sort is one `mutateProject`, so Undo brings the old
+  order back; the open page stays open because `activePageId` is an id, not a
+  position. The result is a row in the activity strip (*Sorted 38 pages by
+  name*, or *Pages are already in name order*) rather than a banner, since the
+  drawer covers the canvas. It is the fix for an import that arrived in the
+  picker's order; a new import already sorts its own files.
 - **The page a project was left on comes back.** `last_page_<projectId>` in
   `SettingsRepository` (`lastPage`/`setLastPage`) holds it; `vm.selectPage`
   writes it - and so do `deletePage`/`deletePages` when they move the canvas off

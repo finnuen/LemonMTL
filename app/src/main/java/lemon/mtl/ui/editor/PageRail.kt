@@ -120,6 +120,7 @@ fun PageRailContent(
     var menuFor by remember { mutableStateOf<Page?>(null) }
     var confirmingDeletePages by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
+    var sorting by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -133,15 +134,40 @@ fun PageRailContent(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Pages", style = LemonType.label, color = colors.foreground)
-            Spacer(Modifier.width(8.dp))
-            CountPill(project.pages.size.toString())
-            if (state.selectedPages.isNotEmpty()) {
+            // The title block takes what is left, so the two actions and the
+            // close button keep their width at any font scale; the selection
+            // count ellipsizes before they do.
+            Row(
+                Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Pages", style = LemonType.label, color = colors.foreground)
                 Spacer(Modifier.width(8.dp))
-                Text("${state.selectedPages.size} selected", style = LemonType.tiny, color = colors.mutedForeground)
+                CountPill(project.pages.size.toString())
+                if (state.selectedPages.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${state.selectedPages.size} selected",
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
             if (project.pages.isNotEmpty()) {
+                // The chapter in its names' natural order, for an import that
+                // arrived in the picker's order. It asks first: the page order
+                // is the chapter, and a mis-tap must not reshuffle it (1.337).
+                Text(
+                    "Sort by name",
+                    style = LemonType.tiny,
+                    color = colors.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { sorting = true }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
                 // One entry point for ticking a lot: all, none, or a range, and
                 // a range adds to what is ticked rather than replacing it.
                 Text(
@@ -151,7 +177,7 @@ fun PageRailContent(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
                         .clickable { selecting = true }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                 )
                 Spacer(Modifier.width(2.dp))
             }
@@ -253,6 +279,30 @@ fun PageRailContent(
                 )
             },
             onDismiss = { selecting = false },
+        )
+    }
+
+    if (sorting) {
+        AlertDialog(
+            onDismissRequest = { sorting = false },
+            title = { Text("Sort pages by name?", style = LemonType.heading) },
+            text = {
+                Text(
+                    "All ${pluralize(project.pages.size, "page", "pages")} are reordered by their " +
+                        "names, with numbers read as values: 2 comes before 10. The page you are " +
+                        "on stays open, and Undo brings the old order back.",
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    sorting = false
+                    vm.sortPagesByName()
+                }) { Text("Sort") }
+            },
+            dismissButton = { TextButton(onClick = { sorting = false }) { Text("Cancel") } },
+            containerColor = colors.popover,
         )
     }
 

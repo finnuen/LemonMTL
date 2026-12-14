@@ -1,5 +1,7 @@
 package lemon.mtl.model
 
+import lemon.mtl.domain.NaturalOrder
+
 /**
  * How the project list is ordered. Newest first is what a fresh install shows,
  * because the last project is usually the one being worked on; the rest are a
@@ -26,39 +28,13 @@ enum class ProjectSort(val label: String) {
 
         NEWEST -> projects.sortedByDescending { it.createdAt }
         OLDEST -> projects.sortedBy { it.createdAt }
-        NAME_ASC -> projects.sortedBy { naturalKey(it.name) }
-        NAME_DESC -> projects.sortedByDescending { naturalKey(it.name) }
+        NAME_ASC -> projects.sortedBy { NaturalOrder.key(it.name) }
+        NAME_DESC -> projects.sortedByDescending { NaturalOrder.key(it.name) }
         PAGES_DESC -> projects.sortedWith(
-            compareByDescending<Project> { it.pages.size }.thenBy { naturalKey(it.name) },
+            compareByDescending<Project> { it.pages.size }.thenBy { NaturalOrder.key(it.name) },
         )
         PAGES_ASC -> projects.sortedWith(
-            compareBy<Project> { it.pages.size }.thenBy { naturalKey(it.name) },
+            compareBy<Project> { it.pages.size }.thenBy { NaturalOrder.key(it.name) },
         )
-    }
-
-    /**
-     * A case-insensitive key that orders embedded numbers by value: "Chapter 2"
-     * comes before "Chapter 10", which a plain string compare gets backwards.
-     * The same shape as `ImportRepository.naturalKey`, kept here because this
-     * one is a pure model rule and has to be unit-testable on its own.
-     */
-    internal fun naturalKey(name: String): String {
-        val out = StringBuilder()
-        val digits = StringBuilder()
-        fun flush() {
-            if (digits.isEmpty()) return
-            out.append(digits.toString().padStart(8, '0'))
-            digits.setLength(0)
-        }
-        for (char in name.lowercase()) {
-            if (char.isDigit()) {
-                digits.append(char)
-            } else {
-                flush()
-                out.append(char)
-            }
-        }
-        flush()
-        return out.toString()
     }
 }

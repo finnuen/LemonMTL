@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import kotlinx.serialization.json.Json
 import lemon.mtl.ai.PipelineLog
+import lemon.mtl.domain.NaturalOrder
 import lemon.mtl.export.TranslationCsv
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
@@ -329,10 +330,15 @@ class ImportRepository(
     // ---- page images -------------------------------------------------------
 
     suspend fun import(project: Project, uris: List<Uri>): ImportResult {
+        // A picked batch arrives in the picker's order, which is the file
+        // system's rather than the chapter's: "10" can come before "2". Sort
+        // the names naturally, as an archive's entries already are (1.337),
+        // so an import lands in reading order whatever the picker did.
+        val ordered = uris.sortedBy { NaturalOrder.key(displayName(it)) }
         val pages = project.pages.toMutableList()
         var added = 0
         var skipped = 0
-        for (uri in uris) {
+        for (uri in ordered) {
             val name = displayName(uri)
             val extension = name.substringAfterLast('.', "").lowercase()
             if (extension in setOf("zip", "cbz")) {
@@ -408,7 +414,7 @@ class ImportRepository(
                     }
                 }
             }
-            entries.sortedBy { naturalKey(it.first) }.forEach { (name, file) ->
+            entries.sortedBy { NaturalOrder.key(it.first) }.forEach { (name, file) ->
                 val bytes = file.inputStream().use { readLimited(it, MAX_IMAGE_BYTES) }
                 if (bytes != null) {
                     val page = createPage(project.id, name, bytes, pages.size + 1)
@@ -481,24 +487,6 @@ class ImportRepository(
         if (scaled !== bitmap) bitmap.recycle()
         scaled.recycle()
         return Page(id = pageId, label = label, imageFile = file.name, width = width, height = height)
-    }
-
-    private fun naturalKey(name: String): String {
-        val builder = StringBuilder()
-        var number = StringBuilder()
-        for (char in name) {
-            if (char.isDigit()) {
-                number.append(char)
-            } else {
-                if (number.isNotEmpty()) {
-                    builder.append(number.toString().padStart(8, '0'))
-                    number = StringBuilder()
-                }
-                builder.append(char)
-            }
-        }
-        if (number.isNotEmpty()) builder.append(number.toString().padStart(8, '0'))
-        return builder.toString()
     }
 
     private fun extensionFor(name: String, bounds: BitmapFactory.Options): String {

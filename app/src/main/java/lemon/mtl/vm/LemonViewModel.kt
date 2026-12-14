@@ -54,6 +54,7 @@ import lemon.mtl.domain.HistoryEntry
 import lemon.mtl.domain.HistorySnapshot
 import lemon.mtl.domain.LayerEdits
 import lemon.mtl.domain.PageOrder
+import lemon.mtl.domain.PageSort
 import lemon.mtl.domain.RunScope
 import lemon.mtl.domain.Untitled
 import lemon.mtl.domain.pluralize
@@ -588,7 +589,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     // Pages of one chapter are picked together and belong in
                     // one project: a batch of images is many pages, not many
-                    // projects, and the order is the picker's.
+                    // projects. The import sorts them by name, so the order is
+                    // the chapter's rather than the picker's (1.337).
                     //
                     // The name is `untitled N` from a stored counter, not the
                     // first file's: every later chapter used to want the same
@@ -2224,6 +2226,30 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (order == pages.map { it.id }) return
         val byId = pages.associateBy { it.id }
         mutateProject { it.copy(pages = order.mapNotNull(byId::get)) }
+    }
+
+    /**
+     * The pages drawer's *Sort by name* (1.337): every page in the natural
+     * order of its name, as one undo step.
+     *
+     * The open page is an id, so it stays the open page wherever it lands, and
+     * a chapter that is already in order costs no undo entry. The result is a
+     * row in the activity strip - the drawer covers the canvas, and a banner
+     * would sit under it - so a sort that did nothing says so.
+     */
+    fun sortPagesByName() {
+        val project = _state.value.project ?: return
+        if (project.pages.size < 2) {
+            addNote("Nothing to sort")
+            return
+        }
+        val sorted = PageSort.byName(project.pages)
+        if (sorted.map { it.id } == project.pages.map { it.id }) {
+            addNote("Pages are already in name order")
+            return
+        }
+        val updated = mutateProject { it.copy(pages = sorted) } ?: return
+        addNote("Sorted ${pluralize(updated.pages.size, "page", "pages")} by name")
     }
 
     /**
