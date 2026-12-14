@@ -540,6 +540,7 @@ fun StartScreen(
                                     dragModifier = Modifier
                                         .dragSelectItem(drag, index)
                                         .bringIntoViewRequester(bringIntoView),
+                                    showLastOpen = settings.projectSort == ProjectSort.LAST_OPEN,
                                     selectionCount = selected.size,
                                     selectionTranslated = allTickedTranslated,
                                     onOpen = { if (!drag.clickMuted) onOpen(project) },
@@ -610,6 +611,8 @@ fun StartScreen(
                             }
                         }
                     }
+                    // A little air below the last row before the card border.
+                    Spacer(Modifier.height(4.dp))
                 }
             }
         }
@@ -992,6 +995,8 @@ private fun ProjectRow(
     runStatus: RunStatus?,
     /** The language the chapter runs into now, as the sheet resolves it (1.199). */
     language: String,
+    /** Show the "Last open" date only when that is the chosen sort (1.379). */
+    showLastOpen: Boolean = false,
     dragModifier: Modifier = Modifier,
     /** Ticked projects; 0 makes the row's menu act on this row alone. */
     selectionCount: Int = 0,
@@ -1016,7 +1021,7 @@ private fun ProjectRow(
                 // A long press is the drag-select now; the row menu lives on the
                 // three-dot button at the end of the row.
                 .clickable { onOpen() }
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // The same 1-based row number the Select… range counts with. A LazyRow
@@ -1076,19 +1081,25 @@ private fun ProjectRow(
                 )
                 // When the project was last opened or written by a run; the
                 // creation date stands in for a scene saved before the stamp
-                // existed (1.179).
-                Text(
-                    buildAnnotatedString {
-                        append("Last open: ${openLabel(project.lastUsedAt.takeIf { it > 0 } ?: project.createdAt)}")
-                        if (statusLabel != null) {
-                            withStyle(SpanStyle(color = colors.primary)) {
-                                append(" · $statusLabel")
+                // existed (1.179). The date is shown only under Last open sort
+                // (1.379); a run state still earns a line of its own.
+                if (showLastOpen || statusLabel != null) {
+                    Text(
+                        buildAnnotatedString {
+                            if (showLastOpen) {
+                                append("Last open: ${openLabel(project.lastUsedAt.takeIf { it > 0 } ?: project.createdAt)}")
+                                if (statusLabel != null) append(" · ")
                             }
-                        }
-                    },
-                    style = LemonType.tiny,
-                    color = colors.mutedForeground,
-                )
+                            if (statusLabel != null) {
+                                withStyle(SpanStyle(color = colors.primary)) {
+                                    append(statusLabel)
+                                }
+                            }
+                        },
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                    )
+                }
             }
             RowTick(
                 selected = ticked,

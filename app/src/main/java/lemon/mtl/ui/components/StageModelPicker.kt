@@ -106,7 +106,7 @@ fun StageModelPicker(
                                     open = false
                                     onSelect(item)
                                 }
-                                .padding(vertical = 3.dp),
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(16.dp)) {

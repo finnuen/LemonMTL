@@ -657,14 +657,18 @@ on the release page and are not part of the changelog section.
   language, in the palette's primary colour. The details are **two lines**
   (1.169): `<n> pages · <language> · Translated` and
   `Last open: 08-12-2026, 00:41`, `lastUsedAt` falling back to `createdAt`,
-  formatted `dd-MM-yyyy, HH:mm` by `openLabel` in `StartScreen`. **The run state
-  sits on that second line** (1.182), after the time: `Last open: … · Running`
-  (or *Paused* / *Queued*), in the primary colour, one label only - a read-only
-  project used to print *Running* twice. Both the
+  formatted `dd-MM-yyyy, HH:mm` by `openLabel` in `StartScreen`. The `Last open`
+  line appears only when the list is sorted by **Last open** (1.379); a run
+  state (*Running* / *Paused* / *Queued*) still gets its line of its own. **The
+  run state sits on that second line** (1.182), after the time when the date is
+  shown: `Last open: … · Running`, in the primary colour, one label only - a
+  read-only project used to print *Running* twice. Both the
   Archived and Recycle bin
   windows show the same mark through `ui/components/ProjectMeta.kt`, as two
-  lines: `<n> pages · Translated` and `archived <date>` — Trash says
-  `deleted` where Archived uses `archived`. The count and the mark are one
+  lines: `<n> pages · Translated` and `archived <date>` - Trash says
+  `deleted` where Archived uses `archived`. Archived passes
+  `showDate = sort == LAST_ARCHIVED` (1.379), so the date line appears only
+  under Last archived; Trash always shows it. The count and the mark are one
   annotated string so the mark keeps its colour; the date on its own line never
   pushes the mark under the Restore button. The project name
   uses
@@ -1917,7 +1921,9 @@ on the release page and are not part of the changelog section.
   was not worth its row); the role still lives in the model, is read from an
   import, and `LayerEdits.setRole` is kept for it. Every `role == FREE_TEXT`
   comparison must therefore become "not DIALOGUE" when the question is about
-  framing, or a sound effect starts balloon-fitting again.
+  framing, or a sound effect starts balloon-fitting again. The layer row no
+  longer prints the role under its name (1.379); only the text is shown, because
+  `Dialogue` was on nearly every row and the role cannot be edited there.
 - **Long press, double tap, edges.** A **400 ms** hold on a box — Android's own
   long-press time, and longer than the 320 ms double-tap window, so a slow pair
   of taps cannot become a hold — runs
@@ -2089,14 +2095,16 @@ on the release page and are not part of the changelog section.
   (1.374): the project, page, layer, Archived, profile and custom-font headers
   all keep the two controls in place — `SortMenu` takes `enabled`, the link is
   `clickable(enabled = false)` in the muted 45 % colour — so nothing shifts
-  when the first entry arrives. **List rows are compact** (1.378): row vertical
-  padding is 4 dp on the project list, 2 dp on Archived and both recycle bins,
-  1 dp on custom fonts and pages, 2 dp inside layer rows, 3 dp inside static
-  layer rows and 4 dp on the Text Layer header; the Restore action in Archived
+  when the first entry arrives. **List rows are compact but not cramped**
+  (1.378–1.379): row vertical padding is 6 dp on the project list plus a 4 dp
+  spacer under the last row before the card border, 3 dp on Archived and both
+  recycle bins, 2 dp on custom fonts (26 dp icon buttons), 2 dp outside profile
+  rows (26 dp icon buttons), 5 dp inside static layer rows and 5 dp on the Text
+  Layer header; pages stay 1 dp outer / 4 dp inner and layer rows stay 2 dp
+  inside, since those two were already right. The Restore action in Archived
   and both bins is a compact clickable `Text`, not a Material3 `TextButton`
-  (its 48 dp touch target forced those rows taller than their text); row icon
-  buttons are 24–26 dp; picker rows are 3–4 dp, provider rows 2 dp, and
-  delete-selected items 3 dp. **Text layers have no reorder arrows** (1.373): stacking order changes
+  (its 48 dp touch target forced those rows taller than their text). Picker
+  rows are 4–5 dp, provider rows 3 dp, and delete-selected items 4 dp. **Text layers have no reorder arrows** (1.373): stacking order changes
   nothing the user sees (the boxes are placed, not flowed), so the layer row
   ends at the eye and the trash; the old Move up/Move down buttons,
   `vm.reorderLayer` and `LayerEdits.reorder` are gone. **Select…** in the layer list opens the shared

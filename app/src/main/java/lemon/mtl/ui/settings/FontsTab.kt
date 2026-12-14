@@ -207,7 +207,7 @@ fun FontsTab(
                             // The wash is a rounded row with air above and
                             // below it, so two ticked rows do not run together
                             // into one block (1.286, 1.287).
-                            .padding(vertical = 1.dp)
+                            .padding(vertical = 2.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 if (isTicked) colors.foreground.copy(alpha = 0.07f)
@@ -248,7 +248,7 @@ fun FontsTab(
                                 font.id in favourites -> "Unfavourite ${font.label}"
                                 else -> "Favourite ${font.label}"
                             },
-                            size = 24,
+                            size = 26,
                             tint = if (font.id in favourites) colors.primary else colors.mutedForeground,
                             onClick = {
                                 // A drag that ended on this button must not also
@@ -266,7 +266,7 @@ fun FontsTab(
                         GhostIconButton(
                             Icons.Filled.Delete,
                             if (ticked.isEmpty()) "Remove font" else "Remove ${pluralize(ticked.size, "font")}",
-                            size = 24,
+                            size = 26,
                             tint = colors.mutedForeground,
                             // Deleting the file is the one thing here that cannot
                             // be undone, so it asks first, like every other

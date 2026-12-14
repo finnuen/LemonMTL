@@ -150,7 +150,7 @@ internal fun ArchivedDialog(
                                 Modifier
                                     .fillMaxWidth()
                                     .dragSelectItem(drag, index)
-                                    .padding(vertical = 2.dp),
+                                    .padding(vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RowTickAndNumber(
@@ -183,6 +183,7 @@ internal fun ArchivedDialog(
                                         verb = "archived",
                                         at = entry.archivedAt,
                                         translated = entry.translated,
+                                        showDate = sort == ArchiveSort.LAST_ARCHIVED,
                                     )
                                 }
                                 // Compact text action, not a TextButton: Material's

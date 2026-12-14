@@ -215,7 +215,7 @@ private fun Group(
                     onSelect(choice.id)
                     onDismiss()
                 }
-                .padding(vertical = 2.dp),
+                .padding(vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(16.dp)) {

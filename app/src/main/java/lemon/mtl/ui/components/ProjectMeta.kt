@@ -27,7 +27,14 @@ import java.util.Locale
  * "archived" or "deleted".
  */
 @Composable
-fun ProjectMeta(pages: Int, verb: String, at: Long, translated: Boolean) {
+fun ProjectMeta(
+    pages: Int,
+    verb: String,
+    at: Long,
+    translated: Boolean,
+    /** False hides the date line, e.g. when Archived is not sorted by date (1.379). */
+    showDate: Boolean = true,
+) {
     val colors = LocalLemon.current
     val date = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
     Column {
@@ -41,10 +48,12 @@ fun ProjectMeta(pages: Int, verb: String, at: Long, translated: Boolean) {
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
-        Text(
-            "$verb ${date.format(Date(at))}",
-            style = LemonType.tiny,
-            color = colors.mutedForeground,
-        )
+        if (showDate) {
+            Text(
+                "$verb ${date.format(Date(at))}",
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+            )
+        }
     }
 }

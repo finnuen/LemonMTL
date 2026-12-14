@@ -168,7 +168,7 @@ fun FontPicker(
                                     open = false
                                     onSelect(id)
                                 }
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(16.dp)) {

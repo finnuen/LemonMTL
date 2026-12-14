@@ -2,6 +2,17 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.379
+
+- **Dates appear only under the sort that explains them**
+  A project row shows `Last open: …` only while the list is sorted by `Last open`, and an archived row shows its `archived …` date only under `Last archived`. A run state still shows on its own line when a project is running, paused or queued.
+
+- **List rows get a little more breathing room**
+  The tightened rows from 1.378 are eased back slightly on the project list (plus extra space under its last row before the card border), `Archived`, both recycle bins, profiles, custom fonts, the static layer rows and picker lists. The page list and text layer rows are left as they were.
+
+- **Text layers no longer print their role**
+  `Dialogue`, `Free text` and `Sound effect` subtitles are gone from the text-layer rows; only the text itself remains. The role still drives balloon framing and `.khr` export.
+
 ## Lemon MTL v1.378
 
 - **List rows sit compactly again**

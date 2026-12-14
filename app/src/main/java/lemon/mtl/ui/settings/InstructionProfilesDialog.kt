@@ -230,6 +230,7 @@ internal fun InstructionProfilesDialog(
                                 Modifier
                                     .fillMaxWidth()
                                     .dragSelectItem(drag, index)
+                                    .padding(vertical = 2.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(
                                         if (current) colors.accent.copy(alpha = 0.18f) else Color.Transparent,

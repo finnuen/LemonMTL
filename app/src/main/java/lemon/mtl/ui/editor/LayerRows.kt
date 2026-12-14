@@ -22,7 +22,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.TextLayer
-import lemon.mtl.model.TextRole
 import lemon.mtl.ui.components.EyeButton
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.RowTickAndNumber
@@ -61,24 +60,14 @@ fun LayerRow(
             contentDescription = if (selected) "Deselect text box" else "Select text box",
             onToggle = onToggle,
         )
-        Column(Modifier.weight(1f)) {
-            Text(
-                layer.translation.ifBlank { layer.source }.ifBlank { "Text ${index + 1}" },
-                style = LemonType.label,
-                color = if (selected) colors.accentForeground else colors.foreground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                when (layer.role) {
-                    TextRole.DIALOGUE -> "Dialogue"
-                    TextRole.FREE_TEXT -> "Free text"
-                    TextRole.SOUND_EFFECT -> "Sound effect"
-                },
-                style = LemonType.tiny,
-                color = colors.mutedForeground,
-            )
-        }
+        Text(
+            layer.translation.ifBlank { layer.source }.ifBlank { "Text ${index + 1}" },
+            style = LemonType.label,
+            color = if (selected) colors.accentForeground else colors.foreground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         EyeButton(
             crossed = !layer.visible,
             contentDescription = "Visibility",
@@ -105,7 +94,7 @@ fun StaticLayerRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = colors.mutedForeground, modifier = Modifier.size(14.dp))
