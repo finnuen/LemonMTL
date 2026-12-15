@@ -3734,6 +3734,39 @@ These were reviewed and are intended. Do not "fix" them unless the user asks:
   under the deleted boxes, stored as rectangles; the overlay file is never rewritten.
 - **Arrow and rotate repeat are press-time**, one undo per press.
 
+### Gesture and guidance caveats (recorded 1.415)
+
+Accepted trade-offs from the 1.405-1.415 changes; do not "fix" them without a
+new request:
+
+- **The 200 ms text-box long press overlaps the 320 ms double-tap window.**
+  Holding a tap slightly too long opens the layer menu instead of releasing as
+  a tap, and the second tap of a double-tap edit can become a long press. The
+  200 ms delay was chosen for feel; use tap + tap and hold, not a slow tap.
+- **The long-press menu is disabled only on the box being edited.** Another
+  text box can still be held while the inline editor is open.
+- **`This project` can still exist after a failed archive profile write.** It
+  is retried on project open, `reloadInstructions` and profile refresh, and
+  the content-bearing fallback is kept if filing keeps failing. Blank legacy
+  `This project` is left alone rather than turned into a blank profile.
+- **Numbered profiles and extra Recycle bin copies are preferred over loss.**
+  Profile filing/import uses `<name> (2)` instead of overwriting an existing
+  profile; auto-filing reuses a same-named profile only when its text matches.
+  A `This project` switch writes `<project> <timestamp>.txt` to
+  `Trash/Instructions/`; if the trash copy succeeds but the scene write fails,
+  a retry adds another trash entry. Same-second collisions get ` (2)`.
+- **Failing to trash `This project` offers `Switch anyway`.** The warning
+  tells the user to copy the guidance first; `Switch anyway` proceeds and
+  loses it, `Cancel` leaves the chapter unchanged.
+- **Profile creation times are seeded once from file metadata.** Android's
+  reported creation time may reflect ctime/mtime for pre-existing files, so
+  `Newest created` / `Oldest created` can only be as accurate as that first
+  observation; afterwards the persisted `instruction_created` value keeps the
+  order stable across edits, renames and restarts.
+- **Legacy `This project` filing mutates the scene and profile list
+  automatically** when a project opens or its instructions reload; this is
+  intentional so guidance is not stranded as scene-only text.
+
 ### Accepted for now (reviewed 1.225)
 
 Real debts, kept on purpose and not scheduled. Their detail is in *Known
