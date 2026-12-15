@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.417
+
+- **Long-pressing another text box while the inline editor is open no longer opens the layer menu**
+  With the inline editor open, the 200 ms hold is disabled on every text box, so a press that turns into a hold simply hands the editor over to the other box on release; holding the edited box keeps the editor open without raising the menu. The 200 ms/320 ms tap timing when no editor is open is unchanged.
+
 ## Lemon MTL v1.416
 
 - **Quick code and UI audit fixes for profile saves, undo history, gestures and text escaping**

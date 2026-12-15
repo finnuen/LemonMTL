@@ -1818,9 +1818,9 @@ on the release page and are not part of the changelog section.
   carries `editingId`, not a boolean. A canvas press that lands on the edited
   box keeps the card open and runs its gesture: drag to move, a corner grip to
   resize, the rotate grip to turn, a tap to reselect; the long-press menu is
-  disabled while the box's own editor is open (1.410), so typing or tapping the
-  text does not accidentally raise it. A tap on **another box** hands the editor over to it in
-  one tap: `onHandOffEdit` commits the draft and clears the card without
+  disabled for every box while any inline editor is open (1.410, 1.417), so
+  typing, tapping or holding text cannot accidentally raise it. A tap on
+  **another box** hands the editor over to it in one tap: `onHandOffEdit` commits the draft and clears the card without
   restoring the view, the release selects the new box and calls `onEditText`,
   and the original viewport snapshot survives so leaving the second editor still
   returns to where the user was. A press anywhere else — empty canvas, a brush
@@ -2057,9 +2057,10 @@ on the release page and are not part of the changelog section.
   `Dialogue` was on nearly every row and the role cannot be edited there.
 - **Long press, double tap, edges.** A **200 ms** hold on a box (1.407) runs
   `host.onLongPress` and opens `LayerMenuOverlay` at the press point; the
-  gesture then skips its release action. The hold is disabled on the box whose
-  inline editor is open (1.410), so double-tapping selected text and holding
-  it does not raise the menu; another box can still be held. The menu has **Select/Deselect**,
+  gesture then skips its release action. The hold is disabled on every box
+  while any inline editor is open (1.410, 1.417), so holding a box - the edited
+  one or another - does not raise the menu; a release on another box hands the
+  editor over. The menu has **Select/Deselect**,
   **Process**, **Hide** and **Delete** (restored in 1.406): if the held box was
   already selected, the selection is kept, the menu reads **Deselect**, and
   Deselect removes only that held box from `selectionAtDown` while other
@@ -3774,8 +3775,6 @@ new request:
   a tap, and the second tap of a double-tap edit can become a long press. The
   200 ms delay was chosen for feel; tap or double-tap instead of tap-and-hold
   when editing.
-- **The long-press menu is disabled only on the box being edited.** Another
-  text box can still be held while the inline editor is open.
 - **A failed trash copy during a `This project` switch asks twice.** The
   profiles window's `Switch profile?` guard appears first, then the view model's
   `switchProfilePrompt` appears if its own `Trash/Instructions/` copy also
