@@ -175,13 +175,7 @@ private fun inline(text: String): AnnotatedString {
                     text[index] == '`' -> {
                         val end = text.indexOf('`', index + 1)
                         if (end > index) {
-                            withStyle(
-                                SpanStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Medium,
-                                    background = colors.primary.copy(alpha = 0.16f),
-                                ),
-                            ) {
+                            withStyle(inlineCodeStyle(colors.mutedForeground.copy(alpha = 0.22f))) {
                                 append(text.substring(index + 1, end))
                             }
                             index = end + 1

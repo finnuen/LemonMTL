@@ -19,16 +19,28 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
- * Turns paired backticks into a highlighted span and hides the backticks.
+ * The inline-code style used by backticked text and Markdown code spans:
+ * monospace at 85 % size on a neutral translucent background, matching
+ * JustViewMD's `code` styling. The caller's text colour and weight are kept.
+ */
+internal fun inlineCodeStyle(background: Color): SpanStyle = SpanStyle(
+    fontFamily = FontFamily.Monospace,
+    fontSize = 0.85.em,
+    background = background,
+)
+
+/**
+ * Turns paired backticks into inline-code spans and hides the backticks.
  *
  * Backticks mark entity names in visible copy (`Recycle bin`, `Settings → Pipeline`,
- * interpolated project names). A tinted background and medium weight make the
- * entity stand out without changing the caller's text colour, so it stays
- * readable on buttons and muted descriptions alike. An unmatched backtick stays
- * literal.
+ * interpolated project names). The neutral background and monospace face make
+ * the entity read as inline code rather than as selected text, and keep the
+ * caller's text colour so it stays readable on every surface. An unmatched
+ * backtick stays literal.
  */
 internal fun highlightBackticks(text: String, highlight: Color): AnnotatedString {
     if ('`' !in text) return AnnotatedString(text)
@@ -47,12 +59,7 @@ internal fun highlightBackticks(text: String, highlight: Color): AnnotatedString
                 break
             }
             if (end > start + 1) {
-                withStyle(
-                    SpanStyle(
-                        background = highlight,
-                        fontWeight = FontWeight.Medium,
-                    ),
-                ) {
+                withStyle(inlineCodeStyle(highlight)) {
                     append(text.substring(start + 1, end))
                 }
             }
@@ -86,8 +93,8 @@ fun Text(
     style: TextStyle = LocalTextStyle.current,
 ) {
     val colors = LocalLemon.current
-    val annotated = remember(text, colors.primary) {
-        highlightBackticks(text, colors.primary.copy(alpha = 0.16f))
+    val annotated = remember(text, colors.mutedForeground) {
+        highlightBackticks(text, colors.mutedForeground.copy(alpha = 0.22f))
     }
     MaterialText(
         text = annotated,

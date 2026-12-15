@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.396
+
+- **Backticked names use a JustViewMD-style inline code look**
+  Backticked names now render as monospace at 85 % size on a neutral translucent background, keeping the surrounding text colour, instead of the selection-like primary tint. Update-window release notes use the same style.
+
 ## Lemon MTL v1.395
 
 - **Names in backticks are highlighted, not shown as literal backticks**

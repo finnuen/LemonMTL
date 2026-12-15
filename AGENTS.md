@@ -201,8 +201,9 @@ on the release page and are not part of the changelog section.
   would read the backticks aloud. Use the same label in code, docs and release
   notes; never rename a control in prose alone. `ui/components/HighlightText.kt`
   provides the app's `Text`, which hides paired backticks and renders the
-  content with a tinted primary background and medium weight; `MarkdownText`
-  uses the same highlight for inline code spans.
+  content like JustViewMD inline code: monospace at 85 % size on a neutral
+  translucent background, keeping the caller's text colour; `MarkdownText` uses
+  the same style for inline code spans.
 - **Background processing.** A run or export starts `ProcessingService` (FGS +
   partial wake lock) and stops it on success, failure, Stop and close-project.
   The process must survive Home, screen-off and Doze. Do not move the work back

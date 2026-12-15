@@ -1,6 +1,8 @@
 package lemon.mtl.ui.components
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.em
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +20,8 @@ class HighlightTextTest {
         val spans = result.spanStyles.map { result.text.substring(it.start, it.end) }
         assertEquals(listOf("Settings → Pipeline", "Archived"), spans)
         assertTrue(result.spanStyles.all { it.item.background != Color.Unspecified })
+        assertTrue(result.spanStyles.all { it.item.fontFamily == FontFamily.Monospace })
+        assertTrue(result.spanStyles.all { it.item.fontSize == 0.85.em })
     }
 
     @Test
