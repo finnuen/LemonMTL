@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.408
+
+- **Long-press menu clears the finger by 50 dp**
+  The text-box long-press menu now sits 50 dp above the held point when there is room, falling back below only near the top edge.
+
 ## Lemon MTL v1.407
 
 - **Long-press menu above the finger, faster holds**
