@@ -2173,11 +2173,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val current = _settings.value
         viewModelScope.launch {
             var created: String? = null
+            var writeResult: InstructionWrite? = null
             val loaded: Instructions? = withContext(Dispatchers.IO) {
                 instructionWrites.withLock {
                     val from = current.instructionProfile
                     if (!profileFailed(from)) {
-                        if (!projects.writeInstructions(from, current.instructions, createIfMissing = false)) {
+                        val wrote = projects.writeInstructionsResult(from, current.instructions, createIfMissing = false)
+                        if (wrote != InstructionWrite.WRITTEN) {
+                            writeResult = wrote
                             return@withLock null
                         }
                     }
@@ -2193,7 +2196,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (loaded == null) {
-                _state.value = _state.value.copy(error = "Could not save the profile. Check that phone storage is writable and try again.")
+                when (writeResult) {
+                    InstructionWrite.MISSING -> reportProfileMissing()
+                    else -> reportProfileSaveFailure()
+                }
                 return@launch
             }
             // State writes stay on the main thread (1.388).
@@ -2207,16 +2213,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (clean.isEmpty() || clean == from) return
         val current = _settings.value
         viewModelScope.launch {
+            var writeResult: InstructionWrite? = null
+            var missingSource = false
             val renamed: String? = withContext(Dispatchers.IO) {
                 instructionWrites.withLock {
                     if (from == current.instructionProfile && !profileFailed(from)) {
                         // Renaming reloads the folder too; keep the draft first.
-                        if (!projects.writeInstructions(from, current.instructions, createIfMissing = false)) {
+                        val wrote = projects.writeInstructionsResult(from, current.instructions, createIfMissing = false)
+                        if (wrote != InstructionWrite.WRITTEN) {
+                            writeResult = wrote
                             return@withLock null
                         }
                     }
                     val renamed = projects.renameInstructionProfile(from, clean)
-                        ?: return@withLock null
+                    if (renamed == null) {
+                        missingSource = !projects.instructionProfileExists(from)
+                        return@withLock null
+                    }
                     renameProfileCache(from, renamed)
                     renameInstructionCreated(from, renamed)
                     if (from == current.instructionProfile) settings.instructionProfile = renamed
@@ -2224,7 +2237,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (renamed == null) {
-                _state.value = _state.value.copy(error = "Could not rename the profile to **${literalText(clean)}**. Check that phone storage is writable and try again.")
+                when {
+                    writeResult == InstructionWrite.MISSING ||
+                        (writeResult == null && missingSource) -> reportProfileMissing()
+                    writeResult == InstructionWrite.FAILED -> reportProfileSaveFailure()
+                    else -> _state.value = _state.value.copy(
+                        error = "Could not rename the profile to **${literalText(clean)}**. Check that phone storage is writable and try again.",
+                    )
+                }
                 return@launch
             }
             // The open project points at its profile by name (1.189), so the
@@ -4630,10 +4650,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Fetches every library face the open project uses that is not on disk yet,
-     * one activity entry per face so the strip says what the network is for. The
-     * canvas watches `FontProvider.revision`, so the page redraws in the real
-     * face when the download lands; until then it draws the system face.
+     * Checks every library face the open project uses: a cached face is
+     * verified on IO without an activity entry, while a missing or corrupt one
+     * downloads with one entry per face so the strip says what the network is
+     * for. The canvas watches `FontProvider.revision`, so the page redraws in
+     * the real face when the download lands; until then it draws the system
+     * face.
      */
     private fun ensurePageFonts(project: Project? = _state.value.project) {
         if (project == null) return
@@ -4649,7 +4671,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Downloads one library face, showing `Downloading <name> <size>` in the
-     * activity strip while it runs. Harmless when the face is already there.
+     * activity strip only when bytes are actually fetched. A cached face is
+     * still verified by length and hash on IO, without a download entry.
      */
     fun ensureFont(id: String) {
         val font = FontLibrary.get(id) ?: return
@@ -4658,30 +4681,72 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         viewModelScope.launch {
             val size = FontLibrary.sizeLabel(font.bytes)
-            val entry = ActivityEntry(newId("a"), "Downloading **${literalText(font.name)}**", size, stoppable = false)
-            addActivity(entry)
+            var entry: ActivityEntry? = null
             try {
                 val file = withContext(Dispatchers.IO) {
-                    FontLibrary.ensure(app, id) { fraction ->
-                        updateActivity(entry.id) { it.copy(progress = fraction) }
-                    }
+                    FontLibrary.ensure(
+                        app,
+                        id,
+                        onProgress = { fraction ->
+                            entry?.let { active ->
+                                updateActivity(active.id) { it.copy(progress = fraction) }
+                            }
+                        },
+                        onDownloadStart = {
+                            if (entry == null) {
+                                val started = ActivityEntry(
+                                    newId("a"),
+                                    "Downloading **${literalText(font.name)}**",
+                                    size,
+                                    stoppable = false,
+                                )
+                                entry = started
+                                addActivity(started)
+                            }
+                        },
+                    )
                 }
+                val active = entry
                 if (file != null) {
-                    FontProvider.forget(id)
-                    updateActivity(entry.id) { it.copy(title = "Downloaded **${literalText(font.name)}**") }
-                    finishActivity(entry.id, ActivityState.DONE, size)
+                    if (active != null) {
+                        FontProvider.forget(id)
+                        updateActivity(active.id) { it.copy(title = "Downloaded **${literalText(font.name)}**") }
+                        finishActivity(active.id, ActivityState.DONE, size)
+                    }
                 } else {
-                    updateActivity(entry.id) { it.copy(title = "Could not download **${literalText(font.name)}**") }
-                    finishActivity(entry.id, ActivityState.FAILED, size)
+                    val failed = active ?: ActivityEntry(
+                        newId("a"),
+                        "Could not download **${literalText(font.name)}**",
+                        size,
+                        stoppable = false,
+                    ).also {
+                        entry = it
+                        addActivity(it)
+                    }
+                    updateActivity(failed.id) { it.copy(title = "Could not download **${literalText(font.name)}**") }
+                    finishActivity(failed.id, ActivityState.FAILED, size)
                 }
             } catch (error: Throwable) {
                 // A failed transfer must not leave a Running line behind.
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                updateActivity(entry.id) { it.copy(title = "Could not download **${literalText(font.name)}**") }
-                finishActivity(entry.id, ActivityState.FAILED, size)
+                val active = entry
+                if (active != null) {
+                    updateActivity(active.id) { it.copy(title = "Could not download **${literalText(font.name)}**") }
+                    finishActivity(active.id, ActivityState.FAILED, size)
+                } else {
+                    val failed = ActivityEntry(
+                        newId("a"),
+                        "Could not download **${literalText(font.name)}**",
+                        size,
+                        stoppable = false,
+                    )
+                    entry = failed
+                    addActivity(failed)
+                    finishActivity(failed.id, ActivityState.FAILED, size)
+                }
             } finally {
                 fontsInFlight.remove(id)
-                settleActivity(entry.id)
+                entry?.let { settleActivity(it.id) }
             }
         }
     }

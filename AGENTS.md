@@ -797,9 +797,10 @@ on the release page and are not part of the changelog section.
   silently accepting the edit (1.416). A profile file created by a new-profile
   or filing step is discarded if the scene save (`updateScene`) fails (1.416);
   `updateScene` catches save failures and returns null so the guidance flows
-  report the error rather than throwing. `newInstructionProfile` checks the
-  current draft's save before switching, and `newProjectInstructionProfile`
-  updates the untitled counter on the main thread. `deleteInstructionProfiles`
+  report the error rather than throwing. `newInstructionProfile` and
+  `renameInstructionProfile` use `writeInstructionsResult`, so a vanished
+  active profile is reported as missing instead of its draft being treated as
+  saved (1.418), and `newProjectInstructionProfile` updates the untitled counter on the main thread. `deleteInstructionProfiles`
   reports files that could not move to the Recycle bin instead of claiming a
   clean delete (1.416). `noteUntitledProfile` runs on the main thread after the
   IO block (1.388, 1.416). Nothing names a file that
@@ -1516,9 +1517,11 @@ on the release page and are not part of the changelog section.
   project on its first press: add it to that chain.
 - **Close Lemon MTL is pinned.** The button is a footer outside the scrolling
   column in `StartScreen`, with `navigationBarsPadding()`, so a long project
-  list never scrolls the way out below the navigation bar. The scroll column's
-  bottom padding is the footer's measured height (`onSizeChanged`), not a
-  constant, because the footer carries the project list's **process panel**:
+  list never scrolls the way out below the navigation bar. The scroll viewport
+  is inset by the footer's measured height (`onSizeChanged`), not a constant,
+  because the footer carries the project list's **process panel**: the viewport
+  and the drag-select surface end at the footer's top edge, so edge auto-scroll
+  happens in the visible list rather than behind the footer card (1.418).
   the activity rows, then a divider, then *Close Lemon MTL* as a band along the
   card's bottom edge (1.258; the heading went in 1.259, and the row is 26 dp
   here against 30 dp on the canvas strip since 1.261, with the progress rule
@@ -2323,8 +2326,9 @@ on the release page and are not part of the changelog section.
   on a plain scrolling Column alike; holding near the top or bottom edge scrolls
   and re-hit-tests the pointer on every frame **where the list asks for it**:
   the Archived window's surface is the visible list, so its edges scroll it, the
-  project list's surface sits on its outer scrolling viewport so edge drags
-  scroll on long lists too (1.416), while the layer list passes `scrollBy = {}`
+  project list's surface sits on its outer scrolling viewport and ends above
+  the pinned footer, so edge drags scroll the visible list rather than rows
+  hidden under the footer card (1.416, 1.418), while the layer list passes `scrollBy = {}`
   and the fonts list does too, so a
   drag never moves the Properties sheet or the Settings page under the finger
   (1.371). While a drag runs the
@@ -2585,7 +2589,10 @@ on the release page and are not part of the changelog section.
   is kept, so a corrupt 2xx response falls through to the next mirror; progress
   spans the base attempts and ends at 100 %. A cached file is accepted only when
   its length and SHA-256 match the index (`FontLibrary.isVerified`), so a
-  same-size corrupt face is replaced rather than kept (1.416). Every downloadable asset comes from finnuen's
+  same-size corrupt face is replaced rather than kept (1.416). The cached check
+  runs on IO with no activity entry, and `FontLibrary.ensure`'s `onDownloadStart`
+  fires only when bytes really need fetching, so opening a project never shows
+  a fake `Downloading` line for a face already on disk (1.418). Every downloadable asset comes from finnuen's
   own accounts: fonts from this dataset, models from `finnuen/lemon-mtl-models`,
   APK updates from `finnuen/LemonMTL` on GitHub (1.375). The font dropdown (`FontPicker`) lists the whole
   library plus the imported faces, with a star and search; **Settings → Fonts**

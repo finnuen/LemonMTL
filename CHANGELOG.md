@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.418
+
+- **Cached fonts verify quietly and project-list edge scrolling stays above the footer**
+  Opening a project no longer shows a fake `Downloading` line for a font that is already on disk; the cached file is checked quietly in the background and an activity row appears only when bytes are actually fetched. The project-list scroll and drag surface end at the top of the pinned footer, so edge auto-scroll selects only visible rows. Creating or renaming a profile whose file was deleted externally now reports that the profile is no longer available instead of treating the old draft as saved.
+
 ## Lemon MTL v1.417
 
 - **Long-pressing another text box while the inline editor is open no longer opens the layer menu**

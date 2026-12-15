@@ -177,9 +177,16 @@ object FontLibrary {
      * and fail to load silently.
      *
      * Returns the file, or null when the network, the dataset or the hash
-     * failed.
+     * failed. [onDownloadStart] runs once when a cached copy is missing or
+     * corrupt and a network fetch is about to begin, so callers can show a
+     * download entry only when bytes are actually fetched.
      */
-    fun ensure(context: Context, id: String, onProgress: (Float) -> Unit = {}): File? {
+    fun ensure(
+        context: Context,
+        id: String,
+        onProgress: (Float) -> Unit = {},
+        onDownloadStart: (() -> Unit)? = null,
+    ): File? {
         val entry = byId[id] ?: return null
         val dir = fontsDir ?: return null
         val target = File(dir, fileName(entry))
@@ -199,6 +206,7 @@ object FontLibrary {
                 // is fetched; remove it before the download starts.
                 target.delete()
             }
+            onDownloadStart?.invoke()
             dir.mkdirs()
             val part = File(dir, fileName(entry) + ".part")
             // A truncated or garbled face is validated per mirror, so a bad

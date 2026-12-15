@@ -189,16 +189,16 @@ fun StartScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                // The surface is the visible viewport, not the tall content
-                // inside it, so the edge zones sit at what is on screen.
+                // The surface ends at the top of the pinned footer, so its
+                // bottom edge zone sits in the visible list and a drag there
+                // cannot select a row hidden under the footer card (1.418).
+                .padding(bottom = footerHeight)
                 .dragSelectSurface(drag)
                 .verticalScroll(pageScroll, enabled = !drag.active)
                 .padding(horizontal = 20.dp)
-                // Room for the pinned footer, so the last row can still scroll
-                // clear of it. Measured rather than guessed: the process panel
-                // in the footer grows with its entries, and a fixed figure left
-                // the last row stuck underneath it (1.258).
-                .padding(top = 24.dp, bottom = footerHeight + 16.dp),
+                // The viewport already stops above the footer; the last row
+                // only needs a little air below it.
+                .padding(top = 24.dp, bottom = 16.dp),
         ) {
             // The banner is the "these are missing" notice; while a transfer is
             // running the strip below is the progress UI, and two bars for the
