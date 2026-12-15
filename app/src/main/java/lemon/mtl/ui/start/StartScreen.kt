@@ -79,6 +79,7 @@ import lemon.mtl.ui.components.RowTick
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.PrimaryButton
+import lemon.mtl.ui.components.ReservedHeightBox
 import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.ui.components.SortMenu
 import lemon.mtl.ui.components.dragSelectItem
@@ -1059,62 +1060,73 @@ private fun ProjectRow(
                 Icon(Icons.Filled.Folder, contentDescription = null, tint = colors.accentForeground, modifier = Modifier.size(16.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                // The chapter number is the end of the name and the part worth
-                // keeping: Backwater Dungeon: … becomes "Backwater Du…Me chapter 10".
-                Text(
-                    project.name,
-                    style = LemonType.label,
-                    color = colors.foreground,
-                    maxLines = 1,
-                    overflow = TextOverflow.MiddleEllipsis,
-                )
-                val running = runStatus != null && runStatus != RunStatus.IDLE
-                // One status, one place: the run's state sits with the date on
-                // the second line, after the time, in the primary colour (1.182).
-                val statusLabel = when {
-                    runStatus == RunStatus.PAUSED -> "Paused"
-                    runStatus == RunStatus.QUEUED -> "Queued"
-                    runStatus == RunStatus.RUNNING || readOnly -> "Running"
-                    else -> null
-                }
-                val description = buildAnnotatedString {
-                    append(pluralize(project.pages.size, "page"))
-                    append(" · ")
-                    append(language)
-                    if (project.translated) {
-                        withStyle(SpanStyle(color = colors.primary)) {
-                            append(" · Translated")
+            // One status, one place: the run's state sits with the date on
+            // the second line, after the time, in the primary colour (1.182).
+            val statusLabel = when {
+                runStatus == RunStatus.PAUSED -> "Paused"
+                runStatus == RunStatus.QUEUED -> "Queued"
+                runStatus == RunStatus.RUNNING || readOnly -> "Running"
+                else -> null
+            }
+            ReservedHeightBox(
+                modifier = Modifier.weight(1f),
+                reserve = {
+                    Column {
+                        Text("M", style = LemonType.label, maxLines = 1)
+                        Text("M", style = LemonType.tiny, maxLines = 1)
+                        Text("M", style = LemonType.tiny, maxLines = 1)
+                    }
+                },
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    // The chapter number is the end of the name and the part worth
+                    // keeping: Backwater Dungeon: … becomes "Backwater Du…Me chapter 10".
+                    Text(
+                        project.name,
+                        style = LemonType.label,
+                        color = colors.foreground,
+                        maxLines = 1,
+                        overflow = TextOverflow.MiddleEllipsis,
+                    )
+                    val description = buildAnnotatedString {
+                        append(pluralize(project.pages.size, "page"))
+                        append(" · ")
+                        append(language)
+                        if (project.translated) {
+                            withStyle(SpanStyle(color = colors.primary)) {
+                                append(" · Translated")
+                            }
                         }
                     }
+                    Text(
+                        description,
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                    )
+                    // When the project was last opened or written by a run; the
+                    // creation date stands in for a scene saved before the stamp
+                    // existed (1.179). The date is shown only under Last open sort
+                    // (1.379); the box above reserves this line's height so the row
+                    // stays one height and the visible lines centre under the row
+                    // number when it is hidden (1.389, 1.393).
+                    if (showLastOpen || statusLabel != null) {
+                        Text(
+                            buildAnnotatedString {
+                                if (showLastOpen) {
+                                    append("Last open: ${openLabel(project.lastUsedAt.takeIf { it > 0 } ?: project.createdAt)}")
+                                    if (statusLabel != null) append(" · ")
+                                }
+                                if (statusLabel != null) {
+                                    withStyle(SpanStyle(color = colors.primary)) {
+                                        append(statusLabel)
+                                    }
+                                }
+                            },
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                    }
                 }
-                Text(
-                    description,
-                    style = LemonType.tiny,
-                    color = colors.mutedForeground,
-                )
-                // When the project was last opened or written by a run; the
-                // creation date stands in for a scene saved before the stamp
-                // existed (1.179). The date is shown only under Last open sort
-                // (1.379), but the line is always present so the row height
-                // does not change with the sort or a run state (1.389).
-                Text(
-                    buildAnnotatedString {
-                        if (showLastOpen) {
-                            append("Last open: ${openLabel(project.lastUsedAt.takeIf { it > 0 } ?: project.createdAt)}")
-                            if (statusLabel != null) append(" · ")
-                        }
-                        if (statusLabel != null) {
-                            withStyle(SpanStyle(color = colors.primary)) {
-                                append(statusLabel)
-                            }
-                        } else if (!showLastOpen) {
-                            append("\u200B")
-                        }
-                    },
-                    style = LemonType.tiny,
-                    color = colors.mutedForeground,
-                )
             }
             RowTick(
                 selected = ticked,

@@ -662,8 +662,10 @@ on the release page and are not part of the changelog section.
   formatted `dd-MM-yyyy, HH:mm` by `openLabel` in `StartScreen`. The `Last open`
   line appears only when the list is sorted by **Last open** (1.379); a run
   state (*Running* / *Paused* / *Queued*) still gets its line of its own. The
-  text line is always present (a zero-width space when hidden) so rows keep one
-  height under every sort and run state (1.389). **The
+  line's space is reserved by `ui/components/ReservedHeightBox.kt` (1.393): the
+  row keeps one height under every sort and run state, but the two visible lines
+  centre vertically under the number when no date or run state is shown instead
+  of leaving an invisible line below them (1.389 kept a zero-width space). **The
   run state sits on that second line** (1.182), after the time when the date is
   shown: `Last open: … · Running`, in the primary colour, one label only - a
   read-only project used to print *Running* twice. Both the
@@ -671,9 +673,9 @@ on the release page and are not part of the changelog section.
   windows show the same mark through `ui/components/ProjectMeta.kt`, as two
   lines: `<n> pages · Translated` and `archived <date>` - Trash says
   `deleted` where Archived uses `archived`. Archived passes
-  `showDate = sort == LAST_ARCHIVED` (1.379), so the date line appears only
-  there and a hidden line holds its height with a zero-width space (1.389);
-  Trash always shows it. The count and the mark are one
+  `showDate = sort == LAST_ARCHIVED` (1.379), so the date line is drawn only
+  there; `ReservedHeightBox` keeps the row height and centres the title plus
+  count line when it is hidden (1.389, 1.393). Trash always shows it. The count and the mark are one
   annotated string so the mark keeps its colour; the date on its own line never
   pushes the mark under the Restore button. The project name
   uses

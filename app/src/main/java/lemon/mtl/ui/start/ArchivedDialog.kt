@@ -30,6 +30,7 @@ import lemon.mtl.data.ArchiveSort
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.domain.ListSelection
 import lemon.mtl.ui.components.ProjectMeta
+import lemon.mtl.ui.components.ReservedHeightBox
 import lemon.mtl.ui.components.RowTickAndNumber
 import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.ui.components.SortMenu
@@ -169,24 +170,35 @@ internal fun ArchivedDialog(
                                         }
                                     },
                                 )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        entry.name,
-                                        style = LemonType.body,
-                                        color = colors.foreground,
-                                        maxLines = 1,
-                                        // The dialog is narrower than the project list;
-                                        // keep the end of a long name visible rather
-                                        // than clipping it under the Restore button.
-                                        overflow = TextOverflow.MiddleEllipsis,
-                                    )
-                                    ProjectMeta(
-                                        pages = entry.pages,
-                                        verb = "archived",
-                                        at = entry.archivedAt,
-                                        translated = entry.translated,
-                                        showDate = sort == ArchiveSort.LAST_ARCHIVED,
-                                    )
+                                ReservedHeightBox(
+                                    modifier = Modifier.weight(1f),
+                                    reserve = {
+                                        Column {
+                                            Text("M", style = LemonType.body, maxLines = 1)
+                                            Text("M", style = LemonType.tiny, maxLines = 1)
+                                            Text("M", style = LemonType.tiny, maxLines = 1)
+                                        }
+                                    },
+                                ) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(
+                                            entry.name,
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                            maxLines = 1,
+                                            // The dialog is narrower than the project list;
+                                            // keep the end of a long name visible rather
+                                            // than clipping it under the Restore button.
+                                            overflow = TextOverflow.MiddleEllipsis,
+                                        )
+                                        ProjectMeta(
+                                            pages = entry.pages,
+                                            verb = "archived",
+                                            at = entry.archivedAt,
+                                            translated = entry.translated,
+                                            showDate = sort == ArchiveSort.LAST_ARCHIVED,
+                                        )
+                                    }
                                 }
                                 Text(
                                     if (selectedEntries.isEmpty()) "Restore" else "Restore ${selectedEntries.size}",

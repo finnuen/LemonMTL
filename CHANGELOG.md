@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.393
+
+- **Project rows keep their height with the visible lines centred**
+  When a date or run-status line is hidden, its space is still reserved so rows do not change height, but the two visible lines now sit centred relative to the row number and buttons instead of at the top with an invisible line below them. `Archived` rows do the same when their date is hidden.
+
 ## Lemon MTL v1.392
 
 - **Cancel and Close sit on the right in every modal window**
