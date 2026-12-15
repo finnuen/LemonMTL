@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +51,8 @@ fun ColorRow(
 ) {
     val colors = LocalLemon.current
     var pickerOpen by remember { mutableStateOf(false) }
+    // A disabled row closes its colour box and stays closed if re-enabled (1.388).
+    LaunchedEffect(enabled) { if (!enabled) pickerOpen = false }
     val history = ColorHistory.recent()
     val opaque = ((value ushr 24) and 0xFFL) != 0L
     val known = ColorHistory.DEFAULTS + history

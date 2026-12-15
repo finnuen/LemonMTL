@@ -87,6 +87,7 @@ import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.editor.InferenceSheet
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.editor.ProcessingPanel
+import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -714,9 +715,13 @@ fun StartScreen(
             onNone = { selectedProjects = emptySet() },
             onInvert = { selectedProjects = projects.map { it.id }.toSet() - selected },
             onRange = { positions ->
-                selectedProjects = selected + projects
-                    .filterIndexed { index, _ -> index + 1 in positions }
-                    .map { it.id }
+                val (next, added) = ListSelection.addRange(
+                    selected,
+                    projects.map { it.id },
+                    positions,
+                )
+                selectedProjects = next
+                added
             },
             onDismiss = { selectingProjects = false },
         )

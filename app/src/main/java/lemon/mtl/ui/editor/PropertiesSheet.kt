@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.pluralize
 import lemon.mtl.domain.textBoxLabel
 import lemon.mtl.model.TextDefaults
@@ -448,12 +449,13 @@ fun PropertiesSheet(
             onNone = { vm.selectTexts(emptySet()) },
             onInvert = { vm.selectTexts(allIds - state.selectedTexts) },
             onRange = { positions ->
-                vm.selectTexts(
-                    state.selectedTexts + layers
-                        .filterIndexed { index, _ -> index + 1 in positions }
-                        .map { it.id }
-                        .toSet(),
+                val (next, added) = ListSelection.addRange(
+                    state.selectedTexts,
+                    layers.map { it.id },
+                    positions,
                 )
+                vm.selectTexts(next)
+                added
             },
             onDismiss = { selectingLayers = false },
         )

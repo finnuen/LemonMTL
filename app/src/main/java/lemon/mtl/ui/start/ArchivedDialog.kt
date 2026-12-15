@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ArchiveSort
 import lemon.mtl.data.ProjectRepository
+import lemon.mtl.domain.ListSelection
 import lemon.mtl.ui.components.ProjectMeta
 import lemon.mtl.ui.components.RowTickAndNumber
 import lemon.mtl.ui.components.SelectRangeDialog
@@ -227,11 +228,14 @@ internal fun ArchivedDialog(
                 selected = all - (selected intersect all)
             },
             onRange = { positions ->
-                val all = sorted.mapTo(HashSet()) { it.folder.absolutePath }
-                selected = (selected intersect all) + sorted
-                    .filterIndexed { index, _ -> index + 1 in positions }
-                    .map { it.folder.absolutePath }
-                    .toSet()
+                val before = selectedEntries.mapTo(HashSet()) { it.folder.absolutePath }
+                val (next, added) = ListSelection.addRange(
+                    before,
+                    sorted.map { it.folder.absolutePath },
+                    positions,
+                )
+                selected = next
+                added
             },
             onDismiss = { selecting = false },
         )

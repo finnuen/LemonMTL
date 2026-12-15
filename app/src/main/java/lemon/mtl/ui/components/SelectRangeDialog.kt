@@ -53,7 +53,8 @@ fun SelectRangeDialog(
     onNone: () -> Unit,
     /** Flip every row: ticked become unticked and the rest ticked. */
     onInvert: () -> Unit,
-    onRange: (Set<Int>) -> Unit,
+    /** Applies the positions; returns how many rows were newly added (1.388). */
+    onRange: (Set<Int>) -> Int,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -133,10 +134,15 @@ fun SelectRangeDialog(
                         text = if (positions.isEmpty()) "Add" else "Add ${positions.size}",
                         enabled = positions.isNotEmpty(),
                         onClick = {
-                            onRange(positions)
+                            val added = onRange(positions)
+                            field = ""
                             Toast.makeText(
                                 context,
-                                "Added ${pluralize(positions.size, unit, unit + "s")}",
+                                if (added == 0) {
+                                    "Nothing new added"
+                                } else {
+                                    "Added ${pluralize(added, unit, unit + "s")}"
+                                },
                                 Toast.LENGTH_SHORT,
                             ).show()
                         },

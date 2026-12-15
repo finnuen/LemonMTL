@@ -18,6 +18,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,8 @@ fun <T> DropdownField(
 ) {
     val colors = LocalLemon.current
     var expanded by remember { mutableStateOf(false) }
+    // A disabled field closes its menu and stays closed if re-enabled (1.388).
+    LaunchedEffect(enabled) { if (!enabled) expanded = false }
     Box(modifier) {
         Row(
             modifier = Modifier

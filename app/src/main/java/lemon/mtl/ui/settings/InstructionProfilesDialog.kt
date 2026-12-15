@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
+import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.pluralize
 import lemon.mtl.model.InstructionSort
 import lemon.mtl.ui.components.DeleteSelectedDialog
@@ -121,16 +122,20 @@ internal fun InstructionProfilesDialog(
     // guard names the loss and the switch follows (1.330).
     var guardPick by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<String?>(null) }
-    var ticked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Raw ticks from gestures; `ticked` below drops names that are no longer on
+    // disk (a rename or an external delete) so the count and actions never act
+    // on a stale name (1.388).
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirming by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showTrash by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     val sorted = remember(profiles, wordCounts, sort) { sort.sorted(profiles, wordCounts) }
+    val ticked = remember(selected, profiles) { ListSelection.existing(selected, profiles) }
     val drag = rememberDragSelect(
         itemCount = sorted.size,
         selectedIds = ticked,
         idAt = { index -> sorted.getOrNull(index) },
-        onSelection = { ticked = it },
+        onSelection = { selected = it },
         scrollBy = { scroll.scrollBy(it) },
     )
     // The bin's button is dimmed while it is empty, so the list must be read
@@ -214,9 +219,13 @@ internal fun InstructionProfilesDialog(
                         .weight(1f, fill = false)
                         .scrollIndicator(scroll)
                         .padding(start = 14.dp)
+                        // The surface is the visible list, not the tall content
+                        // inside it, so edge auto-scroll works while dragging
+                        // (1.388, matching Archived).
+                        .dragSelectSurface(drag)
                         .verticalScroll(scroll, enabled = !drag.active),
                 ) {
-                    Column(Modifier.fillMaxWidth().dragSelectSurface(drag)) {
+                    Column(Modifier.fillMaxWidth()) {
                         if (sorted.isEmpty()) {
                             Text(
                                 if (profilesLoaded) "No profiles yet." else "Reading profiles…",
@@ -259,7 +268,7 @@ internal fun InstructionProfilesDialog(
                                     },
                                     onToggle = {
                                         if (!drag.clickMuted) {
-                                            ticked = if (name in ticked) ticked - name else ticked + name
+                                            selected = if (name in ticked) selected - name else selected + name
                                         }
                                     },
                                 )
@@ -339,13 +348,13 @@ internal fun InstructionProfilesDialog(
             unit = "profile",
             total = sorted.size,
             selectedCount = sorted.count { it in ticked },
-            onAll = { ticked = all },
-            onNone = { ticked = emptySet() },
-            onInvert = { ticked = all - (ticked intersect all) },
+            onAll = { selected = all },
+            onNone = { selected = emptySet() },
+            onInvert = { selected = all - (ticked intersect all) },
             onRange = { positions ->
-                ticked = (ticked intersect all) + sorted
-                    .filterIndexed { index, _ -> index + 1 in positions }
-                    .toSet()
+                val (next, added) = ListSelection.addRange(ticked, sorted, positions)
+                selected = next
+                added
             },
             onDismiss = { selecting = false },
         )
@@ -417,7 +426,7 @@ internal fun InstructionProfilesDialog(
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(setOf(name))
-                    ticked = ticked - name
+                    selected = selected - name
                     deleting = null
                 }) { Text("Delete profile", color = colors.destructive) }
             },
@@ -443,7 +452,7 @@ internal fun InstructionProfilesDialog(
             confirmLabel = "Delete profiles",
             onConfirm = {
                 onDelete(confirming)
-                ticked = ticked - confirming
+                selected = selected - confirming
                 confirming = emptySet()
             },
             onDismiss = { confirming = emptySet() },

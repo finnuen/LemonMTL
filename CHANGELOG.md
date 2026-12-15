@@ -2,6 +2,17 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.388
+
+- **Profile lists and selection dialogs are more reliable**
+  Long-press slide selection in the instructions-profiles window now auto-scrolls at the visible edges; ticks are filtered against existing profiles after a rename or external delete; the delete-all replacement counter updates on the main thread. The shared `Select…` dialog reports only newly added rows, clears the range field after `Add`, and a disabled type field closes its picker instead of reopening later.
+
+- **Undo history clearing reports failures**
+  Clearing undo history now reports an error when a folder cannot be read or deleted instead of claiming success, and background/close writes wait for an in-flight clear.
+
+- **New tests for list sorting and selection**
+  Added JVM tests for the Archived, instruction-profile and custom-font sorts, range selection and tick filtering, and the profile replacement name.
+
 ## Lemon MTL v1.387
 
 - **A ticked last project row washes to the card edge**

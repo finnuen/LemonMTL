@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +91,8 @@ fun FontPicker(
     val listState = rememberLazyListState()
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    // A disabled field closes its picker and stays closed if re-enabled (1.388).
+    LaunchedEffect(enabled) { if (!enabled) open = false }
     val ordered = remember(fonts, favorites, query, value) {
         val text = query.trim()
         // The current face stays selectable even when it came from the old

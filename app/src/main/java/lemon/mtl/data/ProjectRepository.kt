@@ -1118,10 +1118,12 @@ class ProjectRepository(private val context: Context) {
      * Deletes every saved undo history folder (1.368): `history/` with its
      * `s-*.json.gz` entries and index, under Projects, Archived and the project
      * trash, in the active tree and the private stand-in. Returns how many
-     * folders were removed.
+     * folders were removed, or -1 when any folder could not be read or deleted
+     * (1.388: a partial failure is not reported as success).
      */
     fun clearHistoryFiles(): Int {
         var removed = 0
+        var failed = false
         val roots = listOf(
             root(),
             archivedRoot(),
@@ -1133,13 +1135,23 @@ class ProjectRepository(private val context: Context) {
         ).distinctBy { it.absolutePath }
         for (parent in roots) {
             if (!parent.isDirectory) continue
-            parent.listFiles()?.forEach { dir ->
+            val children = parent.listFiles()
+            if (children == null) {
+                failed = true
+                continue
+            }
+            children.forEach { dir ->
                 if (!dir.isDirectory) return@forEach
                 val history = File(dir, HistoryStore.FOLDER)
-                if (history.isDirectory && history.deleteRecursively()) removed++
+                if (!history.isDirectory) return@forEach
+                if (history.deleteRecursively()) {
+                    removed++
+                } else {
+                    failed = true
+                }
             }
         }
-        return removed
+        return if (failed) -1 else removed
     }
 
     /** Puts an archived folder back under Projects, unique-named like a create. */

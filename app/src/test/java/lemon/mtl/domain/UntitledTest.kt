@@ -53,6 +53,12 @@ class UntitledTest {
     }
 
     @Test
+    fun `deleting every profile puts the replacement past all of them`() {
+        assertEquals("untitled 5", Untitled.profileName(4, listOf("Default", "untitled 3")))
+        assertEquals("untitled 2", Untitled.profileName(1, listOf("untitled 1")))
+    }
+
+    @Test
     fun `a profile name is read back as its number`() {
         assertEquals(3, Untitled.numberOf("untitled 3"))
         assertEquals(2, Untitled.numberOf(" Untitled 2 "))

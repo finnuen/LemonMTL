@@ -165,6 +165,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var saveJob: Job? = null
     /** The newest history-folder write, so a background stop can wait for it. */
     private var historyWriteJob: Job? = null
+    /** True while "Clear all undo history files" is deleting, so no write races it (1.388). */
+    @Volatile
+    private var clearingHistory = false
+    /** The clear job itself, so a background stop can wait for it. */
+    private var historyClearJob: Job? = null
     private val sessions = mutableListOf<RunSession>()
     /** Identifies this view model's entry in BackgroundRuns's watcher slot. */
     private val runWatch = Any()
@@ -1089,15 +1094,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // The map is main-thread state; take the ids now so the IO block does
         // not race onCleared, which runs when the activity finishes.
         val pendingHistoryJob = historyWriteJob
+        val pendingHistoryClear = historyClearJob
         sessionHistory.clear()
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 // A project closed a moment ago may still have its save job in
                 // flight; let it finish rather than cancel the only write.
                 pendingSave?.join()
-                // A write started before this close may still be in flight; let
-                // it finish first, or its older snapshot could land after ours.
+                // A write or clear started before this close may still be in
+                // flight; let it finish first so nothing lands after ours (1.388).
                 pendingHistoryJob?.join()
+                pendingHistoryClear?.join()
                 if (project != null) runCatching { projects.save(project) }
                 if (project != null && pendingHistory != null) {
                     runCatching { historyStore.write(project, pendingHistory) }
@@ -2007,6 +2014,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (clean.isEmpty()) return
         val current = _settings.value
         viewModelScope.launch {
+            var created: String? = null
             val loaded = withContext(Dispatchers.IO) {
                 projects.writeInstructions(current.instructionProfile, current.instructions)
                 // The typed name is the profile's; one already taken is
@@ -2016,13 +2024,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // launch; leave the active one alone and report it (1.243).
                 if (!projects.writeInstructions(unique, "")) return@withContext null
                 settings.instructionProfile = unique
-                noteUntitledProfile(unique)
+                created = unique
                 loadInstructions()
             }
             if (loaded == null) {
                 _state.value = _state.value.copy(error = "Could not save the profile.")
                 return@launch
             }
+            // State writes stay on the main thread (1.388).
+            created?.let(::noteUntitledProfile)
             applyInstructions(loaded)
         }
     }
@@ -2079,6 +2089,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteInstructionProfiles(names: Set<String>) {
         if (names.isEmpty()) return
         viewModelScope.launch {
+            var replacement: String? = null
             val loaded = withContext(Dispatchers.IO) {
                 val all = projects.instructionProfiles()
                 for (name in names) projects.deleteInstructionProfile(name)
@@ -2086,13 +2097,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 if (kept.isEmpty()) {
                     // Past the names that were just deleted, and past the
                     // counter, so a removed "untitled 3" is not handed out again.
-                    val replacement = Untitled.profileName(settings.untitledProfileCounter, all)
-                    if (!projects.writeInstructions(replacement, "")) {
+                    val created = Untitled.profileName(settings.untitledProfileCounter, all)
+                    if (!projects.writeInstructions(created, "")) {
                         return@withContext null
                     }
-                    kept = listOf(replacement)
-                    settings.instructionProfile = replacement
-                    noteUntitledProfile(replacement)
+                    kept = listOf(created)
+                    settings.instructionProfile = created
+                    replacement = created
                 } else if (settings.instructionProfile in names) {
                     settings.instructionProfile = kept.first()
                 }
@@ -2101,6 +2112,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (loaded == null) {
                 _state.value = _state.value.copy(error = "Could not save the replacement profile.")
             } else {
+                // State writes stay on the main thread (1.388).
+                replacement?.let(::noteUntitledProfile)
                 applyInstructions(loaded)
                 // A deleted profile clears only the slot that names it, so the
                 // other profile in a pair survives (1.336). The primary falls
@@ -6448,6 +6461,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         if (isReadOnly(project.id)) return
         if (!_settings.value.persistHistory) return
+        if (clearingHistory) return
         if (!historyDirty) return
         historyDirty = false
         val snapshot = historySnapshot()
@@ -6465,12 +6479,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * in this session, and the dirty flag (1.368). A Toast says it finished.
      */
     fun clearUndoHistoryFiles() {
+        if (clearingHistory) return
+        clearingHistory = true
         history.clear()
         historyDirty = false
         sessionHistory.clear()
         syncHistory()
         val pending = historyWriteJob
-        viewModelScope.launch {
+        historyClearJob = viewModelScope.launch {
             val folders = withContext(Dispatchers.IO) {
                 runCatching {
                     pending?.join()
@@ -6480,6 +6496,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     -1
                 }
             }
+            clearingHistory = false
             if (folders < 0) {
                 _state.value = _state.value.copy(error = "Could not clear the undo history files.")
                 Toast.makeText(getApplication(), "Could not clear undo history", Toast.LENGTH_SHORT).show()
@@ -6487,6 +6504,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 addNote("Cleared undo history files")
                 Toast.makeText(getApplication(), "Undo history cleared", Toast.LENGTH_SHORT).show()
             }
+            // An edit made while the clear was running gets its fresh history.
+            if (historyDirty) saveHistory()
         }
     }
 
@@ -6505,8 +6524,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             kotlinx.coroutines.withTimeoutOrNull(2_000) { pendingSave?.join() }
         }
         val pendingHistory = historyWriteJob
+        val pendingHistoryClear = historyClearJob
         kotlinx.coroutines.runBlocking {
             kotlinx.coroutines.withTimeoutOrNull(2_000) { pendingHistory?.join() }
+            kotlinx.coroutines.withTimeoutOrNull(2_000) { pendingHistoryClear?.join() }
         }
         val project = _state.value.project?.takeIf { !isReadOnly(it.id) }
         if (project != null) {
@@ -6515,6 +6536,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         if (!_settings.value.persistHistory) return
+        if (clearingHistory) return
         if (project != null && historyDirty) {
             val snapshot = historySnapshot()
             runCatching { historyStore.write(project, snapshot) }
@@ -6548,6 +6570,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun saveSessionHistories() {
         if (!_settings.value.persistHistory) return
+        if (clearingHistory) return
         val kept = sessionHistory.values.toList()
         if (kept.isEmpty()) return
         historyWriteJob = viewModelScope.launch(Dispatchers.IO) {

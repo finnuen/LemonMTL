@@ -755,7 +755,11 @@ on the release page and are not part of the changelog section.
   press slides a selection, and `Select…` opens the shared dialog. The trash
   still deletes its own row when nothing is ticked, or the ticks when some are;
   deleting the last profile is allowed, and the VM writes a blank `untitled N`
-  and makes it active (1.372).
+  and makes it active (1.372). Ticks are filtered through `ListSelection.existing`
+  so a rename or external delete drops stale names before the count or trash
+  sees them; the drag surface sits on the scrolling viewport for edge
+  auto-scroll; `noteUntitledProfile` runs on the main thread after the IO block
+  (1.388).
   **The same editor is in two places**: Settings → Translation and the run
   sheet's Output section share `ui/settings/InstructionsEditor.kt` and
   `InstructionProfilesDialog.kt`, so the two cannot drift - the sheet's copy
@@ -2088,7 +2092,9 @@ on the release page and are not part of the changelog section.
   changes contents without moving the layer list. Its controls take `enabled`
   (`FontPicker`, `ColorRow`, `StepButton`, `PropertyChip`, `NumberField`,
   `HexColorField`, `CommitTextField`, `DropdownField`); `TextboxPreview` takes
-  a nullable layer and draws an empty box for none. **Every ticked list prints its count**:
+  a nullable layer and draws an empty box for none. A disabled `FontPicker`,
+  `ColorRow` or `DropdownField` closes its popup state so it cannot reopen if
+  re-enabled (1.388). **Every ticked list prints its count**:
   projects, pages, layers, Archived, profiles and fonts all show
   `N selected` in the header beside *Select…* (layers and fonts gained it in
   1.373). **Sort and Select… are dimmed, not hidden, when a list is empty**
@@ -2151,7 +2157,10 @@ on the release page and are not part of the changelog section.
   dialog open** (1.367): `Select all`, `Deselect all`, `Invert selection` and
   `Add` update the count and the left button's label in place and show an
   Android toast (`Selected 5 pages`, `Selection cleared`, `Selection inverted`,
-  `Added 3 pages`); only Close, Back or a tap outside dismisses it. Positions are
+  `Added 3 pages`); only Close, Back or a tap outside dismisses it. `onRange`
+  returns how many rows were newly added, the toast uses that count, and the
+  field clears after `Add`; the shared logic is `domain/ListSelection.addRange`
+  (1.388). Positions are
   1-based rows as the list is shown: the pages drawer prints that number before
   each thumbnail (`PageRow`'s `position`, from `itemsIndexed`), the project list
   prints it at the left of every row (`ProjectRow`'s `position`), and the layer
@@ -2559,7 +2568,10 @@ on the release page and are not part of the changelog section.
   folder under Projects, Archived and the project trash - in the active tree and
   the private stand-in - clears the open project's live stack, `sessionHistory`
   and `historyDirty`, joins an in-flight write first, and toasts `Undo history
-  cleared`. New edits start a fresh history while the toggle is on.
+  cleared`. New edits start a fresh history while the toggle is on. A delete
+  failure returns -1 from `ProjectRepository.clearHistoryFiles` and shows the
+  error instead of success; `clearingHistory` blocks new writes while the clear
+  runs, and background/close paths wait for `historyClearJob` (1.388).
   **Leaving a project keeps its undo/redo in memory** (1.102). `closeProject`
   stores the newest 20 steps of both stacks in `sessionHistory` before it
   clears the open ones, and `openProject` restores them; walking out to the

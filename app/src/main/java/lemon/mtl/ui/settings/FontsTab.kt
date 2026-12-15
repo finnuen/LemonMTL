@@ -49,6 +49,7 @@ import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
 import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.components.rememberFontFamily
+import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -105,7 +106,9 @@ fun FontsTab(
     DisposableEffect(Unit) { onDispose { onSelectingChange(false) } }
     // A tick that the list no longer holds (a font deleted elsewhere) must not
     // keep a control pointing at it.
-    val ticked = remember(selected, custom) { selected.filterTo(HashSet()) { id -> custom.any { it.id == id } } }
+    val ticked = remember(selected, custom) {
+        ListSelection.existing(selected, custom.map { it.id })
+    }
     val allTickedFavorite = ticked.isNotEmpty() && custom.filter { it.id in ticked }.all { it.id in favourites }
 
     Card {
@@ -336,10 +339,9 @@ fun FontsTab(
             onNone = { selected = emptySet() },
             onInvert = { selected = all - (selected intersect all) },
             onRange = { positions ->
-                selected = (selected intersect all) + custom
-                    .filterIndexed { index, font -> index + 1 in positions }
-                    .map { it.id }
-                    .toSet()
+                val (next, added) = ListSelection.addRange(ticked, custom.map { it.id }, positions)
+                selected = next
+                added
             },
             onDismiss = { selecting = false },
         )

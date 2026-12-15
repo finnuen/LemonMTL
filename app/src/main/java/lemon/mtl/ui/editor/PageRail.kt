@@ -74,6 +74,7 @@ import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
 import lemon.mtl.ui.components.rememberDragSelect
+import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.pageLayerSummary
 import lemon.mtl.domain.pageSizeSummary
 import lemon.mtl.domain.pluralize
@@ -282,12 +283,15 @@ fun PageRailContent(
                 )
             },
             onRange = { positions ->
+                val ordered = project.pages.map { it.id }
+                val (_, added) = ListSelection.addRange(state.selectedPages, ordered, positions)
                 vm.selectPages(
                     project.pages
                         .filterIndexed { index, _ -> index + 1 in positions }
                         .map { it.id }
                         .toSet(),
                 )
+                added
             },
             onDismiss = { selecting = false },
         )
