@@ -80,7 +80,9 @@ internal fun InstructionProfilesDialog(
     title: String = "Instructions profiles",
     /** Words in each profile, by name; the row shows the count under it (1.247). */
     wordCounts: Map<String, Int> = emptyMap(),
-    /** How the list is ordered; four choices, A-Z/Z-A/word counts (1.370). */
+    /** Creation time of each profile, by name; orders newest/oldest created (1.414). */
+    created: Map<String, Long> = emptyMap(),
+    /** How the list is ordered: name, word count or creation time (1.370, 1.414). */
     sort: InstructionSort = InstructionSort.NAME_ASC,
     onSort: (InstructionSort) -> Unit = {},
     onSelect: (String) -> Unit,
@@ -130,7 +132,7 @@ internal fun InstructionProfilesDialog(
     var confirming by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showTrash by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
-    val sorted = remember(profiles, wordCounts, sort) { sort.sorted(profiles, wordCounts) }
+    val sorted = remember(profiles, wordCounts, created, sort) { sort.sorted(profiles, wordCounts, created) }
     val ticked = remember(selected, profiles) { ListSelection.existing(selected, profiles) }
     // Drop stale raw ticks when a rename or external delete changes the list,
     // so restoring an older profile with the same name cannot revive a tick (1.400).

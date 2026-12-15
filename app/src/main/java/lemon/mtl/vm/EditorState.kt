@@ -155,6 +155,8 @@ data class SettingsState(
     val instructionProfilesLoaded: Boolean = false,
     /** Words in each profile, by name, for the profiles window (1.247). */
     val instructionWords: Map<String, Int> = emptyMap(),
+    /** Creation time of each profile file, by name; orders newest/oldest (1.414). */
+    val instructionCreated: Map<String, Long> = emptyMap(),
     /** The counter behind a new profile's `untitled N`; never reset (1.335). */
     val untitledProfileCounter: Int = 0,
     /** Guidance files the first-grant copy could not move (1.230). */

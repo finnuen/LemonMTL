@@ -69,6 +69,20 @@ class ListSortTest {
     }
 
     @Test
+    fun `profile creation sort uses timestamps and leaves unknown last`() {
+        val names = listOf("Beta", "alpha", "gamma", "unknown")
+        val created = mapOf("Beta" to 300L, "alpha" to 100L, "gamma" to 200L)
+        assertEquals(
+            listOf("Beta", "gamma", "alpha", "unknown"),
+            InstructionSort.NEWEST.sorted(names, emptyMap(), created),
+        )
+        assertEquals(
+            listOf("alpha", "gamma", "Beta", "unknown"),
+            InstructionSort.OLDEST.sorted(names, emptyMap(), created),
+        )
+    }
+
+    @Test
     fun `font sort favourites first and name directions`() {
         val fonts = listOf(
             LocalFont("1", "Zeta", "z.ttf"),
@@ -86,6 +100,10 @@ class ListSortTest {
         assertEquals(
             listOf("1", "3", "2"),
             FontSort.NAME_DESC.sorted(fonts, setOf("1")).map { it.id },
+        )
+        assertEquals(
+            listOf("3", "2", "1"),
+            FontSort.NEWLY_ADDED.sorted(fonts, setOf("1")).map { it.id },
         )
     }
 }

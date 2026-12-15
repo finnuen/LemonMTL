@@ -415,6 +415,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (active != saved) settings.instructionProfile = active
         val (fresh, failed) = readProfiles(profiles)
         val changed = replaceProfileCache(fresh, failed)
+        val created = projects.instructionCreatedTimes().filterKeys { it in profiles }
         val activeText = fresh[active] ?: if (active in failed) {
             // Nothing cached for this active profile and its file could not be
             // read: keep what this install last held rather than showing blank.
@@ -426,7 +427,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             ""
         }
-        return Instructions(active, activeText, profiles, pending, changed)
+        return Instructions(active, activeText, profiles, pending, changed, created)
     }
 
     /**
@@ -821,6 +822,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 (state.instructionProfiles + name).sortedBy { it.lowercase() }
             },
             instructionWords = state.instructionWords + (name to wordCount(text)),
+            instructionCreated = state.instructionCreated + (name to System.currentTimeMillis()),
             instructionProfilesLoaded = true,
         )
         return updated
@@ -1802,8 +1804,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             settleInstructionWrites()
             _state.value.project?.let { adoptOwnGuidance(it) }
             var changed = false
-            val (profiles, pending) = withContext(Dispatchers.IO) {
+            val (profiles, pending, created) = withContext(Dispatchers.IO) {
                 val pending = projects.migrateInstructions()
+                var created = emptyMap<String, Long>()
                 val names = projects.instructionProfiles().also { profiles ->
                     // The texts come along: a project can point at a profile of
                     // its own, and a file edited on the phone is picked up here
@@ -1814,9 +1817,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (profiles.isNotEmpty()) {
                         val (fresh, failed) = readProfiles(profiles)
                         changed = replaceProfileCache(fresh, failed)
+                        created = projects.instructionCreatedTimes().filterKeys { it in profiles }
                     }
                 }
-                names to pending
+                Triple(names, pending, created)
             }
             val previousPending = _settings.value.instructionImportPending
             _settings.value = _settings.value.copy(
@@ -1826,6 +1830,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     profiles
                 },
                 instructionWords = profileWordCounts(),
+                instructionCreated = if (profiles.isEmpty()) {
+                    _settings.value.instructionCreated
+                } else {
+                    created
+                },
                 instructionImportPending = pending,
                 // The read completed, even if it found nothing (1.376).
                 instructionProfilesLoaded = true,
@@ -1931,6 +1940,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val pending: List<String> = emptyList(),
         /** Any profile's text differs from what was in memory (1.235). */
         val changed: Boolean = false,
+        /** Creation time of each profile, by name (1.414). */
+        val created: Map<String, Long> = emptyMap(),
     )
 
     private fun applyInstructions(loaded: Instructions) {
@@ -1941,6 +1952,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             instructionProfiles = loaded.profiles,
             instructionProfilesLoaded = true,
             instructionWords = profileWordCounts(),
+            instructionCreated = loaded.created,
             instructionImportPending = loaded.pending,
             // A different set of failures is a new notice, even after a
             // dismiss (1.230).
@@ -3226,6 +3238,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             (state.instructionProfiles + filed.name).sortedBy { it.lowercase() }
                         },
                         instructionWords = state.instructionWords + (filed.name to wordCount(text)),
+                        instructionCreated = state.instructionCreated + (filed.name to System.currentTimeMillis()),
                         instructionProfilesLoaded = true,
                         instructionRevision = state.instructionRevision + 1,
                     )
@@ -3305,6 +3318,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 (state.instructionProfiles + filed.name).sortedBy { it.lowercase() }
             },
             instructionWords = state.instructionWords + (filed.name to wordCount(filed.project.instructions)),
+            instructionCreated = state.instructionCreated + (filed.name to System.currentTimeMillis()),
             instructionProfilesLoaded = true,
             instructionRevision = state.instructionRevision + 1,
         )
@@ -3588,6 +3602,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     (state.instructionProfiles + unique).sortedBy { it.lowercase() }
                 },
                 instructionWords = state.instructionWords + (unique to 0),
+                instructionCreated = state.instructionCreated + (unique to System.currentTimeMillis()),
                 instructionProfilesLoaded = true,
             )
             // The disk scene was current when it was read, but this view model
@@ -6530,6 +6545,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             instructionImportPending = previous.instructionImportPending,
             instructionImportDismissed = previous.instructionImportDismissed,
             instructionRevision = previous.instructionRevision,
+            instructionCreated = previous.instructionCreated,
         )
         // The fresh state carries the stored preference text; the folder is the
         // source, so read it again (1.235). A provider switch happens with the

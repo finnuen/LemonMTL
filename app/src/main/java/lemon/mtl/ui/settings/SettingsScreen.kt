@@ -1192,6 +1192,7 @@ fun SettingsScreen(
             profilesLoaded = settings.instructionProfilesLoaded,
             active = settings.instructionProfile,
             wordCounts = settings.instructionWords,
+            created = settings.instructionCreated,
             sort = settings.instructionSort,
             onSort = { sort -> vm.updateSettings { it.copy(instructionSort = sort) } },
             onSelect = vm::selectInstructionProfile,

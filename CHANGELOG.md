@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.414
+
+- **Instruction profiles sort by creation time; fonts gain Newly added**
+  `Instructions profiles` adds `Newest created` and `Oldest created` from profile file creation times; custom fonts add `Newly added` showing the newest import first.
+
 ## Lemon MTL v1.413
 
 - **Failed Recycle bin copy warns before switching away from `This project`**

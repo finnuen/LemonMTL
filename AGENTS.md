@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.413 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.414 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -798,9 +798,12 @@ on the release page and are not part of the changelog section.
   `SettingsState.instructionWords`: `domain/wordCount` over the texts already in
   memory, refreshed whenever the folder is read or a profile is added, so a new
   blank profile reads *0 words*.
-  **The list sorts and selects** (1.370): a `Sort` menu above the profiles
-  offers `A → Z`, `Z → A`, `Most words` and `Least words` (stored in
-  `instruction_sort`); the rows are numbered with `RowTickAndNumber`, a long
+  **The list sorts and selects** (1.370, creation orders 1.414): a `Sort` menu
+  above the profiles offers `A → Z`, `Z → A`, `Most words`, `Least words`,
+  `Newest created` and `Oldest created` (stored in `instruction_sort`).
+  Creation times come from `ProjectRepository.instructionCreatedTimes()` into
+  `SettingsState.instructionCreated`; missing times sort last in both creation
+  directions. The rows are numbered with `RowTickAndNumber`, a long
   press slides a selection, and `Select…` opens the shared dialog. The trash
   still deletes its own row when nothing is ticked, or the ticks when some are;
   deleting the last profile is allowed, and the VM writes a blank `untitled N`
@@ -2544,8 +2547,9 @@ on the release page and are not part of the changelog section.
   library plus the imported faces, with a star and search; **Settings → Fonts**
   keeps only the imported `.ttf`/`.otf` files, at the bottom of the tab, where
   they can be added, starred, sorted and removed. **The custom-font list has a
-  Sort menu** (`model/FontSort.kt`, persisted in `font_sort`, 1.373):
-  *Favourites first* (the old order, still the default), *A → Z* and *Z → A*;
+  Sort menu** (`model/FontSort.kt`, persisted in `font_sort`, 1.373,
+  `Newly added` 1.414): *Favourites first* (the old order, still the default),
+  *A → Z*, *Z → A* and *Newly added* (the import order reversed, newest first);
   the star and the number order follow the list as shown. Sort and Select…
   share one row under the Add button (1.374), dimmed while the list is empty.
   `FontCatalog.ids()` is the picker list,

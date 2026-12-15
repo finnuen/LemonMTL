@@ -264,6 +264,25 @@ class ProjectRepository(private val context: Context) {
             ?.sortedBy { it.lowercase() }
             ?: emptyList()
 
+    /**
+     * Creation times of the profile files, by profile name (1.414). Uses the
+     * filesystem creation time when it has one, falling back to the modified
+     * time on filesystems where creation time is unavailable.
+     */
+    fun instructionCreatedTimes(): Map<String, Long> =
+        instructionsDir().listFiles()
+            ?.filter { it.isFile && it.extension.equals("txt", ignoreCase = true) }
+            ?.associate { file ->
+                val created = runCatching {
+                    java.nio.file.Files.readAttributes(
+                        file.toPath(),
+                        java.nio.file.attribute.BasicFileAttributes::class.java,
+                    ).creationTime().toMillis()
+                }.getOrNull()?.takeIf { it > 0L } ?: file.lastModified()
+                file.nameWithoutExtension to created
+            }
+            ?: emptyMap()
+
     /** What a profile read found, so an unreadable file is not mistaken for a blank one. */
     sealed interface InstructionRead {
         data class Text(val text: String) : InstructionRead
