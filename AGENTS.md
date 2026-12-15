@@ -112,6 +112,13 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
+Write it against the last published release (the `1.365` tag for the 1.366-1.393 cycle):
+a fix to a feature added after that release is not a bullet of its own, because
+the user never saw the broken version. Fold the final behaviour into the
+feature's bullet instead. For example, hiding dates outside date sorts and
+keeping project rows stable and centred are one feature bullet, not separate
+fixes.
+
 Every Lemon MTL release note ends with the two helper links, on every release,
 whether or not the changes in it touch them:
 
