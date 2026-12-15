@@ -187,7 +187,7 @@ on the release page and are not part of the changelog section.
 | `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about |
 | `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection; `ScrollIndicator.kt` is the thin scroll thumb every scrolling window draws; `ReservedHeightBox.kt` reserves a hidden row line's height while centring the visible content; `BoldText.kt` is the app's `Text` wrapper that hides paired `**...**` markers and renders their contents in bold |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
-| `ui/icons/MopIcon.kt` | the mop glyph shown by the run bar when no text box is selected (`Mop mode`, 1.390) |
+| `ui/icons/BroomIcon.kt` | the broom glyph shown by the run bar when no text box is selected (`Broom mode`, 1.390) |
 
 ## What must keep working
 
@@ -2795,11 +2795,11 @@ on the release page and are not part of the changelog section.
     without a gesture. With a selection it is the red trash: a quick tap deletes
     the boxes, and a **400 ms hold** also clears the cleanup areas those boxes
     were filled in and the mask under them (1.200, 1.342; hold shortened from
-    500 ms in 1.390). **With nothing selected it is the mop** (`Tool.MOP`, 1.390):
-    tapping it enters Mop mode (lit red), tapping it again or Back leaves; in Mop
+    500 ms in 1.390). **With nothing selected it is the broom** (`Tool.BROOM`, 1.390):
+    tapping it enters Broom mode (lit red), tapping it again or Back leaves; in Broom
     mode a tap on a text box deletes the box alone and a **200 ms hold** deletes
-    it with its cleanup area and mask. While the eye hides all layers the mop is
-    dimmed. Mop mode keeps the text visible and pans on an empty canvas. See
+    it with its cleanup area and mask. While the eye hides all layers the broom is
+    dimmed. Broom mode keeps the text visible and pans on an empty canvas. See
     *A deleted text box takes its cleanup with it* below. It is drawn as
     the Run button's shorter red neighbour (same 30 dp, 8 dp corners, 0.85
     fill) and takes `.weight(1f)`: the scope pill is content-width (1.85),
@@ -2864,7 +2864,7 @@ on the release page and are not part of the changelog section.
   `inpaintLayers` (the targeted boxes) through `withCleanupBoxes`, and carried
   into the scene by `StageMerge.layout` (which otherwise copies only box,
   autoFrame and typography). A tap on the RunBar trash is still a plain delete;
-  a 400 ms hold calls `vm.deleteLayers(ids, withCleanup = true)` (and Mop mode's
+  a 400 ms hold calls `vm.deleteLayers(ids, withCleanup = true)` (and Broom mode's
   200 ms hold calls the same for one box), which takes
   `domain/CleanupAreas.forLayers`, grows every box by `CleanupAreas.PAD` (6 px,
   the fill's own trim), and appends them to `Page.cleanupCleared` in the same
@@ -3648,7 +3648,7 @@ These were reviewed and are intended. Do not "fix" them unless the user asks:
   read-only with *Stop run*; its banner names the page and the percentage, while
   the pages themselves refresh when the run finishes.
 - **Paint tools hide text on the canvas** (view-only; exports keep it). The
-  RunBar trash's 400 ms hold (and Mop mode's 200 ms hold) also clears the fill
+  RunBar trash's 400 ms hold (and Broom mode's 200 ms hold) also clears the fill
   under the deleted boxes, stored as rectangles; the overlay file is never rewritten.
 - **Arrow and rotate repeat are press-time**, one undo per press.
 
@@ -3915,7 +3915,7 @@ asking; a perfect round trip would need koharu to share this app's layout.
   A few bytes each, but `delete`/`forget`/`archive` should drop them.
 
 - **The cleanup delete is an area, not a mask** (1.200, rewritten in 1.206).
-  Only the 400 ms hold on the RunBar trash (and the 200 ms Mop hold) carries
+  Only the 400 ms hold on the RunBar trash (and the 200 ms Broom hold) carries
   it; the layer menu, the Properties row trash and the Properties batch trash
   are plain deletes. The
   hold appends the fill-time boxes plus `CleanupAreas.PAD` (6 px) to
@@ -3937,7 +3937,7 @@ asking; a perfect round trip would need koharu to share this app's layout.
   until the next open's sweep. A second held delete inside that window can leave
   the first box's mask cells white again, because both writes read the same old
   mask; the page-level trim drops those cells before a fill, so the visible cost
-  is a mask-eye ghost. The 400 ms hold (and 200 ms mop hold) makes both
+  is a mask-eye ghost. The 400 ms hold (and 200 ms broom hold) makes both
   practically unreachable; a mutex around mask writes would close the second if a huge page ever shows it.
 - **The paint tools hide every text layer from the canvas** (1.204). Brush,
   Eraser and Remove render the composite from `page.copy(text = emptyList())`

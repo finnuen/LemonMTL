@@ -94,6 +94,7 @@ import lemon.mtl.service.BackgroundPerformance
 import lemon.mtl.service.CompletionSound
 import lemon.mtl.ui.components.ColorRow
 import lemon.mtl.ui.components.Divider
+import lemon.mtl.ui.components.boldMarked
 import lemon.mtl.ui.components.DropdownField
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.FontPicker
@@ -888,12 +889,13 @@ fun SettingsScreen(
                         Text("Manga translation tools. Version $version.", style = LemonType.small, color = colors.mutedForeground)
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Detection, bubble detection, OCR and inpainting run on this device. No " +
-                                "models are bundled in the APK: the chosen pipeline downloads what it " +
-                                "needs from Hugging Face the first time a stage runs, and only those " +
-                                "files count as missing. Defaults total about 37 MB: 10 MB for " +
-                                "detection, 11 MB for bubble detection, 7 MB for OCR and 9 MB for " +
-                                "inpainting. Translation uses the provider chosen in **Settings → Provider**.",
+                            "Detection, bubble detection, OCR and inpainting run on this device. " +
+                                "**Lemon MTL** does not include model files: the first time a stage " +
+                                "runs, it downloads only the model you selected for that stage from " +
+                                "Hugging Face. The missing-model count covers just those selected " +
+                                "files. The defaults total about 37 MB: 10 MB for detection, 11 MB " +
+                                "for bubble detection, 7 MB for OCR and 9 MB for inpainting. " +
+                                "Translation uses the provider chosen in **Settings → Provider**.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -1088,7 +1090,7 @@ fun SettingsScreen(
                                             color = colors.foreground,
                                             fontWeight = FontWeight.Medium,
                                         ),
-                                    ) { append(gesture) }
+                                    ) { append(boldMarked(gesture)) }
                                     withStyle(SpanStyle(color = colors.mutedForeground)) {
                                         append(" \u2014 ")
                                         append(action)

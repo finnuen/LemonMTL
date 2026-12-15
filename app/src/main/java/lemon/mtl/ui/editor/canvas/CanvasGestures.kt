@@ -67,9 +67,9 @@ class CanvasGestureHost(
     var onSelectMany: (Set<String>) -> Unit = {}
     /** Put a selection back without recording an edit (double-tap zoom). */
     var onRestoreSelection: (Set<String>) -> Unit = {}
-    /** Remove a text box; the long-press menu, the run bar's trash and mop tap. */
+    /** Remove a text box; the long-press menu, the run bar's trash and broom tap. */
     var onDeleteLayer: (String) -> Unit = {}
-    /** Mop hold: remove a text box together with its cleanup area (1.390). */
+    /** Broom hold: remove a text box together with its cleanup area (1.390). */
     var onDeleteLayerWithCleanup: (String) -> Unit = {}
     /** Double tap on empty canvas: zoom in around a screen point. */
     var onZoomAt: (Offset) -> Unit = {}
@@ -85,7 +85,7 @@ class CanvasGestureHost(
     var lastEmptyTapAt: Long = 0L
 }
 
-private enum class Mode { NONE, PAN, DRAG, RESIZE, ROTATE, DRAFT, STROKE, PICK, MOP }
+private enum class Mode { NONE, PAN, DRAG, RESIZE, ROTATE, DRAFT, STROKE, PICK, BROOM }
 
 /** Text is easier to hit than the exact glyph bounds. */
 private const val HIT_SLOP_DP = 10f
@@ -102,8 +102,8 @@ private const val TEXT_HIT_SLOP_DP = 6f
 private const val DOUBLE_TAP_MS = 320L
 /** How long a finger must rest on a box before its menu appears. */
 private const val LONG_PRESS_MS = 400L
-/** Mop mode: how long a finger rests on a box before cleanup goes too (1.390). */
-private const val MOP_HOLD_MS = 200L
+/** Broom mode: how long a finger rests on a box before cleanup goes too (1.390). */
+private const val BROOM_HOLD_MS = 200L
 /** Any travel past this cancels the long press, so a drag never opens it. */
 private const val LONG_PRESS_SLOP_DP = 4f
 
@@ -253,7 +253,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     interaction.pickAt = down.position
                 }
 
-                Tool.MOP -> {
+                Tool.BROOM -> {
                     val textId = if (host.textHidden) {
                         null
                     } else {
@@ -275,7 +275,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                             )
                     }
                     if (hit != null) {
-                        mode = Mode.MOP
+                        mode = Mode.BROOM
                         layerId = hit.id
                     } else {
                         mode = Mode.PAN
@@ -323,16 +323,16 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     }
                 }
             }
-            // Mop mode: a 200 ms rest deletes the box together with its cleanup
+            // Broom mode: a 200 ms rest deletes the box together with its cleanup
             // area; a quick release deletes the box alone (1.390).
-            var mopHold: Job? = null
-            var mopFired = false
-            if (mode == Mode.MOP && layerId != null) {
+            var broomHold: Job? = null
+            var broomFired = false
+            if (mode == Mode.BROOM && layerId != null) {
                 val id = layerId!!
-                mopHold = launch {
-                    delay(MOP_HOLD_MS)
+                broomHold = launch {
+                    delay(BROOM_HOLD_MS)
                     if (!transformed && moved < LONG_PRESS_SLOP_DP.dp.toPx()) {
-                        mopFired = true
+                        broomFired = true
                         host.onDeleteLayerWithCleanup(id)
                     }
                 }
@@ -361,7 +361,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     moved += delta.getDistance()
                     if (moved > LONG_PRESS_SLOP_DP.dp.toPx()) {
                         longPress?.cancel()
-                        mopHold?.cancel()
+                        broomHold?.cancel()
                     }
                     val total = change.position - down.position
                     // Moving after the menu opened takes the gesture back: the
@@ -467,7 +467,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         // The loupe follows the finger; the release picks the
                         // colour under the crosshair, not under where it began.
                         Mode.PICK -> interaction.pickAt = change.position
-                        Mode.MOP -> Unit
+                        Mode.BROOM -> Unit
                         Mode.NONE -> Unit
                     }
                     change.consume()
@@ -530,9 +530,9 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         }
                     }
                     Mode.PICK -> host.sample(viewport.toPage(last))?.let(host.onPickColor)
-                    Mode.MOP -> {
+                    Mode.BROOM -> {
                         val id = layerId
-                        if (id != null && !mopFired && moved < TAP_SLOP_DP.dp.toPx()) {
+                        if (id != null && !broomFired && moved < TAP_SLOP_DP.dp.toPx()) {
                             host.onDeleteLayer(id)
                         }
                     }
@@ -646,7 +646,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             }
 
             longPress?.cancel()
-            mopHold?.cancel()
+            broomHold?.cancel()
             interaction.reset()
         }
         }

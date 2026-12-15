@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.399
+
+- **Gesture rows render bold names and the mop becomes a broom**
+  The Gestures card now shows its tool names in bold without literal markers, and the About model paragraph says exactly what a first run downloads. The run bar's delete-text mode uses a broom icon and is named `Broom mode`.
+
 ## Lemon MTL v1.398
 
 - **Markdown documents keep backticks while app text uses bold**
@@ -53,8 +58,8 @@ Newest first, one section per release.
 
 ## Lemon MTL v1.390
 
-- **Mop mode deletes text boxes directly on the canvas**
-  With no text box selected, the run bar’s trash is now a mop. Tap it to enter Mop mode (lit red); a quick tap on a text box deletes that box alone, while a 200 ms hold also deletes its cleanup area and mask. Tap the mop again or press Back to leave Mop mode.
+- **Broom mode deletes text boxes directly on the canvas**
+  With no text box selected, the run bar’s trash is now a broom. Tap it to enter Broom mode (lit red); a quick tap on a text box deletes that box alone, while a 200 ms hold also deletes its cleanup area and mask. Tap the broom again or press Back to leave Broom mode.
 
 - **The trash hold is now 400 ms**
   With a selection, a quick tap on the red trash still deletes the selected boxes and a hold clears their cleanup areas and mask after 400 ms instead of 500 ms.

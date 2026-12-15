@@ -84,7 +84,7 @@ import lemon.mtl.ui.editor.canvas.CanvasComposite
 import lemon.mtl.ui.editor.canvas.CanvasInteraction
 import lemon.mtl.ui.editor.canvas.CanvasViewport
 import lemon.mtl.ui.editor.canvas.maskOverlay
-import lemon.mtl.ui.icons.MopIcon
+import lemon.mtl.ui.icons.BroomIcon
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.BackgroundRuns
@@ -517,14 +517,14 @@ fun EditorScreen(
                 canRun = canRun,
                 runStatus = state.runStatus,
                 tool = state.tool,
-                // A crossed eye leaves no box to delete: the trash or mop dims
+                // A crossed eye leaves no box to delete: the trash or broom dims
                 // with the boxes it can no longer see (1.297, 1.390).
                 selectedTexts = if (state.hideAllLayers) emptySet() else state.selectedTexts,
                 textsTouchable = !state.hideAllLayers,
-                onMop = {
-                    // Mop mode starts on the canvas, not in the inline editor.
+                onBroom = {
+                    // Broom mode starts on the canvas, not in the inline editor.
                     if (editingId != null) finishEdit()
-                    vm.setTool(Tool.MOP)
+                    vm.setTool(Tool.BROOM)
                 },
                 onDeleteSelected = { vm.deleteLayers(state.selectedTexts) },
                 onDeleteSelectedWithCleanup = {
@@ -989,7 +989,7 @@ private fun RunBar(
     tool: Tool,
     selectedTexts: Set<String>,
     textsTouchable: Boolean,
-    onMop: () -> Unit,
+    onBroom: () -> Unit,
     onDeleteSelected: () -> Unit,
     /** A hold on the trash also clears the boxes' cleanup areas (1.200, 400 ms in 1.390). */
     onDeleteSelectedWithCleanup: () -> Unit,
@@ -1053,14 +1053,14 @@ private fun RunBar(
         // Deleting a box is a button, not a gesture: tap, double tap and
         // long press already mean select, edit and menu, and a hidden delete
         // in that set is a trap. With a selection the button is the trash;
-        // with none it is the mop that enters delete-text-box mode (1.390).
-        val mopMode = tool == Tool.MOP
-        if (mopMode || selectedTexts.isEmpty()) {
-            MopControl(
-                enabled = mopMode || textsTouchable,
-                active = mopMode,
+        // with none it is the broom that enters delete-text-box mode (1.390).
+        val broomMode = tool == Tool.BROOM
+        if (broomMode || selectedTexts.isEmpty()) {
+            BroomControl(
+                enabled = broomMode || textsTouchable,
+                active = broomMode,
                 modifier = Modifier.weight(1f),
-                onClick = onMop,
+                onClick = onBroom,
             )
         } else {
             TrashControl(
@@ -1167,12 +1167,12 @@ private fun TrashControl(
 }
 
 /**
- * The mop button beside Run when no text box is selected (1.390): tap it to
- * enter delete-text-box mode, tap it again to leave. In mop mode a tap on a
+ * The broom button beside Run when no text box is selected (1.390): tap it to
+ * enter delete-text-box mode, tap it again to leave. In broom mode a tap on a
  * text box deletes the box alone and a 200 ms hold deletes its cleanup too.
  */
 @Composable
-private fun MopControl(
+private fun BroomControl(
     enabled: Boolean,
     active: Boolean,
     modifier: Modifier = Modifier,
@@ -1185,9 +1185,9 @@ private fun MopControl(
         else -> colors.primary.copy(alpha = 0.85f)
     }
     val description = when {
-        !enabled -> "Mop mode is unavailable while layers are hidden."
-        active -> "Mop mode is on. Tap to leave mop mode."
-        else -> "Turn on mop mode to delete text boxes by tapping each box."
+        !enabled -> "Broom mode is unavailable while layers are hidden."
+        active -> "Broom mode is on. Tap to leave broom mode."
+        else -> "Turn on broom mode to delete text boxes by tapping each box."
     }
     Row(
         modifier
@@ -1199,7 +1199,7 @@ private fun MopControl(
         horizontalArrangement = Arrangement.Center,
     ) {
         Icon(
-            MopIcon,
+            BroomIcon,
             contentDescription = description,
             tint = if (enabled) Color.White else colors.mutedForeground,
             modifier = Modifier.size(16.dp),

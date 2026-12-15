@@ -108,7 +108,7 @@ fun EditorCanvas(
     onRestoreSelection: (Set<String>) -> Unit,
     onToggleLayer: (String) -> Unit,
     onDeleteLayer: (String) -> Unit,
-    /** Mop hold: delete a text box together with its cleanup area (1.390). */
+    /** Broom hold: delete a text box together with its cleanup area (1.390). */
     onDeleteLayerWithCleanup: (String) -> Unit,
     /** The layer menu's Process: stages 2-5 on the held box (1.354). */
     onProcessText: (String) -> Unit,
