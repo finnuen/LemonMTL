@@ -35,6 +35,18 @@ object Selection {
         }
     }
 
+    /**
+     * Adds every visible text box whose frame intersects [area] to [current].
+     * Marquee selection only adds boxes; a box already selected stays selected.
+     */
+    fun marqueeSelection(page: Page, area: Box, current: Set<String> = emptySet()): Set<String> {
+        val hits = page.text.asSequence()
+            .filter { it.visible && Frames.resolve(it, page).intersects(area) }
+            .map { it.id }
+            .toList()
+        return if (hits.isEmpty()) current else current + hits
+    }
+
     /** Grip under the point, but only for the layer the user has selected. */
     fun handleAt(page: Page, layerId: String, x: Float, y: Float, radius: Float): ResizeHandle? {
         val layer = page.text.firstOrNull { it.id == layerId } ?: return null

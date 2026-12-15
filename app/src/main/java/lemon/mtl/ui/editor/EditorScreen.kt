@@ -51,6 +51,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -516,6 +517,7 @@ fun EditorScreen(
                 scope = state.scope,
                 stages = state.stages,
                 canRun = canRun,
+                editing = editingId != null,
                 runStatus = state.runStatus,
                 tool = state.tool,
                 // A crossed eye leaves no box to delete: the trash or broom dims
@@ -986,6 +988,7 @@ private fun RunBar(
     scope: Scope,
     stages: Set<Stage>,
     canRun: Boolean,
+    editing: Boolean,
     runStatus: RunStatus,
     tool: Tool,
     selectedTexts: Set<String>,
@@ -1012,12 +1015,13 @@ private fun RunBar(
         Row(
             Modifier
                 .height(30.dp)
+                .alpha(if (editing) 0.45f else 1f)
                 // Content width, not the bar's leftover: a stretched pill put
                 // all its spare room on the right, so the inset there was
                 // wider than the 8 dp on the left. The trash takes the rest.
                 .clip(RoundedCornerShape(8.dp))
                 .background(colors.foreground.copy(alpha = 0.06f))
-                .clickable { onOpenProcessing() }
+                .clickable(enabled = !editing) { onOpenProcessing() }
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1074,7 +1078,8 @@ private fun RunBar(
         Spacer(Modifier.width(8.dp))
         RunControl(
             status = runStatus,
-            enabled = canRun,
+            enabled = canRun && !editing,
+            disabled = editing,
             onRun = onRun,
             onPause = onPause,
             onResume = onResume,
@@ -1216,6 +1221,7 @@ private fun BroomControl(
 private fun RunControl(
     status: RunStatus,
     enabled: Boolean,
+    disabled: Boolean = false,
     onRun: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
@@ -1229,6 +1235,7 @@ private fun RunControl(
             Modifier
                 .width(width)
                 .height(30.dp)
+                .alpha(if (disabled) 0.45f else 1f)
                 .clip(shape)
                 .background(colors.primary.copy(alpha = 0.85f)),
             verticalAlignment = Alignment.CenterVertically,
@@ -1237,7 +1244,7 @@ private fun RunControl(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clickable { onStop() },
+                    .clickable(enabled = !disabled) { onStop() },
                 contentAlignment = Alignment.Center,
             ) {
                 Text("Stop", style = LemonType.label, color = colors.primaryForeground)
@@ -1252,7 +1259,7 @@ private fun RunControl(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clickable {
+                    .clickable(enabled = !disabled) {
                         if (status == RunStatus.PAUSED) onResume() else onPause()
                     },
                 contentAlignment = Alignment.Center,
@@ -1265,19 +1272,21 @@ private fun RunControl(
             }
         }
     } else {
+        val active = enabled && !disabled
         Row(
             Modifier
                 .width(width)
                 .height(30.dp)
+                .alpha(if (disabled) 0.45f else 1f)
                 .clip(shape)
-                .background(if (enabled) colors.primary.copy(alpha = 0.85f) else colors.muted)
+                .background(if (active) colors.primary.copy(alpha = 0.85f) else colors.muted)
                 .then(
-                    if (enabled) Modifier.clickable { onRun() } else Modifier,
+                    if (active) Modifier.clickable { onRun() } else Modifier,
                 ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            val foreground = if (enabled) colors.primaryForeground else colors.mutedForeground
+            val foreground = if (active) colors.primaryForeground else colors.mutedForeground
             Icon(
                 Icons.Filled.PlayArrow,
                 contentDescription = "Run",

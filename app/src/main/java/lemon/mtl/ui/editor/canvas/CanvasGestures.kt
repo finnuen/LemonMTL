@@ -85,7 +85,7 @@ class CanvasGestureHost(
     var lastEmptyTapAt: Long = 0L
 }
 
-private enum class Mode { NONE, PAN, DRAG, RESIZE, ROTATE, DRAFT, STROKE, PICK, BROOM }
+private enum class Mode { NONE, PAN, DRAG, RESIZE, ROTATE, DRAFT, STROKE, PICK, BROOM, MARQUEE }
 
 /** Text is easier to hit than the exact glyph bounds. */
 private const val HIT_SLOP_DP = 10f
@@ -104,6 +104,8 @@ private const val DOUBLE_TAP_MS = 320L
 private const val LONG_PRESS_MS = 400L
 /** Broom mode: how long a finger rests on a box before cleanup goes too (1.390). */
 private const val BROOM_HOLD_MS = 200L
+/** Empty-canvas marquee wait before taking over a fit-or-smaller page (1.403). */
+private const val MARQUEE_DELAY_MS = 100L
 /** Any travel past this cancels the long press, so a drag never opens it. */
 private const val LONG_PRESS_SLOP_DP = 4f
 
@@ -337,6 +339,30 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     }
                 }
             }
+            // A fit-or-smaller page has no pan to protect, so an empty-canvas
+            // drag becomes a marquee after a short wait for a second finger
+            // that means pinch-to-zoom (1.403).
+            var marqueeTimer: Job? = null
+            if (
+                mode == Mode.PAN &&
+                host.tool == Tool.SELECT &&
+                !host.textHidden &&
+                viewport.isFittedOrSmaller()
+            ) {
+                marqueeTimer = launch {
+                    delay(MARQUEE_DELAY_MS)
+                    if (!transformed) {
+                        mode = Mode.MARQUEE
+                        val at = last
+                        interaction.marquee = Rect(
+                            min(down.position.x, at.x),
+                            min(down.position.y, at.y),
+                            max(down.position.x, at.x),
+                            max(down.position.y, at.y),
+                        )
+                    }
+                }
+            }
 
             while (true) {
                 val event = awaitPointerEvent()
@@ -345,6 +371,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                 if (pressed >= 2) {
                     if (!transformed) {
                         transformed = true
+                        marqueeTimer?.cancel()
                         interaction.reset()
                         host.lastTapAt = 0L
                         host.lastTapLayer = null
@@ -468,6 +495,15 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         // colour under the crosshair, not under where it began.
                         Mode.PICK -> interaction.pickAt = change.position
                         Mode.BROOM -> Unit
+                        Mode.MARQUEE -> {
+                            val point = change.position
+                            interaction.marquee = Rect(
+                                min(down.position.x, point.x),
+                                min(down.position.y, point.y),
+                                max(down.position.x, point.x),
+                                max(down.position.y, point.y),
+                            )
+                        }
                         Mode.NONE -> Unit
                     }
                     change.consume()
@@ -535,6 +571,31 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         if (id != null && !broomFired && moved < TAP_SLOP_DP.dp.toPx()) {
                             host.onDeleteLayer(id)
                         }
+                    }
+                    Mode.MARQUEE -> {
+                        if (moved >= TAP_SLOP_DP.dp.toPx()) {
+                            val startPage = viewport.toPage(down.position)
+                            val endPage = viewport.toPage(last)
+                            val area = Box(
+                                min(startPage.x, endPage.x),
+                                min(startPage.y, endPage.y),
+                                max(startPage.x, endPage.x),
+                                max(startPage.y, endPage.y),
+                            )
+                            val next = Selection.marqueeSelection(host.page, area, host.selectedTexts)
+                            if (next != host.selectedTexts) host.onSelectMany(next)
+                            host.lastEmptyTapAt = 0L
+                        } else {
+                            if (host.editingId == null) host.onSelect(null, false)
+                            val now = SystemClock.uptimeMillis()
+                            if (now - host.lastEmptyTapAt in 1..DOUBLE_TAP_MS) {
+                                host.lastEmptyTapAt = 0L
+                                host.onZoomAt(down.position)
+                            } else {
+                                host.lastEmptyTapAt = now
+                            }
+                        }
+                        interaction.marquee = null
                     }
                     Mode.PAN -> {
                         // A tap on empty canvas deselects on release (a pan
@@ -647,6 +708,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
 
             longPress?.cancel()
             broomHold?.cancel()
+            marqueeTimer?.cancel()
             interaction.reset()
         }
         }

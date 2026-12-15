@@ -45,6 +45,14 @@ class CanvasViewport {
 
     val zoomPercent: Int get() = (scale * 100).roundToInt()
 
+    /** True when the whole page fits inside the view at the current zoom. */
+    fun isFittedOrSmaller(): Boolean {
+        if (viewSize.width <= 0f || viewSize.height <= 0f) return false
+        val epsilon = 0.5f
+        return pageWidth * scale <= viewSize.width + epsilon &&
+            pageHeight * scale <= viewSize.height + epsilon
+    }
+
     fun toPage(position: Offset): Offset = Offset((position.x - offset.x) / scale, (position.y - offset.y) / scale)
 
     fun toScreen(position: Offset): Offset = Offset(position.x * scale + offset.x, position.y * scale + offset.y)

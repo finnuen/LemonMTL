@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.403
+
+- **Marquee selection and dimmed Run controls while editing**
+  On a fitted or smaller page, an empty-canvas drag in `Select` draws a marquee after 100 ms and adds the visible text boxes it intersects without clearing the existing selection; a second finger still pinches to zoom, and a zoomed-in page still pans. While a text box's inline editor is open, the run settings pill and the Run/Stop pill are dimmed and disabled.
+
 ## Lemon MTL v1.402
 
 - **Settings tab spacing and two-line Gestures list**

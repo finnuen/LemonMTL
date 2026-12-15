@@ -27,6 +27,19 @@ class CanvasViewportTest {
     }
 
     @Test
+    fun `marquee is available at fit or smaller and not zoomed in`() {
+        val viewport = CanvasViewport().apply {
+            attachView(Size(1000f, 800f), 500, 1000)
+            fit()
+        }
+        assertEquals(true, viewport.isFittedOrSmaller())
+        viewport.zoomBy(0.5f)
+        assertEquals(true, viewport.isFittedOrSmaller())
+        viewport.zoomBy(4f)
+        assertEquals(false, viewport.isFittedOrSmaller())
+    }
+
+    @Test
     fun `zooming out re-centres`() {
         val viewport = viewport()
         viewport.zoomBy(0.5f)

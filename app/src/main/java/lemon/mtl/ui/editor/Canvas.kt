@@ -540,6 +540,15 @@ fun EditorCanvas(
                 )
             }
 
+            interaction.marquee?.let { rect ->
+                drawRect(
+                    color = colors.primary.copy(alpha = 0.14f),
+                    topLeft = rect.topLeft,
+                    size = rect.size,
+                )
+                drawDashedRect(rect, colors.primary, 1.5.dp)
+            }
+
             interaction.brushAt?.let { point ->
                 drawBrushCursor(
                     center = point,

@@ -31,6 +31,8 @@ class CanvasInteraction {
     var draft by mutableStateOf<Rect?>(null)
     /** Screen point under the Text tool's drafting finger; the loupe follows it (1.354). */
     var draftAt by mutableStateOf<Offset?>(null)
+    /** Screen-space marquee rectangle while an empty-canvas drag selects boxes. */
+    var marquee by mutableStateOf<Rect?>(null)
     var strokeBoxes by mutableStateOf<List<Pair<Box, Float>>>(emptyList())
     var brushAt by mutableStateOf<Offset?>(null)
     /** Screen point under the eyedropper; the loupe follows it while held. */
@@ -51,6 +53,7 @@ class CanvasInteraction {
         rotateAngle = null
         draft = null
         draftAt = null
+        marquee = null
         strokeBoxes = emptyList()
         brushAt = null
         pickAt = null
