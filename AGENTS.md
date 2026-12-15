@@ -112,12 +112,13 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.393 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.397 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
 keeping project rows stable and centred are one feature bullet, not separate
-fixes.
+fixes. Feature and control names in release notes use Markdown bold, not
+backticks.
 
 Every Lemon MTL release note ends with the two helper links, on every release,
 whether or not the changes in it touch them:
@@ -184,7 +185,7 @@ on the release page and are not part of the changelog section.
 | `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |
 | `ui/settings/InstructionTrashDialog.kt` | the deleted guidance profiles, opened over the profiles window |
 | `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about |
-| `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection; `ScrollIndicator.kt` is the thin scroll thumb every scrolling window draws; `ReservedHeightBox.kt` reserves a hidden row line's height while centring the visible content; `HighlightText.kt` is the app's `Text` wrapper that hides paired backticks and highlights their contents |
+| `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection; `ScrollIndicator.kt` is the thin scroll thumb every scrolling window draws; `ReservedHeightBox.kt` reserves a hidden row line's height while centring the visible content; `BoldText.kt` is the app's `Text` wrapper that hides paired `**...**` markers and renders their contents in bold |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
 | `ui/icons/MopIcon.kt` | the mop glyph shown by the run bar when no text box is selected (`Mop mode`, 1.390) |
 
@@ -192,18 +193,17 @@ on the release page and are not part of the changelog section.
 
 - **User-facing copy.** Write short, concrete sentences in plain English: name
   the subject instead of "it", "one" or "something", and say what failed and
-  what the user can try next. In any visible sentence or message, wrap named
+  what the user can try next. In visible sentences and messages, mark named
   features, screens, controls, actions, files and interpolated project/profile
-  names in literal backticks (`Recycle bin`, `Settings → Pipeline`,
-  `` `$name` ``) so they read as entities rather than ordinary words. Leave
-  standalone button, tab, menu-item, field and dialog-title labels plain
-  without backticks, and keep `contentDescription` plain because screen readers
-  would read the backticks aloud. Use the same label in code, docs and release
-  notes; never rename a control in prose alone. `ui/components/HighlightText.kt`
-  provides the app's `Text`, which hides paired backticks and renders the
-  content like JustViewMD inline code: monospace at 85 % size on a neutral
-  translucent background, keeping the caller's text colour; `MarkdownText` uses
-  the same style for inline code spans.
+  names with paired `**...**` markers (for example `**Recycle bin**`,
+  `**Settings → Pipeline**`, `**$name**`) so they render in bold without
+  showing markers. Leave standalone button, tab, menu-item, field and
+  dialog-title labels plain, and keep `contentDescription` plain. Use the same
+  label in code, docs and release notes; never rename a control in prose alone.
+  `ui/components/BoldText.kt` provides the app's `Text`, which hides paired
+  `**...**` markers and renders their contents in bold; `MarkdownText` treats
+  backticked spans as bold too for older release notes. README and release
+  notes use Markdown bold for feature and control names.
 - **Background processing.** A run or export starts `ProcessingService` (FGS +
   partial wake lock) and stops it on success, failure, Stop and close-project.
   The process must survive Home, screen-off and Doze. Do not move the work back

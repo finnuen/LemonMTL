@@ -312,7 +312,7 @@ class ExportManager(
                 // that was quietly incomplete.
                 if (!source.isFile) {
                     throw IllegalStateException(
-                        "The file for page `${page.label}` is missing; the project changed during " +
+                        "The file for page **${page.label}** is missing; the project changed during " +
                             "the export. Try the export again.",
                     )
                 }
@@ -492,7 +492,7 @@ class ExportManager(
             val folder = treeFolder(listOf(format.folder, safeName(projectName)))
             writeTreeDocument(folder, name, imageFormat.mime) { output ->
                 check(bitmap.compress(compress, quality, output)) {
-                    "Could not encode `$name`. Try another image format and export again."
+                    "Could not encode **$name**. Try another image format and export again."
                 }
             }
             return
@@ -501,7 +501,7 @@ class ExportManager(
             writeFileAtomically(target) { output ->
                 // A false here used to leave a 0-byte file and report success.
                 check(bitmap.compress(compress, quality, output)) {
-                    "Could not encode `$name`. Try another image format and export again."
+                    "Could not encode **$name**. Try another image format and export again."
                 }
             }
         }
@@ -559,7 +559,7 @@ class ExportManager(
         val target = existing
             ?: folder.createFile(mime, name)
             ?: throw IllegalStateException(
-                "Could not create `$name` in the export folder. Check that the folder is " +
+                "Could not create **$name** in the export folder. Check that the folder is " +
                     "writable and try again.",
             )
         val direct = runCatching {
@@ -571,18 +571,18 @@ class ExportManager(
         }
         if (existing != null && !existing.delete()) {
             throw IllegalStateException(
-                "Could not replace `$name` in the export folder. Check that the folder is " +
+                "Could not replace **$name** in the export folder. Check that the folder is " +
                     "writable and try again.",
             )
         }
         val fresh = folder.createFile(mime, name)
             ?: throw IllegalStateException(
-                "Could not create `$name` in the export folder. Check that the folder is " +
+                "Could not create **$name** in the export folder. Check that the folder is " +
                     "writable and try again.",
             )
         context.contentResolver.openOutputStream(fresh.uri)?.use(body)
             ?: throw IllegalStateException(
-                "Could not write `$name` to the export folder. Check free space and folder " +
+                "Could not write **$name** to the export folder. Check free space and folder " +
                     "permission, then try again.",
             )
         return fresh
@@ -629,7 +629,7 @@ class ExportManager(
             folder = folder.findFile(name)?.takeIf { it.isDirectory }
                 ?: folder.createDirectory(name)
                 ?: throw IllegalStateException(
-                    "Could not create the `$name` folder in the export folder. Check that the " +
+                    "Could not create the **$name** folder in the export folder. Check that the " +
                         "folder is writable and try again.",
                 )
         }

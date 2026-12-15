@@ -12,7 +12,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withLink
@@ -175,7 +174,7 @@ private fun inline(text: String): AnnotatedString {
                     text[index] == '`' -> {
                         val end = text.indexOf('`', index + 1)
                         if (end > index) {
-                            withStyle(inlineCodeStyle(colors.mutedForeground.copy(alpha = 0.22f))) {
+                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
                                 append(text.substring(index + 1, end))
                             }
                             index = end + 1

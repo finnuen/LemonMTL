@@ -508,7 +508,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(
                     projects = _settings.value.projectSort.sorted(merged),
                     loading = false,
-                    error = list.exceptionOrNull()?.let { "Could not read the project list: ${it.message}. Check that `All files access` is granted." }
+                    error = list.exceptionOrNull()?.let { "Could not read the project list: ${it.message}. Check that **All files access** is granted." }
                         ?: state.error,
                 )
             }
@@ -1190,14 +1190,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (result.isFailure) {
                 _state.value = _state.value.copy(
                     error = result.exceptionOrNull()?.message
-                        ?: "Could not move the project to the `Recycle bin`. Check free space and try again.",
+                        ?: "Could not move the project to the **Recycle bin**. Check free space and try again.",
                 )
                 return@launch
             }
             if (_state.value.project?.id == project.id) closeProject()
             refreshProjects()
             refreshTrash()
-            addNote("${quoted(project.name)} moved to the `Recycle bin`")
+            addNote("${quoted(project.name)} moved to the **Recycle bin**")
         }
     }
 
@@ -1214,7 +1214,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val ok = withContext(Dispatchers.IO) { projects.restore(entry) }
             if (!ok) {
                 _state.value = _state.value.copy(
-                    error = "Could not restore `${entry.name}` from the `Recycle bin`.",
+                    error = "Could not restore **${entry.name}** from the **Recycle bin**.",
                 )
                 return@launch
             }
@@ -1241,9 +1241,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshTrash()
             addNote(
                 if (failed == 0) {
-                    "`Recycle bin` emptied"
+                    "**Recycle bin** emptied"
                 } else {
-                    "`Recycle bin` emptied except ${pluralize(failed, "folder")}"
+                    "**Recycle bin** emptied except ${pluralize(failed, "folder")}"
                 },
                 failed = failed > 0,
             )
@@ -1316,10 +1316,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (failed.isNotEmpty()) {
                 _state.value = _state.value.copy(
                     error = if (failed.size == 1) {
-                        "Could not restore `${failed[0]}` from `Archived`."
+                        "Could not restore **${failed[0]}** from **Archived**."
                     } else {
-                        "Could not restore ${failed.size} projects from `Archived`: " +
-                            failed.joinToString(", ") { "`$it`" }
+                        "Could not restore ${failed.size} projects from **Archived**: " +
+                            failed.joinToString(", ") { "**$it**" }
                     },
                 )
             }
@@ -1359,9 +1359,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshTrash()
             addNote(
                 if (failed == 0) {
-                    "Moved ${pluralize(chosen.size, "project", "projects")} to the `Recycle bin`"
+                    "Moved ${pluralize(chosen.size, "project", "projects")} to the **Recycle bin**"
                 } else {
-                    "Moved ${chosen.size - failed} of ${chosen.size} projects to the `Recycle bin`; " +
+                    "Moved ${chosen.size - failed} of ${chosen.size} projects to the **Recycle bin**; " +
                         "$failed could not be moved"
                 },
                 failed = failed > 0,
@@ -1392,7 +1392,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.getOrNull()
             if (renamed == null) {
-                _state.value = _state.value.copy(error = "Could not rename the project to `${clean}`. Check that phone storage is writable and try again.")
+                _state.value = _state.value.copy(error = "Could not rename the project to **${clean}**. Check that phone storage is writable and try again.")
                 return@launch
             }
             if (_state.value.project?.id == projectId) {
@@ -1803,7 +1803,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (loaded == null) {
                 _state.value = _state.value.copy(
-                    error = "Could not restore `${entry.name}` from the `Recycle bin` — the name may already be taken.",
+                    error = "Could not restore **${entry.name}** from the **Recycle bin** — the name may already be taken.",
                 )
             } else {
                 applyInstructions(loaded)
@@ -2087,7 +2087,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (renamed == null) {
-                _state.value = _state.value.copy(error = "Could not rename the profile to `${clean}`. Check that phone storage is writable and try again.")
+                _state.value = _state.value.copy(error = "Could not rename the profile to **${clean}**. Check that phone storage is writable and try again.")
                 return@launch
             }
             // The open project points at its profile by name (1.189), so the
@@ -2512,12 +2512,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 updateSettings { it.copy(localFonts = it.localFonts + fonts) }
                 _state.value = _state.value.copy(
                     message = when {
-                        fonts.size == 1 -> "Added font `${fonts.first().label}`"
+                        fonts.size == 1 -> "Added font **${fonts.first().label}**"
                         else -> "Added ${fonts.size} fonts"
                     } + if (failed > 0) " · $failed could not be read" else "",
                 )
             } else {
-                _state.value = _state.value.copy(error = "Could not read those files as fonts. Pick `.ttf` or `.otf` files.")
+                _state.value = _state.value.copy(error = "Could not read those files as fonts. Pick **.ttf** or **.otf** files.")
             }
         }
     }
@@ -2535,7 +2535,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val file = java.io.File(dir, "$id-$safe")
         getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
             file.outputStream().use { output -> input.copyTo(output) }
-        } ?: error("Could not read `$display`")
+        } ?: error("Could not read **$display**")
         return LocalFont(
             id = id,
             label = display.substringBeforeLast('.').replace('_', ' ').ifBlank { "Local font" },
@@ -2841,7 +2841,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 val ok = withContext(Dispatchers.IO) {
                     ModelLibrary.ensureAll(app, missing, isCancelled = { job?.isActive == false }) { label, fraction ->
                         _state.value = _state.value.copy(modelDownload = fraction, modelDownloadLabel = label)
-                        updateActivity(entry.id) { it.copy(title = "Downloading `$label` model", progress = fraction) }
+                        updateActivity(entry.id) { it.copy(title = "Downloading **$label** model", progress = fraction) }
                         notifyProgress("Lemon MTL · $label", "${(fraction * 100).toInt()}%", (fraction * 100).toInt())
                     }
                 }
@@ -2921,7 +2921,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         val app = getApplication<Application>()
-        updateActivity(entry.id) { it.copy(title = "Downloading `${needed.first().label}` model", progress = 0f) }
+        updateActivity(entry.id) { it.copy(title = "Downloading **${needed.first().label}** model", progress = 0f) }
         // The project page's banner reads as "these are missing" and must not
         // stand there while this transfer fetches exactly those files: the
         // activity strip is the progress UI.
@@ -2929,7 +2929,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val ok = try {
             withContext(Dispatchers.IO) {
                 ModelLibrary.ensureAll(app, needed, { cancelled || isStopped() }) { label, fraction ->
-                    updateActivity(entry.id) { it.copy(title = "Downloading `$label` model", progress = fraction) }
+                    updateActivity(entry.id) { it.copy(title = "Downloading **$label** model", progress = fraction) }
                     notifyProgress("Lemon MTL · $label", "${(fraction * 100).toInt()}%", (fraction * 100).toInt())
                 }
             }
@@ -3657,7 +3657,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         rewriteTypography { it.copy(font = font) }
         ensureFont(font)
         _state.value = _state.value.copy(
-            message = "Applied `${FontCatalog.label(font)}` to ${pluralize(count, "text box", "text boxes")}",
+            message = "Applied **${FontCatalog.label(font)}** to ${pluralize(count, "text box", "text boxes")}",
         )
     }
 
@@ -3681,7 +3681,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (floor <= 0f) {
             _state.value = _state.value.copy(
-                message = "Set a minimum font size in `Settings → Fonts` first; 0 uses the built-in 9 px floor.",
+                message = "Set a minimum font size in **Settings → Fonts** first; 0 uses the built-in 9 px floor.",
             )
             return
         }
@@ -3748,7 +3748,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val bubbles = pages.count { page -> page.regions.any { it.kind == RegionKind.BUBBLE } }
         if (bubbles == 0) {
             _state.value = _state.value.copy(
-                message = "No bubbles in this project yet. Select a bubble detector in `Settings → Pipeline` and run `Detection` first.",
+                message = "No bubbles in this project yet. Select a bubble detector in **Settings → Pipeline** and run **Detection** first.",
             )
             return
         }
@@ -3855,7 +3855,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // A session holds the graph open; deleting the file under it is
             // safe on Linux but the next open would fail, and a run failing on
             // a missing model is not a good way to find out.
-            _state.value = _state.value.copy(message = "A model cannot be deleted while a run is active. Run `Stop` first.")
+            _state.value = _state.value.copy(message = "A model cannot be deleted while a run is active. Run **Stop** first.")
             return
         }
         val installed = { other: ModelChoice ->
@@ -3865,9 +3865,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         refreshModelState()
         _state.value = _state.value.copy(
             message = if (freed <= 0L) {
-                "`${choice.name}` is not downloaded."
+                "**${choice.name}** is not downloaded."
             } else {
-                "Deleted `${choice.name}` · ${ModelLibrary.sizeLabel(freed)} freed"
+                "Deleted **${choice.name}** · ${ModelLibrary.sizeLabel(freed)} freed"
             },
         )
     }
@@ -4161,7 +4161,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         viewModelScope.launch {
             val size = FontLibrary.sizeLabel(font.bytes)
-            val entry = ActivityEntry(newId("a"), "Downloading `${font.name}`", size, stoppable = false)
+            val entry = ActivityEntry(newId("a"), "Downloading **${font.name}**", size, stoppable = false)
             addActivity(entry)
             try {
                 val file = withContext(Dispatchers.IO) {
@@ -4171,16 +4171,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (file != null) {
                     FontProvider.forget(id)
-                    updateActivity(entry.id) { it.copy(title = "Downloaded `${font.name}`") }
+                    updateActivity(entry.id) { it.copy(title = "Downloaded **${font.name}**") }
                     finishActivity(entry.id, ActivityState.DONE, size)
                 } else {
-                    updateActivity(entry.id) { it.copy(title = "Could not download `${font.name}`") }
+                    updateActivity(entry.id) { it.copy(title = "Could not download **${font.name}**") }
                     finishActivity(entry.id, ActivityState.FAILED, size)
                 }
             } catch (error: Throwable) {
                 // A failed transfer must not leave a Running line behind.
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                updateActivity(entry.id) { it.copy(title = "Could not download `${font.name}`") }
+                updateActivity(entry.id) { it.copy(title = "Could not download **${font.name}**") }
                 finishActivity(entry.id, ActivityState.FAILED, size)
             } finally {
                 fontsInFlight.remove(id)
@@ -4398,7 +4398,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun runStage(stage: Stage) {
         if (stage == Stage.DETECTION && _state.value.scope == Scope.SELECTED_TEXT) {
             _state.value = _state.value.copy(
-                error = "`Detection` needs a whole page; switch the scope from `Selected text box` to a page first.",
+                error = "**Detection** needs a whole page; switch the scope from **Selected text box** to a page first.",
             )
             return
         }
@@ -4473,7 +4473,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A textbox is already placed, so detection has nothing to do; the
         // page mask can still be re-masked for those boxes, so masking stays.
         if (scope == Scope.SELECTED_TEXT && textIds.isNullOrEmpty()) {
-            _state.value = _state.value.copy(error = "Select a text box on the canvas or in `Properties` first.")
+            _state.value = _state.value.copy(error = "Select a text box on the canvas or in **Properties** first.")
             return
         }
         var stages = if (textIds != null) {
@@ -4483,7 +4483,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (stages.isEmpty()) {
             _state.value = _state.value.copy(
-                error = "A text box run skips `Detection`; select `Masking`, `Inpainting`, `OCR` or `Translation`.",
+                error = "A text box run skips **Detection**; select **Masking**, **Inpainting**, **OCR** or **Translation**.",
             )
             return
         }
@@ -4502,22 +4502,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // no key at all, so only the hosted services are refused.
         val lacking = when {
             !Providers.isCustom(provider) && settings.key(provider).isBlank() ->
-                "No usable API key for `${providerLabel(provider)}`"
+                "No usable API key for **${providerLabel(provider)}**"
             // A preset falls back to its own default model, so a blank model
             // here is a custom or local endpoint with none chosen, and the
             // request would be refused on every page (1.193).
             settings.model(provider).isBlank() ->
-                "No translator model is selected for `${providerLabel(provider)}`"
+                "No translator model is selected for **${providerLabel(provider)}**"
             else -> null
         }
         if (Stage.TRANSLATION in stages && lacking != null) {
             stages = stages - Stage.TRANSLATION
-            note = "$lacking; `Translation` is skipped."
+            note = "$lacking; **Translation** is skipped."
         }
         if (stages.isEmpty()) {
             _state.value = _state.value.copy(
                 error = "${lacking ?: "Translation is not ready"}. There is nothing to run. " +
-                    "Set up the provider in `Settings → Provider` first.",
+                    "Set up the provider in **Settings → Provider** first.",
             )
             return
         }
@@ -4610,20 +4610,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // refused (1.193).
         val lacking = when {
             !Providers.isCustom(provider) && settings.key(provider).isBlank() ->
-                "No usable API key for `${providerLabel(provider)}`"
+                "No usable API key for **${providerLabel(provider)}**"
             settings.model(provider).isBlank() ->
-                "No translator model is selected for `${providerLabel(provider)}`"
+                "No translator model is selected for **${providerLabel(provider)}**"
             else -> null
         }
         if (Stage.TRANSLATION in stages && lacking != null) {
             stages = stages - Stage.TRANSLATION
             if (stages.isEmpty()) {
                 _state.value = _state.value.copy(
-                    error = "$lacking. There is nothing to run. Set up the provider in `Settings → Provider` first.",
+                    error = "$lacking. There is nothing to run. Set up the provider in **Settings → Provider** first.",
                 )
                 return null
             }
-            _state.value = _state.value.copy(message = "$lacking; `Translation` is skipped.")
+            _state.value = _state.value.copy(message = "$lacking; **Translation** is skipped.")
         }
         return stages
     }
@@ -4682,12 +4682,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Throwable) {
                 lemon.mtl.ai.PipelineLog.line("run failed: ${error.message}")
                 _state.value = _state.value.copy(
-                    error = error.message ?: "The run stopped unexpectedly. Open `About → Logs` for details.",
+                    error = error.message ?: "The run stopped unexpectedly. Open **About → Logs** for details.",
                 )
                 finishSession(
                     session,
                     ActivityState.FAILED,
-                    error.message ?: "The run stopped unexpectedly. Open `About → Logs` for details.",
+                    error.message ?: "The run stopped unexpectedly. Open **About → Logs** for details.",
                 )
             }
         }
@@ -4942,11 +4942,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     finishActivity(
                         session.id,
                         ActivityState.PAUSED,
-                        "${pluralize(failedPages, "page")} failed; choose `Resume` to retry",
+                        "${pluralize(failedPages, "page")} failed; choose **Resume** to retry",
                     )
                     playCompletion("Processing paused")
                     val headline = "Paused because ${pluralize(failedPages, "page")} failed. " +
-                        "Choose `Resume` to retry."
+                        "Choose **Resume** to retry."
                     _state.value = _state.value.copy(
                         // The reason the first page failed goes on a second
                         // line: the count alone does not say whether the
@@ -5091,12 +5091,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Throwable) {
                 lemon.mtl.ai.PipelineLog.line("run failed: ${error.message}")
                 _state.value = _state.value.copy(
-                    error = error.message ?: "The run stopped unexpectedly. Open `About → Logs` for details.",
+                    error = error.message ?: "The run stopped unexpectedly. Open **About → Logs** for details.",
                 )
                 finishSession(
                     session,
                     ActivityState.FAILED,
-                    error.message ?: "The run stopped unexpectedly. Open `About → Logs` for details.",
+                    error.message ?: "The run stopped unexpectedly. Open **About → Logs** for details.",
                 )
             }
         }
@@ -5425,7 +5425,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 result.onSuccess { updated -> applyPage(updated, entry.id) }
                     .onFailure { error ->
                         if (error is kotlinx.coroutines.CancellationException) return@onFailure
-                        val message = error.message ?: "Inpainting failed. Open `About → Logs` for details."
+                        val message = error.message ?: "Inpainting failed. Open **About → Logs** for details."
                         failActivity(entry.id, message)
                         notifyFailure(message, "Inpainting")
                     }
@@ -5447,7 +5447,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         recordUndo()
-        val entry = ActivityEntry(newId("a"), "Inpainting `${page.label}`", state = ActivityState.RUNNING)
+        val entry = ActivityEntry(newId("a"), "Inpainting **${page.label}**", state = ActivityState.RUNNING)
         addActivity(entry)
         pageActivityId = entry.id
         _state.value = _state.value.copy(running = true)
@@ -5462,7 +5462,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 result.onSuccess { updated -> applyPage(updated, entry.id); playCompletion("Inpainting finished") }
                     .onFailure { error ->
                         if (error is kotlinx.coroutines.CancellationException) return@onFailure
-                        val message = error.message ?: "Inpainting failed. Open `About → Logs` for details."
+                        val message = error.message ?: "Inpainting failed. Open **About → Logs** for details."
                         failActivity(entry.id, message)
                         notifyFailure(message, "Inpainting")
                     }
@@ -5533,7 +5533,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val pages = ExportSelection.pages(project, _state.value.page, _state.value.selectedPages, exportScope)
         if (pages.isEmpty()) {
-            _state.value = _state.value.copy(error = "There is nothing to export for `${exportScope.label}`.")
+            _state.value = _state.value.copy(error = "There is nothing to export for **${exportScope.label}**.")
             return
         }
         // What was actually exported is what the sheet reopens with.
@@ -5553,7 +5553,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val entry = ActivityEntry(
             newId("a"),
-            "Exporting ${pluralize(pages.size, "page")} as `${format.label}`",
+            "Exporting ${pluralize(pages.size, "page")} as **${format.label}**",
             state = ActivityState.RUNNING,
         )
         addActivity(entry)
@@ -5561,7 +5561,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         ProcessingService.start(
             getApplication(),
             "Lemon MTL · Export",
-            "${pluralize(pages.size, "page")} as `${format.label}`",
+            "${pluralize(pages.size, "page")} as **${format.label}**",
         )
         exportJob = viewModelScope.launch {
             exportWriting = true
@@ -5578,7 +5578,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         updateActivity(entry.id) { it.copy(progress = fraction) }
                         notifyProgress(
                             title = "Lemon MTL · Export",
-                            text = "`${format.label}` · ${(fraction * 100).toInt()}%",
+                            text = "**${format.label}** · ${(fraction * 100).toInt()}%",
                             progress = (fraction * 100).toInt(),
                         )
                     }
@@ -5653,7 +5653,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val entry = ActivityEntry(
             newId("a"),
-            "Exporting ${pluralize(projectIds.size, "project")} as `${format.label}`",
+            "Exporting ${pluralize(projectIds.size, "project")} as **${format.label}**",
             state = ActivityState.RUNNING,
         )
         addActivity(entry)
@@ -5661,7 +5661,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         ProcessingService.start(
             getApplication(),
             "Lemon MTL · Export",
-            "${pluralize(projectIds.size, "project")} as `${format.label}`",
+            "${pluralize(projectIds.size, "project")} as **${format.label}**",
         )
         exportJob = viewModelScope.launch {
             exportWriting = true
@@ -5671,7 +5671,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         updateActivity(entry.id) { it.copy(progress = fraction) }
                         notifyProgress(
                             title = "Lemon MTL · Export",
-                            text = "`${format.label}` · ${(fraction * 100).toInt()}%",
+                            text = "**${format.label}** · ${(fraction * 100).toInt()}%",
                             progress = (fraction * 100).toInt(),
                         )
                     }
@@ -5813,25 +5813,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _update.update { it.copy(downloaded = true, notice = null) }
             if (!ApkInstaller.canInstall(app)) {
                 _update.update {
-                    it.copy(notice = "Allow Lemon MTL to install apps, then tap `Install now` again.")
+                    it.copy(notice = "Allow Lemon MTL to install apps, then tap **Install now** again.")
                 }
                 ApkInstaller.openInstallPermission(app)
                 return
             }
             if (!ApkInstaller.install(app, existing)) {
-                _update.update { it.copy(notice = "No app could open the installer. Install the APK from `Lemon MTL/Updates` manually.") }
+                _update.update { it.copy(notice = "No app could open the installer. Install the APK from **Lemon MTL/Updates** manually.") }
             }
             return
         }
         if (updateInstallJob?.isActive == true) return
         if (!ApkInstaller.canInstall(app)) {
             _update.update {
-                it.copy(notice = "Allow Lemon MTL to install apps, then tap `Download and install now` again.")
+                it.copy(notice = "Allow Lemon MTL to install apps, then tap **Download and install now** again.")
             }
             ApkInstaller.openInstallPermission(app)
             return
         }
-        ProcessingService.start(app, "Lemon MTL · Update", "Downloading `${available.latest}`")
+        ProcessingService.start(app, "Lemon MTL · Update", "Downloading **${available.latest}**")
         updateInstallJob = viewModelScope.launch {
             try {
                 _update.update { it.copy(downloadProgress = 0f, notice = null) }
@@ -5851,7 +5851,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 lastNotice = percent / 5
                                 notifyProgress(
                                     "Lemon MTL · Update",
-                                    "Downloading `${available.latest}` · $percent%",
+                                    "Downloading **${available.latest}** · $percent%",
                                     percent,
                                 )
                             }
@@ -5863,7 +5863,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         it.copy(
                             downloadProgress = null,
                             notice = "Download paused: ${error.message ?: "check the connection"}. " +
-                                "Tap `Download and install now` to resume.",
+                                "Tap **Download and install now** to resume.",
                         )
                     }
                     return@launch
@@ -5876,10 +5876,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 val windowOpen = _update.value.available?.latest == available.latest
                 if (windowOpen && AppVisibility.visible) {
                     if (!ApkInstaller.install(app, file)) {
-                        _update.update { it.copy(notice = "The update is downloaded; tap `Install now`.") }
+                        _update.update { it.copy(notice = "The update is downloaded; tap **Install now**.") }
                     }
                 } else {
-                    playCompletion("Update `${available.latest}` downloaded")
+                    playCompletion("Update **${available.latest}** downloaded")
                 }
             } finally {
                 updateInstallJob = null
@@ -6493,7 +6493,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * it, so a name that holds a verb ("Backup deleted") cannot read as the news
      * itself, and a rename cannot change the sentence around it (1.273).
      */
-    private fun quoted(name: String): String = "`$name`"
+    private fun quoted(name: String): String = "**$name**"
 
     /**
      * Posts a one-off result to the activity bar instead of a banner over the

@@ -286,7 +286,7 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                 text = {
                     Text(
                         "This project is still being processed in the background. Editing is " +
-                            "disabled until the run finishes; use `Stop run` in the banner if you " +
+                            "disabled until the run finishes; use **Stop run** in the banner if you " +
                             "want to edit now. Other projects stay editable.",
                         style = LemonType.body,
                     )

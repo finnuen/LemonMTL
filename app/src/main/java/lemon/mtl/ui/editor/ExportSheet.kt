@@ -257,7 +257,7 @@ fun ExportSheet(
                     Spacer(Modifier.height(8.dp))
                     ToggleRow(
                         title = "Include undo history",
-                        description = "Keeps `Undo` and `Redo` history when this project is imported. " +
+                        description = "Keeps **Undo** and **Redo** history when this project is imported. " +
                             "Up to 20 steps and the overlays they need are included, so the file can be " +
                             "several megabytes larger.",
                         checked = includeHistory,

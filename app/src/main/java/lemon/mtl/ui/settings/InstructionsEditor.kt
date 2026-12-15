@@ -109,7 +109,7 @@ internal fun InstructionsEditor(
                 // The way back to one profile is not obvious: naming the primary
                 // again is what clears this slot (1.329).
                 hint = if (secondProfile.isNotBlank()) {
-                    "Re-select `Primary instructions profile` to return to a single profile."
+                    "Re-select **Primary instructions profile** to return to a single profile."
                 } else {
                     null
                 },

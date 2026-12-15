@@ -282,7 +282,7 @@ fun InferenceSheet(
                             Scope.SELECTED_PAGES ->
                                 "${pluralize(state.selectedPages.size, "page", "pages")} ticked in the pages rail"
                             Scope.SELECTED_TEXT -> when {
-                                state.selectedTexts.isEmpty() -> "Select a text box in `Properties`."
+                                state.selectedTexts.isEmpty() -> "Select a text box in **Properties**."
                                 else -> "${pluralize(state.selectedTexts.size, "text box", "text boxes")} selected"
                             }
                             else -> option.description
@@ -374,7 +374,7 @@ fun InferenceSheet(
                     text = when {
                         forProjects -> "Run selected stages on ticked projects"
                         runActive -> "Running…"
-                        state.runStatus == RunStatus.PAUSED -> "Paused — tap `Resume` on the run bar"
+                        state.runStatus == RunStatus.PAUSED -> "Paused — tap **Resume** on the run bar"
                         else -> "Run selected stages"
                     },
                     icon = Icons.Filled.PlayArrow,
@@ -402,10 +402,10 @@ fun InferenceSheet(
                             "Runs the selected stages on ${pluralize(projectCount, "project")}, in order."
                         state.running -> "A run is already in progress."
                         runnableStages.isEmpty() && state.scope == Scope.SELECTED_TEXT ->
-                            "Detection is not available for a text box. Select `Masking`, `OCR`, `Inpainting`, or `Translation`."
+                            "Detection is not available for a text box. Select **Masking**, **OCR**, **Inpainting**, or **Translation**."
                         runnableStages.isEmpty() -> "Select at least one stage."
                         pagesForScope == 0 && state.scope == Scope.SELECTED_TEXT ->
-                            "Select a text box on the canvas or in `Properties`."
+                            "Select a text box on the canvas or in **Properties**."
                         pagesForScope == 0 -> "No pages match the selected scope."
                         state.scope == Scope.SELECTED_TEXT ->
                             "Runs the selected stages on " +
@@ -461,7 +461,7 @@ fun InferenceSheet(
                 val translators = vm.providersWithKey()
                 if (translators.isEmpty()) {
                     Text(
-                        "No API key yet. Add one in `Settings → Provider`.",
+                        "No API key yet. Add one in **Settings → Provider**.",
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )
@@ -713,7 +713,7 @@ private fun MaskDilationRuns(vm: LemonViewModel, settings: SettingsState) {
             if (oneRun) {
                 "Applies to the next fill, then reverts to the global value."
             } else {
-                "Changes the global setting, also shown in `Settings → Pipeline`."
+                "Changes the global setting, also shown in **Settings → Pipeline**."
             },
             style = LemonType.tiny,
             color = colors.mutedForeground,

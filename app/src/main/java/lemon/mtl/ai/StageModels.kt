@@ -87,7 +87,7 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12X",
-            note = "The largest `AnimeText` size and usually the most accurate. At 226 MB the " +
+            note = "The largest **AnimeText** size and usually the most accurate. At 226 MB the " +
                 "model is slow to download and run — worth choosing for a chapter you process once.",
             files = listOf("animetext_yolo12x.onnx"),
             licence = "deepghs/AnimeText_yolo · GPL-3.0",
@@ -100,8 +100,8 @@ object StageModels {
             name = "AnimeText YOLO12L",
             note = "The best all-round size: nearly as accurate as X at half the size, and good " +
                 "at small, slanted and sideways lettering. AnimeText finds text only, so speech " +
-                "balloons become plain boxes; choose a bubble model under `Bubble detection` in " +
-                "`Settings → Pipeline` to frame them.",
+                "balloons become plain boxes; choose a bubble model under **Bubble detection** in " +
+                "**Settings → Pipeline** to frame them.",
             files = listOf("animetext_yolo12l.onnx"),
             licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.426f,
@@ -133,7 +133,7 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12N",
-            note = "The default: the smallest and fastest `AnimeText` size. Fine on a slow phone, " +
+            note = "The default: the smallest and fastest **AnimeText** size. Fine on a slow phone, " +
                 "but small print can be missed.",
             files = listOf("animetext_yolo12n.onnx"),
             licence = "deepghs/AnimeText_yolo · GPL-3.0",
@@ -285,7 +285,7 @@ object StageModels {
             stage = Stage.INPAINTING,
             name = "Hayai Inpaint Nano",
             note = "Repaints the artwork behind removed lettering about eight times faster than " +
-                "`LaMa Manga`. Good on most pages; screentone under the lettering can come out " +
+                "**LaMa Manga**. Good on most pages; screentone under the lettering can come out " +
                 "slightly soft. 9 MB.",
             files = listOf("hayai_inpaint_nano_512.onnx"),
             licence = "JustANormalTinkerer/hayai-inpaint-nano · Apache-2.0",
@@ -309,7 +309,7 @@ object StageModels {
             name = "From the detector",
             note = "Uses the mask detection already wrote: the layout model marks the lettering " +
                 "itself, and AnimeText marks the ink the detector can pick out inside each box. " +
-                "Free — no extra pass or download, and `Masking` keeps the stored mask.",
+                "Free — no extra pass or download, and **Masking** keeps the stored mask.",
             files = emptyList(),
             isDefault = true,
         ),

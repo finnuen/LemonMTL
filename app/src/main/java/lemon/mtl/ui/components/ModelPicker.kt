@@ -129,7 +129,7 @@ fun ModelPicker(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "Use `$typed`",
+                            "Use **$typed**",
                             style = LemonType.body,
                             color = colors.primary,
                             maxLines = 1,
@@ -140,7 +140,7 @@ fun ModelPicker(
                 }
                 if (models.isEmpty()) {
                     Text(
-                        "No models listed yet. Type a model name above, or tap `Refresh` to fetch the list.",
+                        "No models listed yet. Type a model name above, or tap **Refresh** to fetch the list.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )

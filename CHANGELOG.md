@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.397
+
+- **Names use bold text instead of backticks or inline code**
+  Named features, screens, actions, files and project or profile names in app text are now written with paired double-asterisk markers and rendered in bold with the markers hidden. README and release notes use Markdown bold for those names; backticks are no longer used for entity names.
+
 ## Lemon MTL v1.396
 
 - **Backticked names use a JustViewMD-style inline code look**

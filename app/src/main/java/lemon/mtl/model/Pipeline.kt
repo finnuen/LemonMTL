@@ -10,7 +10,7 @@ enum class Stage(val label: String, val description: String) {
     DETECTION("Detection", "Find text boxes on the page and build the first mask for inpainting."),
     MASKING(
         "Masking",
-        "Redraw the text mask with the selected masking model; with `From the detector` the " +
+        "Redraw the text mask with the selected masking model; with **From the detector** the " +
             "mask detection wrote is kept.",
     ),
     INPAINTING("Inpainting", "Repaint the artwork under the masked lettering."),

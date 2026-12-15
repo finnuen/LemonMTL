@@ -39,7 +39,7 @@ class GeminiTranslator(
     ): List<String> = withContext(Dispatchers.IO) {
         if (texts.isEmpty()) return@withContext emptyList()
         if (apiKey.isBlank()) throw IllegalStateException(
-            "No Gemini API key is configured. Open `Settings → Provider` and add one, then try again.",
+            "No Gemini API key is configured. Open **Settings → Provider** and add one, then try again.",
         )
         val pageImage = page?.let { downscale(it, MAX_IMAGE_EDGE) }
 
@@ -113,7 +113,7 @@ class GeminiTranslator(
         val root = json.parseToJsonElement(response) as JsonObject
         val candidates = root["candidates"] as? JsonArray
             ?: throw IllegalStateException(
-                "Gemini returned no candidates. Check the model name in `Settings → Provider` and try again.",
+                "Gemini returned no candidates. Check the model name in **Settings → Provider** and try again.",
             )
         val first = candidates.firstOrNull() as? JsonObject
             ?: throw IllegalStateException("Gemini returned an empty response. Try again.")
@@ -127,7 +127,7 @@ class GeminiTranslator(
         val cleaned = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val array = json.parseToJsonElement(cleaned) as? JsonArray
             ?: throw IllegalStateException(
-                "Gemini did not return a JSON array. Try again or choose another model in `Settings → Provider`.",
+                "Gemini did not return a JSON array. Try again or choose another model in **Settings → Provider**.",
             )
         // Return exactly what the model said, minus a segment number it may
         // have echoed. Substituting the source for a missing line made a short
@@ -138,7 +138,7 @@ class GeminiTranslator(
 
     override suspend fun test(): String = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) throw IllegalStateException(
-            "No Gemini API key is configured. Open `Settings → Provider` and add one, then try again.",
+            "No Gemini API key is configured. Open **Settings → Provider** and add one, then try again.",
         )
         val body = buildJsonObject {
             put(

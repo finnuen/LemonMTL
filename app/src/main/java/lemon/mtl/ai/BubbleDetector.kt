@@ -73,7 +73,7 @@ class ComicTextBubbleDetector(
         session?.let { return it }
         val weights = ModelLibrary.fileFor(file)
             ?: error(
-                "The `$name` model has not been downloaded. Open `Settings → Pipeline` and " +
+                "The **$name** model has not been downloaded. Open **Settings → Pipeline** and " +
                     "download it, then try again.",
             )
         val env = environment ?: OrtEnvironment.getEnvironment().also { environment = it }
@@ -229,7 +229,7 @@ class SpeechBubbleYoloDetector(
         session?.let { return it }
         val weights = ModelLibrary.fileFor(file)
             ?: error(
-                "The `$name` model has not been downloaded. Open `Settings → Pipeline` and " +
+                "The **$name** model has not been downloaded. Open **Settings → Pipeline** and " +
                     "download it, then try again.",
             )
         val env = environment ?: OrtEnvironment.getEnvironment().also { environment = it }

@@ -254,7 +254,7 @@ class ChatTranslator(
                 .jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content
         }.getOrNull() ?: throw IllegalStateException(
             "The provider returned an unexpected response. Check the base URL and model in " +
-                "`Settings → Provider` and try again.",
+                "**Settings → Provider** and try again.",
         )
 
     private fun readBody(connection: HttpURLConnection): String {

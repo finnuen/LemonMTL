@@ -148,7 +148,7 @@ internal fun TrashDialog(
             title = { Text("Empty bin?", style = LemonType.heading) },
             text = {
                 Text(
-                    "The ${pluralize(entries.size, "project folder")} in the `Recycle bin` will " +
+                    "The ${pluralize(entries.size, "project folder")} in the **Recycle bin** will " +
                         "be removed from this device, along with the pages inside. This cannot be undone.",
                     style = LemonType.body,
                 )
@@ -172,7 +172,7 @@ internal fun TrashDialog(
             title = { Text("Delete forever?", style = LemonType.heading) },
             text = {
                 Text(
-                    "Deleting removes `${entry.name}` and all of its pages from this " +
+                    "Deleting removes **${entry.name}** and all of its pages from this " +
                         "device. This cannot be undone.",
                     style = LemonType.body,
                 )

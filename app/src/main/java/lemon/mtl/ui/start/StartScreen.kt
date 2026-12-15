@@ -280,8 +280,8 @@ fun StartScreen(
                     Text("Keep projects if you reinstall", style = LemonType.heading, color = colors.foreground)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Lemon MTL stores each project as plain files in `Lemon MTL/Projects/<project name>`. " +
-                            "Tap `Grant file access` once so reinstalling does not lose your projects. " +
+                        "Lemon MTL stores each project as plain files in **Lemon MTL/Projects/<project name>**. " +
+                            "Tap **Grant file access** once so reinstalling does not lose your projects. " +
                             "Until then, projects stay in the app's private folder.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
@@ -400,7 +400,7 @@ fun StartScreen(
                     Spacer(Modifier.height(10.dp))
                     Text(
                         if (storageGranted) {
-                            "Projects are saved as folders in `Lemon MTL/Projects`."
+                            "Projects are saved as folders in **Lemon MTL/Projects**."
                         } else {
                             "Projects are saved in the app's private storage for now."
                         },
@@ -675,7 +675,7 @@ fun StartScreen(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Closing pauses runs instead of stopping them. Open the project and tap `Resume` to continue.",
+                "Closing pauses runs instead of stopping them. Open the project and tap **Resume** to continue.",
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
             )
@@ -734,8 +734,8 @@ fun StartScreen(
             title = { Text("Delete project?", style = LemonType.heading) },
             text = {
                 Text(
-                    "`${project.name}` and all of its pages move to the `Recycle bin`. You can " +
-                        "restore the project from the `Recycle bin` in the project list.",
+                    "**${project.name}** and all of its pages move to the **Recycle bin**. You can " +
+                        "restore the project from the **Recycle bin** in the project list.",
                     style = LemonType.body,
                 )
             },
@@ -782,8 +782,8 @@ fun StartScreen(
         val chosen = projects.filter { it.id in selected }
         DeleteSelectedDialog(
             title = "Move ${pluralize(chosen.size, "project", "projects")} to the recycle bin?",
-            note = "These folders and their pages move to the `Recycle bin`, so a mistaken delete " +
-                "can be undone. Restore projects there, or use `Empty bin` to delete permanently.",
+            note = "These folders and their pages move to the **Recycle bin**, so a mistaken delete " +
+                "can be undone. Restore projects there, or use **Empty bin** to delete permanently.",
             confirmLabel = "Move to recycle bin",
             items = chosen.map { it.name },
             onConfirm = {
@@ -799,8 +799,8 @@ fun StartScreen(
         val chosen = projects.filter { it.id in selected }
         DeleteSelectedDialog(
             title = "Archive ${pluralize(chosen.size, "project", "projects")}?",
-            note = "Their folders move to `Lemon MTL/Archived` and leave this list. " +
-                "Restore them from `Archived\u2026` beside `New project`.",
+            note = "Their folders move to **Lemon MTL/Archived** and leave this list. " +
+                "Restore them from **Archived\u2026** beside **New project**.",
             confirmLabel = "Archive",
             destructive = false,
             items = chosen.map { it.name },
@@ -934,12 +934,12 @@ private fun ModelBanner(
                 Text(
                     if (granted) {
                         "Detection, OCR and inpainting use models that are not downloaded yet. " +
-                            "Choose models in `Settings → Pipeline`; a run downloads what it needs. " +
+                            "Choose models in **Settings → Pipeline**; a run downloads what it needs. " +
                             "Pages, text boxes, fonts and exports work without models."
                     } else {
                         // Without the grant the app cannot see Lemon MTL/Models, so a
                         // returning user would download the models a second time.
-                        "Choose the models in `Settings → Pipeline`. If you have used Lemon MTL " +
+                        "Choose the models in **Settings → Pipeline**. If you have used Lemon MTL " +
                             "before, grant file access first — the models may already be in phone " +
                             "storage. Pages, text boxes, fonts and exports work without models."
                     },

@@ -151,7 +151,7 @@ internal fun InstructionTrashDialog(
             title = { Text("Empty bin?", style = LemonType.heading) },
             text = {
                 Text(
-                    "${pluralize(entries.size, "guidance file")} in the `Recycle bin` will be " +
+                    "${pluralize(entries.size, "guidance file")} in the **Recycle bin** will be " +
                         "permanently deleted from this device. This cannot be undone.",
                     style = LemonType.body,
                 )
@@ -175,7 +175,7 @@ internal fun InstructionTrashDialog(
             title = { Text("Delete forever?", style = LemonType.heading) },
             text = {
                 Text(
-                    "`${entry.name}` will be permanently deleted from this device. This cannot be undone.",
+                    "**${entry.name}** will be permanently deleted from this device. This cannot be undone.",
                     style = LemonType.body,
                 )
             },

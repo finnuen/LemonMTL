@@ -166,7 +166,7 @@ internal fun ProviderPickerDialog(
             title = { Text("Delete this endpoint?", style = LemonType.heading) },
             text = {
                 Text(
-                    "`${endpoint.name}` will be deleted, along with its base URL, API key, model " +
+                    "**${endpoint.name}** will be deleted, along with its base URL, API key, model " +
                         "and favourites. Pages already translated are not changed.",
                     style = LemonType.body,
                 )

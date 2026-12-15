@@ -74,7 +74,7 @@ class InpaintEngine(
     private fun modelFile(): File =
         ModelLibrary.fileFor(model.files.first())
             ?: error(
-                "The `${model.name}` model has not been downloaded. Open `Settings → Pipeline` " +
+                "The **${model.name}** model has not been downloaded. Open **Settings → Pipeline** " +
                     "and download it, then try again.",
             )
 

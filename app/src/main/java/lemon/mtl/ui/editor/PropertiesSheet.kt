@@ -428,7 +428,7 @@ fun PropertiesSheet(
         }
         DeleteSelectedDialog(
             title = "Delete ${pluralize(labels.size, "text box", "text boxes")}?",
-            note = "The selected text boxes are removed from this page. `Undo` restores them and their text.",
+            note = "The selected text boxes are removed from this page. **Undo** restores them and their text.",
             items = labels,
             onConfirm = {
                 deletingLayers = null

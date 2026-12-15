@@ -305,7 +305,7 @@ fun PageRailContent(
                 Text(
                     "Sorts all ${pluralize(project.pages.size, "page", "pages")} by name, with " +
                         "numbers ordered naturally: 2 comes before 10. The current page stays open, " +
-                        "and `Undo` restores the previous order.",
+                        "and **Undo** restores the previous order.",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                 )
@@ -325,7 +325,7 @@ fun PageRailContent(
         val chosen = project.pages.filter { it.id in state.selectedPages }
         DeleteSelectedDialog(
             title = "Delete ${pluralize(chosen.size, "page", "pages")}?",
-            note = "The selected pages are removed from `${project.name}`. `Undo` restores them and their text.",
+            note = "The selected pages are removed from **${project.name}**. **Undo** restores them and their text.",
             items = chosen.map { "${project.name} / ${it.label}" },
             onConfirm = {
                 confirmingDeletePages = false
@@ -479,12 +479,12 @@ fun PageRailContent(
                 Column {
                     Text(
                         if (count > 1) {
-                            "Enter the new position of `${first.label}` (1–${project.pages.size}). " +
+                            "Enter the new position of **${first.label}** (1–${project.pages.size}). " +
                                 "${pluralize(count, "page", "pages")} move together in their current order; " +
-                                "`${first.label}` is first, currently at $firstPosition."
+                                "**${first.label}** is first, currently at $firstPosition."
                         } else {
-                            "Enter the new position of `${first.label}` (1–${project.pages.size}). " +
-                                "`${first.label}` is currently at $firstPosition."
+                            "Enter the new position of **${first.label}** (1–${project.pages.size}). " +
+                                "**${first.label}** is currently at $firstPosition."
                         },
                         style = LemonType.tiny,
                         color = colors.mutedForeground,

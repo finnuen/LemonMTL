@@ -11,7 +11,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -19,58 +18,44 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.em
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
- * The inline-code style used by backticked text and Markdown code spans:
- * monospace at 85 % size on a neutral translucent background, matching
- * JustViewMD's `code` styling. The caller's text colour and weight are kept.
- */
-internal fun inlineCodeStyle(background: Color): SpanStyle = SpanStyle(
-    fontFamily = FontFamily.Monospace,
-    fontSize = 0.85.em,
-    background = background,
-)
-
-/**
- * Turns paired backticks into inline-code spans and hides the backticks.
+ * Turns paired `**...**` markers into bold text and hides the markers.
  *
- * Backticks mark entity names in visible copy (`Recycle bin`, `Settings → Pipeline`,
- * interpolated project names). The neutral background and monospace face make
- * the entity read as inline code rather than as selected text, and keep the
- * caller's text colour so it stays readable on every surface. An unmatched
- * backtick stays literal.
+ * Entity names in visible app strings are written as `**Recycle bin**` or
+ * `**${project.name}**`; the renderer shows them in bold with no extra marker
+ * characters. An unmatched `**` stays literal.
  */
-internal fun highlightBackticks(text: String, highlight: Color): AnnotatedString {
-    if ('`' !in text) return AnnotatedString(text)
+internal fun boldMarked(text: String): AnnotatedString {
+    if ("**" !in text) return AnnotatedString(text)
     return buildAnnotatedString {
         var index = 0
         while (index < text.length) {
-            val start = text.indexOf('`', index)
+            val start = text.indexOf("**", index)
             if (start < 0) {
                 append(text.substring(index))
                 break
             }
             append(text.substring(index, start))
-            val end = text.indexOf('`', start + 1)
+            val end = text.indexOf("**", start + 2)
             if (end < 0) {
                 append(text.substring(start))
                 break
             }
-            if (end > start + 1) {
-                withStyle(inlineCodeStyle(highlight)) {
-                    append(text.substring(start + 1, end))
+            if (end > start + 2) {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                    append(text.substring(start + 2, end))
                 }
             }
-            index = end + 1
+            index = end + 2
         }
     }
 }
 
 /**
- * The app's Text: identical to Material3's, except paired backticks in a plain
- * string render as highlighted content instead of literal backtick characters.
+ * The app's Text: identical to Material3's, except paired `**...**` markers in
+ * a plain string render as bold content instead of showing the markers.
  */
 @Composable
 fun Text(
@@ -80,7 +65,7 @@ fun Text(
     fontSize: TextUnit = TextUnit.Unspecified,
     fontStyle: FontStyle? = null,
     fontWeight: FontWeight? = null,
-    fontFamily: FontFamily? = null,
+    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     letterSpacing: TextUnit = TextUnit.Unspecified,
     textDecoration: TextDecoration? = null,
     textAlign: TextAlign? = null,
@@ -92,10 +77,7 @@ fun Text(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     style: TextStyle = LocalTextStyle.current,
 ) {
-    val colors = LocalLemon.current
-    val annotated = remember(text, colors.mutedForeground) {
-        highlightBackticks(text, colors.mutedForeground.copy(alpha = 0.22f))
-    }
+    val annotated = remember(text) { boldMarked(text) }
     MaterialText(
         text = annotated,
         modifier = modifier,
@@ -126,7 +108,7 @@ fun Text(
     fontSize: TextUnit = TextUnit.Unspecified,
     fontStyle: FontStyle? = null,
     fontWeight: FontWeight? = null,
-    fontFamily: FontFamily? = null,
+    fontFamily: androidx.compose.ui.text.font.FontFamily? = null,
     letterSpacing: TextUnit = TextUnit.Unspecified,
     textDecoration: TextDecoration? = null,
     textAlign: TextAlign? = null,

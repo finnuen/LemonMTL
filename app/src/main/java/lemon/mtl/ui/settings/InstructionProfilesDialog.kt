@@ -157,7 +157,7 @@ internal fun InstructionProfilesDialog(
                     Spacer(Modifier.height(10.dp))
                     Text(
                         "A profile is guidance sent with a translation request. Each profile " +
-                            "is a file in `Lemon MTL/Instructions/`.",
+                            "is a file in **Lemon MTL/Instructions/**.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
@@ -414,9 +414,9 @@ internal fun InstructionProfilesDialog(
             title = { Text("Delete profile?", style = LemonType.heading) },
             text = {
                 Text(
-                    "`$name` and its guidance file move to the `Recycle bin`, where they can be restored. " +
+                    "**$name** and its guidance file move to the **Recycle bin**, where they can be restored. " +
                         if (profiles.size == 1) {
-                            "A new blank `untitled` profile is created so there is always one to use."
+                            "A new blank **untitled** profile is created so there is always one to use."
                         } else {
                             "A project using this profile loses only that slot; its other profile stays."
                         },
@@ -442,9 +442,9 @@ internal fun InstructionProfilesDialog(
         val allChosen = profiles.all { it in confirming }
         DeleteSelectedDialog(
             title = "Delete ${pluralize(names.size, "profile", "profiles")}?",
-            note = "Their guidance files move to the `Recycle bin`, and `Undo` does not bring them back. " +
+            note = "Their guidance files move to the **Recycle bin**, and **Undo** does not bring them back. " +
                 if (allChosen) {
-                    "A new blank `untitled` profile is created so there is always one to use."
+                    "A new blank **untitled** profile is created so there is always one to use."
                 } else {
                     "A project using any of them loses only that slot; its other profile stays."
                 },

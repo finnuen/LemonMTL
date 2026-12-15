@@ -145,9 +145,9 @@ fun FontsTab(
         Text("Custom fonts", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
-            "Your own `.ttf`/`.otf` files, copied to `Lemon MTL/Fonts` and kept for every project. " +
+            "Your own **.ttf**/**.otf** files, copied to **Lemon MTL/Fonts** and kept for every project. " +
                 "A star adds a font to the fallback chain for glyphs the chosen font cannot cover, " +
-                "and sorts that font first under `Favourites first`.",
+                "and sorts that font first under **Favourites first**.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
@@ -191,7 +191,7 @@ fun FontsTab(
 
         if (custom.isEmpty()) {
             Text(
-                "No custom fonts yet. Add a `.ttf` or `.otf` file to use that font in your projects.",
+                "No custom fonts yet. Add a **.ttf** or **.otf** file to use that font in your projects.",
                 style = LemonType.small,
                 color = colors.mutedForeground,
             )
@@ -291,7 +291,7 @@ fun FontsTab(
             title = { Text("Remove font?", style = LemonType.heading) },
             text = {
                 Text(
-                    "`${font.label}` will be deleted from `Lemon MTL/Fonts`. Text boxes " +
+                    "**${font.label}** will be deleted from **Lemon MTL/Fonts**. Text boxes " +
                         "using this font fall back to the default font, and the file cannot be " +
                         "restored from the app.",
                     style = LemonType.body,
@@ -315,7 +315,7 @@ fun FontsTab(
         val fonts = custom.filter { it.id in ticked }
         DeleteSelectedDialog(
             title = "Remove ${pluralize(fonts.size, "font")}?",
-            note = "Their files are deleted from `Lemon MTL/Fonts` and cannot be restored " +
+            note = "Their files are deleted from **Lemon MTL/Fonts** and cannot be restored " +
                 "from the app. Text boxes using them fall back to the default font.",
             items = fonts.map { it.label },
             confirmLabel = "Remove",
@@ -374,7 +374,7 @@ fun ApplyDefaultFontCard(
             if (projectName == null) {
                 "Open a project to apply one of these settings to all of its text."
             } else {
-                "Applies to every text box in `$projectName`; one undo restores the previous value."
+                "Applies to every text box in **$projectName**; one undo restores the previous value."
             },
             style = LemonType.small,
             color = colors.mutedForeground,
@@ -437,19 +437,19 @@ private fun describe(
     count: Int,
     project: String,
 ): String = when (field) {
-    ApplyField.FONT -> "All ${pluralize(count, "text box", "text boxes")} in `$project` switch to " +
+    ApplyField.FONT -> "All ${pluralize(count, "text box", "text boxes")} in **$project** switch to " +
         "${FontCatalog.label(settings.defaultFont)}. Colours, positions and sizes stay unchanged."
 
     // The global minimum is a one-time action now, not a render floor: every
     // box whose actual size is below it gets a larger frame so its auto-fit
     // reaches it, and no exact size is written. Every box is marked, so a later
     // run will not raise a size the user reduced by hand.
-    ApplyField.SIZE -> "Of the ${pluralize(count, "text box", "text boxes")} in `$project`, boxes " +
+    ApplyField.SIZE -> "Of the ${pluralize(count, "text box", "text boxes")} in **$project**, boxes " +
         "smaller than ${settings.minFontSize.toInt()} px get a larger frame so they auto-fit to " +
         "at least that size. Nothing is pinned, so any box can still be reduced; text that is " +
         "already large enough is left alone."
 
-    ApplyField.BORDER -> "All ${pluralize(count, "text box", "text boxes")} in `$project` get a " +
+    ApplyField.BORDER -> "All ${pluralize(count, "text box", "text boxes")} in **$project** get a " +
         "${settings.defaultBorderWidth} px outline. Colours and sizes stay unchanged."
 }
 
