@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.407
+
+- **Long-press menu above the finger, faster holds**
+  The text-box long-press menu opens above the held point when there is room (falling back below only near the top edge), opens after 200 ms instead of 400 ms, and the Broom mode cleanup hold is 100 ms instead of 200 ms.
+
 ## Lemon MTL v1.406
 
 - **Select/Deselect returns to the text-box long-press menu**

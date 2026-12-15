@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.406 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.407 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -1999,9 +1999,7 @@ on the release page and are not part of the changelog section.
   framing, or a sound effect starts balloon-fitting again. The layer row no
   longer prints the role under its name (1.379); only the text is shown, because
   `Dialogue` was on nearly every row and the role cannot be edited there.
-- **Long press, double tap, edges.** A **400 ms** hold on a box — Android's own
-  long-press time, and longer than the 320 ms double-tap window, so a slow pair
-  of taps cannot become a hold — runs
+- **Long press, double tap, edges.** A **200 ms** hold on a box (1.407) runs
   `host.onLongPress` and opens `LayerMenuOverlay` at the press point; the
   gesture then skips its release action. The menu has **Select/Deselect**,
   **Process**, **Hide** and **Delete** (restored in 1.406): if the held box was
@@ -2017,9 +2015,10 @@ on the release page and are not part of the changelog section.
   cannot land over the answer, and the run settings' scope and selection are
   left alone (1.356). **Hide** sets visibility false for every target box in one
   undo step (`LayerEdits.setVisibility`), and **Delete** calls
-  `deleteLayers(target)`. The row is placed 10 dp right and below the press and
-  then clamped, so the finger that opened it is never over an action and its
-  release cannot fire one. Any travel past `LONG_PRESS_SLOP_DP` (4 dp) of the path
+  `deleteLayers(target)`. The row is placed 10 dp right of the press and above
+  it when there is room, falling back below it only near the top edge and
+  clamping horizontally, so the finger that opened it is never over an action
+  and its release cannot fire one. Any travel past `LONG_PRESS_SLOP_DP` (4 dp) of the path
   cancels the job, so a drag never opens the menu, and Back closes the menu
   instead of falling through to the close-project prompt. **Moving after the menu
   is open takes the gesture back** (1.318): a drag past 3 px dismisses the menu
@@ -2834,10 +2833,10 @@ on the release page and are not part of the changelog section.
     were filled in and the mask under them (1.200, 1.342; hold shortened from
     500 ms in 1.390). **With nothing selected it is the broom** (`Tool.BROOM`, 1.390):
     tapping it enters Broom mode (lit red), tapping it again or Back leaves; in Broom
-    mode a tap on a text box deletes the box alone and a **200 ms hold** deletes
-    it with its cleanup area and mask. While the eye hides all layers the broom is
+    mode a tap on a text box deletes the box alone and a **100 ms hold** deletes
+    it with its cleanup area and mask (1.407). While the eye hides all layers the broom is
     dimmed (including when it was active; show the layers or press Back to leave).
-    The Gestures card lists the 200 ms broom hold as well as the 400 ms trash hold.
+    The Gestures card lists the 100 ms broom hold as well as the 400 ms trash hold.
     Broom mode keeps the text visible and pans on an empty canvas. See
     *A deleted text box takes its cleanup with it* below. It is drawn as
     the Run button's shorter red neighbour (same 30 dp, 8 dp corners, 0.85
@@ -2904,7 +2903,7 @@ on the release page and are not part of the changelog section.
   into the scene by `StageMerge.layout` (which otherwise copies only box,
   autoFrame and typography). A tap on the RunBar trash is still a plain delete;
   a 400 ms hold calls `vm.deleteLayers(ids, withCleanup = true)` (and Broom mode's
-  200 ms hold calls the same for one box), which takes
+  100 ms hold calls the same for one box), which takes
   `domain/CleanupAreas.forLayers`, grows every box by `CleanupAreas.PAD` (6 px,
   the fill's own trim), and appends them to `Page.cleanupCleared` in the same
   undo step. **The overlay image is never rewritten** (1.206): it is one
@@ -3687,7 +3686,7 @@ These were reviewed and are intended. Do not "fix" them unless the user asks:
   read-only with *Stop run*; its banner names the page and the percentage, while
   the pages themselves refresh when the run finishes.
 - **Paint tools hide text on the canvas** (view-only; exports keep it). The
-  RunBar trash's 400 ms hold (and Broom mode's 200 ms hold) also clears the fill
+  RunBar trash's 400 ms hold (and Broom mode's 100 ms hold) also clears the fill
   under the deleted boxes, stored as rectangles; the overlay file is never rewritten.
 - **Arrow and rotate repeat are press-time**, one undo per press.
 
@@ -3954,7 +3953,7 @@ asking; a perfect round trip would need koharu to share this app's layout.
   A few bytes each, but `delete`/`forget`/`archive` should drop them.
 
 - **The cleanup delete is an area, not a mask** (1.200, rewritten in 1.206).
-  Only the 400 ms hold on the RunBar trash (and the 200 ms Broom hold) carries
+  Only the 400 ms hold on the RunBar trash (and the 100 ms Broom hold) carries
   it; the layer menu, the Properties row trash and the Properties batch trash
   are plain deletes. The
   hold appends the fill-time boxes plus `CleanupAreas.PAD` (6 px) to
@@ -3976,7 +3975,7 @@ asking; a perfect round trip would need koharu to share this app's layout.
   until the next open's sweep. A second held delete inside that window can leave
   the first box's mask cells white again, because both writes read the same old
   mask; the page-level trim drops those cells before a fill, so the visible cost
-  is a mask-eye ghost. The 400 ms hold (and 200 ms broom hold) makes both
+  is a mask-eye ghost. The 400 ms hold (and 100 ms broom hold) makes both
   practically unreachable; a mutex around mask writes would close the second if a huge page ever shows it.
 - **The paint tools hide every text layer from the canvas** (1.204). Brush,
   Eraser and Remove render the composite from `page.copy(text = emptyList())`

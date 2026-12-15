@@ -57,11 +57,14 @@ fun LayerMenuOverlay(
     val height = with(density) { 48.dp.toPx() }
     // Leave the held point just outside the row: the long press that opened the
     // menu is still under the finger, and its release must not land on the
-    // first action. Offset then clamp, so an edge press puts the row on the
-    // other side of the finger instead of under it.
+    // first action. Prefer the space above the finger; if the press is near the
+    // top edge, fall back below it so the finger never covers an action.
     val gap = with(density) { 10.dp.toPx() }
-    val x = (at.x + gap).coerceIn(0f, (canvasWidth - width).coerceAtLeast(0f))
-    val y = (at.y + gap).coerceIn(0f, (canvasHeight - height).coerceAtLeast(0f))
+    val maxX = (canvasWidth - width).coerceAtLeast(0f)
+    val maxY = (canvasHeight - height).coerceAtLeast(0f)
+    val x = (at.x + gap).coerceIn(0f, maxX)
+    val above = at.y - gap - height
+    val y = if (above >= 0f) above else (at.y + gap).coerceIn(0f, maxY)
 
     Box(
         Modifier

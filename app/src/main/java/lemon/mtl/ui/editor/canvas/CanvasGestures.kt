@@ -100,10 +100,10 @@ private const val TAP_SLOP_DP = 10f
 private const val TEXT_HIT_SLOP_DP = 6f
 /** Two taps on the same box within this window open the inline editor. */
 private const val DOUBLE_TAP_MS = 320L
-/** How long a finger must rest on a box before its menu appears. */
-private const val LONG_PRESS_MS = 400L
-/** Broom mode: how long a finger rests on a box before cleanup goes too (1.390). */
-private const val BROOM_HOLD_MS = 200L
+/** How long a finger must rest on a box before its menu appears (1.407). */
+private const val LONG_PRESS_MS = 200L
+/** Broom mode: how long a finger rests on a box before cleanup goes too (1.390, 100 ms in 1.407). */
+private const val BROOM_HOLD_MS = 100L
 /** Any travel past this cancels the long press, so a drag never opens it. */
 private const val LONG_PRESS_SLOP_DP = 4f
 
@@ -308,13 +308,12 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             // anything else is left to the normal gesture.
             val leavingEdit = editedId != null && !onEditedBox
 
-            // A press that rests on a box opens its menu, 400 ms after it lands:
-            // Android's own long-press time, which also clears the 320 ms
-            // double-tap window, so a slow pair of taps cannot become a hold.
-            // The job is a child of this pointer scope, so a pinch or the end of
-            // the gesture cancels it with the gesture; any real travel cancels it
-            // first, so a drag never opens the menu. The budget is the small
-            // wobble of a resting thumb, not the 10 dp a tap allows.
+            // A press that rests on a box opens its menu, 200 ms after it lands
+            // (1.407). The job is a child of this pointer scope, so a pinch or
+            // the end of the gesture cancels it with the gesture; any real
+            // travel cancels it first, so a drag never opens the menu. The
+            // budget is the small wobble of a resting thumb, not the 10 dp a
+            // tap allows.
             var longPress: Job? = null
             var longPressed = false
             if (mode == Mode.DRAG && layerId != null) {
@@ -341,8 +340,8 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     }
                 }
             }
-            // Broom mode: a 200 ms rest deletes the box together with its cleanup
-            // area; a quick release deletes the box alone (1.390).
+            // Broom mode: a 100 ms rest deletes the box together with its cleanup
+            // area; a quick release deletes the box alone (1.390, 100 ms in 1.407).
             var broomHold: Job? = null
             var broomFired = false
             if (mode == Mode.BROOM && layerId != null) {
