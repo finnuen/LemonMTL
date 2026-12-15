@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.410 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.411 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -818,9 +818,10 @@ on the release page and are not part of the changelog section.
   keeps it when Settings changes.
   **One rule decides the guidance and what the button says** (1.194):
   `RunChoices.guidanceSource(profileKnown)` answers `PROFILE` (it names a file
-  that is there), `OWN` (text no profile holds - the button reads *This project*)
-  or `SETTINGS` (it chose nothing, or its profile is gone).
-  `Project.effectiveRun` resolves the text with it, `InferenceSheet` labels the
+  that is there), `OWN` (legacy or import-fallback scene text no profile holds
+  - the button reads *This project*; editing the primary field no longer
+  creates this state, 1.411) or `SETTINGS` (it chose nothing, or its profile is
+  gone). `Project.effectiveRun` resolves the text with it, `InferenceSheet` labels the
   button with it, and `ExportManager.guidanceOf` reads the same files, so the
   field, the button, the run and the exports cannot disagree. Do not compute the
   label or the text anywhere else.
@@ -1067,6 +1068,15 @@ on the release page and are not part of the changelog section.
   through `profileInstructions`, resolved from the view model's `profileTexts`
   (every profile read when the folder is), so the file is what runs and the
   scene's copy is a cache; editing the text in the sheet writes the file too.
+  **The primary instructions field edits the profile its button names**
+  (1.411), never creating scene-only *This project* guidance: a chapter
+  following Settings writes Settings' active profile exactly as Settings ->
+  Translation does (through `updateSettings`, keeping the chapter following
+  Settings and clearing a dangling deleted-profile reference), a chapter with
+  its own profile writes that profile's file and cache, and legacy or
+  import-fallback own guidance is filed as `<project name>` on the first edit
+  before the text lands. `InstructionsEditor`'s second slot already worked this
+  way.
   **The sheet's profile switch belongs to the project**
   (`selectProjectInstructionProfile`): the chapter takes that profile's text and
   records it, where Settings → Translation keeps `selectInstructionProfile` for
@@ -1079,7 +1089,9 @@ on the release page and are not part of the changelog section.
   name Settings' profile while the field holds the chapter's own text;
   `setProjectInstructions` refuses to recreate a missing file and ignores a save
   that changes nothing, which is why opening and closing the sheet no longer
-  pins the chapter to a copy of Settings' guidance.
+  pins the chapter to a copy of Settings' guidance. A chapter following Settings
+  resolves the profile edited in the sheet, so the run and the button stay on
+  the same file.
   **A chapter can add one more profile, never more than two** (1.329). The
   chapter's card carries two buttons - *Primary instructions profile* and
   *Secondary instructions profile* - and one field per profile; each field saves

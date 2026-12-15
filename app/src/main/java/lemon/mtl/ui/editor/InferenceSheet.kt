@@ -212,9 +212,9 @@ fun InferenceSheet(
             it != projectProfile &&
             it in settings.instructionProfiles
     }.orEmpty()
-    // What the editor shows: this project's own guidance, or Settings' for a
-    // project that never wrote one (1.181). The two slots are shown apart
-    // (1.329); what a run sends is their join.
+    // What the editor shows: the profile the button names. When the chapter
+    // follows Settings that profile is Settings' active one (1.411). The two
+    // slots are shown apart (1.329); what a run sends is their join.
     val shownInstructions = run?.primaryInstructions ?: settings.instructions
     val shownSecond = if (secondProfile.isBlank()) "" else run?.secondaryInstructions.orEmpty()
     // The editor keeps its own draft; this mirror exists only so a Run can save

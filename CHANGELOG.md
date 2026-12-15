@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.411
+
+- **Primary instructions edit the shown profile**
+  Editing the primary instructions field in the run sheet now writes the profile named on its button instead of creating `This project` scene-only guidance. Chapters following `Settings` edit the active profile there and keep following it; existing own guidance is filed as a profile when edited.
+
 ## Lemon MTL v1.410
 
 - **Long-press menu disabled on the text box being edited**

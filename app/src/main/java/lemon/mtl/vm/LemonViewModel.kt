@@ -3100,56 +3100,153 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         scheduleSave(updated)
     }
 
-    /** The guidance this project's translation carries (settings hold the default). */
+    /**
+     * Saves an edit of the chapter's primary guidance (1.411). The field edits
+     * the profile its button names, never a new scene-only one:
+     *
+     * - a chapter following its own profile writes that profile's file and
+     *   keeps its cached scene copy in step;
+     * - a chapter following Settings writes Settings' active profile, exactly
+     *   as Settings -> Translation does, and keeps following it;
+     * - legacy or import-fallback own guidance is filed as a profile named
+     *   after the project before the edit lands.
+     */
     fun setProjectInstructions(text: String) {
         val project = _state.value.project ?: return
         val profile = project.run.instructionsProfile
         val known = profile.isNotBlank() && profileKnown(profile)
-        val source = project.run.guidanceSource(profileKnown = known)
-        // The editor saves the text it was showing when it closes, so a plain
-        // visit to the sheet arrives here too. When the chapter already follows
-        // Settings, that save must change nothing: pinning a copy of the
-        // profile's text is what made the sheet keep one chapter's guidance
-        // under another profile's name (1.194).
-        if (source == GuidanceSource.SETTINGS && text == _settings.value.instructions) {
-            if (profile.isBlank()) return
-            if (blockReadOnly(project.id)) return
-            // The chapter pointed at a profile that is gone: it adopts the
-            // fallback instead of keeping a copy of a file the user deleted.
-            val updated = project.copy(
-                run = project.run.copy(instructionsProfile = "", instructionsChosen = false),
-            )
-            _state.value = _state.value.copy(project = updated)
-            scheduleSave(updated)
-            return
-        }
-        val updated = project.copy(
-            instructions = text,
-            run = project.run.copy(
-                instructionsChosen = true,
-                instructionsProfile = if (known) profile else "",
-            ),
-        )
-        if (updated == project) return
-        if (blockReadOnly(project.id)) return
-        _state.value = _state.value.copy(project = updated)
-        scheduleSave(updated)
-        // A project whose guidance lives in a profile of its own keeps that file
-        // in step: the sheet is where that profile is edited (1.189). The write
-        // is tracked so a run started in the same moment waits for it instead of
-        // reading the previous text back (1.235).
-        if (known) {
-            synchronized(profileTexts) { profileTexts[profile] = text }
-            // The sheet's save is an explicit edit, so it may replace a profile
-            // whose last read failed.
-            clearProfileFailure(profile)
-            projectInstructionsJob = viewModelScope.launch(Dispatchers.IO) {
-                instructionWrites.withLock {
-                    projects.writeInstructions(profile, text, createIfMissing = false)
+        when (project.run.guidanceSource(profileKnown = known)) {
+            GuidanceSource.SETTINGS -> {
+                if (blockReadOnly(project.id)) return
+                val active = _settings.value.instructionProfile
+                if (active.isNotBlank() && text != _settings.value.instructions) {
+                    // The chapter follows Settings, so editing the field edits
+                    // the same active profile file Settings -> Translation
+                    // edits; the cached copy moves with it for chapters that
+                    // name this profile directly (1.411).
+                    synchronized(profileTexts) { profileTexts[active] = text }
+                    clearProfileFailure(active)
+                    updateSettings {
+                        it.copy(
+                            instructions = text,
+                            instructionWords = it.instructionWords + (active to wordCount(text)),
+                            instructionRevision = it.instructionRevision + 1,
+                        )
+                    }
+                }
+                // A reference to a deleted profile is cleared so the chapter
+                // follows the edited Settings profile cleanly.
+                if (project.run.instructionsProfile.isNotBlank() || project.run.instructionsChosen) {
+                    val updated = project.copy(
+                        run = project.run.copy(instructionsProfile = "", instructionsChosen = false),
+                    )
+                    _state.value = _state.value.copy(project = updated)
+                    scheduleSave(updated)
+                }
+            }
+
+            GuidanceSource.PROFILE -> {
+                val updated = project.copy(
+                    instructions = text,
+                    run = project.run.copy(
+                        instructionsChosen = true,
+                        instructionsProfile = profile,
+                    ),
+                )
+                if (updated == project) return
+                if (blockReadOnly(project.id)) return
+                _state.value = _state.value.copy(project = updated)
+                scheduleSave(updated)
+                synchronized(profileTexts) { profileTexts[profile] = text }
+                clearProfileFailure(profile)
+                projectInstructionsJob = viewModelScope.launch(Dispatchers.IO) {
+                    instructionWrites.withLock {
+                        projects.writeInstructions(profile, text, createIfMissing = false)
+                    }
+                }
+            }
+
+            GuidanceSource.OWN -> {
+                if (text == project.instructions) return
+                if (blockReadOnly(project.id)) return
+                projectInstructionsJob = viewModelScope.launch {
+                    val filed = withContext(Dispatchers.IO) {
+                        instructionWrites.withLock {
+                            val latest = projects.read(project.id) ?: return@withLock null
+                            val ref = latest.run.instructionsProfile
+                            val refKnown = ref.isNotBlank() && profileKnown(ref)
+                            if (latest.run.guidanceSource(profileKnown = refKnown) == GuidanceSource.PROFILE) {
+                                // A previous save already filed this chapter's
+                                // own guidance; edit that profile now.
+                                if (!projects.writeInstructions(ref, text, createIfMissing = false)) {
+                                    return@withLock null
+                                }
+                                synchronized(profileTexts) { profileTexts[ref] = text }
+                                clearProfileFailure(ref)
+                                val updated = projects.updateScene(project.id) {
+                                    it.copy(instructions = text)
+                                } ?: return@withLock null
+                                FiledGuidance(ref, updated, created = false)
+                            } else {
+                                val name = projects.uniqueProfileName(latest.name)
+                                if (!projects.writeInstructions(name, text)) {
+                                    return@withLock null
+                                }
+                                synchronized(profileTexts) { profileTexts[name] = text }
+                                clearProfileFailure(name)
+                                val updated = projects.updateScene(project.id) {
+                                    it.copy(
+                                        instructions = text,
+                                        run = it.run.copy(
+                                            instructionsChosen = true,
+                                            instructionsProfile = name,
+                                        ),
+                                    )
+                                } ?: return@withLock null
+                                FiledGuidance(name, updated, created = true)
+                            }
+                        }
+                    }
+                    if (filed == null) {
+                        _state.value = _state.value.copy(
+                            error = "Could not save the profile. Check that phone storage is writable and try again.",
+                        )
+                        return@launch
+                    }
+                    val state = _settings.value
+                    _settings.value = state.copy(
+                        instructionProfiles = if (filed.name in state.instructionProfiles) {
+                            state.instructionProfiles
+                        } else {
+                            (state.instructionProfiles + filed.name).sortedBy { it.lowercase() }
+                        },
+                        instructionWords = state.instructionWords + (filed.name to wordCount(text)),
+                        instructionProfilesLoaded = true,
+                        instructionRevision = state.instructionRevision + 1,
+                    )
+                    _state.update { current ->
+                        val open = current.project
+                        if (open == null || open.id != project.id) return@update current
+                        current.copy(
+                            project = open.copy(
+                                instructions = filed.project.instructions,
+                                run = open.run.copy(
+                                    instructionsChosen = true,
+                                    instructionsProfile = filed.name,
+                                ),
+                            ),
+                        )
+                    }
                 }
             }
         }
     }
+
+    private data class FiledGuidance(
+        val name: String,
+        val project: Project,
+        val created: Boolean,
+    )
 
     /**
      * The sheet's profile switch applies to the open project (1.189): the
