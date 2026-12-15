@@ -58,7 +58,9 @@ fun NumberField(
     /** False draws the field dimmed, blank and unfocusable (1.374). */
     enabled: Boolean = true,
 ) {
-    var text by remember { mutableStateOf(formatNumber(displayValue, decimals)) }
+    var text by remember(enabled) {
+        mutableStateOf(if (enabled) formatNumber(displayValue, decimals) else "")
+    }
     var focused by remember { mutableStateOf(false) }
     /** Last value this field sent, so an outside change can win without a fight. */
     var lastSent by remember { mutableFloatStateOf(value) }
@@ -190,7 +192,9 @@ fun HexColorField(
     /** False draws the field dimmed, blank and unfocusable (1.374). */
     enabled: Boolean = true,
 ) {
-    var text by remember { mutableStateOf(formatHex(value)) }
+    var text by remember(enabled) {
+        mutableStateOf(if (enabled) formatHex(value) else "")
+    }
     var focused by remember { mutableStateOf(false) }
     var lastSent by remember { mutableLongStateOf(value) }
     var startValue by remember { mutableLongStateOf(value) }

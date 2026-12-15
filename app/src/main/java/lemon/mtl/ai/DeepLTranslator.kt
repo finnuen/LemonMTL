@@ -1,6 +1,7 @@
 package lemon.mtl.ai
 
 import android.graphics.Bitmap
+import lemon.mtl.domain.literalText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -140,7 +141,7 @@ class DeepLTranslator(private val apiKey: String, baseUrl: String = "") : Transl
          */
         fun targetCode(language: String): String = TARGETS[language]
             ?: throw IllegalStateException(
-                "DeepL does not translate into $language. Pick another provider in **Settings → Provider**.",
+                "DeepL does not translate into ${literalText(language)}. Pick another provider in **Settings → Provider**.",
             )
 
         fun sourceCode(language: String): String? =

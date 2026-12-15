@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.OutlineButton
@@ -79,9 +80,9 @@ internal fun InstructionsEditor(
     Column(modifier) {
         GuidanceField(
             label = if (secondProfile == null) {
-                "Instructions profile: $profile"
+                "Instructions profile: ${literalText(profile)}"
             } else {
-                "Primary instructions profile: $profile"
+                "Primary instructions profile: ${literalText(profile)}"
             },
             text = instructions,
             key = profile,
@@ -96,7 +97,7 @@ internal fun InstructionsEditor(
                 label = if (secondProfile.isBlank()) {
                     "Secondary instructions profile: none"
                 } else {
-                    "Secondary instructions profile: $secondProfile"
+                    "Secondary instructions profile: ${literalText(secondProfile)}"
                 },
                 text = secondInstructions,
                 key = secondProfile,
@@ -124,7 +125,7 @@ internal fun InstructionsEditor(
             Spacer(Modifier.height(6.dp))
             Text(
                 "Could not copy ${pluralize(pendingImports.size, "guidance file")} from private " +
-                    "storage: ${pendingImports.joinToString(", ")}",
+                    "storage: ${pendingImports.joinToString(", ") { literalText(it) }}",
                 style = LemonType.small,
                 color = colors.destructive,
                 maxLines = 2,

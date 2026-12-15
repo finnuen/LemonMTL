@@ -85,6 +85,9 @@ object FontLibrary {
     /** One monitor per face, so two callers wait on one download. */
     private val locks = ConcurrentHashMap<String, Any>()
 
+    /** Files whose bytes were checked in this process, by id and length/mtime. */
+    private val verified = ConcurrentHashMap<String, Pair<Long, Long>>()
+
     /** Reads the index once; re-pointing the folder (a storage grant) is fine. */
     fun init(context: Context, dir: File) {
         fontsDir = dir
@@ -156,6 +159,16 @@ object FontLibrary {
         return file.takeIf { it.isFile }
     }
 
+    /** True when [id] is on disk and its length/hash was checked this process. */
+    fun isVerified(id: String): Boolean {
+        val entry = byId[id] ?: return false
+        val dir = fontsDir ?: return false
+        val file = File(dir, fileName(entry))
+        if (!file.isFile) return false
+        if (entry.bytes > 0 && file.length() != entry.bytes) return false
+        return verified[id] == (file.length() to file.lastModified())
+    }
+
     /**
      * Downloads [id] if it is missing or short. Blocking: call on an IO thread.
      * Two callers asking for the same face wait on one download rather than
@@ -172,8 +185,20 @@ object FontLibrary {
         val target = File(dir, fileName(entry))
         val lock = locks.getOrPut(id) { Any() }
         synchronized(lock) {
-            // The other caller may have finished while this one waited.
-            if (target.isFile && (entry.bytes <= 0 || target.length() == entry.bytes)) return target
+            // The other caller may have finished while this one waited. A
+            // cached face is checked against the index's length and hash too,
+            // so a same-size corrupt file is replaced rather than kept.
+            if (target.isFile) {
+                val intact = (entry.bytes <= 0 || target.length() == entry.bytes) &&
+                    (entry.sha256.isBlank() || matchesSha256(target, entry.sha256))
+                if (intact) {
+                    verified[id] = target.length() to target.lastModified()
+                    return target
+                }
+                // A corrupt cached file must not stay usable while a new copy
+                // is fetched; remove it before the download starts.
+                target.delete()
+            }
             dir.mkdirs()
             val part = File(dir, fileName(entry) + ".part")
             // A truncated or garbled face is validated per mirror, so a bad
@@ -192,6 +217,7 @@ object FontLibrary {
                 part.delete()
                 return null
             }
+            verified[id] = target.length() to target.lastModified()
             _revision.update { it + 1 }
             return target
         }
@@ -220,7 +246,10 @@ object FontLibrary {
         val dir = fontsDir ?: return true
         val file = File(dir, fileName(entry))
         val gone = !file.exists() || file.delete()
-        if (gone) _revision.update { it + 1 }
+        if (gone) {
+            verified.remove(id)
+            _revision.update { it + 1 }
+        }
         return gone
     }
 

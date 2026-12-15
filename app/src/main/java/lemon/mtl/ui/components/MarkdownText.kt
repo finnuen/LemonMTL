@@ -182,7 +182,15 @@ private fun AnnotatedString.Builder.appendMarkdownInline(
 
             text[index] == '[' -> {
                 val close = text.indexOf(']', index)
-                val open = if (close > index) text.indexOf('(', close) else -1
+                val open = if (
+                    close > index &&
+                    close + 1 < text.length &&
+                    text[close + 1] == '('
+                ) {
+                    close + 1
+                } else {
+                    -1
+                }
                 val end = if (open > close) text.indexOf(')', open) else -1
                 if (close > index && end > open) {
                     val label = text.substring(index + 1, close)

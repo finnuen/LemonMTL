@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.416
+
+- **Quick code and UI audit fixes for profile saves, undo history, gestures and text escaping**
+  Guidance profile saves now report missing or failed files without losing edits or leaving orphan files, a failed undo-history clear keeps the redo stack, hidden text boxes ignore canvas grips, slide-select release guards every row control, project-list edge scrolling uses the viewport, and user-entered names stay literal in dialogs, exports and provider pickers. Font downloads re-verify cached files by length and hash.
+
 ## Lemon MTL v1.415
 
 - **Audit fixes: reliable profile saves and sorting, measured layer menu, Broom hold back to 200 ms**

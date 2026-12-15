@@ -49,6 +49,7 @@ import lemon.mtl.ui.components.RadioRow
 import lemon.mtl.ui.components.StepButton
 import lemon.mtl.ui.components.ToggleRow
 import lemon.mtl.ui.components.scrollIndicator
+import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -147,7 +148,7 @@ fun ProjectExportSheet(
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        ExportLocation.label(settings.exportTreeUri, format),
+                        literalText(ExportLocation.label(settings.exportTreeUri, format)),
                         style = LemonType.body,
                         color = colors.foreground,
                         maxLines = 1,

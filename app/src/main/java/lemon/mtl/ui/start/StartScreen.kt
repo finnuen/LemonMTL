@@ -189,6 +189,9 @@ fun StartScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                // The surface is the visible viewport, not the tall content
+                // inside it, so the edge zones sit at what is on screen.
+                .dragSelectSurface(drag)
                 .verticalScroll(pageScroll, enabled = !drag.active)
                 .padding(horizontal = 20.dp)
                 // Room for the pinned footer, so the last row can still scroll
@@ -509,8 +512,7 @@ fun StartScreen(
                     // scroll of its own (1.244).
                     Column(
                         Modifier
-                            .fillMaxWidth()
-                            .dragSelectSurface(drag),
+                            .fillMaxWidth(),
                     ) {
                         projects.forEachIndexed { index, project ->
                             key(project.id) {
@@ -547,12 +549,15 @@ fun StartScreen(
                                     isLast = index == projects.lastIndex,
                                     selectionCount = selected.size,
                                     selectionTranslated = allTickedTranslated,
+                                    clickMuted = drag.clickMuted,
                                     onOpen = { if (!drag.clickMuted) onOpen(project) },
                                     onTick = {
-                                        selectedProjects = if (project.id in selected) {
-                                            selected - project.id
-                                        } else {
-                                            selected + project.id
+                                        if (!drag.clickMuted) {
+                                            selectedProjects = if (project.id in selected) {
+                                                selected - project.id
+                                            } else {
+                                                selected + project.id
+                                            }
                                         }
                                     },
                                 onDelete = {
@@ -1009,6 +1014,8 @@ private fun ProjectRow(
     selectionCount: Int = 0,
     /** Every ticked project already carries the translated mark. */
     selectionTranslated: Boolean = false,
+    /** A slide-select just ended; its release must not open the row menu. */
+    clickMuted: Boolean = false,
     onOpen: () -> Unit,
     onTick: () -> Unit,
     onDelete: () -> Unit,
@@ -1147,7 +1154,7 @@ private fun ProjectRow(
                     "Project actions",
                     size = 32,
                     tint = colors.mutedForeground,
-                ) { menuOpen = true }
+                ) { if (!clickMuted) menuOpen = true }
                 if (menuOpen) {
                     Popup(
                         popupPositionProvider = DropUpOrDownPosition,

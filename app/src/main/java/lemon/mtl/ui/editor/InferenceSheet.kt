@@ -66,6 +66,7 @@ import lemon.mtl.ui.components.ModelPicker
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RadioRow
 import lemon.mtl.ui.components.scrollIndicator
+import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.settings.InstructionProfilesDialog
 import lemon.mtl.ui.settings.InstructionsEditor
@@ -329,6 +330,13 @@ fun InferenceSheet(
                             pagesForScope > 0 && allowed,
                         models = downloadedChoices(stage),
                         selectedModel = selectedModelId(stage),
+                        sectionLabel = when (stage) {
+                            Stage.DETECTION -> "Text detector"
+                            Stage.MASKING -> "Masking model"
+                            Stage.OCR -> "OCR model"
+                            Stage.INPAINTING -> "Inpainting model"
+                            Stage.TRANSLATION -> "Model"
+                        },
                         onPickModel = { choice -> pickModel(stage, choice) },
                         // The bubble pass belongs to detection, so its models
                         // live in detection's drop-up, under a divider (1.225).
@@ -467,9 +475,9 @@ fun InferenceSheet(
                     )
                 } else {
                     DropdownField(
-                        value = Providers.labelOf(settings.provider, settings.customEndpoints),
+                        value = literalText(Providers.labelOf(settings.provider, settings.customEndpoints)),
                         options = translators.map {
-                            it to Providers.labelOf(it, settings.customEndpoints)
+                            it to literalText(Providers.labelOf(it, settings.customEndpoints))
                         },
                         modifier = Modifier.fillMaxWidth(),
                         // One provider for the whole app (1.192): switching it
@@ -734,6 +742,7 @@ private fun StageOption(
     /** The stage's downloaded models; empty means a plain Run button. */
     models: List<ModelChoice> = emptyList(),
     selectedModel: String = "",
+    sectionLabel: String = "Model",
     onPickModel: (ModelChoice) -> Unit = {},
     /** The bubble models shown under a divider in detection's drop-up (1.225). */
     bubbleModels: List<ModelChoice> = emptyList(),
@@ -792,6 +801,7 @@ private fun StageOption(
                 StageRunControl(
                     models = models,
                     selectedId = selectedModel,
+                    sectionLabel = sectionLabel,
                     bubbleModels = bubbleModels,
                     bubbleSelectedId = bubbleSelected,
                     onPickBubble = onPickBubble,
@@ -816,6 +826,7 @@ private fun StageRunControl(
     runEnabled: Boolean,
     onPick: (ModelChoice) -> Unit,
     onRun: () -> Unit,
+    sectionLabel: String = "Model",
     /** The bubble models shown under a divider in detection's drop-up (1.225). */
     bubbleModels: List<ModelChoice> = emptyList(),
     bubbleSelectedId: String = "",
@@ -890,7 +901,7 @@ private fun StageRunControl(
                             .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
                     ) {
                         Column {
-                            ModelSectionLabel("Text detector")
+                            ModelSectionLabel(sectionLabel)
                             models.forEach { choice ->
                                 ModelMenuItem(
                                     choice = choice,

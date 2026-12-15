@@ -445,7 +445,7 @@ private fun describe(
     project: String,
 ): String = when (field) {
     ApplyField.FONT -> "All ${pluralize(count, "text box", "text boxes")} in **${literalText(project)}** switch to " +
-        "${FontCatalog.label(settings.defaultFont)}. Colours, positions and sizes stay unchanged."
+        "${literalText(FontCatalog.label(settings.defaultFont))}. Colours, positions and sizes stay unchanged."
 
     // The global minimum is a one-time action now, not a render floor: every
     // box whose actual size is below it gets a larger frame so its auto-fit

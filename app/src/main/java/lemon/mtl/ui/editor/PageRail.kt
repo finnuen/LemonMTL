@@ -262,8 +262,12 @@ fun PageRailContent(
                                 onClose()
                             }
                         },
-                        onTick = { vm.togglePageSelection(page.id) },
-                        onMenu = { menuFor = page },
+                        onTick = {
+                            if (!drag.clickMuted) vm.togglePageSelection(page.id)
+                        },
+                        onMenu = {
+                            if (!drag.clickMuted) menuFor = page
+                        },
                     )
                 }
             }

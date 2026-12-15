@@ -38,4 +38,15 @@ class MarkdownInlineTest {
         val link = result.getLinkAnnotations(0, result.length).single().item as LinkAnnotation.Url
         assertEquals("https://example.com", link.url)
     }
+
+    @Test
+    fun `brackets followed later by parentheses stay literal text`() {
+        val result = markdownInline(
+            "See [the docs] at (https://example.com)",
+            primary = Color.Blue,
+            codeBackground = Color.Gray,
+        )
+        assertEquals("See [the docs] at (https://example.com)", result.text)
+        assertTrue(result.getLinkAnnotations(0, result.length).isEmpty())
+    }
 }

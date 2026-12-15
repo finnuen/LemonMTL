@@ -397,8 +397,11 @@ fun PropertiesSheet(
                                     onToggle = {
                                         if (!layerDrag.clickMuted) vm.selectText(layer.id, true)
                                     },
-                                    onVisibility = { vm.toggleVisibility(layer.id) },
+                                    onVisibility = {
+                                        if (!layerDrag.clickMuted) vm.toggleVisibility(layer.id)
+                                    },
                                     onDelete = {
+                                        if (layerDrag.clickMuted) return@LayerRow
                                         // The row's trash means that row until
                                         // something is ticked, and the ticks after
                                         // that — in which case it asks, listing them.

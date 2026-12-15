@@ -517,7 +517,11 @@ fun SettingsScreen(
                         }
                         testResult?.let {
                             Spacer(Modifier.height(8.dp))
-                            Text(it, style = LemonType.tiny, color = colors.mutedForeground)
+                            Text(
+                                literalText(it),
+                                style = LemonType.tiny,
+                                color = colors.mutedForeground,
+                            )
                         }
                         if (provider.needsModel) {
                             Spacer(Modifier.height(12.dp))

@@ -54,7 +54,7 @@ fun TextboxPreview(
     val text = layer?.let { it.text.ifBlank { it.source } }.orEmpty()
     val fontRevision by FontProvider.revision.collectAsState()
 
-    val bitmap by produceState<Bitmap?>(
+    val art by produceState<PreviewArt?>(
         null,
         layer?.id,
         text,
@@ -87,7 +87,7 @@ fun TextboxPreview(
             }
             val inset = stroke / 2f
             canvas.drawRect(inset, inset, width - inset, height - inset, border)
-            preview
+            PreviewArt(current, text, fontStack, fontRevision, colors.primary, preview)
         }
     }
 
@@ -100,7 +100,13 @@ fun TextboxPreview(
             .border(1.dp, colors.input, RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        val image = bitmap
+        val image = art?.takeIf {
+            it.layer == layer &&
+                it.text == text &&
+                it.fontStack == fontStack &&
+                it.fontRevision == fontRevision &&
+                it.primary == colors.primary
+        }?.bitmap
         if (image != null) {
             Image(
                 bitmap = image.asImageBitmap(),
@@ -119,3 +125,12 @@ fun TextboxPreview(
         }
     }
 }
+
+private data class PreviewArt(
+    val layer: TextLayer,
+    val text: String,
+    val fontStack: List<String>,
+    val fontRevision: Int,
+    val primary: Color,
+    val bitmap: Bitmap,
+)

@@ -41,6 +41,7 @@ import lemon.mtl.export.MIN_EXPORT_QUALITY
 import lemon.mtl.export.ExportLocation
 import lemon.mtl.export.ExportScope
 import lemon.mtl.export.ExportSelection
+import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.DropdownField
@@ -126,7 +127,8 @@ fun ExportSheet(
                     RadioRow(
                         label = option.label,
                         detail = when (option) {
-                            ExportScope.CURRENT_PAGE -> state.page?.label ?: "No page open"
+                            ExportScope.CURRENT_PAGE ->
+                                state.page?.label?.let(::literalText) ?: "No page open"
                             ExportScope.SELECTED_PAGES ->
                                 "${pluralize(state.selectedPages.size, "page", "pages")} ticked in the pages rail"
                             ExportScope.ALL_PAGES ->
@@ -180,7 +182,7 @@ fun ExportSheet(
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            ExportLocation.label(settings.exportTreeUri, format),
+                            literalText(ExportLocation.label(settings.exportTreeUri, format)),
                             style = LemonType.body,
                             color = colors.foreground,
                             maxLines = 1,

@@ -142,7 +142,8 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                 // The only difference is what an empty canvas does - Select pans,
                 // Text draws a new box there.
                 Tool.SELECT, Tool.TEXT -> {
-                    val single = host.selectedTexts.singleOrNull()
+                    // A crossed eye hides every box and its grips.
+                    val single = if (host.textHidden) null else host.selectedTexts.singleOrNull()
                     // The rotate grip sits above the box, so it is checked
                     // before the corner grips and the box itself.
                     val onRotateGrip = single != null && Selection.rotateHandleAt(

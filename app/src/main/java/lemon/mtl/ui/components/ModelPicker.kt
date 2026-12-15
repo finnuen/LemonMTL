@@ -68,7 +68,10 @@ fun ModelPicker(
                 .clip(RoundedCornerShape(8.dp))
                 .background(colors.background)
                 .border(1.dp, colors.input, RoundedCornerShape(8.dp))
-                .clickable { open = true }
+                .clickable {
+                    query = ""
+                    open = true
+                }
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -94,7 +97,10 @@ fun ModelPicker(
     }
 
     AlertDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = {
+            open = false
+            query = ""
+        },
         title = { Text("Model", style = LemonType.heading) },
         text = {
             androidx.compose.foundation.layout.Column {
@@ -157,6 +163,7 @@ fun ModelPicker(
                                     .fillMaxWidth()
                                     .clickable {
                                         open = false
+                                        query = ""
                                         onSelect(model)
                                     }
                                     .padding(vertical = 6.dp),
@@ -199,7 +206,10 @@ fun ModelPicker(
                 TextButton(onClick = onRefresh) {
                     Text("Refresh", color = colors.primary)
                 }
-                TextButton(onClick = { open = false }) {
+                TextButton(onClick = {
+                    open = false
+                    query = ""
+                }) {
                     Text("Close", color = colors.primary)
                 }
             }

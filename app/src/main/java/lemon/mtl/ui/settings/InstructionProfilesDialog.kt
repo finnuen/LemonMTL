@@ -175,7 +175,7 @@ internal fun InstructionProfilesDialog(
                         // private storage: named, retried, never silently dropped.
                         Text(
                             "Could not copy ${pluralize(pendingImports.size, "guidance file")} " +
-                                "from private storage: ${pendingImports.joinToString(", ")}",
+                                "from private storage: ${pendingImports.joinToString(", ") { literalText(it) }}",
                             style = LemonType.small,
                             color = colors.destructive,
                             maxLines = 3,
@@ -301,6 +301,7 @@ internal fun InstructionProfilesDialog(
                                     }
                                 }
                                 GhostIconButton(Icons.Filled.Edit, "Rename profile", size = 32) {
+                                    if (drag.clickMuted) return@GhostIconButton
                                     nameDraft = name
                                     renaming = name
                                 }
@@ -314,6 +315,7 @@ internal fun InstructionProfilesDialog(
                                     // blank untitled replacement (1.372).
                                     enabled = profiles.isNotEmpty(),
                                 ) {
+                                    if (drag.clickMuted) return@GhostIconButton
                                     // With no ticks the row deletes its own profile; with
                                     // any tick, even one, the button acts on the ticks
                                     // and asks first (1.190).

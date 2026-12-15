@@ -314,11 +314,41 @@ class ProjectRepository(private val context: Context) {
      * With [createIfMissing] false a missing file is left missing: a debounced
      * edit or a close-time flush must not resurrect a profile that was deleted.
      */
-    fun writeInstructions(profile: String, text: String, createIfMissing: Boolean = true): Boolean {
+    /** What an instruction profile write did. */
+    enum class InstructionWrite { WRITTEN, MISSING, FAILED }
+
+    /**
+     * Writes a profile's file and says whether it landed, was missing when
+     * asked not to create it, or failed. Automatic debounced/close-time
+     * writes keep treating a missing file as a quiet no-op; explicit edits
+     * use [InstructionWrite.MISSING] to report that the profile is gone.
+     */
+    fun writeInstructionsResult(
+        profile: String,
+        text: String,
+        createIfMissing: Boolean = true,
+    ): InstructionWrite {
         val file = instructionFile(profile)
-        if (!createIfMissing && !file.exists()) return true
-        return runCatching { file.writeText(text, Charsets.UTF_8) }.isSuccess
+        if (!createIfMissing && !file.exists()) return InstructionWrite.MISSING
+        return if (runCatching { file.writeText(text, Charsets.UTF_8) }.isSuccess) {
+            InstructionWrite.WRITTEN
+        } else {
+            InstructionWrite.FAILED
+        }
     }
+
+    fun writeInstructions(profile: String, text: String, createIfMissing: Boolean = true): Boolean =
+        when (writeInstructionsResult(profile, text, createIfMissing)) {
+            InstructionWrite.WRITTEN, InstructionWrite.MISSING -> true
+            InstructionWrite.FAILED -> false
+        }
+
+    /** True when the profile's file is on disk. */
+    fun instructionProfileExists(profile: String): Boolean = instructionFile(profile).isFile
+
+    /** Removes a profile file created by an operation that then failed. */
+    fun discardInstructionProfile(profile: String): Boolean =
+        runCatching { instructionFile(profile).delete() }.getOrDefault(false)
 
     /**
      * Renames a profile's file. Returns the name it ended up with (a profile
@@ -770,7 +800,15 @@ class ProjectRepository(private val context: Context) {
             val folder = folders[projectId] ?: return@synchronized null
             val stored = read(folder) ?: return@synchronized null
             val updated = transform(stored)
-            if (updated != stored) save(updated)
+            if (updated != stored) {
+                val saved = runCatching { save(updated) }
+                if (saved.isFailure) {
+                    PipelineLog.line(
+                        "save ${stored.name} failed: ${saved.exceptionOrNull()?.message}",
+                    )
+                    return@synchronized null
+                }
+            }
             updated
         }
 

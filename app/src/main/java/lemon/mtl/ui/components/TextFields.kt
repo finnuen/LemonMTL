@@ -80,7 +80,7 @@ fun LemonTextField(
     // TextFieldValue instead and start the selection after the last character.
     // A tap or a drag still places the caret where the user aims, and an edit
     // in the middle keeps its place: only a new outside value moves it.
-    var field by remember {
+    var field by remember(enabled) {
         mutableStateOf(TextFieldValue(value, TextRange(if (startCaret) 0 else value.length)))
     }
     LaunchedEffect(value) {
@@ -153,7 +153,7 @@ fun LemonTextField(
         decorationBox = { inner ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (field.text.isEmpty() && placeholder.isNotEmpty()) {
+                    if (enabled && field.text.isEmpty() && placeholder.isNotEmpty()) {
                         Text(placeholder, style = style, color = colors.mutedForeground, maxLines = 1)
                     }
                     inner()

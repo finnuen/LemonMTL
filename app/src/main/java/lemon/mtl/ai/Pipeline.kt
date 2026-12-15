@@ -1227,7 +1227,7 @@ class Pipeline(
                 val reason = lastError?.message?.take(200) ?: "the provider gave no answer"
                 val fatal = lastError?.let { isProviderWideTranslationFailure(it) } == true
                 if (settings.skipFailedPages && !fatal) {
-                    val message = "Translation failed on **${literalText(page.label)}** ($reason)"
+                    val message = "Translation failed on **${literalText(page.label)}** (${literalText(reason)})"
                     PipelineLog.line("translate: $message")
                     onProgress(
                         "Translation failed on $name",
@@ -1242,9 +1242,9 @@ class Pipeline(
                 } else {
                     "$saved pages translated so far are saved"
                 }
-                failure = "Translation stopped at **$name** ($reason). $savedText; resume the " +
+                failure = "Translation stopped at **$name** (${literalText(reason)}). $savedText; resume the " +
                     "run to finish the rest."
-                PipelineLog.line("translate: ${page.label} gave up: $reason")
+                PipelineLog.line("translate: ${page.label} gave up: ${literalText(reason)}")
                 break
             }
             // One answer per segment, or nothing: a short array used to put the
