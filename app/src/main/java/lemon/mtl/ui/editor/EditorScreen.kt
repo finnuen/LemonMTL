@@ -8,7 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,9 +60,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,6 +84,7 @@ import lemon.mtl.ui.editor.canvas.CanvasComposite
 import lemon.mtl.ui.editor.canvas.CanvasInteraction
 import lemon.mtl.ui.editor.canvas.CanvasViewport
 import lemon.mtl.ui.editor.canvas.maskOverlay
+import lemon.mtl.ui.icons.MopIcon
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.BackgroundRuns
@@ -507,9 +516,16 @@ fun EditorScreen(
                 stages = state.stages,
                 canRun = canRun,
                 runStatus = state.runStatus,
-                // A crossed eye leaves no box to delete: the trash dims with
-                // the selection it can no longer see (1.297).
+                tool = state.tool,
+                // A crossed eye leaves no box to delete: the trash or mop dims
+                // with the boxes it can no longer see (1.297, 1.390).
                 selectedTexts = if (state.hideAllLayers) emptySet() else state.selectedTexts,
+                textsTouchable = !state.hideAllLayers,
+                onMop = {
+                    // Mop mode starts on the canvas, not in the inline editor.
+                    if (editingId != null) finishEdit()
+                    vm.setTool(Tool.MOP)
+                },
                 onDeleteSelected = { vm.deleteLayers(state.selectedTexts) },
                 onDeleteSelectedWithCleanup = {
                     vm.deleteLayers(state.selectedTexts, withCleanup = true)
@@ -611,6 +627,9 @@ fun EditorScreen(
                         onRestoreSelection = vm::restoreSelection,
                         onToggleLayer = { id -> vm.toggleVisibility(id) },
                         onDeleteLayer = { id -> vm.deleteLayers(setOf(id)) },
+                        onDeleteLayerWithCleanup = { id ->
+                            vm.deleteLayers(setOf(id), withCleanup = true)
+                        },
                         onProcessText = { id ->
                             // The menu's Process re-translates the box; commit
                             // an open editor first so its draft cannot land
@@ -967,9 +986,12 @@ private fun RunBar(
     stages: Set<Stage>,
     canRun: Boolean,
     runStatus: RunStatus,
+    tool: Tool,
     selectedTexts: Set<String>,
+    textsTouchable: Boolean,
+    onMop: () -> Unit,
     onDeleteSelected: () -> Unit,
-    /** A long press on the trash also clears the boxes' cleanup areas (1.200). */
+    /** A hold on the trash also clears the boxes' cleanup areas (1.200, 400 ms in 1.390). */
     onDeleteSelectedWithCleanup: () -> Unit,
     onOpenProcessing: () -> Unit,
     onRun: () -> Unit,
@@ -1030,14 +1052,24 @@ private fun RunBar(
         Spacer(Modifier.width(8.dp))
         // Deleting a box is a button, not a gesture: tap, double tap and
         // long press already mean select, edit and menu, and a hidden delete
-        // in that set is a trap. Styled as the Run button's shorter neighbour,
-        // in the destructive colour, and dimmed with nothing selected.
-        TrashControl(
-            enabled = selectedTexts.isNotEmpty(),
-            modifier = Modifier.weight(1f),
-            onClick = onDeleteSelected,
-            onLongClick = onDeleteSelectedWithCleanup,
-        )
+        // in that set is a trap. With a selection the button is the trash;
+        // with none it is the mop that enters delete-text-box mode (1.390).
+        val mopMode = tool == Tool.MOP
+        if (mopMode || selectedTexts.isEmpty()) {
+            MopControl(
+                enabled = mopMode || textsTouchable,
+                active = mopMode,
+                modifier = Modifier.weight(1f),
+                onClick = onMop,
+            )
+        } else {
+            TrashControl(
+                enabled = true,
+                modifier = Modifier.weight(1f),
+                onTap = onDeleteSelected,
+                onHold = onDeleteSelectedWithCleanup,
+            )
+        }
         Spacer(Modifier.width(8.dp))
         RunControl(
             status = runStatus,
@@ -1050,35 +1082,74 @@ private fun RunBar(
     }
 }
 
+/** How long the trash button must be held to clear cleanup too (1.390). */
+private const val TRASH_HOLD_MS = 400L
+
 /**
  * The delete button beside Run: the same shape, height and fill weight, in
  * the destructive colour and wide enough for the icon alone. A bare icon
  * between two filled buttons read as an accident.
  *
- * A tap deletes the boxes; a 500 ms hold also clears their cleanup areas
- * (1.200), which brings the artwork back under them.
+ * A quick tap deletes the boxes; a 400 ms hold also clears their cleanup areas
+ * (1.200; hold shortened from 500 ms in 1.390), which brings the artwork back
+ * under them. The hold timer is explicit so the threshold is exact rather than
+ * the platform's long-press timeout.
  */
 @Composable
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun TrashControl(
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
+    onTap: () -> Unit,
+    onHold: () -> Unit,
 ) {
     val colors = LocalLemon.current
+    val currentTap by rememberUpdatedState(onTap)
+    val currentHold by rememberUpdatedState(onHold)
+    val description = "Delete the selected text boxes; hold to clear their cleanup"
     Row(
         modifier
             .height(30.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(if (enabled) colors.destructive.copy(alpha = 0.85f) else colors.muted)
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+                onClick(label = "Delete selected text boxes") {
+                    if (enabled) {
+                        currentTap()
+                        true
+                    } else {
+                        false
+                    }
+                }
+                onLongClick(label = "Delete with cleanup") {
+                    if (enabled) {
+                        currentHold()
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
             .then(
                 if (enabled) {
-                    Modifier.combinedClickable(
-                        onClick = onClick,
-                        onLongClick = onLongClick,
-                        onLongClickLabel = "Delete with cleanup",
-                    )
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = {
+                                var held = false
+                                coroutineScope {
+                                    val hold = launch {
+                                        delay(TRASH_HOLD_MS)
+                                        held = true
+                                        currentHold()
+                                    }
+                                    val released = tryAwaitRelease()
+                                    hold.cancel()
+                                    if (released && !held) currentTap()
+                                }
+                            },
+                        )
+                    }
                 } else {
                     Modifier
                 },
@@ -1088,9 +1159,50 @@ private fun TrashControl(
     ) {
         Icon(
             Icons.Filled.Delete,
-            contentDescription = "Delete the selected text boxes; hold to clear their cleanup",
+            contentDescription = null,
             tint = if (enabled) Color.White else colors.mutedForeground,
             modifier = Modifier.size(15.dp),
+        )
+    }
+}
+
+/**
+ * The mop button beside Run when no text box is selected (1.390): tap it to
+ * enter delete-text-box mode, tap it again to leave. In mop mode a tap on a
+ * text box deletes the box alone and a 200 ms hold deletes its cleanup too.
+ */
+@Composable
+private fun MopControl(
+    enabled: Boolean,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    val background = when {
+        !enabled -> colors.muted
+        active -> colors.destructive.copy(alpha = 0.85f)
+        else -> colors.primary.copy(alpha = 0.85f)
+    }
+    val description = when {
+        !enabled -> "Mop mode unavailable while layers are hidden"
+        active -> "Mop mode on; tap to leave delete text box mode"
+        else -> "Mop mode: delete text boxes by tapping them"
+    }
+    Row(
+        modifier
+            .height(30.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(background)
+            .clickable(enabled = enabled) { onClick() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            MopIcon,
+            contentDescription = description,
+            tint = if (enabled) Color.White else colors.mutedForeground,
+            modifier = Modifier.size(16.dp),
         )
     }
 }

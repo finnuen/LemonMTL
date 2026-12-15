@@ -2369,6 +2369,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val filling = next == Tool.ERASER || next == Tool.REMOVE
         val wasFilling = current == Tool.ERASER || current == Tool.REMOVE
         _state.value = when {
+            // Mop mode deletes boxes instead of select-add; entering it leaves
+            // no selection behind (1.390).
+            next == Tool.MOP -> state.copy(tool = next, selectedTexts = emptySet())
             // The eraser and the inpaint brush work on the hole, so the red
             // mask comes up with them (1.239).
             filling && !state.showMask -> state.copy(tool = next, showMask = true)

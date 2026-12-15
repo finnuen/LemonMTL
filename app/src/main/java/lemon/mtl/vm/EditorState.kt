@@ -25,6 +25,8 @@ enum class Tool(val label: String) {
     ERASER("Eraser"),
     PICKER("Colour picker"),
     REMOVE("Remove"),
+    /** Delete-text-box mode from the run bar's mop button (1.390). */
+    MOP("Mop"),
 }
 
 /** A run's state for the open project, or for a project row on the list. */

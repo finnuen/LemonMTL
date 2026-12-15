@@ -108,6 +108,8 @@ fun EditorCanvas(
     onRestoreSelection: (Set<String>) -> Unit,
     onToggleLayer: (String) -> Unit,
     onDeleteLayer: (String) -> Unit,
+    /** Mop hold: delete a text box together with its cleanup area (1.390). */
+    onDeleteLayerWithCleanup: (String) -> Unit,
     /** The layer menu's Process: stages 2-5 on the held box (1.354). */
     onProcessText: (String) -> Unit,
     onMoveLayer: (String, Float, Float) -> Unit,
@@ -244,6 +246,7 @@ fun EditorCanvas(
         host.onRestoreSelection = onRestoreSelection
         host.onEditText = onStartEdit
         host.onDeleteLayer = onDeleteLayer
+        host.onDeleteLayerWithCleanup = onDeleteLayerWithCleanup
         host.onHandOffEdit = onHandOffEdit
         host.onLongPress = { id, at, before ->
             menu = LayerMenuState(id, at, before)

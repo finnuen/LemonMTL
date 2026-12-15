@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.390
+
+- **Mop mode deletes text boxes directly on the canvas**
+  With no text box selected, the run bar’s trash is now a mop. Tap it to enter Mop mode (lit red); a quick tap on a text box deletes that box alone, while a 200 ms hold also deletes its cleanup area and mask. Tap the mop again or press Back to leave Mop mode.
+
+- **The trash hold is now 400 ms**
+  With a selection, a quick tap on the red trash still deletes the selected boxes and a hold clears their cleanup areas and mask after 400 ms instead of 500 ms.
+
 ## Lemon MTL v1.389
 
 - **Deleting every profile no longer risks leaving none**
