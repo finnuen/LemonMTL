@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.404
+
+- **Marquee selection starts immediately**
+  The 100 ms activation wait was removed; an empty-canvas drag on a fitted or smaller page draws the marquee right away. Adding a second finger still cancels it and switches to pinch-to-zoom.
+
 ## Lemon MTL v1.403
 
 - **Marquee selection and dimmed Run controls while editing**

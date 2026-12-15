@@ -104,8 +104,6 @@ private const val DOUBLE_TAP_MS = 320L
 private const val LONG_PRESS_MS = 400L
 /** Broom mode: how long a finger rests on a box before cleanup goes too (1.390). */
 private const val BROOM_HOLD_MS = 200L
-/** Empty-canvas marquee wait before taking over a fit-or-smaller page (1.403). */
-private const val MARQUEE_DELAY_MS = 100L
 /** Any travel past this cancels the long press, so a drag never opens it. */
 private const val LONG_PRESS_SLOP_DP = 4f
 
@@ -231,7 +229,20 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                             // becomes real. Selecting on the press made a double
                             // tap zoom leave the box selected.
                         } else if (host.tool == Tool.SELECT) {
-                            mode = Mode.PAN
+                            // A fit-or-smaller page has no pan to protect, so
+                            // an empty-canvas drag starts a marquee immediately;
+                            // a second finger cancels it and pinches to zoom (1.404).
+                            if (!host.textHidden && viewport.isFittedOrSmaller()) {
+                                mode = Mode.MARQUEE
+                                interaction.marquee = Rect(
+                                    down.position.x,
+                                    down.position.y,
+                                    down.position.x,
+                                    down.position.y,
+                                )
+                            } else {
+                                mode = Mode.PAN
+                            }
                         } else {
                             // Text draws a box on empty canvas. A tap makes a
                             // readable default box; a drag replaces it with the
@@ -339,31 +350,6 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     }
                 }
             }
-            // A fit-or-smaller page has no pan to protect, so an empty-canvas
-            // drag becomes a marquee after a short wait for a second finger
-            // that means pinch-to-zoom (1.403).
-            var marqueeTimer: Job? = null
-            if (
-                mode == Mode.PAN &&
-                host.tool == Tool.SELECT &&
-                !host.textHidden &&
-                viewport.isFittedOrSmaller()
-            ) {
-                marqueeTimer = launch {
-                    delay(MARQUEE_DELAY_MS)
-                    if (!transformed) {
-                        mode = Mode.MARQUEE
-                        val at = last
-                        interaction.marquee = Rect(
-                            min(down.position.x, at.x),
-                            min(down.position.y, at.y),
-                            max(down.position.x, at.x),
-                            max(down.position.y, at.y),
-                        )
-                    }
-                }
-            }
-
             while (true) {
                 val event = awaitPointerEvent()
                 val pressed = event.changes.count { it.pressed }
@@ -371,7 +357,6 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                 if (pressed >= 2) {
                     if (!transformed) {
                         transformed = true
-                        marqueeTimer?.cancel()
                         interaction.reset()
                         host.lastTapAt = 0L
                         host.lastTapLayer = null
@@ -708,7 +693,6 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
 
             longPress?.cancel()
             broomHold?.cancel()
-            marqueeTimer?.cancel()
             interaction.reset()
         }
         }

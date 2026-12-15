@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.403 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.404 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -1747,7 +1747,7 @@ on the release page and are not part of the changelog section.
   A drag selects its box when it becomes real (3 px), and a long press selects
   when it fires; an empty tap deselects on release, while a pan leaves the
   selection alone.
-- **Marquee selection.** In `Select`, dragging on empty canvas when the page is fitted to the screen or smaller (`CanvasViewport.isFittedOrSmaller`) draws a marquee after a 100 ms wait, giving a second finger time to start pinch-to-zoom; a zoomed-in page keeps its one-finger pan. A second finger cancels the preview, and the marquee releases through `Selection.marqueeSelection`, which adds only the visible boxes whose resolved frame intersects the area and never removes boxes already selected. The preview is `interaction.marquee`, drawn inside the canvas clip. A press without a drag keeps the empty-canvas tap/double-tap behaviour.
+- **Marquee selection.** In `Select`, dragging on empty canvas when the page is fitted to the screen or smaller (`CanvasViewport.isFittedOrSmaller`) starts a marquee immediately; a zoomed-in page keeps its one-finger pan. A second finger cancels the preview and switches to pinch-to-zoom, and the marquee releases through `Selection.marqueeSelection`, which adds only the visible boxes whose resolved frame intersects the area and never removes boxes already selected. The preview is `interaction.marquee`, drawn inside the canvas clip. A press without a drag keeps the empty-canvas tap/double-tap behaviour.
 - **A box moves only after it is selected.** A press over an *unselected* box
   starts a pan, not a move, so panning across lettering no longer drags the box
   by accident; the release, if it did not travel, still selects the box. Press
