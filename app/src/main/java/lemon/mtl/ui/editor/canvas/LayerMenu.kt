@@ -60,7 +60,7 @@ fun LayerMenuOverlay(
     // first action. Prefer the space above the finger; if the press is near the
     // top edge, fall back below it so the finger never covers an action.
     val xGap = with(density) { 10.dp.toPx() }
-    val yGap = with(density) { 50.dp.toPx() }
+    val yGap = with(density) { 30.dp.toPx() }
     val maxX = (canvasWidth - width).coerceAtLeast(0f)
     val maxY = (canvasHeight - height).coerceAtLeast(0f)
     val x = (at.x + xGap).coerceIn(0f, maxX)

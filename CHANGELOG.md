@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.409
+
+- **Long-press menu gap eased to 30 dp**
+  The text-box long-press menu sits 30 dp above the held point when there is room, instead of 50 dp.
+
 ## Lemon MTL v1.408
 
 - **Long-press menu clears the finger by 50 dp**

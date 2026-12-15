@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.408 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.409 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -2015,7 +2015,7 @@ on the release page and are not part of the changelog section.
   cannot land over the answer, and the run settings' scope and selection are
   left alone (1.356). **Hide** sets visibility false for every target box in one
   undo step (`LayerEdits.setVisibility`), and **Delete** calls
-  `deleteLayers(target)`. The row is placed 10 dp right of the press and 50 dp
+  `deleteLayers(target)`. The row is placed 10 dp right of the press and 30 dp
   above it when there is room, falling back below it only near the top edge and
   clamping horizontally, so the finger that opened it is never over an action
   and its release cannot fire one. Any travel past `LONG_PRESS_SLOP_DP` (4 dp) of the path
