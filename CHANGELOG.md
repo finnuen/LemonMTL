@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.395
+
+- **Names in backticks are highlighted, not shown as literal backticks**
+  Backticked names in visible app text now render as highlighted content with the backtick characters hidden. Release notes in the update window use the same highlight. Plain button, tab and dialog-title labels are unchanged.
+
 ## Lemon MTL v1.394
 
 - **Clearer wording across the app**

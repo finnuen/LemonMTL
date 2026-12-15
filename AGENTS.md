@@ -184,7 +184,7 @@ on the release page and are not part of the changelog section.
 | `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |
 | `ui/settings/InstructionTrashDialog.kt` | the deleted guidance profiles, opened over the profiles window |
 | `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about |
-| `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection; `ScrollIndicator.kt` is the thin scroll thumb every scrolling window draws; `ReservedHeightBox.kt` reserves a hidden row line's height while centring the visible content |
+| `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection; `ScrollIndicator.kt` is the thin scroll thumb every scrolling window draws; `ReservedHeightBox.kt` reserves a hidden row line's height while centring the visible content; `HighlightText.kt` is the app's `Text` wrapper that hides paired backticks and highlights their contents |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
 | `ui/icons/MopIcon.kt` | the mop glyph shown by the run bar when no text box is selected (`Mop mode`, 1.390) |
 
@@ -199,7 +199,10 @@ on the release page and are not part of the changelog section.
   standalone button, tab, menu-item, field and dialog-title labels plain
   without backticks, and keep `contentDescription` plain because screen readers
   would read the backticks aloud. Use the same label in code, docs and release
-  notes; never rename a control in prose alone.
+  notes; never rename a control in prose alone. `ui/components/HighlightText.kt`
+  provides the app's `Text`, which hides paired backticks and renders the
+  content with a tinted primary background and medium weight; `MarkdownText`
+  uses the same highlight for inline code spans.
 - **Background processing.** A run or export starts `ProcessingService` (FGS +
   partial wake lock) and stops it on success, failure, Stop and close-project.
   The process must survive Home, screen-off and Doze. Do not move the work back

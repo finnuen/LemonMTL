@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -176,7 +175,13 @@ private fun inline(text: String): AnnotatedString {
                     text[index] == '`' -> {
                         val end = text.indexOf('`', index + 1)
                         if (end > index) {
-                            withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) {
+                            withStyle(
+                                SpanStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Medium,
+                                    background = colors.primary.copy(alpha = 0.16f),
+                                ),
+                            ) {
                                 append(text.substring(index + 1, end))
                             }
                             index = end + 1
