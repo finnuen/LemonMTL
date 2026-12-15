@@ -58,11 +58,9 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -242,8 +240,9 @@ fun SettingsScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
+                .padding(top = 12.dp)
                 .verticalScroll(contentScroll, enabled = !fontsSelecting)
-                .padding(vertical = 12.dp),
+                .padding(bottom = 24.dp),
         ) {
             when (tab) {
                 SettingsTab.APPEARANCE -> AppearanceSection(settings) { transform ->
@@ -1084,24 +1083,33 @@ fun SettingsScreen(
                                 "move or resize the box; drag the round grip to rotate it",
                             "Pinch with two fingers" to "zoom; drag to pan",
                         )
-                        gestures.forEach { (gesture, action) ->
-                            Text(
-                                buildAnnotatedString {
-                                    withStyle(SpanStyle(color = colors.primary)) { append("\u2022  ") }
-                                    withStyle(
-                                        SpanStyle(
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            gestures.forEach { (gesture, action) ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Text(
+                                        "\u2022",
+                                        style = LemonType.small,
+                                        color = colors.primary,
+                                        modifier = Modifier.width(12.dp),
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            boldMarked(gesture),
+                                            style = LemonType.small,
                                             color = colors.foreground,
                                             fontWeight = FontWeight.Medium,
-                                        ),
-                                    ) { append(boldMarked(gesture)) }
-                                    withStyle(SpanStyle(color = colors.mutedForeground)) {
-                                        append(" \u2014 ")
-                                        append(boldMarked(action))
+                                        )
+                                        Text(
+                                            boldMarked(action),
+                                            style = LemonType.small,
+                                            color = colors.mutedForeground,
+                                        )
                                     }
-                                },
-                                style = LemonType.small,
-                            )
-                            Spacer(Modifier.height(2.dp))
+                                }
+                            }
                         }
                     }
                     Spacer(Modifier.height(12.dp))

@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.402
+
+- **Settings tab spacing and two-line Gestures list**
+  Settings keeps a fixed gap below its tabs and bottom padding on the scrolling content, and the Gestures card puts each gesture on one line with its explanation indented beneath it.
+
 ## Lemon MTL v1.401
 
 - **Update notes parse nested code and `BoldText` covers Material3's full API**
