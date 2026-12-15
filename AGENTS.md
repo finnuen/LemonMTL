@@ -787,11 +787,11 @@ on the release page and are not part of the changelog section.
   *+ New profile* in Settings and in the sheet, a Settings switch, a
   rename, and the import filing (`fileImportedGuidance`, which then leaves the
   guidance in the scene). Edit paths also check the write result: a failed
-  Settings debounce, primary-profile edit or second-profile edit restores the
-  cached profile text and shows *Could not save the profile…*; the close-time
-  flush logs a failure. Nothing names a file that is not there; the failure
-  shows *Could not save the profile.* and the chapter or the active profile
-  stays as it was. Before, the new profile looked created, then vanished at the
+  Settings debounce reports *Could not save the profile…* without changing the
+  file, while primary-profile and second-profile edits also restore the cached
+  profile text; the close-time flush logs a failure. Nothing names a file that
+  is not there; on a failed Settings edit the editor text remains visible with
+  the error, but the profile file stays at its previous content. Before, the new profile looked created, then vanished at the
   next launch while the chapter quietly fell back to Settings.
   **The window's buttons and description stay; only the list scrolls** (1.247):
   *+ New profile*, the line about the files and the
@@ -1095,11 +1095,12 @@ on the release page and are not part of the changelog section.
   before the text lands. **Own guidance is also filed whenever a chance
   appears** (1.412, tightened 1.415): `adoptOwnGuidance` retries on
   `openProject` (`adoptGuidanceJob`, joined before a run), `reloadInstructions`
-  and `refreshInstructionProfiles`, writing the next unique `<project name>`
-  profile and pointing the scene at it; an in-memory `guidanceSource` check
-  skips the scene read for ordinary projects, blank own guidance is left alone
-  instead of creating blank profiles, and an existing same-named profile with
-  the same text is reused instead of adding "(2)". A failed write leaves the
+  and `refreshInstructionProfiles`, filing a profile under `<project name>`
+  (the next unique numbered name when needed) and pointing the scene at it;
+  an in-memory `guidanceSource` check skips the scene read for ordinary
+  projects, blank own guidance is left alone instead of creating blank
+  profiles, and an existing same-named profile with the same text is reused
+  instead of adding "(2)". A failed write leaves the
   content-bearing `This project` intact for the next attempt (a numbered
   profile is preferred over overwriting or losing text).
   `InstructionsEditor`'s second slot already worked this way.
@@ -1113,11 +1114,13 @@ on the release page and are not part of the changelog section.
   closed at the time reads the same through `guidanceSource`. The button and the
   field are derived from that one rule (`GuidanceSource`), so the button cannot
   name Settings' profile while the field holds the chapter's own text;
-  `setProjectInstructions` refuses to recreate a missing file and ignores a save
-  that changes nothing, which is why opening and closing the sheet no longer
-  pins the chapter to a copy of Settings' guidance. A chapter following Settings
-  resolves the profile edited in the sheet, so the run and the button stay on
-  the same file.
+  `setProjectInstructions` never recreates a missing profile file, ignores a
+  Settings-following save whose text is unchanged and an own-text save that
+  changes nothing, and always writes an own profile's file and cache on an
+  explicit edit even when the scene cache already matches. That is why opening
+  and closing the sheet no longer pins the chapter to a copy of Settings'
+  guidance. A chapter following Settings resolves the profile edited in the
+  sheet, so the run and the button stay on the same file.
   **A chapter can add one more profile, never more than two** (1.329). The
   chapter's card carries two buttons - *Primary instructions profile* and
   *Secondary instructions profile* - and one field per profile; each field saves
@@ -3742,7 +3745,8 @@ new request:
 - **The 200 ms text-box long press overlaps the 320 ms double-tap window.**
   Holding a tap slightly too long opens the layer menu instead of releasing as
   a tap, and the second tap of a double-tap edit can become a long press. The
-  200 ms delay was chosen for feel; use tap + tap and hold, not a slow tap.
+  200 ms delay was chosen for feel; tap or double-tap instead of tap-and-hold
+  when editing.
 - **The long-press menu is disabled only on the box being edited.** Another
   text box can still be held while the inline editor is open.
 - **`This project` can still exist after a failed archive profile write.** It
