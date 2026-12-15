@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.420
+
+- **Switching profiles keeps the draft when the active profile file was deleted externally**
+  Choosing another profile in `Settings → Translation` now saves the held draft into its named profile, recreating the file if it was deleted outside the app, and then switches. A missing active file no longer passes the save check silently and drops the text; only a real write failure stops the switch.
+
 ## Lemon MTL v1.419
 
 - **Creating a new profile no longer blocks when the active profile file was deleted externally**

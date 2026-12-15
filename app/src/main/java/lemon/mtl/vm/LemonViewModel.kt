@@ -2125,22 +2125,26 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val loaded: Instructions? = withContext(Dispatchers.IO) {
                 instructionWrites.withLock {
-                    // The switch re-reads the folder, so a write that failed would
+                    // The switch re-reads the folder, so a failed write would
                     // take the draft with it; stop and say so instead (1.243). A
-                    // profile that failed to read is left untouched.
+                    // profile that failed to read is left untouched. A file
+                    // deleted externally is recreated so the held draft is kept
+                    // and the switch never silently drops it (1.420).
                     val from = current.instructionProfile
-                    if (
-                        !profileFailed(from) &&
-                        !projects.writeInstructions(from, current.instructions, createIfMissing = false)
-                    ) {
-                        return@withLock null
+                    if (from.isNotBlank() && !profileFailed(from)) {
+                        val wrote = projects.writeInstructionsResult(
+                            from,
+                            current.instructions,
+                            createIfMissing = true,
+                        )
+                        if (wrote != InstructionWrite.WRITTEN) return@withLock null
                     }
                     settings.instructionProfile = name
                     loadInstructions()
                 }
             }
             if (loaded == null) {
-                _state.value = _state.value.copy(error = "Could not save the profile. Check that phone storage is writable and try again.")
+                reportProfileSaveFailure()
                 return@launch
             }
             applyInstructions(loaded)

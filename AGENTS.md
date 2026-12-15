@@ -799,9 +799,10 @@ on the release page and are not part of the changelog section.
   `updateScene` catches save failures and returns null so the guidance flows
   report the error rather than throwing. `renameInstructionProfile` uses
   `writeInstructionsResult`, so a vanished source is reported as missing
-  (1.418); `newInstructionProfile` saves the held draft into its named profile
-  with `createIfMissing = true`, recreating a file deleted externally so
-  `+ New profile` never blocks (1.419). `newProjectInstructionProfile` updates
+  (1.418); `newInstructionProfile` and `selectInstructionProfile` save the held
+  draft into its named profile with `createIfMissing = true`, recreating a file
+  deleted externally so `+ New profile` and switching profiles never block or
+  drop the draft (1.419, 1.420). `newProjectInstructionProfile` updates
   the untitled counter on the main thread. `deleteInstructionProfiles`
   reports files that could not move to the Recycle bin instead of claiming a
   clean delete (1.416). `noteUntitledProfile` runs on the main thread after the
