@@ -812,11 +812,27 @@ on the release page and are not part of the changelog section.
   serialized (`migrationLock`), and before the grant the old single
   `Instructions.txt` is moved into the private folder too, so the first grant
   copies it (1.231).
-- **A returned CSV is also an instructions file.** `TranslationCsv.instructionsOf`
-  reads only quoted single-cell `#` rows above the header; it skips the
-  generated `Lemon MTL translation sheet: …` prompt, and a table row (five
-  cells) can never qualify. Importing a `.csv` adopts that guidance into the
-  active profile, in the editor and on the project list.
+- **A read failure is not a blank profile** (1.391): `ProjectRepository.readInstruction`
+  tells `Text`, `Missing` and `Unreadable` apart (logging an unreadable file), and
+  `loadInstructions`/`refreshInstructionProfiles` keep cached text instead of
+  replacing it with `""`. `profileReadFailures` marks unreadable profiles; every
+  automatic write skips them (the Settings typing debounce, project primary and
+  second-profile saves, profile switch/rename/new-profile flush, and close-time
+  `writeInstructionsNow`), and the active field keeps its last held text rather
+  than displaying blank. An explicit edit clears the failure and may write.
+  `writeInstructions(createIfMissing = false)` also stops a stale or delayed
+  write from recreating a deleted profile. `deleteInstructionProfiles` settles
+  pending guidance writes first and takes the same `instructionWrites` lock
+  while moving files, so the latest draft lands in the Recycle bin and a queued
+  300 ms write cannot resurrect the profile. `InstructionsEditor` saves on
+  dispose only when the draft actually differs from the saved text.
+- **Guidance in a returned CSV is ignored.** The writer still puts the generated
+  prompt and the active instructions above the header so the chatbot has context,
+  but importing a `.csv` applies only the table rows and leaves the active
+  instructions profile alone: a returned sheet tends to carry outdated guidance,
+  and anyone who wants it can copy it by hand. This applies in the editor and on
+  the project list; `TranslationCsv.parse` still finds the header by a whole cell
+  named `source`/`translation` and skips the quoted `#` rows above it.
 - **The project list takes a batch.** `StartScreen`'s Import uses
   `OpenMultipleDocuments`; `vm.importProject` imports every file and stays on
   the list for every import, single file included: nothing opens itself.
@@ -1136,8 +1152,9 @@ on the release page and are not part of the changelog section.
   language pair and asking for `<project> translated.csv`, then the active
   instructions line by line. The parser finds the header by a whole cell named
   `source`/`translation`, so those rows are skipped; keep that rule when
-  changing the format. `instructionsOf` reads those rows back (see above), so
-  the same export is an instructions file.
+  changing the format. Those `#` rows are context for the chatbot only: they
+  are ignored on import (see above), so an old sheet cannot overwrite a
+  profile.
 - **Project archive import.** A ZIP carrying `project.json` becomes a project:
   page order and layers come from the scene file, and only the files it
   references are extracted. An image ZIP/CBZ still imports as pages. Never
@@ -2776,8 +2793,9 @@ on the release page and are not part of the changelog section.
     box on the page, and now asks first. Labels are
     `<project> / <page> / <text>` via `domain/textBoxLabel`: translation, else
     source, else `Text N` by position.
-  - profiles - the trash on a profile row in `InstructionProfilesDialog`, which
-    deletes every ticked profile after `DeleteSelectedDialog` lists them, and,
+  - profiles - the trash on a profile row in `InstructionProfilesDialog` deletes
+    its own profile when nothing is ticked; with any tick, even one, every row's
+    trash acts on the ticked set after `DeleteSelectedDialog` lists them, and,
     when the set names every profile (or the only one), writes a blank
     `untitled N` and makes it active, so one always exists (1.372). A deleted
     profile is not lost: it moves to

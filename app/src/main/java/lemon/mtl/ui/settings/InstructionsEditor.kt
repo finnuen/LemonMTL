@@ -177,12 +177,15 @@ private fun GuidanceField(
             onSave(draft)
         }
     }
-    // Leaving with a pending edit writes it now; the view model drops a write
-    // that changes nothing.
+    // Leaving with a pending edit writes it now; an untouched field writes
+    // nothing, so a profile that failed to read is not handed back as blank.
     val latestDraft = rememberUpdatedState(draft)
+    val latestSaved = rememberUpdatedState(saved)
     val latestSave = rememberUpdatedState(onSave)
     DisposableEffect(Unit) {
-        onDispose { latestSave.value(latestDraft.value) }
+        onDispose {
+            if (latestDraft.value != latestSaved.value) latestSave.value(latestDraft.value)
+        }
     }
 
     OutlineButton(

@@ -2,6 +2,20 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.391
+
+- **CSV translation sheets no longer change instruction profiles**
+  Importing a returned `.csv` now ignores the quoted guidance rows above the header and applies only the translation table; old guidance from a sheet will not overwrite the active profile. Copy any guidance you still want into a profile by hand.
+
+- **An unreadable profile is never overwritten as blank**
+  When a profile file cannot be read, the app keeps its cached or last shown text instead of replacing it with empty text; automatic saves and the close-time flush skip that profile until it loads again or you edit it explicitly.
+
+- **A deleted profile stays deleted after a pending save**
+  Deleting a profile now waits for any pending guidance save to land first, and a queued save can no longer recreate the file; the latest draft moves to the Recycle bin with the profile.
+
+- **The profile trash button always targets the ticked profiles**
+  With one or more profiles ticked, pressing the trash on any row now asks to delete the ticked set instead of the row pressed; with nothing ticked it still deletes that row.
+
 ## Lemon MTL v1.390
 
 - **Mop mode deletes text boxes directly on the canvas**

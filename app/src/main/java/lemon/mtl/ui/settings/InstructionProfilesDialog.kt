@@ -306,13 +306,13 @@ internal fun InstructionProfilesDialog(
                                     // blank untitled replacement (1.372).
                                     enabled = profiles.isNotEmpty(),
                                 ) {
-                                    // One profile, or the ticks: the same button, and the
-                                    // ticks win when there are any (1.190).
-                                    val targets = ticked.ifEmpty { setOf(name) }
-                                    if (targets.size == 1 && name !in ticked) {
+                                    // With no ticks the row deletes its own profile; with
+                                    // any tick, even one, the button acts on the ticks
+                                    // and asks first (1.190).
+                                    if (ticked.isEmpty()) {
                                         deleting = name
                                     } else {
-                                        confirming = targets
+                                        confirming = ticked
                                     }
                                 }
                             }

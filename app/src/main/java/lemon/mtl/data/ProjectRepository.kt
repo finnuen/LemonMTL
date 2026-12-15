@@ -263,19 +263,42 @@ class ProjectRepository(private val context: Context) {
             ?.sortedBy { it.lowercase() }
             ?: emptyList()
 
-    fun readInstructions(profile: String): String? {
-        val file = instructionFile(profile)
-        if (!file.isFile) return null
-        return runCatching { file.readText().removePrefix("\uFEFF") }.getOrNull()
+    /** What a profile read found, so an unreadable file is not mistaken for a blank one. */
+    sealed interface InstructionRead {
+        data class Text(val text: String) : InstructionRead
+        data object Missing : InstructionRead
+        data object Unreadable : InstructionRead
     }
+
+    fun readInstruction(profile: String): InstructionRead {
+        val file = instructionFile(profile)
+        if (!file.exists()) return InstructionRead.Missing
+        if (!file.isFile) return InstructionRead.Unreadable
+        return runCatching {
+            InstructionRead.Text(file.readText().removePrefix("\uFEFF"))
+        }.getOrElse { error ->
+            PipelineLog.line("instructions: could not read $profile: ${error.message}")
+            InstructionRead.Unreadable
+        }
+    }
+
+    /** A profile's text, or null when it is missing or could not be read. */
+    fun readInstructions(profile: String): String? =
+        (readInstruction(profile) as? InstructionRead.Text)?.text
 
     /**
      * Writes a profile's file. False when the write failed (a full disk, a
      * folder that is gone), so a caller that is about to point something at the
      * name can stop instead of naming a file that is not there (1.243).
+     *
+     * With [createIfMissing] false a missing file is left missing: a debounced
+     * edit or a close-time flush must not resurrect a profile that was deleted.
      */
-    fun writeInstructions(profile: String, text: String): Boolean =
-        runCatching { instructionFile(profile).writeText(text, Charsets.UTF_8) }.isSuccess
+    fun writeInstructions(profile: String, text: String, createIfMissing: Boolean = true): Boolean {
+        val file = instructionFile(profile)
+        if (!createIfMissing && !file.exists()) return true
+        return runCatching { file.writeText(text, Charsets.UTF_8) }.isSuccess
+    }
 
     /**
      * Renames a profile's file. Returns the name it ended up with (a profile

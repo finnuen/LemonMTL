@@ -160,33 +160,16 @@ class TranslationCsvTest {
     }
 
     @Test
-    fun `the exported sheet reads back as its own instructions`() {
+    fun `guidance above the header is ignored by the sheet import`() {
         val base = project().copy(instructions = "Keep honorifics.\nUse short lines, no notes.")
-        val csv = TranslationCsv.write(base, base.pages, base.instructions)
-        assertEquals(
-            "Keep honorifics.\nUse short lines, no notes.",
-            TranslationCsv.instructionsOf(csv),
-        )
-    }
-
-    @Test
-    fun `only hash rows become guidance, never the prompt or the table`() {
         val csv =
-            "\"# Lemon MTL translation sheet: fill `translation` ($ 15,000 test)\"\r\n" +
-                "\"# Keep names as they are\"\r\n" +
-                "\"# A note, with a comma\"\r\n" +
+            "\"# Outdated guidance from an old export.\"\r\n" +
                 "key,page,index,source,translation\r\n" +
-                "\"pg1/t1\",\"page 01\",1,\"おはよう\",\"Morning\"\r\n"
-        assertEquals(
-            "Keep names as they are\nA note, with a comma",
-            TranslationCsv.instructionsOf(csv),
-        )
-    }
-
-    @Test
-    fun `a sheet with no guidance rows gives nothing back`() {
-        val csv = "key,page,index,source,translation\r\n\"pg1/t1\",\"page 01\",1,\"x\",\"y\"\r\n"
-        assertEquals(null, TranslationCsv.instructionsOf(csv))
+                "\"pg1/t1\",\"page 01\",1,\"x\",\"Morning\"\r\n"
+        val result = TranslationCsv.apply(base, TranslationCsv.parse(csv))
+        assertEquals(1, result.applied)
+        assertEquals("Morning", result.project.pages[0].text[0].translation)
+        assertEquals("Keep honorifics.\nUse short lines, no notes.", result.project.instructions)
     }
 
     @Test
