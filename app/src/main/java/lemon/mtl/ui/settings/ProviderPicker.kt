@@ -145,7 +145,7 @@ internal fun ProviderPickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(
                     onClick = {
                         renaming = null
@@ -153,7 +153,7 @@ internal fun ProviderPickerDialog(
                     },
                 ) { Text("Save", color = colors.primary) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { renaming = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,
@@ -171,7 +171,7 @@ internal fun ProviderPickerDialog(
                     style = LemonType.body,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(
                     onClick = {
                         deleting = null
@@ -179,7 +179,7 @@ internal fun ProviderPickerDialog(
                     },
                 ) { Text("Delete", color = colors.destructive) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { deleting = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,

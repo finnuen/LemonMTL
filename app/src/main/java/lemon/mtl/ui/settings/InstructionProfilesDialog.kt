@@ -392,7 +392,7 @@ internal fun InstructionProfilesDialog(
                     focusRequester = nameFocus,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(
                     enabled = nameDraft.isNotBlank() && nameDraft.trim() != from,
                     onClick = {
@@ -401,7 +401,7 @@ internal fun InstructionProfilesDialog(
                     },
                 ) { Text("Rename", color = colors.primary) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { renaming = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,
@@ -423,14 +423,14 @@ internal fun InstructionProfilesDialog(
                     style = LemonType.body,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = {
                     onDelete(setOf(name))
                     selected = selected - name
                     deleting = null
                 }) { Text("Delete profile", color = colors.destructive) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { deleting = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,
@@ -474,7 +474,7 @@ internal fun InstructionProfilesDialog(
                     color = colors.mutedForeground,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(
                     onClick = {
                         guardPick = null
@@ -485,7 +485,7 @@ internal fun InstructionProfilesDialog(
                     Text("Switch anyway", color = colors.destructive)
                 }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { guardPick = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,
@@ -512,7 +512,7 @@ internal fun InstructionProfilesDialog(
                     focusRequester = newFocus,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(
                     enabled = newName.isNotBlank(),
                     onClick = {
@@ -522,7 +522,7 @@ internal fun InstructionProfilesDialog(
                     },
                 ) { Text("Create", color = colors.primary) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { creating = false }) { Text("Cancel") }
             },
             containerColor = colors.popover,

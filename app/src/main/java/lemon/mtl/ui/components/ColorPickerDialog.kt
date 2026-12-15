@@ -241,12 +241,12 @@ fun ColorPickerDialog(
                 }
             }
         },
-        confirmButton = {
+        dismissButton = {
             TextButton(onClick = { onPick(result()); onDismiss() }) {
                 Text("Apply", color = colors.primary)
             }
         },
-        dismissButton = {
+        confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel", color = colors.mutedForeground)
             }

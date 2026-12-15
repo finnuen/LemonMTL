@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.392
+
+- **Cancel and Close sit on the right in every modal window**
+  Two-button dialogs now put the action on the left and `Cancel` or `Close` on the right, so the recycle bin and its confirmations match: `[Empty bin] [Close]` and `[Empty bin] [Cancel]`. The same order applies to delete confirmations, rename and move prompts, apply and run dialogs, and the prompt whose dismissive button is `Not now`.
+
 ## Lemon MTL v1.391
 
 - **CSV translation sheets no longer change instruction profiles**

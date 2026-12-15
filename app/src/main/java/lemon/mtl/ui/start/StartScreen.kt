@@ -692,13 +692,13 @@ fun StartScreen(
                     style = LemonType.body,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = {
                     confirmingClose = false
                     onCloseApp()
                 }) { Text("Close Lemon MTL", color = colors.accentForeground) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { confirmingClose = false }) { Text("Cancel") }
             },
             containerColor = colors.popover,
@@ -738,13 +738,13 @@ fun StartScreen(
                     style = LemonType.body,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = {
                     onDelete(project)
                     pendingDelete = null
                 }) { Text("Move to recycle bin", color = colors.destructive) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { pendingDelete = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,
@@ -841,7 +841,7 @@ fun StartScreen(
                     )
                 }
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(
                     onClick = {
                         onRename(project, renameText)
@@ -850,7 +850,7 @@ fun StartScreen(
                     enabled = renameText.isNotBlank(),
                 ) { Text("Rename", color = colors.primary) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { pendingRename = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,

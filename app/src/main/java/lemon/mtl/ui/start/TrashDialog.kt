@@ -153,13 +153,13 @@ internal fun TrashDialog(
                     style = LemonType.body,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = {
                     onEmpty()
                     confirmEmpty = false
                 }) { Text("Empty bin", color = colors.destructive) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { confirmEmpty = false }) { Text("Cancel") }
             },
             containerColor = colors.popover,
@@ -177,13 +177,13 @@ internal fun TrashDialog(
                     style = LemonType.body,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = {
                     onForget(entry)
                     confirmForget = null
                 }) { Text("Delete forever", color = colors.destructive) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { confirmForget = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,

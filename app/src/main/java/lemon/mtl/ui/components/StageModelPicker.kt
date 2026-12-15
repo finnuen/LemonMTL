@@ -177,7 +177,7 @@ fun StageModelPicker(
                     style = LemonType.body,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(
                     onClick = {
                         deleting = null
@@ -185,7 +185,7 @@ fun StageModelPicker(
                     },
                 ) { Text("Delete", color = colors.destructive) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { deleting = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,

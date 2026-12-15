@@ -310,13 +310,13 @@ fun PageRailContent(
                     color = colors.mutedForeground,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = {
                     sorting = false
                     vm.sortPagesByName()
                 }) { Text("Sort") }
             },
-            dismissButton = { TextButton(onClick = { sorting = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { sorting = false }) { Text("Cancel") } },
             containerColor = colors.popover,
         )
     }
@@ -439,13 +439,13 @@ fun PageRailContent(
                     focusRequester = renameFocus,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = {
                     vm.renamePage(page.id, renameValue.trim().ifBlank { page.label })
                     renaming = null
                 }) { Text("Rename") }
             },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { renaming = null }) { Text("Cancel") } },
             containerColor = colors.popover,
         )
     }
@@ -501,8 +501,8 @@ fun PageRailContent(
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = apply) { Text("Move") } },
-            dismissButton = { TextButton(onClick = { moving = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = apply) { Text("Move") } },
+            confirmButton = { TextButton(onClick = { moving = null }) { Text("Cancel") } },
             containerColor = colors.popover,
         )
     }

@@ -1579,13 +1579,13 @@ private fun PipelineSection(
                         color = colors.foreground,
                     )
                 },
-                confirmButton = {
+                dismissButton = {
                     TextButton(onClick = {
                         confirmClearHistory = false
                         onClearHistory()
                     }) { Text("Clear", color = colors.destructive) }
                 },
-                dismissButton = {
+                confirmButton = {
                     TextButton(onClick = { confirmClearHistory = false }) { Text("Cancel") }
                 },
                 containerColor = colors.popover,

@@ -297,14 +297,14 @@ fun FontsTab(
                     style = LemonType.body,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = {
                     onRemoveLocal(font.id)
                     selected = selected - font.id
                     confirmRemove = null
                 }) { Text("Remove", color = colors.destructive) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { confirmRemove = null }) { Text("Cancel") }
             },
             containerColor = colors.popover,
@@ -409,7 +409,7 @@ fun ApplyDefaultFontCard(
                 style = LemonType.body,
             )
         },
-        confirmButton = {
+        dismissButton = {
             TextButton(
                 onClick = {
                     confirming = null
@@ -421,7 +421,7 @@ fun ApplyDefaultFontCard(
                 },
             ) { Text("Apply", color = colors.primary) }
         },
-        dismissButton = {
+        confirmButton = {
             TextButton(onClick = { confirming = null }) { Text("Cancel") }
         },
         containerColor = colors.popover,

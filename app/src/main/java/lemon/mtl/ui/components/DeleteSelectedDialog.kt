@@ -69,12 +69,12 @@ fun DeleteSelectedDialog(
                 }
             }
         },
-        confirmButton = {
+        dismissButton = {
             TextButton(onClick = onConfirm) {
                 Text(confirmLabel, color = if (destructive) colors.destructive else colors.primary)
             }
         },
-        dismissButton = {
+        confirmButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
         containerColor = colors.popover,

@@ -317,12 +317,12 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         style = LemonType.body,
                     )
                 },
-                confirmButton = {
+                dismissButton = {
                     TextButton(onClick = vm::confirmStop) {
                         Text("Stop", color = colors.destructive)
                     }
                 },
-                dismissButton = {
+                confirmButton = {
                     TextButton(onClick = vm::dismissStopPrompt) { Text("Cancel") }
                 },
                 containerColor = colors.popover,
@@ -356,12 +356,12 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         style = LemonType.body,
                     )
                 },
-                confirmButton = {
+                dismissButton = {
                     TextButton(onClick = vm::confirmModelPrompt) {
                         Text("Download", color = colors.primary)
                     }
                 },
-                dismissButton = {
+                confirmButton = {
                     TextButton(onClick = vm::dismissModelPrompt) {
                         Text("Not now", color = colors.mutedForeground)
                     }

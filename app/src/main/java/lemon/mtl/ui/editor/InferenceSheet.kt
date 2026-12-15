@@ -553,7 +553,7 @@ fun InferenceSheet(
                     color = colors.mutedForeground,
                 )
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(
                     onClick = {
                         confirmingBatchRun = false
@@ -566,7 +566,7 @@ fun InferenceSheet(
                     },
                 ) { Text("Run", color = colors.primary) }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { confirmingBatchRun = false }) { Text("Cancel") }
             },
             containerColor = colors.popover,

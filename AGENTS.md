@@ -3461,6 +3461,13 @@ on the release page and are not part of the changelog section.
   `selectedTexts`). Counts go through `domain/pluralize`: "2 pages", never
   "2 page(s)". A delete confirm uses `colors.destructive`, matching the layer
   and profile deletions.
+- **Cancel and Close are always the rightmost modal button** (1.392). In a
+  two-button `AlertDialog` the action (`Delete`, `Apply`, `Empty bin`, `Run`, …)
+  sits on the left and `Cancel` / `Close` / `Not now` sits on the right, so the
+  recycle bin and its confirmations line up (`[Empty bin] [Close]`,
+  `[Empty bin] [Cancel]`). Material3 draws `dismissButton` on the left and
+  `confirmButton` on the right, so the action goes in `dismissButton` and the
+  dismissive button in `confirmButton`; do not "correct" the parameter names.
 - **The Text tool also works on a box** (1.185). A press goes through the same
   path as Select: the rotate grip, a corner grip, then the drawn text, then the
   frame - so a box can be selected, moved, resized and rotated without leaving

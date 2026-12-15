@@ -289,13 +289,13 @@ fun PageNavBar(
                     )
                 }
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = {
                     goTo = false
                     value.toIntOrNull()?.let { (onGoTo ?: onSelect)((it - 1).coerceIn(0, last)) }
                 }) { Text("Go") }
             },
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { goTo = false }) { Text("Cancel") }
             },
             containerColor = colors.popover,
