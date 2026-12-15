@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.405
+
+- **Long-press menu drops Select and acts on the selection**
+  The text-box long-press menu now lists Process, Hide and Delete only; each applies to all selected boxes when the held box is selected, or to the held box alone when it was not selected.
+
 ## Lemon MTL v1.404
 
 - **Marquee selection starts immediately**

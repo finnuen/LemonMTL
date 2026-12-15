@@ -331,8 +331,16 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                         // as a half-started drag once the menu opens.
                         interaction.draggingId = null
                         interaction.dragDelta = Offset.Zero
-                        host.onSelect(id, false)
-                        host.onLongPress(id, down.position, selectionAtDown)
+                        // Keep a multi-selection when the held box is already in
+                        // it; otherwise the held box becomes the selection. The
+                        // menu's actions act on that target set (1.405).
+                        val target = if (id in selectionAtDown) {
+                            selectionAtDown
+                        } else {
+                            host.onSelect(id, false)
+                            setOf(id)
+                        }
+                        host.onLongPress(id, down.position, target)
                     }
                 }
             }

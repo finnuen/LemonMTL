@@ -100,6 +100,20 @@ class LayerEditsTest {
     }
 
     @Test
+    fun `set visibility applies to every selected layer in one page edit`() {
+        val original = page(layer("a"), layer("b"), layer("c"))
+        val hidden = LayerEdits.setVisibility(original, setOf("a", "c"), visible = false)
+        assertEquals(
+            listOf(false, true, false),
+            hidden.text.map { it.visible },
+        )
+        assertSame(
+            original,
+            LayerEdits.setVisibility(original, setOf("a"), visible = true),
+        )
+    }
+
+    @Test
     fun `delete removes only the named layers`() {
         val deleted = LayerEdits.delete(page(layer("a"), layer("b")), setOf("a"))
         assertEquals(listOf("b"), deleted.text.map { it.id })

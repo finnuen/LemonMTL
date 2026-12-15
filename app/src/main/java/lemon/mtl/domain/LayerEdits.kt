@@ -89,6 +89,14 @@ object LayerEdits {
     fun toggleVisibility(page: Page, layerId: String): Page =
         update(page, layerId) { it.copy(visible = !it.visible) }
 
+    /** Sets visibility for every named layer in one page edit. */
+    fun setVisibility(page: Page, ids: Set<String>, visible: Boolean): Page {
+        if (ids.isEmpty() || page.text.none { it.id in ids && it.visible != visible }) return page
+        return page.copy(
+            text = page.text.map { if (it.id in ids) it.copy(visible = visible) else it },
+        )
+    }
+
     /** Removes layers; the returned page is the same instance when nothing matches. */
     fun delete(page: Page, ids: Set<String>): Page {
         if (ids.isEmpty() || page.text.none { it.id in ids }) return page

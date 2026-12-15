@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.404 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.405 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -1434,7 +1434,8 @@ on the release page and are not part of the changelog section.
   "Redo translate" button; a free-text box the user placed can be OCR'd,
   filled and translated the same way. Keep detection out of this path.
   **The layer menu's Process is this scope in one tap** (1.354): it runs masking,
-  inpainting, OCR and translation on the held box without touching the run
+  inpainting, OCR and translation on every selected box (the held box alone when
+  it was not selected before the press, 1.405) without touching the run
   settings - `runWith` is handed the scope and ids, so the scope pill and the
   selection stay as they were (1.356) - and a box the detector missed can be
   mended without opening the sheet.
@@ -1762,7 +1763,7 @@ on the release page and are not part of the changelog section.
   carries `editingId`, not a boolean. A canvas press that lands on the edited
   box keeps the card open and runs its gesture: drag to move, a corner grip to
   resize, the rotate grip to turn, a tap to reselect, a long press for
-  Select/Hide/Delete. A tap on **another box** hands the editor over to it in
+  Process/Hide/Delete. A tap on **another box** hands the editor over to it in
   one tap: `onHandOffEdit` commits the draft and clears the card without
   restoring the view, the release selects the new box and calls `onEditText`,
   and the original viewport snapshot survives so leaving the second editor still
@@ -1787,10 +1788,7 @@ on the release page and are not part of the changelog section.
   `toggleAllTextSelection` record the previous pair before changing, so tapping
   the canvas to deselect is one undo away. The selected box gets a translucent
   primary wash inside its chrome - a solid outline alone was too easy to miss,
-  which made long-press selection look broken. Long-press **Select** unions the
-  held box with the selection that existed before the press (the gesture passes
-  `selectionAtDown`), so two long-presses build a multi-selection; a plain tap
-  still replaces it.
+  which made long-press selection look broken.
 - **Inline editor.** The draft lives in `EditorScreen` (`editingId`,
   `editingPageId`, `editingDraft`, `editSnapshot`), not in the canvas. While
   editing, the bottom bars are hidden and the card is the last row of the
@@ -2005,18 +2003,19 @@ on the release page and are not part of the changelog section.
   long-press time, and longer than the 320 ms double-tap window, so a slow pair
   of taps cannot become a hold — runs
   `host.onLongPress` and opens `LayerMenuOverlay` at the press point; the
-  gesture then skips its release action. The first action reads **Deselect** when
-  the held box was already in the selection and **Select** otherwise, and does
-  what it says to the selection that was in force before the press. **Process**
-  runs stages 2-5 on the held box (1.354) - masking, inpainting, OCR and
-  translation - and leaves detection out because the box is already placed; an
-  open inline editor is committed first, so its draft cannot land over the
-  answer, and the run settings' scope and selection are left alone (1.356). The
-  row is
-  placed 10 dp right and below the press and then clamped, so the finger that
-  opened it is never over an action and its release cannot fire one (that was
-  invisible while the action was always Select, and deselected the box once it
-  became Deselect). Any travel past `LONG_PRESS_SLOP_DP` (4 dp) of the path
+  gesture then skips its release action. The menu has **Process**, **Hide** and
+  **Delete** (the old Select/Deselect action was removed in 1.405): if the held
+  box was already selected, all selected boxes are the target and the selection
+  is kept; if it was not selected, the held box becomes the only selection and
+  the target. **Process** runs stages 2-5 on the target boxes (1.354) -
+  masking, inpainting, OCR and translation - and leaves detection out because
+  the boxes are already placed; an open inline editor is committed first, so
+  its draft cannot land over the answer, and the run settings' scope and
+  selection are left alone (1.356). **Hide** sets visibility false for every
+  target box in one undo step (`LayerEdits.setVisibility`), and **Delete**
+  calls `deleteLayers(target)`. The row is placed 10 dp right and below the
+  press and then clamped, so the finger that opened it is never over an action
+  and its release cannot fire one. Any travel past `LONG_PRESS_SLOP_DP` (4 dp) of the path
   cancels the job, so a drag never opens the menu, and Back closes the menu
   instead of falling through to the close-project prompt. **Moving after the menu
   is open takes the gesture back** (1.318): a drag past 3 px dismisses the menu

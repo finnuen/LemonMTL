@@ -628,17 +628,18 @@ fun EditorScreen(
                             vm.selectTexts(ids)
                         },
                         onRestoreSelection = vm::restoreSelection,
-                        onToggleLayer = { id -> vm.toggleVisibility(id) },
+                        onHideLayers = { ids -> vm.setLayersVisibility(ids, visible = false) },
                         onDeleteLayer = { id -> vm.deleteLayers(setOf(id)) },
+                        onDeleteLayers = { ids -> vm.deleteLayers(ids) },
                         onDeleteLayerWithCleanup = { id ->
                             vm.deleteLayers(setOf(id), withCleanup = true)
                         },
-                        onProcessText = { id ->
-                            // The menu's Process re-translates the box; commit
-                            // an open editor first so its draft cannot land
-                            // over the run's answer.
+                        onProcessTexts = { ids ->
+                            // The menu's Process re-translates the selected
+                            // boxes; commit an open editor first so its draft
+                            // cannot land over the run's answer.
                             if (editingId != null) finishEdit()
-                            vm.processText(id)
+                            vm.processTexts(ids)
                         },
                         onMoveLayer = { id, dx, dy -> vm.moveLayerBox(id, dx, dy) },
                         onResizeLayer = { id, box -> vm.resizeLayerBox(id, box) },

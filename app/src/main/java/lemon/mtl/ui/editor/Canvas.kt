@@ -106,12 +106,15 @@ fun EditorCanvas(
     onHandOffEdit: () -> Unit,
     onSelectMany: (Set<String>) -> Unit,
     onRestoreSelection: (Set<String>) -> Unit,
-    onToggleLayer: (String) -> Unit,
+    /** The layer menu's Hide: hide the selected boxes. */
+    onHideLayers: (Set<String>) -> Unit,
     onDeleteLayer: (String) -> Unit,
+    /** The layer menu's Delete: delete the selected boxes. */
+    onDeleteLayers: (Set<String>) -> Unit,
     /** Broom hold: delete a text box together with its cleanup area (1.390). */
     onDeleteLayerWithCleanup: (String) -> Unit,
-    /** The layer menu's Process: stages 2-5 on the held box (1.354). */
-    onProcessText: (String) -> Unit,
+    /** The layer menu's Process: stages 2-5 on the selected boxes (1.354, 1.405). */
+    onProcessTexts: (Set<String>) -> Unit,
     onMoveLayer: (String, Float, Float) -> Unit,
     onResizeLayer: (String, Box) -> Unit,
     onRotateLayer: (String, Float) -> Unit,
@@ -248,8 +251,8 @@ fun EditorCanvas(
         host.onDeleteLayer = onDeleteLayer
         host.onDeleteLayerWithCleanup = onDeleteLayerWithCleanup
         host.onHandOffEdit = onHandOffEdit
-        host.onLongPress = { id, at, before ->
-            menu = LayerMenuState(id, at, before)
+        host.onLongPress = { _, at, target ->
+            menu = LayerMenuState(at, target)
         }
         host.onDismissLayerMenu = { menu = null }
         host.onZoomAt = { at -> viewport.zoomAt(1.75f, at) }
@@ -565,38 +568,20 @@ fun EditorCanvas(
         // The long-press menu lives inside the canvas so its point is in the
         // same coordinates as the gesture that opened it.
         menu?.let { open ->
-            // A box that was already in the selection before the press can be
-            // taken out of it; one that was not is added to what was there.
-            val heldWasSelected = open.id in open.before
             LayerMenuOverlay(
                 at = open.at,
                 canvasWidth = constraints.maxWidth,
                 canvasHeight = constraints.maxHeight,
-                selected = heldWasSelected,
-                onSelect = {
-                    // "Select" adds the held box to the selection that was in
-                    // force before the press, so long-pressing a second box
-                    // builds a multi-selection instead of replacing the first.
-                    // "Deselect" is the same rule the other way round.
-                    onSelectMany(
-                        if (heldWasSelected) {
-                            open.before - open.id
-                        } else {
-                            open.before + open.id
-                        },
-                    )
-                    menu = null
-                },
                 onHide = {
-                    onToggleLayer(open.id)
+                    onHideLayers(open.target)
                     menu = null
                 },
                 onProcess = {
-                    onProcessText(open.id)
+                    onProcessTexts(open.target)
                     menu = null
                 },
                 onDelete = {
-                    onDeleteLayer(open.id)
+                    onDeleteLayers(open.target)
                     menu = null
                 },
                 onDismiss = { menu = null },
@@ -690,8 +675,8 @@ fun CanvasLoupeOverlay(
     }
 }
 
-/** The layer whose long-press menu is open, and where it was pressed. */
-private data class LayerMenuState(val id: String, val at: Offset, val before: Set<String>)
+/** The open layer menu, its anchor, and the selected boxes its actions target. */
+private data class LayerMenuState(val at: Offset, val target: Set<String>)
 
 /** Everything a drag's measured layout depends on (1.323). */
 private data class DragKey(

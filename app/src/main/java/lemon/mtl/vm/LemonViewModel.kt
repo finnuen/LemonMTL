@@ -3366,7 +3366,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         changeSelection(selected, before)
     }
 
-    /** Replaces the text selection with [ids]; used by the long-press Select. */
+    /** Replaces the text selection with [ids]. */
     fun selectTexts(ids: Set<String>) {
         val before = _state.value.selectedTexts
         if (ids == before) return
@@ -4271,6 +4271,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleVisibility(layerId: String) =
         mutateActivePage { LayerEdits.toggleVisibility(it, layerId) }
 
+    fun setLayersVisibility(ids: Set<String>, visible: Boolean) {
+        if (ids.isEmpty()) return
+        mutateActivePage { LayerEdits.setVisibility(it, ids, visible) }
+    }
+
     /**
      * Deletes text boxes. With [withCleanup] a box also takes the cleanup areas
      * it was filled in with (1.200): the areas are recorded on the page and the
@@ -4465,11 +4470,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * the run settings' scope pill and the canvas selection stay as the user
      * left them (1.356).
      */
-    fun processText(id: String) {
+    fun processTexts(ids: Set<String>) {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
         val page = _state.value.page ?: return
-        if (page.text.none { it.id == id }) return
+        val target = ids.filterTo(HashSet()) { id -> page.text.any { it.id == id } }
+        if (target.isEmpty()) return
         if (_state.value.running) {
             _state.value = _state.value.copy(error = "A run or page job is already active; wait for it to finish.")
             return
@@ -4477,7 +4483,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         runWith(
             requested = setOf(Stage.MASKING, Stage.INPAINTING, Stage.OCR, Stage.TRANSLATION),
             scope = Scope.SELECTED_TEXT,
-            textIds = setOf(id),
+            textIds = target,
         )
     }
 
