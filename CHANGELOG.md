@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.400
+
+- **Direct-upgrade fixes for markers, profiles, fonts, history and lists**
+  Notifications and logs show plain text without `**` markers; user-entered names and text keep literal asterisks. Unreadable profiles keep their guidance through exports, sheet selection and rename. Font mirror downloads validate each attempt before falling back, an undo-history clear failure preserves the live stacks and clears do not race open/close, stale list ticks are pruned, row numbers scale, and Broom help and hidden-layer state match.
+
 ## Lemon MTL v1.399
 
 - **Gesture rows render bold names and the mop becomes a broom**

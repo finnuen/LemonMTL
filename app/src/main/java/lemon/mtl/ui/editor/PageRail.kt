@@ -75,6 +75,7 @@ import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
 import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.domain.ListSelection
+import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pageLayerSummary
 import lemon.mtl.domain.pageSizeSummary
 import lemon.mtl.domain.pluralize
@@ -325,7 +326,7 @@ fun PageRailContent(
         val chosen = project.pages.filter { it.id in state.selectedPages }
         DeleteSelectedDialog(
             title = "Delete ${pluralize(chosen.size, "page", "pages")}?",
-            note = "The selected pages are removed from **${project.name}**. **Undo** restores them and their text.",
+            note = "The selected pages are removed from **${literalText(project.name)}**. **Undo** restores them and their text.",
             items = chosen.map { "${project.name} / ${it.label}" },
             onConfirm = {
                 confirmingDeletePages = false
@@ -350,7 +351,7 @@ fun PageRailContent(
         }
         AlertDialog(
             onDismissRequest = { menuFor = null },
-            title = { Text(page.label, style = LemonType.heading) },
+            title = { Text(literalText(page.label), style = LemonType.heading) },
             text = {
                 Column {
                     MenuRow("Rename", Icons.Filled.Edit) {
@@ -479,12 +480,12 @@ fun PageRailContent(
                 Column {
                     Text(
                         if (count > 1) {
-                            "Enter the new position of **${first.label}** (1–${project.pages.size}). " +
+                            "Enter the new position of **${literalText(first.label)}** (1–${project.pages.size}). " +
                                 "${pluralize(count, "page", "pages")} move together in their current order; " +
-                                "**${first.label}** is first, currently at $firstPosition."
+                                "**${literalText(first.label)}** is first, currently at $firstPosition."
                         } else {
-                            "Enter the new position of **${first.label}** (1–${project.pages.size}). " +
-                                "**${first.label}** is currently at $firstPosition."
+                            "Enter the new position of **${literalText(first.label)}** (1–${project.pages.size}). " +
+                                "**${literalText(first.label)}** is currently at $firstPosition."
                         },
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
@@ -604,7 +605,7 @@ private fun PageRow(
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(page.label, style = LemonType.label, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(literalText(page.label), style = LemonType.label, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // The resolution first, then the count of text layers. What was
             // done to the page follows on a line of its own, drawn only when
             // there is something to say, and a failed stage after that in red

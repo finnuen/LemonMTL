@@ -1,5 +1,6 @@
 package lemon.mtl.data
 
+import lemon.mtl.domain.literalText
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.Bitmap
@@ -989,9 +990,9 @@ class ProjectRepository(private val context: Context) {
                 }
                 if (!runCatching { dir.renameTo(target) }.getOrDefault(false)) {
                     if (!runCatching { dir.copyRecursively(target, overwrite = true) }.getOrDefault(false)) {
-                        error("Could not move the folder for **${project.name}** into the **Recycle bin**. Check free space and try again.")
+                        error("Could not move the folder for **${literalText(project.name)}** into the **Recycle bin**. Check free space and try again.")
                     }
-                    if (!dir.deleteRecursively()) error("Could not remove the original folder for **${project.name}** after copying it to the **Recycle bin**. Delete it from phone storage by hand.")
+                    if (!dir.deleteRecursively()) error("Could not remove the original folder for **${literalText(project.name)}** after copying it to the **Recycle bin**. Delete it from phone storage by hand.")
                 }
                 folders.remove(project.id)
                 imageCache.evictAll()
@@ -1106,9 +1107,9 @@ class ProjectRepository(private val context: Context) {
                     if (!runCatching { dir.copyRecursively(target, overwrite = true) }
                             .getOrDefault(false)
                     ) {
-                        error("Could not move the folder for **${project.name}** into **Archived**. Check free space and try again.")
+                        error("Could not move the folder for **${literalText(project.name)}** into **Archived**. Check free space and try again.")
                     }
-                    if (!dir.deleteRecursively()) error("Could not remove the original folder for **${project.name}** after copying it to **Archived**. Delete it from phone storage by hand.")
+                    if (!dir.deleteRecursively()) error("Could not remove the original folder for **${literalText(project.name)}** after copying it to **Archived**. Delete it from phone storage by hand.")
                 }
                 folders.remove(project.id)
                 imageCache.evictAll()

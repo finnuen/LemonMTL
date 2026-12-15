@@ -1,5 +1,6 @@
 package lemon.mtl.ui.components
 
+import lemon.mtl.domain.literalText
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
@@ -97,7 +98,7 @@ fun FontName(
         return
     }
     Text(
-        FontCatalog.label(id),
+        literalText(FontCatalog.label(id)),
         style = style,
         fontFamily = rememberFontFamily(id),
         color = color,

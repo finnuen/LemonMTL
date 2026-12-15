@@ -1,5 +1,6 @@
 package lemon.mtl.ui.editor
 
+import lemon.mtl.domain.literalText
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
@@ -96,7 +97,7 @@ fun InlineTextEditor(
             if (source.isNotBlank()) {
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    source.replace('\n', ' '),
+                    literalText(source.replace('\n', ' ')),
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                     maxLines = 1,

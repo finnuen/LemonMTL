@@ -18,6 +18,7 @@ import lemon.mtl.data.moveIntoPlace
 import lemon.mtl.domain.HistoryEntry
 import lemon.mtl.domain.HistorySnapshot
 import lemon.mtl.domain.combineGuidance
+import lemon.mtl.domain.literalText
 import lemon.mtl.data.SettingsRepository
 import lemon.mtl.model.GuidanceSource
 import lemon.mtl.model.Page
@@ -56,6 +57,14 @@ class ExportManager(
     private val context: Context,
     private val projects: ProjectRepository,
     private val settings: SettingsRepository,
+    /**
+     * Reads one guidance profile for an export: its text, or null when the file
+     * is missing. An unreadable file falls back to the cached text or to the
+     * supplied scene copy, matching what a run uses (1.400).
+     */
+    private val profileForExport: (String, String) -> String? = { name, _ ->
+        projects.readInstructions(name)
+    },
 ) {
 
     suspend fun export(
@@ -208,7 +217,11 @@ class ExportManager(
 
     private fun guidanceOf(project: Project): Guidance {
         val ref = project.run.instructionsProfile
-        val fileText = if (ref.isBlank()) null else projects.readInstructions(ref)
+        val fileText = if (ref.isBlank()) {
+            null
+        } else {
+            profileForExport(ref, project.instructions)
+        }
         val source = project.run.guidanceSource(profileKnown = fileText != null)
         // The second slot is a name too; a file that is gone is not named and
         // not sent, so the chapter exports what it still runs with (1.329). A
@@ -221,7 +234,7 @@ class ExportManager(
         }
         val secondName = project.run.instructionsProfile2
             .takeIf { it.isNotBlank() && it != primaryName }
-        val secondText = secondName?.let { projects.readInstructions(it) }
+        val secondText = secondName?.let { profileForExport(it, "") }
         val second = if (secondText != null) secondName else null
         val primary = when (source) {
             GuidanceSource.PROFILE -> fileText.orEmpty()
@@ -312,7 +325,7 @@ class ExportManager(
                 // that was quietly incomplete.
                 if (!source.isFile) {
                     throw IllegalStateException(
-                        "The file for page **${page.label}** is missing; the project changed during " +
+                        "The file for page **${literalText(page.label)}** is missing; the project changed during " +
                             "the export. Try the export again.",
                     )
                 }
@@ -492,7 +505,7 @@ class ExportManager(
             val folder = treeFolder(listOf(format.folder, safeName(projectName)))
             writeTreeDocument(folder, name, imageFormat.mime) { output ->
                 check(bitmap.compress(compress, quality, output)) {
-                    "Could not encode **$name**. Try another image format and export again."
+                    "Could not encode **${literalText(name)}**. Try another image format and export again."
                 }
             }
             return
@@ -501,7 +514,7 @@ class ExportManager(
             writeFileAtomically(target) { output ->
                 // A false here used to leave a 0-byte file and report success.
                 check(bitmap.compress(compress, quality, output)) {
-                    "Could not encode **$name**. Try another image format and export again."
+                    "Could not encode **${literalText(name)}**. Try another image format and export again."
                 }
             }
         }
@@ -559,7 +572,7 @@ class ExportManager(
         val target = existing
             ?: folder.createFile(mime, name)
             ?: throw IllegalStateException(
-                "Could not create **$name** in the export folder. Check that the folder is " +
+                "Could not create **${literalText(name)}** in the export folder. Check that the folder is " +
                     "writable and try again.",
             )
         val direct = runCatching {
@@ -571,18 +584,18 @@ class ExportManager(
         }
         if (existing != null && !existing.delete()) {
             throw IllegalStateException(
-                "Could not replace **$name** in the export folder. Check that the folder is " +
+                "Could not replace **${literalText(name)}** in the export folder. Check that the folder is " +
                     "writable and try again.",
             )
         }
         val fresh = folder.createFile(mime, name)
             ?: throw IllegalStateException(
-                "Could not create **$name** in the export folder. Check that the folder is " +
+                "Could not create **${literalText(name)}** in the export folder. Check that the folder is " +
                     "writable and try again.",
             )
         context.contentResolver.openOutputStream(fresh.uri)?.use(body)
             ?: throw IllegalStateException(
-                "Could not write **$name** to the export folder. Check free space and folder " +
+                "Could not write **${literalText(name)}** to the export folder. Check free space and folder " +
                     "permission, then try again.",
             )
         return fresh
@@ -629,7 +642,7 @@ class ExportManager(
             folder = folder.findFile(name)?.takeIf { it.isDirectory }
                 ?: folder.createDirectory(name)
                 ?: throw IllegalStateException(
-                    "Could not create the **$name** folder in the export folder. Check that the " +
+                    "Could not create the **${literalText(name)}** folder in the export folder. Check that the " +
                         "folder is writable and try again.",
                 )
         }

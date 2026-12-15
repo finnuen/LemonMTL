@@ -1,6 +1,7 @@
 package lemon.mtl.ui.components
 
 import androidx.compose.ui.text.font.FontWeight
+import lemon.mtl.domain.literalText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +29,23 @@ class BoldTextTest {
     fun `an unmatched marker stays literal`() {
         val result = boldMarked("Tap **Stop first")
         assertEquals("Tap **Stop first", result.text)
+        assertTrue(result.spanStyles.isEmpty())
+    }
+
+    @Test
+    fun `literal user text keeps its asterisks inside a bold template`() {
+        val name = "A**B**C"
+        val result = boldMarked("Open **${literalText(name)}** now.")
+        assertEquals("Open $name now.", result.text)
+        assertEquals(1, result.spanStyles.size)
+        val span = result.spanStyles.single()
+        assertEquals(name, result.text.substring(span.start, span.end))
+    }
+
+    @Test
+    fun `literal text alone is not parsed as a marker`() {
+        val result = boldMarked(literalText("**not bold** and ****"))
+        assertEquals("**not bold** and ****", result.text)
         assertTrue(result.spanStyles.isEmpty())
     }
 }

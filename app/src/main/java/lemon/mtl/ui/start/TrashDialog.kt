@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
+import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.ProjectMeta
@@ -88,7 +89,7 @@ internal fun TrashDialog(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    entry.name,
+                                    literalText(entry.name),
                                     style = LemonType.body,
                                     color = colors.foreground,
                                     maxLines = 1,
@@ -172,7 +173,7 @@ internal fun TrashDialog(
             title = { Text("Delete forever?", style = LemonType.heading) },
             text = {
                 Text(
-                    "Deleting removes **${entry.name}** and all of its pages from this " +
+                    "Deleting removes **${literalText(entry.name)}** and all of its pages from this " +
                         "device. This cannot be undone.",
                     style = LemonType.body,
                 )

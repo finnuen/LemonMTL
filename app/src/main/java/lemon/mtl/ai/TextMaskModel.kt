@@ -49,7 +49,7 @@ class TextMaskModel(
     private fun engine(): OrtSession {
         session?.let { return it }
         val file: File = ModelLibrary.fileFor(fileName) ?: error(
-            "The comic text mask model file **$fileName** has not been downloaded. Open " +
+            "The comic text mask model file **${lemon.mtl.domain.literalText(fileName)}** has not been downloaded. Open " +
                 "**Settings → Pipeline** and download the model, then try again.",
         )
         val env = OrtEnvironment.getEnvironment()

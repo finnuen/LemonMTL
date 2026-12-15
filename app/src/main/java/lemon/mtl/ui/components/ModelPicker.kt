@@ -1,5 +1,6 @@
 package lemon.mtl.ui.components
 
+import lemon.mtl.domain.literalText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,7 +73,7 @@ fun ModelPicker(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                value.ifBlank { placeholder },
+                literalText(value.ifBlank { placeholder }),
                 style = LemonType.body,
                 color = if (value.isBlank()) colors.mutedForeground else colors.foreground,
                 maxLines = 1,
@@ -129,7 +130,7 @@ fun ModelPicker(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "Use **$typed**",
+                            "Use **${literalText(typed)}**",
                             style = LemonType.body,
                             color = colors.primary,
                             maxLines = 1,
@@ -173,7 +174,7 @@ fun ModelPicker(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    model,
+                                    literalText(model),
                                     style = LemonType.body,
                                     color = if (model == value) colors.primary else colors.foreground,
                                     maxLines = 1,

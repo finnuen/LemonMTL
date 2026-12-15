@@ -74,6 +74,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import lemon.mtl.domain.RunScope
+import lemon.mtl.domain.literalText
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
 import lemon.mtl.render.FontProvider
@@ -953,14 +954,14 @@ private fun TitleBar(
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                projectName,
+                literalText(projectName),
                 style = LemonType.label,
                 color = colors.foreground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                subtitle,
+                literalText(subtitle),
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
                 maxLines = 1,
@@ -1057,7 +1058,7 @@ private fun RunBar(
         val broomMode = tool == Tool.BROOM
         if (broomMode || selectedTexts.isEmpty()) {
             BroomControl(
-                enabled = broomMode || textsTouchable,
+                enabled = textsTouchable,
                 active = broomMode,
                 modifier = Modifier.weight(1f),
                 onClick = onBroom,

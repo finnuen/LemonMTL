@@ -54,6 +54,7 @@ import lemon.mtl.domain.History
 import lemon.mtl.domain.HistoryEntry
 import lemon.mtl.domain.HistorySnapshot
 import lemon.mtl.domain.LayerEdits
+import lemon.mtl.domain.literalText
 import lemon.mtl.domain.PageOrder
 import lemon.mtl.domain.PageSort
 import lemon.mtl.domain.RunScope
@@ -120,7 +121,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private val settings = SettingsRepository(application)
     private val projects = ProjectRepository(application)
     private val imports = ImportRepository(application, projects)
-    private val exports = ExportManager(application, projects, settings)
+    private val exports = ExportManager(application, projects, settings) { name, fallback ->
+        exportGuidance(name, fallback)
+    }
     private val pipeline = Pipeline(application, projects, settings)
 
     private val history = History<HistoryEntry>(limit = 100)
@@ -170,6 +173,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var clearingHistory = false
     /** The clear job itself, so a background stop can wait for it. */
     private var historyClearJob: Job? = null
+    /** Bumped on each clear so a history read started before it cannot restore afterwards. */
+    @Volatile
+    private var historyClearGeneration = 0L
     private val sessions = mutableListOf<RunSession>()
     /** Identifies this view model's entry in BackgroundRuns's watcher slot. */
     private val runWatch = Any()
@@ -331,6 +337,19 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * A profile's text for an export. The file is read fresh so an external
+     * edit is picked up; an existing file that cannot be read uses the cached
+     * text or [fallback], exactly as a run does (1.400). Null means missing.
+     */
+    private fun exportGuidance(name: String, fallback: String): String? =
+        when (val read = projects.readInstruction(name)) {
+            is ProjectRepository.InstructionRead.Text -> read.text
+            ProjectRepository.InstructionRead.Missing -> null
+            ProjectRepository.InstructionRead.Unreadable ->
+                synchronized(profileTexts) { profileTexts[name] } ?: fallback
+        }
+
+    /**
      * Reads [profiles], keeping cached text for a file that exists but could
      * not be read. A missing file is dropped; an unreadable one stays in
      * [profileReadFailures] so no automatic write can overwrite it.
@@ -352,6 +371,19 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         return fresh to failed
     }
 
+    /**
+     * Keeps the in-memory text and read-failure mark attached to a profile when
+     * its file is renamed, so an unreadable active profile does not lose its
+     * cached text or blank Settings guidance (1.400).
+     */
+    private fun renameProfileCache(from: String, to: String) {
+        if (from == to) return
+        synchronized(profileTexts) {
+            profileTexts.remove(from)?.let { profileTexts[to] = it }
+            if (profileReadFailures.remove(from)) profileReadFailures.add(to)
+        }
+    }
+
     private fun replaceProfileCache(fresh: Map<String, String>, failed: Set<String>): Boolean =
         synchronized(profileTexts) {
             // Whether any profile's text moved, not only the active one: a
@@ -370,7 +402,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * profile from the stored preference when the folder is empty, and falls
      * back to the first profile when the saved one was deleted.
      */
-    private fun loadInstructions(): Instructions {
+    private fun loadInstructions(preserveTextFrom: String? = null): Instructions {
         val pending = projects.migrateInstructions()
         var profiles = projects.instructionProfiles()
         if (profiles.isEmpty()) {
@@ -386,7 +418,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val activeText = fresh[active] ?: if (active in failed) {
             // Nothing cached for this active profile and its file could not be
             // read: keep what this install last held rather than showing blank.
-            _settings.value.instructions.takeIf { _settings.value.instructionProfile == active } ?: ""
+            val state = _settings.value
+            state.instructions.takeIf {
+                state.instructionProfile == active ||
+                    (preserveTextFrom != null && state.instructionProfile == preserveTextFrom)
+            } ?: ""
         } else {
             ""
         }
@@ -954,8 +990,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // carries a history - imported, copied back by hand, or kept from when
             // the setting was on - gets its arrows, and nothing is deleted on the
             // way in.
+            val clearGeneration = historyClearGeneration
             viewModelScope.launch(Dispatchers.IO) {
+                // A clear is deleting these folders; skip the read and sweep
+                // rather than restoring a stack that is being removed (1.400).
+                if (clearingHistory) return@launch
                 val stored = historyStore.read(opened)
+                if (clearingHistory || clearGeneration != historyClearGeneration) return@launch
                 if (!liveSession) {
                     // Read the scene as it is on disk, not the stale list object:
                     // a run may have saved pages since the list was built.
@@ -967,7 +1008,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     withContext(Dispatchers.Main) {
                         // Only if nothing was edited while the folder was read.
                         val stillOpen = _state.value.project?.id == opened.id
-                        if (stillOpen && history.undoDepth == 0 && !historyDirty) {
+                        if (
+                            stillOpen &&
+                            !clearingHistory &&
+                            clearGeneration == historyClearGeneration &&
+                            history.undoDepth == 0 &&
+                            !historyDirty
+                        ) {
                             history.restore(snapshot.undo, snapshot.redo)
                             syncHistory()
                             PipelineLog.line(
@@ -1214,7 +1261,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val ok = withContext(Dispatchers.IO) { projects.restore(entry) }
             if (!ok) {
                 _state.value = _state.value.copy(
-                    error = "Could not restore **${entry.name}** from the **Recycle bin**.",
+                    error = "Could not restore **${literalText(entry.name)}** from the **Recycle bin**.",
                 )
                 return@launch
             }
@@ -1316,10 +1363,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (failed.isNotEmpty()) {
                 _state.value = _state.value.copy(
                     error = if (failed.size == 1) {
-                        "Could not restore **${failed[0]}** from **Archived**."
+                        "Could not restore **${literalText(failed[0])}** from **Archived**."
                     } else {
                         "Could not restore ${failed.size} projects from **Archived**: " +
-                            failed.joinToString(", ") { "**$it**" }
+                            failed.joinToString(", ") { "**${literalText(it)}**" }
                     },
                 )
             }
@@ -1392,7 +1439,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.getOrNull()
             if (renamed == null) {
-                _state.value = _state.value.copy(error = "Could not rename the project to **${clean}**. Check that phone storage is writable and try again.")
+                _state.value = _state.value.copy(error = "Could not rename the project to **${literalText(clean)}**. Check that phone storage is writable and try again.")
                 return@launch
             }
             if (_state.value.project?.id == projectId) {
@@ -1803,7 +1850,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (loaded == null) {
                 _state.value = _state.value.copy(
-                    error = "Could not restore **${entry.name}** from the **Recycle bin** — the name may already be taken.",
+                    error = "Could not restore **${literalText(entry.name)}** from the **Recycle bin** - the name may already be taken.",
                 )
             } else {
                 applyInstructions(loaded)
@@ -2082,12 +2129,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val renamed = projects.renameInstructionProfile(from, clean)
                         ?: return@withLock null
+                    renameProfileCache(from, renamed)
                     if (from == current.instructionProfile) settings.instructionProfile = renamed
                     renamed
                 }
             }
             if (renamed == null) {
-                _state.value = _state.value.copy(error = "Could not rename the profile to **${clean}**. Check that phone storage is writable and try again.")
+                _state.value = _state.value.copy(error = "Could not rename the profile to **${literalText(clean)}**. Check that phone storage is writable and try again.")
                 return@launch
             }
             // The open project points at its profile by name (1.189), so the
@@ -2109,7 +2157,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     scheduleSave(updated)
                 }
             }
-            applyInstructions(withContext(Dispatchers.IO) { loadInstructions() })
+            applyInstructions(
+                withContext(Dispatchers.IO) {
+                    loadInstructions(preserveTextFrom = from.takeIf { it == current.instructionProfile })
+                },
+            )
         }
     }
 
@@ -2512,7 +2564,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 updateSettings { it.copy(localFonts = it.localFonts + fonts) }
                 _state.value = _state.value.copy(
                     message = when {
-                        fonts.size == 1 -> "Added font **${fonts.first().label}**"
+                        fonts.size == 1 -> "Added font **${literalText(fonts.first().label)}**"
                         else -> "Added ${fonts.size} fonts"
                     } + if (failed > 0) " · $failed could not be read" else "",
                 )
@@ -2535,7 +2587,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val file = java.io.File(dir, "$id-$safe")
         getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
             file.outputStream().use { output -> input.copyTo(output) }
-        } ?: error("Could not read **$display**")
+        } ?: error("Could not read **${literalText(display)}**")
         return LocalFont(
             id = id,
             label = display.substringBeforeLast('.').replace('_', ' ').ifBlank { "Local font" },
@@ -2841,7 +2893,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 val ok = withContext(Dispatchers.IO) {
                     ModelLibrary.ensureAll(app, missing, isCancelled = { job?.isActive == false }) { label, fraction ->
                         _state.value = _state.value.copy(modelDownload = fraction, modelDownloadLabel = label)
-                        updateActivity(entry.id) { it.copy(title = "Downloading **$label** model", progress = fraction) }
+                        updateActivity(entry.id) { it.copy(title = "Downloading **${literalText(label)}** model", progress = fraction) }
                         notifyProgress("Lemon MTL · $label", "${(fraction * 100).toInt()}%", (fraction * 100).toInt())
                     }
                 }
@@ -2921,7 +2973,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         val app = getApplication<Application>()
-        updateActivity(entry.id) { it.copy(title = "Downloading **${needed.first().label}** model", progress = 0f) }
+        updateActivity(entry.id) { it.copy(title = "Downloading **${literalText(needed.first().label)}** model", progress = 0f) }
         // The project page's banner reads as "these are missing" and must not
         // stand there while this transfer fetches exactly those files: the
         // activity strip is the progress UI.
@@ -2929,7 +2981,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val ok = try {
             withContext(Dispatchers.IO) {
                 ModelLibrary.ensureAll(app, needed, { cancelled || isStopped() }) { label, fraction ->
-                    updateActivity(entry.id) { it.copy(title = "Downloading **$label** model", progress = fraction) }
+                    updateActivity(entry.id) { it.copy(title = "Downloading **${literalText(label)}** model", progress = fraction) }
                     notifyProgress("Lemon MTL · $label", "${(fraction * 100).toInt()}%", (fraction * 100).toInt())
                 }
             }
@@ -3108,7 +3160,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun selectProjectInstructionProfile(name: String) {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
-        val text = synchronized(profileTexts) { profileTexts[name] } ?: return
+        val cached = synchronized(profileTexts) { profileTexts[name] }
+        val text = cached ?: if (profileFailed(name)) project.instructions else return
         val updated = project.copy(
             instructions = text,
             run = project.run.copy(
@@ -3657,7 +3710,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         rewriteTypography { it.copy(font = font) }
         ensureFont(font)
         _state.value = _state.value.copy(
-            message = "Applied **${FontCatalog.label(font)}** to ${pluralize(count, "text box", "text boxes")}",
+            message = "Applied **${literalText(FontCatalog.label(font))}** to ${pluralize(count, "text box", "text boxes")}",
         )
     }
 
@@ -3865,9 +3918,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         refreshModelState()
         _state.value = _state.value.copy(
             message = if (freed <= 0L) {
-                "**${choice.name}** is not downloaded."
+                "**${literalText(choice.name)}** is not downloaded."
             } else {
-                "Deleted **${choice.name}** · ${ModelLibrary.sizeLabel(freed)} freed"
+                "Deleted **${literalText(choice.name)}** · ${ModelLibrary.sizeLabel(freed)} freed"
             },
         )
     }
@@ -4161,7 +4214,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         viewModelScope.launch {
             val size = FontLibrary.sizeLabel(font.bytes)
-            val entry = ActivityEntry(newId("a"), "Downloading **${font.name}**", size, stoppable = false)
+            val entry = ActivityEntry(newId("a"), "Downloading **${literalText(font.name)}**", size, stoppable = false)
             addActivity(entry)
             try {
                 val file = withContext(Dispatchers.IO) {
@@ -4171,16 +4224,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (file != null) {
                     FontProvider.forget(id)
-                    updateActivity(entry.id) { it.copy(title = "Downloaded **${font.name}**") }
+                    updateActivity(entry.id) { it.copy(title = "Downloaded **${literalText(font.name)}**") }
                     finishActivity(entry.id, ActivityState.DONE, size)
                 } else {
-                    updateActivity(entry.id) { it.copy(title = "Could not download **${font.name}**") }
+                    updateActivity(entry.id) { it.copy(title = "Could not download **${literalText(font.name)}**") }
                     finishActivity(entry.id, ActivityState.FAILED, size)
                 }
             } catch (error: Throwable) {
                 // A failed transfer must not leave a Running line behind.
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                updateActivity(entry.id) { it.copy(title = "Could not download **${font.name}**") }
+                updateActivity(entry.id) { it.copy(title = "Could not download **${literalText(font.name)}**") }
                 finishActivity(entry.id, ActivityState.FAILED, size)
             } finally {
                 fontsInFlight.remove(id)
@@ -4502,12 +4555,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // no key at all, so only the hosted services are refused.
         val lacking = when {
             !Providers.isCustom(provider) && settings.key(provider).isBlank() ->
-                "No usable API key for **${providerLabel(provider)}**"
+                "No usable API key for **${literalText(providerLabel(provider))}**"
             // A preset falls back to its own default model, so a blank model
             // here is a custom or local endpoint with none chosen, and the
             // request would be refused on every page (1.193).
             settings.model(provider).isBlank() ->
-                "No translator model is selected for **${providerLabel(provider)}**"
+                "No translator model is selected for **${literalText(providerLabel(provider))}**"
             else -> null
         }
         if (Stage.TRANSLATION in stages && lacking != null) {
@@ -4610,9 +4663,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // refused (1.193).
         val lacking = when {
             !Providers.isCustom(provider) && settings.key(provider).isBlank() ->
-                "No usable API key for **${providerLabel(provider)}**"
+                "No usable API key for **${literalText(providerLabel(provider))}**"
             settings.model(provider).isBlank() ->
-                "No translator model is selected for **${providerLabel(provider)}**"
+                "No translator model is selected for **${literalText(providerLabel(provider))}**"
             else -> null
         }
         if (Stage.TRANSLATION in stages && lacking != null) {
@@ -5447,7 +5500,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         recordUndo()
-        val entry = ActivityEntry(newId("a"), "Inpainting **${page.label}**", state = ActivityState.RUNNING)
+        val entry = ActivityEntry(newId("a"), "Inpainting **${literalText(page.label)}**", state = ActivityState.RUNNING)
         addActivity(entry)
         pageActivityId = entry.id
         _state.value = _state.value.copy(running = true)
@@ -5589,7 +5642,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     finishActivity(
                         entry.id,
                         ActivityState.DONE,
-                        summary.destination,
+                        literalText(summary.destination),
                         title = "Exported ${pluralize(summary.files.size, "file")}",
                     )
                 }.onFailure { error ->
@@ -5682,7 +5735,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     finishActivity(
                         entry.id,
                         ActivityState.DONE,
-                        summary.destination,
+                        literalText(summary.destination),
                         title = "Exported ${pluralize(summary.files.size, "file")}",
                     )
                 }.onFailure { error ->
@@ -6493,7 +6546,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * it, so a name that holds a verb ("Backup deleted") cannot read as the news
      * itself, and a rename cannot change the sentence around it (1.273).
      */
-    private fun quoted(name: String): String = "**$name**"
+    private fun quoted(name: String): String = "**${literalText(name)}**"
 
     /**
      * Posts a one-off result to the activity bar instead of a banner over the
@@ -6593,6 +6646,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun clearUndoHistoryFiles() {
         if (clearingHistory) return
         clearingHistory = true
+        historyClearGeneration++
+        val previousUndo = history.undoEntries()
+        val previousRedo = history.redoEntries()
+        val previousDirty = historyDirty
+        val previousSession = HashMap(sessionHistory)
         history.clear()
         historyDirty = false
         sessionHistory.clear()
@@ -6610,6 +6668,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             clearingHistory = false
             if (folders < 0) {
+                // The disk clear failed; put back the live and session stacks
+                // it was about to clear, keeping any edits made meanwhile (1.400).
+                val newUndo = history.undoEntries()
+                val newRedo = history.redoEntries()
+                history.restore(previousUndo + newUndo, newRedo)
+                previousSession.forEach { (id, kept) -> sessionHistory.putIfAbsent(id, kept) }
+                historyDirty = previousDirty || historyDirty ||
+                    previousUndo.isNotEmpty() || previousRedo.isNotEmpty()
+                syncHistory()
                 _state.value = _state.value.copy(error = "Could not clear the undo history files.")
                 Toast.makeText(getApplication(), "Could not clear the undo history files", Toast.LENGTH_SHORT).show()
             } else {
@@ -6682,10 +6749,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun saveSessionHistories() {
         if (!_settings.value.persistHistory) return
-        if (clearingHistory) return
-        val kept = sessionHistory.values.toList()
-        if (kept.isEmpty()) return
+        val pendingClear = historyClearJob
         historyWriteJob = viewModelScope.launch(Dispatchers.IO) {
+            // A clear in flight owns these folders; write only once it has
+            // finished, and take the map then so a failed clear's restored
+            // entries are included (1.400).
+            pendingClear?.join()
+            if (clearingHistory) return@launch
+            val kept = sessionHistory.values.toList()
+            if (kept.isEmpty()) return@launch
             for (entry in kept) {
                 runCatching { historyStore.write(entry.project, entry.snapshot) }
                     .onFailure { error ->
@@ -6738,18 +6810,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // The activity is finishing, so this is a full close: with persistence
         // off the stacks go, as on an explicit Close Lemon MTL; with it on, any
         // project closed earlier in the session is written out before the map
-        // dies with the scope.
-        if (!_settings.value.persistHistory) {
-            val ids = sessionHistory.keys.toSet() + listOfNotNull(_state.value.project?.id)
-            for (id in ids) runCatching { historyStore.clear(id) }
-        } else {
-            for (kept in sessionHistory.values) {
-                runCatching { historyStore.write(kept.project, kept.snapshot) }
-                    .onFailure { error ->
-                        PipelineLog.line(
-                            "history: could not write ${kept.project.name} on exit: ${error.message}",
-                        )
-                    }
+        // dies with the scope. A clear in flight owns the files; do not write
+        // history back over it (1.400).
+        if (!clearingHistory) {
+            if (!_settings.value.persistHistory) {
+                val ids = sessionHistory.keys.toSet() + listOfNotNull(_state.value.project?.id)
+                for (id in ids) runCatching { historyStore.clear(id) }
+            } else {
+                for (kept in sessionHistory.values) {
+                    runCatching { historyStore.write(kept.project, kept.snapshot) }
+                        .onFailure { error ->
+                            PipelineLog.line(
+                                "history: could not write ${kept.project.name} on exit: ${error.message}",
+                            )
+                        }
+                }
             }
         }
         sessionHistory.clear()

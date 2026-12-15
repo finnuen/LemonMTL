@@ -89,6 +89,7 @@ import lemon.mtl.ui.editor.InferenceSheet
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.editor.ProcessingPanel
 import lemon.mtl.domain.ListSelection
+import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -734,7 +735,7 @@ fun StartScreen(
             title = { Text("Delete project?", style = LemonType.heading) },
             text = {
                 Text(
-                    "**${project.name}** and all of its pages move to the **Recycle bin**. You can " +
+                    "**${literalText(project.name)}** and all of its pages move to the **Recycle bin**. You can " +
                         "restore the project from the **Recycle bin** in the project list.",
                     style = LemonType.body,
                 )
@@ -1081,7 +1082,7 @@ private fun ProjectRow(
                     // The chapter number is the end of the name and the part worth
                     // keeping: Backwater Dungeon: … becomes "Backwater Du…Me chapter 10".
                     Text(
-                        project.name,
+                        literalText(project.name),
                         style = LemonType.label,
                         color = colors.foreground,
                         maxLines = 1,

@@ -1,5 +1,6 @@
 package lemon.mtl.ui.settings
 
+import lemon.mtl.domain.literalText
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -90,7 +91,7 @@ internal fun InstructionTrashDialog(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    entry.name,
+                                    literalText(entry.name),
                                     style = LemonType.body,
                                     color = colors.foreground,
                                     maxLines = 1,
@@ -175,7 +176,7 @@ internal fun InstructionTrashDialog(
             title = { Text("Delete forever?", style = LemonType.heading) },
             text = {
                 Text(
-                    "**${entry.name}** will be permanently deleted from this device. This cannot be undone.",
+                    "**${literalText(entry.name)}** will be permanently deleted from this device. This cannot be undone.",
                     style = LemonType.body,
                 )
             },

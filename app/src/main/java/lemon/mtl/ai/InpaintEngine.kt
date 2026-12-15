@@ -1,5 +1,6 @@
 package lemon.mtl.ai
 
+import lemon.mtl.domain.literalText
 import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
@@ -74,7 +75,7 @@ class InpaintEngine(
     private fun modelFile(): File =
         ModelLibrary.fileFor(model.files.first())
             ?: error(
-                "The **${model.name}** model has not been downloaded. Open **Settings → Pipeline** " +
+                "The **${literalText(model.name)}** model has not been downloaded. Open **Settings → Pipeline** " +
                     "and download it, then try again.",
             )
 

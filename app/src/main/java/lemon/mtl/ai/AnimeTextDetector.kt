@@ -1,5 +1,6 @@
 package lemon.mtl.ai
 
+import lemon.mtl.domain.literalText
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -66,7 +67,7 @@ class AnimeTextDetector(
         session?.let { return it }
         val weights = ModelLibrary.fileFor(file)
             ?: error(
-                "The **$name** model has not been downloaded. Open **Settings → Pipeline** and " +
+                "The **${literalText(name)}** model has not been downloaded. Open **Settings → Pipeline** and " +
                     "download it, then try again.",
             )
         val env = environment ?: OrtEnvironment.getEnvironment().also { environment = it }

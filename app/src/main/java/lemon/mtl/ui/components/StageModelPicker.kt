@@ -1,5 +1,6 @@
 package lemon.mtl.ui.components
 
+import lemon.mtl.domain.literalText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -75,7 +76,7 @@ fun StageModelPicker(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                choice.name + sizeSuffix(choice),
+                literalText(choice.name + sizeSuffix(choice)),
                 style = LemonType.body,
                 color = colors.foreground,
                 maxLines = 1,
@@ -121,7 +122,7 @@ fun StageModelPicker(
                             Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    item.name,
+                                    literalText(item.name),
                                     style = LemonType.body,
                                     color = if (item.id == choice.id) colors.primary else colors.foreground,
                                     maxLines = 1,
@@ -170,7 +171,7 @@ fun StageModelPicker(
             title = { Text("Delete this model?", style = LemonType.heading) },
             text = {
                 Text(
-                    "**${pending.name}** takes ${ModelLibrary.sizeLabel(sizeOf(pending))} on this phone. " +
+                    "**${literalText(pending.name)}** takes ${ModelLibrary.sizeLabel(sizeOf(pending))} on this phone. " +
                         "Deleting frees that space, and a run downloads the model again when needed.",
                     style = LemonType.body,
                 )

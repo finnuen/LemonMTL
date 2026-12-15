@@ -1,5 +1,6 @@
 package lemon.mtl.ui.settings
 
+import lemon.mtl.domain.literalText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -166,7 +167,7 @@ internal fun ProviderPickerDialog(
             title = { Text("Delete this endpoint?", style = LemonType.heading) },
             text = {
                 Text(
-                    "**${endpoint.name}** will be deleted, along with its base URL, API key, model " +
+                    "**${literalText(endpoint.name)}** will be deleted, along with its base URL, API key, model " +
                         "and favourites. Pages already translated are not changed.",
                     style = LemonType.body,
                 )
@@ -231,7 +232,7 @@ private fun Group(
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    choice.label,
+                    literalText(choice.label),
                     style = LemonType.body,
                     color = if (choice.id == selectedId) colors.primary else colors.foreground,
                     maxLines = 1,
@@ -239,7 +240,7 @@ private fun Group(
                 )
                 if (custom != null) {
                     Text(
-                        baseUrlOf(choice.id).ifBlank { "No base URL set" },
+                        literalText(baseUrlOf(choice.id).ifBlank { "No base URL set" }),
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                         maxLines = 1,

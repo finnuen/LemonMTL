@@ -14,6 +14,7 @@ import android.os.PowerManager
 import lemon.mtl.MainActivity
 import lemon.mtl.ai.PipelineLog
 import lemon.mtl.R
+import lemon.mtl.domain.plainCopy
 
 /**
  * Keeps a pipeline run or an export alive while the app is in the background.
@@ -77,8 +78,8 @@ class ProcessingService : Service() {
 
     private fun buildNotification(intent: Intent?): Notification {
         ensureChannel()
-        val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Lemon MTL"
-        val text = intent?.getStringExtra(EXTRA_TEXT).orEmpty()
+        val title = plainCopy(intent?.getStringExtra(EXTRA_TITLE) ?: "Lemon MTL")
+        val text = plainCopy(intent?.getStringExtra(EXTRA_TEXT).orEmpty())
         val progress = intent?.getIntExtra(EXTRA_PROGRESS, -1) ?: -1
 
         val open = PendingIntent.getActivity(
@@ -224,7 +225,7 @@ class ProcessingService : Service() {
             val notification = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_lemon)
                 .setContentTitle("Lemon MTL")
-                .setContentText(text)
+                .setContentText(plainCopy(text))
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)

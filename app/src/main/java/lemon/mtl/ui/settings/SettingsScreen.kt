@@ -74,6 +74,7 @@ import lemon.mtl.BuildConfig
 import lemon.mtl.data.LogFiles
 import lemon.mtl.data.UpdateState
 import lemon.mtl.domain.Untitled
+import lemon.mtl.domain.literalText
 import lemon.mtl.export.MAX_EXPORT_DIGITS
 import lemon.mtl.export.MIN_EXPORT_DIGITS
 import lemon.mtl.model.Fonts
@@ -298,7 +299,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                providerName,
+                                literalText(providerName),
                                 style = LemonType.body,
                                 color = colors.foreground,
                                 maxLines = 1,
@@ -1074,8 +1075,10 @@ fun SettingsScreen(
                             "Hold « or » for one second" to "jump to the first or last page",
                             "Tap and hold a move or rotate key" to
                                 "repeat the move or rotation; one undo per hold",
+                            "With no text box selected, tap the **broom**" to
+                                "enter **Broom mode**: tap a box to delete it, or hold 200 ms to clear its cleanup and mask",
                             "Tap and hold Run's trash" to
-                                "delete the selected boxes and the fill under them",
+                                "delete the selected boxes; after 400 ms also clear their cleanup and mask",
                             "Double tap canvas" to "zoom around the finger",
                             "Drag a selected box or a corner grip" to
                                 "move or resize the box; drag the round grip to rotate it",
@@ -1093,7 +1096,7 @@ fun SettingsScreen(
                                     ) { append(boldMarked(gesture)) }
                                     withStyle(SpanStyle(color = colors.mutedForeground)) {
                                         append(" \u2014 ")
-                                        append(action)
+                                        append(boldMarked(action))
                                     }
                                 },
                                 style = LemonType.small,
@@ -1404,7 +1407,7 @@ private fun AboutLine(label: String, value: String) {
             modifier = Modifier.width(108.dp),
         )
         Text(
-            value,
+            literalText(value),
             style = LemonType.small,
             color = colors.foreground,
             modifier = Modifier.weight(1f),
@@ -1896,7 +1899,7 @@ private fun PipelineSection(
             title = "Remove original name",
             description = if (numbered) {
                 "Name exported images and archive entries by page order " +
-                    "(**$example1**, **$example2**) instead of **${example1}_<original name>**."
+                    "(**${literalText(example1)}**, **${literalText(example2)}**) instead of **${literalText(example1)}_<original name>**."
             } else {
                 "Requires at least one page number digit; at zero digits the page name is the only name left."
             },
@@ -1913,7 +1916,7 @@ private fun PipelineSection(
                 Text("Page number digits", style = LemonType.small, color = colors.foreground)
                 Text(
                     if (numbered) {
-                        "Zero-padded, so **$example1** sorts before **$later**. At 0 there is no number, " +
+                        "Zero-padded, so **${literalText(example1)}** sorts before **${literalText(later)}**. At 0 there is no number, " +
                             "and the file uses the page's original name."
                     } else {
                         "At 0 there is no number, and the exported file uses the page's " +
@@ -2121,7 +2124,7 @@ private fun AutoFitBubbleCard(
             if (projectName == null) {
                 "Open a project to apply the fit to every balloon in it."
             } else {
-                "Fits every text box inside a balloon in **$projectName** again; this is one undo " +
+                "Fits every text box inside a balloon in **${literalText(projectName)}** again; this is one undo " +
                     "step. A run does the same for each box it translates, once per box."
             },
             style = LemonType.tiny,

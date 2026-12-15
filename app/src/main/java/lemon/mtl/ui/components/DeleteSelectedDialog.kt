@@ -1,5 +1,6 @@
 package lemon.mtl.ui.components
 
+import lemon.mtl.domain.literalText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -62,7 +63,7 @@ fun DeleteSelectedDialog(
                     ) {
                         itemsIndexed(items) { index, label ->
                             if (index > 0) Spacer(Modifier.height(6.dp))
-                            Text(label, style = LemonType.small, color = colors.foreground)
+                            Text(literalText(label), style = LemonType.small, color = colors.foreground)
                         }
                     }
                 }

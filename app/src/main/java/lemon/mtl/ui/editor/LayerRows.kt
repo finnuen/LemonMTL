@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import lemon.mtl.domain.literalText
 import lemon.mtl.model.TextLayer
 import lemon.mtl.ui.components.EyeButton
 import lemon.mtl.ui.components.GhostIconButton
@@ -61,7 +62,7 @@ fun LayerRow(
             onToggle = onToggle,
         )
         Text(
-            layer.translation.ifBlank { layer.source }.ifBlank { "Text ${index + 1}" },
+            literalText(layer.translation.ifBlank { layer.source }.ifBlank { "Text ${index + 1}" }),
             style = LemonType.label,
             color = if (selected) colors.accentForeground else colors.foreground,
             maxLines = 1,

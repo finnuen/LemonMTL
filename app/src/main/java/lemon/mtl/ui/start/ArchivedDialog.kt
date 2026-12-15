@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ArchiveSort
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.domain.ListSelection
+import lemon.mtl.domain.literalText
 import lemon.mtl.ui.components.ProjectMeta
 import lemon.mtl.ui.components.ReservedHeightBox
 import lemon.mtl.ui.components.RowTickAndNumber
@@ -182,7 +183,7 @@ internal fun ArchivedDialog(
                                 ) {
                                     Column(Modifier.fillMaxWidth()) {
                                         Text(
-                                            entry.name,
+                                            literalText(entry.name),
                                             style = LemonType.body,
                                             color = colors.foreground,
                                             maxLines = 1,

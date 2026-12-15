@@ -57,7 +57,7 @@ No model weights ship in the APK; only the Hayai reader's 2 MB tokenizer and pos
 
 Bubble detection runs after detection only while `Auto-fit to bubble` is on. Pick a bubble model in `Settings → Pipeline` or from the detection row's drop-up in the run sheet. The two dedicated bubble models are for text-only detectors such as `AnimeText`; the layout model already returns its own balloons.
 
-Fonts are not bundled either: the 1,019 faces come from koharu's `mayocream/fonts` collection, mirrored at `finnuen/lemon-mtl-fonts`, and download on first use. `CC Wild Words` and `CC Wild Words Lower` are fetched at first launch. If the mirror request fails, font downloads fall back to `mayocream/fonts`. The model index is `assets/models_remote.json`; the weights are mirrored in `finnuen/lemon-mtl-models` on Hugging Face.
+Fonts are not bundled either: the 1,019 faces come from koharu's `mayocream/fonts` collection, mirrored at `finnuen/lemon-mtl-fonts`, and download on first use. `CC Wild Words` and `CC Wild Words Lower` are fetched at first launch. If the mirror request or its validation fails, font downloads fall back to `mayocream/fonts`. The model index is `assets/models_remote.json`; the weights are mirrored in `finnuen/lemon-mtl-models` on Hugging Face.
 
 Model licences differ from the app's Apache-2.0 licence: `AnimeText` is GPL-3.0, `CharSpot` is CC BY-NC-SA 4.0, the layout model is AGPL-3.0, and the other models are Apache-2.0 or MIT. They are downloaded on request and never bundled. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 

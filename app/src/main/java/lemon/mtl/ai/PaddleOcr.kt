@@ -1,5 +1,6 @@
 package lemon.mtl.ai
 
+import lemon.mtl.domain.literalText
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -64,7 +65,7 @@ class PaddleOcr(
 
     private fun session(file: String): OrtSession {
         val weights = ModelLibrary.fileFor(file) ?: error(
-            "The **$name** model has not been downloaded. Open **Settings → Pipeline** and " +
+            "The **${literalText(name)}** model has not been downloaded. Open **Settings → Pipeline** and " +
                 "download it, then try again.",
         )
         val options = OrtSession.SessionOptions().apply {
@@ -91,7 +92,7 @@ class PaddleOcr(
     private fun dictionary(): List<String> {
         characters?.let { return it }
         val file = ModelLibrary.fileFor(dictFile) ?: error(
-            "The **$name** dictionary has not been downloaded. Open **Settings → Pipeline** and " +
+            "The **${literalText(name)}** dictionary has not been downloaded. Open **Settings → Pipeline** and " +
                 "download the model, then try again.",
         )
         val parsed = Json { ignoreUnknownKeys = true }

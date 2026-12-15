@@ -1,6 +1,7 @@
 package lemon.mtl.model
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -175,17 +176,14 @@ object FontLibrary {
             if (target.isFile && (entry.bytes <= 0 || target.length() == entry.bytes)) return target
             dir.mkdirs()
             val part = File(dir, fileName(entry) + ".part")
-            if (!fetch(entry.file, part, onProgress = onProgress)) {
-                part.delete()
-                return null
+            // A truncated or garbled face is validated per mirror, so a bad
+            // response from the primary mirror falls back to the upstream copy
+            // instead of failing outright (1.400).
+            val valid = { file: File ->
+                (entry.bytes <= 0 || file.length() == entry.bytes) &&
+                    (entry.sha256.isBlank() || matchesSha256(file, entry.sha256))
             }
-            // A truncated transfer must not be cached as the face: Android would
-            // then fail to load it on every later attempt.
-            if (entry.bytes > 0 && part.length() != entry.bytes) {
-                part.delete()
-                return null
-            }
-            if (entry.sha256.isNotBlank() && !matchesSha256(part, entry.sha256)) {
+            if (!fetch(entry.file, part, onProgress = onProgress, validate = valid)) {
                 part.delete()
                 return null
             }
@@ -244,7 +242,7 @@ object FontLibrary {
         if (target.isFile && target.length() > 0) return target
         if (!previewing.add(id)) return null
         try {
-            if (!fetch(entry.file + ".webp", target, "previews/")) return null
+            if (!fetch(entry.file + ".webp", target, "previews/", validate = ::validPreview)) return null
             return target
         } finally {
             previewing.remove(id)
@@ -256,15 +254,33 @@ object FontLibrary {
         target: File,
         prefix: String = "",
         onProgress: (Float) -> Unit = {},
+        validate: (File) -> Boolean = { it.length() > 0 },
     ): Boolean {
         val encoded = encodePath(path)
-        for (base in BASES) {
+        val count = BASES.size
+        for ((index, base) in BASES.withIndex()) {
             target.delete()
-            if (fetchFrom(base + prefix + encoded, target, onProgress)) return true
+            val start = index.toFloat() / count
+            val scale = 1f / count
+            val report = { fraction: Float ->
+                onProgress((start + fraction.coerceIn(0f, 1f) * scale).coerceIn(0f, 1f))
+            }
+            if (fetchFrom(base + prefix + encoded, target, report) && validate(target)) {
+                onProgress(1f)
+                return true
+            }
             target.delete()
         }
         return false
     }
+
+    /** A preview must decode as an image; an HTML error body is not kept. */
+    private fun validPreview(file: File): Boolean = runCatching {
+        if (!file.isFile || file.length() <= 0L) return@runCatching false
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        bounds.outWidth > 0 && bounds.outHeight > 0
+    }.getOrDefault(false)
 
     private fun fetchFrom(
         url: String,

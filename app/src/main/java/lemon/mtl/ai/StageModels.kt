@@ -319,8 +319,8 @@ object StageModels {
             stage = Stage.MASKING,
             name = "Comic text mask",
             note = "Marks only the lettering inside each text box, so frames, borders and " +
-                "drawings stay. Works only on text boxes detection already placed. About a " +
-                "second per box; 55 MB.",
+                "drawings stay. It needs text boxes to work from, and masks selected boxes " +
+                "including hand-drawn ones. About a second per box; 55 MB.",
             files = listOf("comic_text_mask_384.onnx"),
             licence = "TareHimself/comic-text-mask · MIT",
         ),

@@ -4,6 +4,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import lemon.mtl.domain.plainCopy
 
 /**
  * The pipeline's log: the in-memory ring the app can show, logcat, and — once
@@ -49,21 +50,22 @@ object PipelineLog {
     }
 
     fun line(message: String) {
+        val plain = plainCopy(message)
         synchronized(lines) {
-            lines.addLast(message)
+            lines.addLast(plain)
             while (lines.size > 200) lines.removeFirst()
             val out = writer
             if (out != null) {
                 runCatching {
                     out.write(stamp.format(Date()))
                     out.write("  ")
-                    out.write(message)
+                    out.write(plain)
                     out.newLine()
                     out.flush()
                 }
             }
         }
-        android.util.Log.d("LemonMTL", message)
+        android.util.Log.d("LemonMTL", plain)
     }
 
     fun snapshot(): List<String> = synchronized(lines) { lines.toList() }

@@ -1,5 +1,6 @@
 package lemon.mtl.ai
 
+import lemon.mtl.domain.literalText
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -974,7 +975,7 @@ class Pipeline(
             // page blank. Fail instead, so the resume reads it again.
             throw IllegalStateException(
                 "OCR could not read any text from ${pluralize(targets.size, "text box", "text boxes")} " +
-                    "on **${page.label}**. Check the OCR model in **Settings → Pipeline** and try again.",
+                    "on **${literalText(page.label)}**. Check the OCR model in **Settings → Pipeline** and try again.",
             )
         }
         val updated = HashMap<String, TextLayer>(targets.size)
@@ -1226,7 +1227,7 @@ class Pipeline(
                 val reason = lastError?.message?.take(200) ?: "the provider gave no answer"
                 val fatal = lastError?.let { isProviderWideTranslationFailure(it) } == true
                 if (settings.skipFailedPages && !fatal) {
-                    val message = "Translation failed on **${page.label}** ($reason)"
+                    val message = "Translation failed on **${literalText(page.label)}** ($reason)"
                     PipelineLog.line("translate: $message")
                     onProgress(
                         "Translation failed on $name",
@@ -1251,7 +1252,7 @@ class Pipeline(
             // not; an extra one would shift every following line.
             if (translations.size != chunk.size) {
                 if (settings.skipFailedPages) {
-                    val message = "Translation failed on **${page.label}**: the translator " +
+                    val message = "Translation failed on **${literalText(page.label)}**: the translator " +
                         "returned ${pluralize(translations.size, "segment")} for " +
                         "${pluralize(chunk.size, "segment")}. Resume the run to retry this page."
                     PipelineLog.line("translate: $message")
@@ -1600,7 +1601,7 @@ class Pipeline(
         if (!written) {
             file.delete()
             error(
-                "The inpainted artwork could not be saved to **${file.name}**. Check free space " +
+                "The inpainted artwork could not be saved to **${literalText(file.name)}**. Check free space " +
                     "and try again.",
             )
         }
@@ -1630,7 +1631,7 @@ class Pipeline(
         if (!written) {
             file.delete()
             error(
-                "The inpainted artwork could not be saved to **${file.name}**. Check free space " +
+                "The inpainted artwork could not be saved to **${literalText(file.name)}**. Check free space " +
                     "and try again.",
             )
         }

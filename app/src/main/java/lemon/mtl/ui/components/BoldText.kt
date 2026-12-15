@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
+import lemon.mtl.domain.MARKUP_ESCAPE
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
@@ -28,27 +29,66 @@ import lemon.mtl.ui.theme.LocalLemon
  * characters. An unmatched `**` stays literal.
  */
 internal fun boldMarked(text: String): AnnotatedString {
-    if ("**" !in text) return AnnotatedString(text)
+    if ("**" !in text && MARKUP_ESCAPE !in text) return AnnotatedString(text)
     return buildAnnotatedString {
-        var index = 0
-        while (index < text.length) {
-            val start = text.indexOf("**", index)
-            if (start < 0) {
-                append(text.substring(index))
-                break
-            }
-            append(text.substring(index, start))
-            val end = text.indexOf("**", start + 2)
-            if (end < 0) {
-                append(text.substring(start))
-                break
-            }
-            if (end > start + 2) {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                    append(text.substring(start + 2, end))
+        fun appendRange(from: Int, to: Int) {
+            var cursor = from
+            while (cursor < to) {
+                val ch = text[cursor]
+                if (ch == MARKUP_ESCAPE && cursor + 1 < to) {
+                    append(text[cursor + 1])
+                    cursor += 2
+                } else {
+                    append(ch)
+                    cursor++
                 }
             }
-            index = end + 2
+        }
+
+        var index = 0
+        while (index < text.length) {
+            val ch = text[index]
+            if (ch == MARKUP_ESCAPE) {
+                if (index + 1 < text.length) {
+                    append(text[index + 1])
+                    index += 2
+                } else {
+                    index++
+                }
+                continue
+            }
+            if (ch == '*' && index + 1 < text.length && text[index + 1] == '*') {
+                var scan = index + 2
+                var end = -1
+                while (scan < text.length) {
+                    if (text[scan] == MARKUP_ESCAPE) {
+                        scan += 2
+                        continue
+                    }
+                    if (
+                        text[scan] == '*' &&
+                        scan + 1 < text.length &&
+                        text[scan + 1] == '*'
+                    ) {
+                        end = scan
+                        break
+                    }
+                    scan++
+                }
+                if (end < 0) {
+                    appendRange(index, text.length)
+                    break
+                }
+                if (end > index + 2) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                        appendRange(index + 2, end)
+                    }
+                }
+                index = end + 2
+                continue
+            }
+            append(ch)
+            index++
         }
     }
 }

@@ -50,6 +50,7 @@ import lemon.mtl.ui.components.dragSelectSurface
 import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.components.rememberFontFamily
 import lemon.mtl.domain.ListSelection
+import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -106,8 +107,14 @@ fun FontsTab(
     DisposableEffect(Unit) { onDispose { onSelectingChange(false) } }
     // A tick that the list no longer holds (a font deleted elsewhere) must not
     // keep a control pointing at it.
-    val ticked = remember(selected, custom) {
-        ListSelection.existing(selected, custom.map { it.id })
+    val customIds = remember(custom) { custom.map { it.id } }
+    val ticked = remember(selected, customIds) {
+        ListSelection.existing(selected, customIds)
+    }
+    // Drop stale raw ticks when the list changes, so a removed font id cannot
+    // come back ticked if the same file is added again (1.400).
+    LaunchedEffect(customIds) {
+        selected = ListSelection.existing(selected, customIds)
     }
     val allTickedFavorite = ticked.isNotEmpty() && custom.filter { it.id in ticked }.all { it.id in favourites }
 
@@ -235,7 +242,7 @@ fun FontsTab(
                             },
                         )
                         Text(
-                            font.label,
+                            literalText(font.label),
                             style = LemonType.body,
                             fontFamily = rememberFontFamily(font.id),
                             color = colors.foreground,
@@ -291,7 +298,7 @@ fun FontsTab(
             title = { Text("Remove font?", style = LemonType.heading) },
             text = {
                 Text(
-                    "**${font.label}** will be deleted from **Lemon MTL/Fonts**. Text boxes " +
+                    "**${literalText(font.label)}** will be deleted from **Lemon MTL/Fonts**. Text boxes " +
                         "using this font fall back to the default font, and the file cannot be " +
                         "restored from the app.",
                     style = LemonType.body,
@@ -374,7 +381,7 @@ fun ApplyDefaultFontCard(
             if (projectName == null) {
                 "Open a project to apply one of these settings to all of its text."
             } else {
-                "Applies to every text box in **$projectName**; one undo restores the previous value."
+                "Applies to every text box in **${literalText(projectName)}**; one undo restores the previous value."
             },
             style = LemonType.small,
             color = colors.mutedForeground,
@@ -437,19 +444,19 @@ private fun describe(
     count: Int,
     project: String,
 ): String = when (field) {
-    ApplyField.FONT -> "All ${pluralize(count, "text box", "text boxes")} in **$project** switch to " +
+    ApplyField.FONT -> "All ${pluralize(count, "text box", "text boxes")} in **${literalText(project)}** switch to " +
         "${FontCatalog.label(settings.defaultFont)}. Colours, positions and sizes stay unchanged."
 
     // The global minimum is a one-time action now, not a render floor: every
     // box whose actual size is below it gets a larger frame so its auto-fit
     // reaches it, and no exact size is written. Every box is marked, so a later
     // run will not raise a size the user reduced by hand.
-    ApplyField.SIZE -> "Of the ${pluralize(count, "text box", "text boxes")} in **$project**, boxes " +
+    ApplyField.SIZE -> "Of the ${pluralize(count, "text box", "text boxes")} in **${literalText(project)}**, boxes " +
         "smaller than ${settings.minFontSize.toInt()} px get a larger frame so they auto-fit to " +
         "at least that size. Nothing is pinned, so any box can still be reduced; text that is " +
         "already large enough is left alone."
 
-    ApplyField.BORDER -> "All ${pluralize(count, "text box", "text boxes")} in **$project** get a " +
+    ApplyField.BORDER -> "All ${pluralize(count, "text box", "text boxes")} in **${literalText(project)}** get a " +
         "${settings.defaultBorderWidth} px outline. Colours and sizes stay unchanged."
 }
 

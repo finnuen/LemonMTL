@@ -1,5 +1,6 @@
 package lemon.mtl.ai
 
+import lemon.mtl.domain.literalText
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -54,7 +55,7 @@ class CharSpotOcr(
         session?.let { return it }
         val weights = ModelLibrary.fileFor(file)
             ?: error(
-                "The **$name** model has not been downloaded. Open **Settings → Pipeline** and " +
+                "The **${literalText(name)}** model has not been downloaded. Open **Settings → Pipeline** and " +
                     "download it, then try again.",
             )
         val env = environment ?: OrtEnvironment.getEnvironment().also { environment = it }
@@ -73,7 +74,7 @@ class CharSpotOcr(
         vocabulary?.let { return it }
         val path = ModelLibrary.fileFor(vocabFile)
             ?: error(
-                "The **$name** vocabulary has not been downloaded. Open **Settings → Pipeline** " +
+                "The **${literalText(name)}** vocabulary has not been downloaded. Open **Settings → Pipeline** " +
                     "and download the model, then try again.",
             )
         val parsed = Json { ignoreUnknownKeys = true }

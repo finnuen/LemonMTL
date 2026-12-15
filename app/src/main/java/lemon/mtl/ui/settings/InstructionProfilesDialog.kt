@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.domain.ListSelection
+import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.model.InstructionSort
 import lemon.mtl.ui.components.DeleteSelectedDialog
@@ -131,6 +132,11 @@ internal fun InstructionProfilesDialog(
     var selecting by remember { mutableStateOf(false) }
     val sorted = remember(profiles, wordCounts, sort) { sort.sorted(profiles, wordCounts) }
     val ticked = remember(selected, profiles) { ListSelection.existing(selected, profiles) }
+    // Drop stale raw ticks when a rename or external delete changes the list,
+    // so restoring an older profile with the same name cannot revive a tick (1.400).
+    LaunchedEffect(profiles) {
+        selected = ListSelection.existing(selected, profiles)
+    }
     val drag = rememberDragSelect(
         itemCount = sorted.size,
         selectedIds = ticked,
@@ -277,7 +283,7 @@ internal fun InstructionProfilesDialog(
                                 // goes first, as in the project list (1.190).
                                 Column(Modifier.weight(1f)) {
                                     Text(
-                                        name,
+                                        literalText(name),
                                         style = LemonType.body,
                                         color = if (current) colors.primary else colors.foreground,
                                         maxLines = 1,
@@ -414,7 +420,7 @@ internal fun InstructionProfilesDialog(
             title = { Text("Delete profile?", style = LemonType.heading) },
             text = {
                 Text(
-                    "**$name** and its guidance file move to the **Recycle bin**, where they can be restored. " +
+                    "**${literalText(name)}** and its guidance file move to the **Recycle bin**, where they can be restored. " +
                         if (profiles.size == 1) {
                             "A new blank **untitled** profile is created so there is always one to use."
                         } else {
