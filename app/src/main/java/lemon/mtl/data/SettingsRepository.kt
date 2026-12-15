@@ -118,6 +118,28 @@ class SettingsRepository(context: Context) {
         runCatching { InstructionSort.valueOf(instructionSortName) }
             .getOrDefault(InstructionSort.NAME_ASC)
 
+    /**
+     * Creation timestamps of the guidance profiles, persisted as
+     * `name|millis` lines (1.415). File metadata on Android can change when a
+     * profile is edited or renamed, so the first observed time is kept here.
+     */
+    var instructionCreatedRaw: String
+        get() = prefs.getString("instruction_created", "") ?: ""
+        set(value) = prefs.edit().putString("instruction_created", value).apply()
+
+    fun instructionCreatedMap(): Map<String, Long> =
+        instructionCreatedRaw.split('\n').mapNotNull { line ->
+            val cut = line.lastIndexOf('|')
+            if (cut <= 0) return@mapNotNull null
+            val time = line.substring(cut + 1).toLongOrNull() ?: return@mapNotNull null
+            line.substring(0, cut) to time
+        }.toMap()
+
+    fun saveInstructionCreated(times: Map<String, Long>) {
+        instructionCreatedRaw = times.entries.sortedBy { it.key.lowercase() }
+            .joinToString("\n") { "${it.key}|${it.value}" }
+    }
+
     /** How the custom-font list is ordered. */
     var fontSortName: String
         get() = prefs.getString("font_sort", FontSort.FAVOURITES.name)

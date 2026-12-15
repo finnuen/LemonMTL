@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.415
+
+- **Audit fixes: reliable profile saves and sorting, measured layer menu, Broom hold back to 200 ms**
+  Guidance file write failures now report `Could not save the profile` and profile creation times persist across edits; `This project` filing skips ordinary projects, blanks and duplicate copies; the layer menu measures itself before clamping; the Broom cleanup hold is restored to 200 ms; the 200 ms text-box long press is kept.
+
 ## Lemon MTL v1.414
 
 - **Instruction profiles sort by creation time; fonts gain Newly added**

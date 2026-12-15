@@ -1075,7 +1075,7 @@ fun SettingsScreen(
                             "Tap and hold a move or rotate key" to
                                 "repeat the move or rotation; one undo per hold",
                             "With no text box selected, tap the **broom**" to
-                                "enter **Broom mode**: tap a box to delete it, or hold 100 ms to clear its cleanup and mask",
+                                "enter **Broom mode**: tap a box to delete it, or hold 200 ms to clear its cleanup and mask",
                             "Tap and hold Run's trash" to
                                 "delete the selected boxes; after 400 ms also clear their cleanup and mask",
                             "Double tap canvas" to "zoom around the finger",

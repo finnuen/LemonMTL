@@ -7,7 +7,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import lemon.mtl.ui.components.Text
@@ -19,9 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
@@ -53,42 +55,57 @@ fun LayerMenuOverlay(
     // root handler and asked whether to close the whole project.
     BackHandler { onDismiss() }
     val density = LocalDensity.current
-    val width = with(density) { 260.dp.toPx() }
-    val height = with(density) { 48.dp.toPx() }
     // Leave the held point just outside the row: the long press that opened the
     // menu is still under the finger, and its release must not land on the
-    // first action. Prefer the space above the finger; if the press is near the
-    // top edge, fall back below it so the finger never covers an action.
+    // first action. The row is measured first, so a long label or a larger
+    // font size is still clamped inside the canvas (1.415). Prefer the space
+    // above the finger; near the top edge fall back below it.
     val xGap = with(density) { 10.dp.toPx() }
     val yGap = with(density) { 30.dp.toPx() }
-    val maxX = (canvasWidth - width).coerceAtLeast(0f)
-    val maxY = (canvasHeight - height).coerceAtLeast(0f)
-    val x = (at.x + xGap).coerceIn(0f, maxX)
-    val above = at.y - yGap - height
-    val y = if (above >= 0f) above else (at.y + yGap).coerceIn(0f, maxY)
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            ),
-    )
-    Row(
-        Modifier
-            .offset { IntOffset(x.toInt(), y.toInt()) }
-            .clip(RoundedCornerShape(10.dp))
-            .background(colors.popover)
-            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MenuItem(if (selected) "Deselect" else "Select", colors.foreground, onSelect)
-        MenuItem("Process", colors.foreground, onProcess)
-        MenuItem("Hide", colors.foreground, onHide)
-        MenuItem("Delete", colors.destructive, onDelete)
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+        )
+        SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
+            val placeable = subcompose(Unit) {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.popover)
+                        .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MenuItem(if (selected) "Deselect" else "Select", colors.foreground, onSelect)
+                    MenuItem("Process", colors.foreground, onProcess)
+                    MenuItem("Hide", colors.foreground, onHide)
+                    MenuItem("Delete", colors.destructive, onDelete)
+                }
+            }.first().measure(Constraints())
+            val width = placeable.width
+            val height = placeable.height
+            val canvasWidth = constraints.maxWidth
+            val canvasHeight = constraints.maxHeight
+            val maxX = (canvasWidth - width).coerceAtLeast(0)
+            val maxY = (canvasHeight - height).coerceAtLeast(0)
+            val x = (at.x + xGap).roundToInt().coerceIn(0, maxX)
+            val above = at.y - yGap - height
+            val y = if (above >= 0f) {
+                above.roundToInt().coerceIn(0, maxY)
+            } else {
+                (at.y + yGap).roundToInt().coerceIn(0, maxY)
+            }
+            layout(canvasWidth, canvasHeight) {
+                placeable.place(IntOffset(x, y))
+            }
+        }
     }
 }
 

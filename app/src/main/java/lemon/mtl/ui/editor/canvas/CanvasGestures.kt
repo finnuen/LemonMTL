@@ -102,8 +102,8 @@ private const val TEXT_HIT_SLOP_DP = 6f
 private const val DOUBLE_TAP_MS = 320L
 /** How long a finger must rest on a box before its menu appears (1.407). */
 private const val LONG_PRESS_MS = 200L
-/** Broom mode: how long a finger rests on a box before cleanup goes too (1.390, 100 ms in 1.407). */
-private const val BROOM_HOLD_MS = 100L
+/** Broom mode: how long a finger rests on a box before cleanup goes too (1.390, 200 ms restored in 1.415). */
+private const val BROOM_HOLD_MS = 200L
 /** Any travel past this cancels the long press, so a drag never opens it. */
 private const val LONG_PRESS_SLOP_DP = 4f
 
@@ -342,8 +342,8 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                     }
                 }
             }
-            // Broom mode: a 100 ms rest deletes the box together with its cleanup
-            // area; a quick release deletes the box alone (1.390, 100 ms in 1.407).
+            // Broom mode: a 200 ms rest deletes the box together with its cleanup
+            // area; a quick release deletes the box alone (1.390, restored in 1.415).
             var broomHold: Job? = null
             var broomFired = false
             if (mode == Mode.BROOM && layerId != null) {

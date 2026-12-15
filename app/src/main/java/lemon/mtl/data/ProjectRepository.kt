@@ -451,6 +451,9 @@ class ProjectRepository(private val context: Context) {
             MAX_PROFILE_NAME,
         )
 
+    /** The cleaned profile name a file called [name] would have on disk. */
+    fun instructionProfileName(name: String): String = instructionFile(name).nameWithoutExtension
+
     /** A profile's file; the name is cleaned so it cannot leave the folder. */
     private fun instructionFile(profile: String): File {
         val name = profile.trim()

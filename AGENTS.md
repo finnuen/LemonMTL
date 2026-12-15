@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.414 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.415 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -777,14 +777,19 @@ on the release page and are not part of the changelog section.
   failed trash write opens the switch-anyway warning (`UiState.switchProfilePrompt`,
   drawn by `LemonApp`, 1.413): *Switch anyway* proceeds with the switch and
   loses the own guidance (the user was told to copy it first), *Cancel* keeps
-  the chapter on `This project`; nothing is dropped silently. A failed scene
+  the chapter on `This project`; nothing is dropped silently. The switch job is
+  `profileSwitchJob`, joined by `settleInstructionWrites()` before a run, and
+  `openProject`/`closeProject` clear any stale prompt (1.415). A failed scene
   write reports *Could not save the profile* and leaves the chapter unchanged.
-  **A profile write that fails is reported, not assumed** (1.243):
-  `ProjectRepository.writeInstructions` answers whether the file landed, and
-  every path that is about to point something at a new name checks it -
+  **A profile write that fails is reported, not assumed** (1.243, edit paths
+  1.415): `ProjectRepository.writeInstructions` answers whether the file landed,
+  and every path that is about to point something at a new name checks it -
   *+ New profile* in Settings and in the sheet, a Settings switch, a
   rename, and the import filing (`fileImportedGuidance`, which then leaves the
-  guidance in the scene). Nothing names a file that is not there; the failure
+  guidance in the scene). Edit paths also check the write result: a failed
+  Settings debounce, primary-profile edit or second-profile edit restores the
+  cached profile text and shows *Could not save the profile…*; the close-time
+  flush logs a failure. Nothing names a file that is not there; the failure
   shows *Could not save the profile.* and the chapter or the active profile
   stays as it was. Before, the new profile looked created, then vanished at the
   next launch while the chapter quietly fell back to Settings.
@@ -798,12 +803,15 @@ on the release page and are not part of the changelog section.
   `SettingsState.instructionWords`: `domain/wordCount` over the texts already in
   memory, refreshed whenever the folder is read or a profile is added, so a new
   blank profile reads *0 words*.
-  **The list sorts and selects** (1.370, creation orders 1.414): a `Sort` menu
-  above the profiles offers `A → Z`, `Z → A`, `Most words`, `Least words`,
-  `Newest created` and `Oldest created` (stored in `instruction_sort`).
-  Creation times come from `ProjectRepository.instructionCreatedTimes()` into
-  `SettingsState.instructionCreated`; missing times sort last in both creation
-  directions. The rows are numbered with `RowTickAndNumber`, a long
+  **The list sorts and selects** (1.370, creation orders 1.414, persisted
+  1.415): a `Sort` menu above the profiles offers `A → Z`, `Z → A`,
+  `Most words`, `Least words`, `Newest created` and `Oldest created` (stored in
+  `instruction_sort`). Creation times are observed once from
+  `ProjectRepository.instructionCreatedTimes()` and persisted in
+  `SettingsRepository.instructionCreatedRaw` (`name|millis` lines, mirrored);
+  edits and renames keep the stored time, deletes prune it, and missing times
+  sort last in both creation directions. The rows are numbered with
+  `RowTickAndNumber`, a long
   press slides a selection, and `Select…` opens the shared dialog. The trash
   still deletes its own row when nothing is ticked, or the ticks when some are;
   deleting the last profile is allowed, and the VM writes a blank `untitled N`
@@ -1085,11 +1093,15 @@ on the release page and are not part of the changelog section.
   its own profile writes that profile's file and cache, and legacy or
   import-fallback own guidance is filed as `<project name>` on the first edit
   before the text lands. **Own guidance is also filed whenever a chance
-  appears** (1.412): `adoptOwnGuidance` retries on `openProject`,
-  `reloadInstructions` and `refreshInstructionProfiles`, writing the next
-  unique `<project name>` profile and pointing the scene at it; a failed write
-  leaves the content-bearing `This project` intact for the next attempt (a
-  numbered profile is preferred over overwriting or losing text).
+  appears** (1.412, tightened 1.415): `adoptOwnGuidance` retries on
+  `openProject` (`adoptGuidanceJob`, joined before a run), `reloadInstructions`
+  and `refreshInstructionProfiles`, writing the next unique `<project name>`
+  profile and pointing the scene at it; an in-memory `guidanceSource` check
+  skips the scene read for ordinary projects, blank own guidance is left alone
+  instead of creating blank profiles, and an existing same-named profile with
+  the same text is reused instead of adding "(2)". A failed write leaves the
+  content-bearing `This project` intact for the next attempt (a numbered
+  profile is preferred over overwriting or losing text).
   `InstructionsEditor`'s second slot already worked this way.
   **The sheet's profile switch belongs to the project**
   (`selectProjectInstructionProfile`): the chapter takes that profile's text and
@@ -2044,10 +2056,12 @@ on the release page and are not part of the changelog section.
   cannot land over the answer, and the run settings' scope and selection are
   left alone (1.356). **Hide** sets visibility false for every target box in one
   undo step (`LayerEdits.setVisibility`), and **Delete** calls
-  `deleteLayers(target)`. The row is placed 10 dp right of the press and 30 dp
-  above it when there is room, falling back below it only near the top edge and
-  clamping horizontally, so the finger that opened it is never over an action
-  and its release cannot fire one. Any travel past `LONG_PRESS_SLOP_DP` (4 dp) of the path
+  `deleteLayers(target)`. The row is measured before it is placed: 10 dp
+  right of the press and 30 dp above it when there is room, falling back below
+  it only near the top edge, and clamped inside the canvas using its actual
+  width and height, so a long label, a larger font scale or an edge press
+  stays inside and the finger that opened it is never over an action (1.415).
+  Any travel past `LONG_PRESS_SLOP_DP` (4 dp) of the path
   cancels the job, so a drag never opens the menu, and Back closes the menu
   instead of falling through to the close-project prompt. **Moving after the menu
   is open takes the gesture back** (1.318): a drag past 3 px dismisses the menu
@@ -2863,10 +2877,10 @@ on the release page and are not part of the changelog section.
     were filled in and the mask under them (1.200, 1.342; hold shortened from
     500 ms in 1.390). **With nothing selected it is the broom** (`Tool.BROOM`, 1.390):
     tapping it enters Broom mode (lit red), tapping it again or Back leaves; in Broom
-    mode a tap on a text box deletes the box alone and a **100 ms hold** deletes
-    it with its cleanup area and mask (1.407). While the eye hides all layers the broom is
+    mode a tap on a text box deletes the box alone and a **200 ms hold** deletes
+    it with its cleanup area and mask (1.415; restored from 100 ms in 1.407). While the eye hides all layers the broom is
     dimmed (including when it was active; show the layers or press Back to leave).
-    The Gestures card lists the 100 ms broom hold as well as the 400 ms trash hold.
+    The Gestures card lists the 200 ms broom hold as well as the 400 ms trash hold.
     Broom mode keeps the text visible and pans on an empty canvas. See
     *A deleted text box takes its cleanup with it* below. It is drawn as
     the Run button's shorter red neighbour (same 30 dp, 8 dp corners, 0.85
@@ -2933,7 +2947,7 @@ on the release page and are not part of the changelog section.
   into the scene by `StageMerge.layout` (which otherwise copies only box,
   autoFrame and typography). A tap on the RunBar trash is still a plain delete;
   a 400 ms hold calls `vm.deleteLayers(ids, withCleanup = true)` (and Broom mode's
-  100 ms hold calls the same for one box), which takes
+  200 ms hold calls the same for one box), which takes
   `domain/CleanupAreas.forLayers`, grows every box by `CleanupAreas.PAD` (6 px,
   the fill's own trim), and appends them to `Page.cleanupCleared` in the same
   undo step. **The overlay image is never rewritten** (1.206): it is one
@@ -3716,7 +3730,7 @@ These were reviewed and are intended. Do not "fix" them unless the user asks:
   read-only with *Stop run*; its banner names the page and the percentage, while
   the pages themselves refresh when the run finishes.
 - **Paint tools hide text on the canvas** (view-only; exports keep it). The
-  RunBar trash's 400 ms hold (and Broom mode's 100 ms hold) also clears the fill
+  RunBar trash's 400 ms hold (and Broom mode's 200 ms hold) also clears the fill
   under the deleted boxes, stored as rectangles; the overlay file is never rewritten.
 - **Arrow and rotate repeat are press-time**, one undo per press.
 
@@ -3983,7 +3997,7 @@ asking; a perfect round trip would need koharu to share this app's layout.
   A few bytes each, but `delete`/`forget`/`archive` should drop them.
 
 - **The cleanup delete is an area, not a mask** (1.200, rewritten in 1.206).
-  Only the 400 ms hold on the RunBar trash (and the 100 ms Broom hold) carries
+  Only the 400 ms hold on the RunBar trash (and the 200 ms Broom hold) carries
   it; the layer menu, the Properties row trash and the Properties batch trash
   are plain deletes. The
   hold appends the fill-time boxes plus `CleanupAreas.PAD` (6 px) to
@@ -4005,7 +4019,7 @@ asking; a perfect round trip would need koharu to share this app's layout.
   until the next open's sweep. A second held delete inside that window can leave
   the first box's mask cells white again, because both writes read the same old
   mask; the page-level trim drops those cells before a fill, so the visible cost
-  is a mask-eye ghost. The 400 ms hold (and 100 ms broom hold) makes both
+  is a mask-eye ghost. The 400 ms hold (and 200 ms broom hold) makes both
   practically unreachable; a mutex around mask writes would close the second if a huge page ever shows it.
 - **The paint tools hide every text layer from the canvas** (1.204). Brush,
   Eraser and Remove render the composite from `page.copy(text = emptyList())`

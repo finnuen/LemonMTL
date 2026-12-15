@@ -415,7 +415,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (active != saved) settings.instructionProfile = active
         val (fresh, failed) = readProfiles(profiles)
         val changed = replaceProfileCache(fresh, failed)
-        val created = projects.instructionCreatedTimes().filterKeys { it in profiles }
+        val created = readProfileCreated(profiles)
         val activeText = fresh[active] ?: if (active in failed) {
             // Nothing cached for this active profile and its file could not be
             // read: keep what this install last held rather than showing blank.
@@ -437,6 +437,57 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun profileWordCounts(): Map<String, Int> =
         synchronized(profileTexts) { profileTexts.mapValues { (_, text) -> wordCount(text) } }
+
+    /**
+     * Creation times for [profiles], persisted so editing or renaming a file
+     * cannot move it in the Newest/Oldest created sort (1.415). Profiles seen
+     * for the first time seed from the filesystem time, then stay there.
+     */
+    private fun readProfileCreated(profiles: List<String>): Map<String, Long> {
+        val persisted = settings.instructionCreatedMap()
+        val observed = projects.instructionCreatedTimes()
+        val created = LinkedHashMap<String, Long>(profiles.size)
+        for (name in profiles) {
+            created[name] = persisted[name] ?: observed[name] ?: System.currentTimeMillis()
+        }
+        if (created != persisted) settings.saveInstructionCreated(created)
+        return created
+    }
+
+    private fun addInstructionProfileMeta(name: String, text: String, bumpRevision: Boolean = false) {
+        val state = _settings.value
+        val created = if (name in state.instructionCreated) {
+            state.instructionCreated
+        } else {
+            state.instructionCreated + (name to System.currentTimeMillis())
+        }
+        settings.saveInstructionCreated(created)
+        _settings.value = state.copy(
+            instructionProfiles = if (name in state.instructionProfiles) {
+                state.instructionProfiles
+            } else {
+                (state.instructionProfiles + name).sortedBy { it.lowercase() }
+            },
+            instructionWords = state.instructionWords + (name to wordCount(text)),
+            instructionCreated = created,
+            instructionProfilesLoaded = true,
+            instructionRevision = state.instructionRevision + if (bumpRevision) 1 else 0,
+        )
+    }
+
+    private fun renameInstructionCreated(from: String, to: String) {
+        val times = settings.instructionCreatedMap()
+        val at = times[from] ?: return
+        settings.saveInstructionCreated(times - from + (to to at))
+    }
+
+    private fun reportProfileSaveFailure() {
+        _state.update {
+            it.copy(
+                error = "Could not save the profile. Check that phone storage is writable and try again.",
+            )
+        }
+    }
 
     private fun readSettings(): SettingsState {        val provider = settings.providerId
         return SettingsState(
@@ -814,17 +865,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 ),
             )
         } ?: return null
-        val state = _settings.value
-        _settings.value = state.copy(
-            instructionProfiles = if (name in state.instructionProfiles) {
-                state.instructionProfiles
-            } else {
-                (state.instructionProfiles + name).sortedBy { it.lowercase() }
-            },
-            instructionWords = state.instructionWords + (name to wordCount(text)),
-            instructionCreated = state.instructionCreated + (name to System.currentTimeMillis()),
-            instructionProfilesLoaded = true,
-        )
+        viewModelScope.launch { addInstructionProfileMeta(name, text) }
         return updated
     }
 
@@ -940,6 +981,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val pageIds = opened.pages.mapTo(HashSet()) { it.id }
         _state.value = _state.value.copy(
             project = opened,
+            switchProfilePrompt = null,
             // Back on the page this project was left on, so a 30-page chapter
             // resumes where the reading stopped. A page deleted since then
             // falls back to the first.
@@ -960,7 +1002,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         publishRuns()
         // A legacy or import-fallback `This project` is filed under the
         // project's name as soon as this open has a chance to write it (1.412).
-        if (!readOnlyOpen) viewModelScope.launch { adoptOwnGuidance(opened) }
+        if (!readOnlyOpen) {
+            adoptGuidanceJob = viewModelScope.launch { adoptOwnGuidance(opened) }
+        }
         // The banner counts the app's models (1.210).
         refreshModelState()
         syncHistory()
@@ -1106,6 +1150,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
             sizeEditing = false,
+            switchProfilePrompt = null,
             // Back to the list's default ticks: the ticks on screen are the
             // open chapter's own since `openProject` (1.212). A new project
             // always starts on Current page (1.218).
@@ -1817,7 +1862,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (profiles.isNotEmpty()) {
                         val (fresh, failed) = readProfiles(profiles)
                         changed = replaceProfileCache(fresh, failed)
-                        created = projects.instructionCreatedTimes().filterKeys { it in profiles }
+                        created = readProfileCreated(profiles)
                     }
                 }
                 Triple(names, pending, created)
@@ -1915,6 +1960,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         instructionsJob?.join()
         projectInstructionsJob?.join()
         secondInstructionsJob?.join()
+        profileSwitchJob?.join()
+        adoptGuidanceJob?.join()
     }
 
     /** Applies a folder read only when it would change something on screen. */
@@ -1923,6 +1970,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             loaded.text == _settings.value.instructions &&
             loaded.active == _settings.value.instructionProfile &&
             loaded.profiles == _settings.value.instructionProfiles &&
+            loaded.created == _settings.value.instructionCreated &&
             loaded.pending == _settings.value.instructionImportPending &&
             _settings.value.instructionProfilesLoaded
         ) {
@@ -2147,6 +2195,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     val renamed = projects.renameInstructionProfile(from, clean)
                         ?: return@withLock null
                     renameProfileCache(from, renamed)
+                    renameInstructionCreated(from, renamed)
                     if (from == current.instructionProfile) settings.instructionProfile = renamed
                     renamed
                 }
@@ -3163,6 +3212,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             GuidanceSource.PROFILE -> {
+                if (blockReadOnly(project.id)) return
                 val updated = project.copy(
                     instructions = text,
                     run = project.run.copy(
@@ -3170,15 +3220,29 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         instructionsProfile = profile,
                     ),
                 )
-                if (updated == project) return
-                if (blockReadOnly(project.id)) return
-                _state.value = _state.value.copy(project = updated)
-                scheduleSave(updated)
+                val previous = synchronized(profileTexts) { profileTexts[profile] }
+                if (updated != project) {
+                    _state.value = _state.value.copy(project = updated)
+                    scheduleSave(updated)
+                }
+                // Always write the file on an explicit edit, even when the
+                // scene happens to hold the same cached copy already (1.415).
                 synchronized(profileTexts) { profileTexts[profile] = text }
                 clearProfileFailure(profile)
-                projectInstructionsJob = viewModelScope.launch(Dispatchers.IO) {
-                    instructionWrites.withLock {
-                        projects.writeInstructions(profile, text, createIfMissing = false)
+                projectInstructionsJob = viewModelScope.launch {
+                    val saved = withContext(Dispatchers.IO) {
+                        instructionWrites.withLock {
+                            projects.writeInstructions(profile, text, createIfMissing = false)
+                        }
+                    }
+                    if (!saved) {
+                        synchronized(profileTexts) {
+                            if (profileTexts[profile] == text) {
+                                if (previous != null) profileTexts[profile] = previous
+                                else profileTexts.remove(profile)
+                            }
+                        }
+                        reportProfileSaveFailure()
                     }
                 }
             }
@@ -3230,18 +3294,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         )
                         return@launch
                     }
-                    val state = _settings.value
-                    _settings.value = state.copy(
-                        instructionProfiles = if (filed.name in state.instructionProfiles) {
-                            state.instructionProfiles
-                        } else {
-                            (state.instructionProfiles + filed.name).sortedBy { it.lowercase() }
-                        },
-                        instructionWords = state.instructionWords + (filed.name to wordCount(text)),
-                        instructionCreated = state.instructionCreated + (filed.name to System.currentTimeMillis()),
-                        instructionProfilesLoaded = true,
-                        instructionRevision = state.instructionRevision + 1,
-                    )
+                    addInstructionProfileMeta(filed.name, text, bumpRevision = true)
                     _state.update { current ->
                         val open = current.project
                         if (open == null || open.id != project.id) return@update current
@@ -3274,6 +3327,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * profile instead of replacing it.
      */
     private suspend fun adoptOwnGuidance(project: Project) {
+        // Most projects follow Settings or their own profile; return before
+        // reading the whole scene from disk for those (1.415).
+        val openRef = project.run.instructionsProfile
+        val openKnown = openRef.isNotBlank() && profileKnown(openRef)
+        if (project.run.guidanceSource(openKnown) != GuidanceSource.OWN) return
         if (isReadOnly(project.id)) return
         val filed = withContext(Dispatchers.IO) {
             instructionWrites.withLock {
@@ -3283,9 +3341,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 if (latest.run.guidanceSource(known) != GuidanceSource.OWN) {
                     return@withLock null
                 }
-                val name = projects.uniqueProfileName(latest.name)
-                if (!projects.writeInstructions(name, latest.instructions)) {
-                    return@withLock null
+                // An empty legacy own guidance has nothing to preserve; do not
+                // turn it into a blank profile on every open (1.415).
+                if (latest.instructions.isBlank()) return@withLock null
+                // Reuse the project's own-named profile when a previous run
+                // already wrote the same text, so a race cannot spam "(2)".
+                val preferred = projects.instructionProfileName(latest.name)
+                val name = if (projects.readInstructions(preferred) == latest.instructions) {
+                    preferred
+                } else {
+                    val unique = projects.uniqueProfileName(latest.name)
+                    if (!projects.writeInstructions(unique, latest.instructions)) {
+                        return@withLock null
+                    }
+                    unique
                 }
                 synchronized(profileTexts) { profileTexts[name] = latest.instructions }
                 clearProfileFailure(name)
@@ -3310,17 +3379,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         if (filed == null) return
-        val state = _settings.value
-        _settings.value = state.copy(
-            instructionProfiles = if (filed.name in state.instructionProfiles) {
-                state.instructionProfiles
-            } else {
-                (state.instructionProfiles + filed.name).sortedBy { it.lowercase() }
-            },
-            instructionWords = state.instructionWords + (filed.name to wordCount(filed.project.instructions)),
-            instructionCreated = state.instructionCreated + (filed.name to System.currentTimeMillis()),
-            instructionProfilesLoaded = true,
-            instructionRevision = state.instructionRevision + 1,
+        addInstructionProfileMeta(
+            filed.name,
+            filed.project.instructions,
+            bumpRevision = true,
         )
         _state.update { current ->
             val open = current.project
@@ -3355,7 +3417,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         text: String,
         force: Boolean,
     ) {
-        viewModelScope.launch {
+        profileSwitchJob = viewModelScope.launch {
             var needsWarning = false
             val switched = withContext(Dispatchers.IO) {
                 instructionWrites.withLock {
@@ -3518,11 +3580,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (!profileKnown(name)) return
         if (synchronized(profileTexts) { profileTexts[name] } == text) return
         if (blockReadOnly(project.id)) return
+        val previous = synchronized(profileTexts) { profileTexts[name] }
         synchronized(profileTexts) { profileTexts[name] = text }
         clearProfileFailure(name)
-        secondInstructionsJob = viewModelScope.launch(Dispatchers.IO) {
-            instructionWrites.withLock {
-                projects.writeInstructions(name, text, createIfMissing = false)
+        secondInstructionsJob = viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                instructionWrites.withLock {
+                    projects.writeInstructions(name, text, createIfMissing = false)
+                }
+            }
+            if (!saved) {
+                synchronized(profileTexts) {
+                    if (profileTexts[name] == text) {
+                        if (previous != null) profileTexts[name] = previous
+                        else profileTexts.remove(name)
+                    }
+                }
+                reportProfileSaveFailure()
             }
         }
     }
@@ -3594,17 +3668,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             val unique = created
-            val state = _settings.value
-            _settings.value = state.copy(
-                instructionProfiles = if (unique in state.instructionProfiles) {
-                    state.instructionProfiles
-                } else {
-                    (state.instructionProfiles + unique).sortedBy { it.lowercase() }
-                },
-                instructionWords = state.instructionWords + (unique to 0),
-                instructionCreated = state.instructionCreated + (unique to System.currentTimeMillis()),
-                instructionProfilesLoaded = true,
-            )
+            addInstructionProfileMeta(unique, "")
             // The disk scene was current when it was read, but this view model
             // may hold a page the run merged just after that: change only the
             // run choices here, so the state keeps it (1.340).
@@ -6256,6 +6320,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var projectInstructionsJob: Job? = null
     /** The newest write of the chapter's second profile, joined with it (1.329). */
     private var secondInstructionsJob: Job? = null
+    /** A `This project` profile switch whose scene write is still in flight (1.415). */
+    private var profileSwitchJob: Job? = null
+    /** Opportunistic filing of legacy own guidance on open, joined before a run (1.415). */
+    private var adoptGuidanceJob: Job? = null
     /**
      * Serialises guidance file writes, so the write a reload waits for is the
      * last one, not whichever IO thread finished first (1.235). Kotlin's mutex
@@ -6296,11 +6364,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val text = next.instructions
             instructionsJob = viewModelScope.launch {
                 delay(300)
-                withContext(Dispatchers.IO) {
+                val saved = withContext(Dispatchers.IO) {
                     instructionWrites.withLock {
                         projects.writeInstructions(profile, text, createIfMissing = false)
                     }
                 }
+                if (!saved) reportProfileSaveFailure()
             }
         }
         if (next.instructionProfile != previous.instructionProfile) {
@@ -6493,12 +6562,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A profile that failed to read is never written back with stale or
         // empty text; a missing one is not recreated by a close-time flush.
         if (profileFailed(state.instructionProfile)) return
-        runCatching {
+        val saved = runCatching {
             projects.writeInstructions(
                 state.instructionProfile,
                 state.instructions,
                 createIfMissing = false,
             )
+        }.getOrDefault(false)
+        if (!saved) {
+            PipelineLog.line("instructions: could not save ${state.instructionProfile} on exit")
         }
     }
 
