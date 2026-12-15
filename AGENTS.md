@@ -797,10 +797,12 @@ on the release page and are not part of the changelog section.
   silently accepting the edit (1.416). A profile file created by a new-profile
   or filing step is discarded if the scene save (`updateScene`) fails (1.416);
   `updateScene` catches save failures and returns null so the guidance flows
-  report the error rather than throwing. `newInstructionProfile` and
-  `renameInstructionProfile` use `writeInstructionsResult`, so a vanished
-  active profile is reported as missing instead of its draft being treated as
-  saved (1.418), and `newProjectInstructionProfile` updates the untitled counter on the main thread. `deleteInstructionProfiles`
+  report the error rather than throwing. `renameInstructionProfile` uses
+  `writeInstructionsResult`, so a vanished source is reported as missing
+  (1.418); `newInstructionProfile` saves the held draft into its named profile
+  with `createIfMissing = true`, recreating a file deleted externally so
+  `+ New profile` never blocks (1.419). `newProjectInstructionProfile` updates
+  the untitled counter on the main thread. `deleteInstructionProfiles`
   reports files that could not move to the Recycle bin instead of claiming a
   clean delete (1.416). `noteUntitledProfile` runs on the main thread after the
   IO block (1.388, 1.416). Nothing names a file that

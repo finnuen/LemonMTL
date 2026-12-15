@@ -2173,16 +2173,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val current = _settings.value
         viewModelScope.launch {
             var created: String? = null
-            var writeResult: InstructionWrite? = null
             val loaded: Instructions? = withContext(Dispatchers.IO) {
                 instructionWrites.withLock {
                     val from = current.instructionProfile
-                    if (!profileFailed(from)) {
-                        val wrote = projects.writeInstructionsResult(from, current.instructions, createIfMissing = false)
-                        if (wrote != InstructionWrite.WRITTEN) {
-                            writeResult = wrote
-                            return@withLock null
-                        }
+                    if (from.isNotBlank() && !profileFailed(from)) {
+                        // Recreate a profile file deleted externally so the held
+                        // draft is kept and +New never blocks on a missing file (1.419).
+                        val wrote = projects.writeInstructionsResult(
+                            from,
+                            current.instructions,
+                            createIfMissing = true,
+                        )
+                        if (wrote != InstructionWrite.WRITTEN) return@withLock null
                     }
                     // The typed name is the profile's; one already taken is
                     // numbered, as a rename would be (1.334).
@@ -2196,10 +2198,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (loaded == null) {
-                when (writeResult) {
-                    InstructionWrite.MISSING -> reportProfileMissing()
-                    else -> reportProfileSaveFailure()
-                }
+                reportProfileSaveFailure()
                 return@launch
             }
             // State writes stay on the main thread (1.388).

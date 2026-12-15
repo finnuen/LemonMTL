@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.419
+
+- **Creating a new profile no longer blocks when the active profile file was deleted externally**
+  Pressing `+ New profile` now saves the held draft into its named profile, recreating the file if it was deleted outside the app, and then creates the new blank profile. A vanished active profile no longer stops profile creation with a message telling you to create another profile.
+
 ## Lemon MTL v1.418
 
 - **Cached fonts verify quietly and project-list edge scrolling stays above the footer**
