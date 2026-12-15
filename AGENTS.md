@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.409 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.410 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -1762,8 +1762,9 @@ on the release page and are not part of the changelog section.
 - **The edited box can be adjusted while its editor is open.** The gesture host
   carries `editingId`, not a boolean. A canvas press that lands on the edited
   box keeps the card open and runs its gesture: drag to move, a corner grip to
-  resize, the rotate grip to turn, a tap to reselect, a long press for
-  Process/Hide/Delete. A tap on **another box** hands the editor over to it in
+  resize, the rotate grip to turn, a tap to reselect; the long-press menu is
+  disabled while the box's own editor is open (1.410), so typing or tapping the
+  text does not accidentally raise it. A tap on **another box** hands the editor over to it in
   one tap: `onHandOffEdit` commits the draft and clears the card without
   restoring the view, the release selects the new box and calls `onEditText`,
   and the original viewport snapshot survives so leaving the second editor still
@@ -2001,7 +2002,9 @@ on the release page and are not part of the changelog section.
   `Dialogue` was on nearly every row and the role cannot be edited there.
 - **Long press, double tap, edges.** A **200 ms** hold on a box (1.407) runs
   `host.onLongPress` and opens `LayerMenuOverlay` at the press point; the
-  gesture then skips its release action. The menu has **Select/Deselect**,
+  gesture then skips its release action. The hold is disabled on the box whose
+  inline editor is open (1.410), so double-tapping selected text and holding
+  it does not raise the menu; another box can still be held. The menu has **Select/Deselect**,
   **Process**, **Hide** and **Delete** (restored in 1.406): if the held box was
   already selected, the selection is kept, the menu reads **Deselect**, and
   Deselect removes only that held box from `selectionAtDown` while other

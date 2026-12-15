@@ -1066,7 +1066,7 @@ fun SettingsScreen(
                         val gestures = listOf(
                             "Double tap a selected text box with the **Select** or **Text** tool" to
                                 "edit its text in place",
-                            "Tap and hold a text box" to "open its menu: select, hide or delete the box",
+                            "Tap and hold a text box" to "open its menu: Select/Deselect, Process, Hide and Delete (disabled while editing its text)",
                             "Tap and hold a list row, then slide" to
                                 "tick every row between the start and the finger",
                             "Tap and hold the page bar's eye" to

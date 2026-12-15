@@ -309,18 +309,20 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             val leavingEdit = editedId != null && !onEditedBox
 
             // A press that rests on a box opens its menu, 200 ms after it lands
-            // (1.407). The job is a child of this pointer scope, so a pinch or
-            // the end of the gesture cancels it with the gesture; any real
-            // travel cancels it first, so a drag never opens the menu. The
-            // budget is the small wobble of a resting thumb, not the 10 dp a
-            // tap allows.
+            // (1.407). While the box's own inline editor is open (1.410) the
+            // hold does nothing, so typing or tapping the text does not
+            // accidentally raise the menu. The job is a child of this pointer
+            // scope, so a pinch or the end of the gesture cancels it with the
+            // gesture; any real travel cancels it first, so a drag never opens
+            // the menu. The budget is the small wobble of a resting thumb, not
+            // the 10 dp a tap allows.
             var longPress: Job? = null
             var longPressed = false
-            if (mode == Mode.DRAG && layerId != null) {
+            if (mode == Mode.DRAG && layerId != null && !onEditedBox) {
                 val id = layerId!!
                 longPress = launch {
                     delay(LONG_PRESS_MS)
-                    if (!transformed && moved < LONG_PRESS_SLOP_DP.dp.toPx()) {
+                    if (!transformed && moved < LONG_PRESS_SLOP_DP.dp.toPx() && host.editingId != id) {
                         longPressed = true
                         // The hold selected the box, so a drag that follows can
                         // move it: the press itself may have landed before the

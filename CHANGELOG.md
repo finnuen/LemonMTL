@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.410
+
+- **Long-press menu disabled on the text box being edited**
+  While the inline text editor is open, holding that text box no longer opens the long-press menu; other boxes can still be held.
+
 ## Lemon MTL v1.409
 
 - **Long-press menu gap eased to 30 dp**
