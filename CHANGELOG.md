@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.406
+
+- **Select/Deselect returns to the text-box long-press menu**
+  Deselect removes only the held box from a multi-selection, leaving the others selected; Process, Hide and Delete still act on the selected boxes.
+
 ## Lemon MTL v1.405
 
 - **Long-press menu drops Select and acts on the selection**

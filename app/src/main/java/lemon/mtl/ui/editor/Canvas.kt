@@ -251,8 +251,8 @@ fun EditorCanvas(
         host.onDeleteLayer = onDeleteLayer
         host.onDeleteLayerWithCleanup = onDeleteLayerWithCleanup
         host.onHandOffEdit = onHandOffEdit
-        host.onLongPress = { _, at, target ->
-            menu = LayerMenuState(at, target)
+        host.onLongPress = { id, at, before ->
+            menu = LayerMenuState(id, at, before)
         }
         host.onDismissLayerMenu = { menu = null }
         host.onZoomAt = { at -> viewport.zoomAt(1.75f, at) }
@@ -568,20 +568,35 @@ fun EditorCanvas(
         // The long-press menu lives inside the canvas so its point is in the
         // same coordinates as the gesture that opened it.
         menu?.let { open ->
+            val heldWasSelected = open.id in open.before
+            val target = if (heldWasSelected) open.before else setOf(open.id)
             LayerMenuOverlay(
                 at = open.at,
                 canvasWidth = constraints.maxWidth,
                 canvasHeight = constraints.maxHeight,
+                selected = heldWasSelected,
+                onSelect = {
+                    // Deselect removes only the held box from the selection;
+                    // Select adds only it back to the selection from the press.
+                    onSelectMany(
+                        if (heldWasSelected) {
+                            open.before - open.id
+                        } else {
+                            open.before + open.id
+                        },
+                    )
+                    menu = null
+                },
                 onHide = {
-                    onHideLayers(open.target)
+                    onHideLayers(target)
                     menu = null
                 },
                 onProcess = {
-                    onProcessTexts(open.target)
+                    onProcessTexts(target)
                     menu = null
                 },
                 onDelete = {
-                    onDeleteLayers(open.target)
+                    onDeleteLayers(target)
                     menu = null
                 },
                 onDismiss = { menu = null },
@@ -675,8 +690,8 @@ fun CanvasLoupeOverlay(
     }
 }
 
-/** The open layer menu, its anchor, and the selected boxes its actions target. */
-private data class LayerMenuState(val at: Offset, val target: Set<String>)
+/** The open layer menu, its held box, anchor, and selection before the press. */
+private data class LayerMenuState(val id: String, val at: Offset, val before: Set<String>)
 
 /** Everything a drag's measured layout depends on (1.323). */
 private data class DragKey(

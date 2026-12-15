@@ -26,19 +26,22 @@ import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
- * The menu a long press on a text box opens: Process, Hide, Delete. Every
- * action applies to the selected text boxes (or just the held box when it was
- * not selected before the press).
+ * The menu a long press on a text box opens: Select (or Deselect when the box
+ * was already selected), Process, Hide, Delete.
  *
  * One row of actions at the point that was held, clamped inside the canvas so
  * an edge press still shows the whole menu. A tap anywhere else closes it; that
- * scrim is drawn under the row, so the actions win the tap.
+ * scrim is drawn under the row, so the actions win the tap. Select/Deselect
+ * changes only the held box; the other actions target the selected boxes.
  */
 @Composable
 fun LayerMenuOverlay(
     at: Offset,
     canvasWidth: Int,
     canvasHeight: Int,
+    /** The held box was already selected before the press: the first action removes it. */
+    selected: Boolean,
+    onSelect: () -> Unit,
     onHide: () -> Unit,
     onDelete: () -> Unit,
     /** Run stages 2-5 on the selected boxes (1.405). */
@@ -50,7 +53,7 @@ fun LayerMenuOverlay(
     // root handler and asked whether to close the whole project.
     BackHandler { onDismiss() }
     val density = LocalDensity.current
-    val width = with(density) { 210.dp.toPx() }
+    val width = with(density) { 260.dp.toPx() }
     val height = with(density) { 48.dp.toPx() }
     // Leave the held point just outside the row: the long press that opened the
     // menu is still under the finger, and its release must not land on the
@@ -78,6 +81,7 @@ fun LayerMenuOverlay(
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        MenuItem(if (selected) "Deselect" else "Select", colors.foreground, onSelect)
         MenuItem("Process", colors.foreground, onProcess)
         MenuItem("Hide", colors.foreground, onHide)
         MenuItem("Delete", colors.destructive, onDelete)

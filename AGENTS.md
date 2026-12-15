@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.405 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.406 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -2003,19 +2003,23 @@ on the release page and are not part of the changelog section.
   long-press time, and longer than the 320 ms double-tap window, so a slow pair
   of taps cannot become a hold — runs
   `host.onLongPress` and opens `LayerMenuOverlay` at the press point; the
-  gesture then skips its release action. The menu has **Process**, **Hide** and
-  **Delete** (the old Select/Deselect action was removed in 1.405): if the held
-  box was already selected, all selected boxes are the target and the selection
-  is kept; if it was not selected, the held box becomes the only selection and
-  the target. **Process** runs stages 2-5 on the target boxes (1.354) -
-  masking, inpainting, OCR and translation - and leaves detection out because
-  the boxes are already placed; an open inline editor is committed first, so
-  its draft cannot land over the answer, and the run settings' scope and
-  selection are left alone (1.356). **Hide** sets visibility false for every
-  target box in one undo step (`LayerEdits.setVisibility`), and **Delete**
-  calls `deleteLayers(target)`. The row is placed 10 dp right and below the
-  press and then clamped, so the finger that opened it is never over an action
-  and its release cannot fire one. Any travel past `LONG_PRESS_SLOP_DP` (4 dp) of the path
+  gesture then skips its release action. The menu has **Select/Deselect**,
+  **Process**, **Hide** and **Delete** (restored in 1.406): if the held box was
+  already selected, the selection is kept, the menu reads **Deselect**, and
+  Deselect removes only that held box from `selectionAtDown` while other
+  selected boxes stay; if the held box was not selected, the long press selects
+  it alone, the menu reads **Select**, and Select adds only it back to
+  `selectionAtDown`. **Process**, **Hide** and **Delete** target all selected
+  boxes when the held box was selected, or the held box alone when it was not.
+  **Process** runs stages 2-5 on those target boxes (1.354) - masking,
+  inpainting, OCR and translation - and leaves detection out because the boxes
+  are already placed; an open inline editor is committed first, so its draft
+  cannot land over the answer, and the run settings' scope and selection are
+  left alone (1.356). **Hide** sets visibility false for every target box in one
+  undo step (`LayerEdits.setVisibility`), and **Delete** calls
+  `deleteLayers(target)`. The row is placed 10 dp right and below the press and
+  then clamped, so the finger that opened it is never over an action and its
+  release cannot fire one. Any travel past `LONG_PRESS_SLOP_DP` (4 dp) of the path
   cancels the job, so a drag never opens the menu, and Back closes the menu
   instead of falling through to the close-project prompt. **Moving after the menu
   is open takes the gesture back** (1.318): a drag past 3 px dismisses the menu
