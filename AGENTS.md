@@ -614,13 +614,15 @@ on the release page and are not part of the changelog section.
   `restoreArchived()` puts one back under `Projects/` with a unique name.
   **The window sorts, ticks and numbers its entries** (1.368): `data/ArchiveSort.kt`
   is its own order list (`archive_sort`, default **Last archived** - newest
-  archived first, the window's old order): newest/oldest by creation, last
+  archived first, the window's old order): *Newest created* / *Oldest created*
+  by project creation (renamed from Newest/Oldest first in 1.389), last
   archived, name A-Z/Z-A, most/fewest pages, and **Translated first**; the UI
   chip is `SortMenu`. Each entry starts with `RowTickAndNumber` (tick, 1-based
   position) and the window has a `Select…` dialog; a row's *Restore* restores its
   own entry when nothing is ticked, or every ticked entry when there are ticks
-  (`vm.restoreArchived(List)`, one refresh). Long-press a row and slide to tick
-  a run, like the other checked lists (1.370).
+  (`vm.restoreArchived(List, onRestored)`, one refresh); the callback returns
+  the restored folder paths so only successful entries lose their ticks (1.389).
+  Long-press a row and slide to tick a run, like the other checked lists (1.370).
   **A deleted project must not come back through a late save.** A run
   cancelled a moment before `delete()` may still deliver a page save; if
   `directory(id)` no longer finds the folder it would `mkdirs()` a new one and
@@ -659,7 +661,9 @@ on the release page and are not part of the changelog section.
   `Last open: 08-12-2026, 00:41`, `lastUsedAt` falling back to `createdAt`,
   formatted `dd-MM-yyyy, HH:mm` by `openLabel` in `StartScreen`. The `Last open`
   line appears only when the list is sorted by **Last open** (1.379); a run
-  state (*Running* / *Paused* / *Queued*) still gets its line of its own. **The
+  state (*Running* / *Paused* / *Queued*) still gets its line of its own. The
+  text line is always present (a zero-width space when hidden) so rows keep one
+  height under every sort and run state (1.389). **The
   run state sits on that second line** (1.182), after the time when the date is
   shown: `Last open: … · Running`, in the primary colour, one label only - a
   read-only project used to print *Running* twice. Both the
@@ -668,7 +672,8 @@ on the release page and are not part of the changelog section.
   lines: `<n> pages · Translated` and `archived <date>` - Trash says
   `deleted` where Archived uses `archived`. Archived passes
   `showDate = sort == LAST_ARCHIVED` (1.379), so the date line appears only
-  under Last archived; Trash always shows it. The count and the mark are one
+  there and a hidden line holds its height with a zero-width space (1.389);
+  Trash always shows it. The count and the mark are one
   annotated string so the mark keeps its colour; the date on its own line never
   pushes the mark under the Restore button. The project name
   uses
@@ -2079,13 +2084,13 @@ on the release page and are not part of the changelog section.
   its left adds or removes it, exactly like a page tick, and the row prints its
   1-based number before the text (1.367), like the page and project rows.
   `RowTickAndNumber` (1.368) lays out the tick and number for the layer,
-  Archived, instruction-profile and custom-font lists: a 20 dp glyph in a 24 dp
-  box leaves 4.5 dp clear, the number is centred in a 10 dp column and followed
-  by 4.5 dp (1.370), so the gaps either side are equal and tight for any digit
-  count; a 3-digit number overflows visibly into the clear space instead of
-  wrapping. **Every checkbox is that same `RowTick`** (1.373): the project and
+  Archived, instruction-profile and custom-font lists: a 20 dp glyph in a
+  28 dp box (enlarged from 24 dp in 1.389 for a better hit area), the number is
+  centred in a 10 dp column for 1–2 digits and widens 6 dp per extra digit
+  (1.389, so 3- and 4-digit numbers do not overlap the name), followed by
+  4.5 dp. **Every checkbox is that same `RowTick`** (1.373): the project and
   page rows no longer use a wider 30–32 dp ghost button, so every list matches
-  the 24 dp box and 20 dp glyph. **The type block is always shown** (1.374):
+  the 28 dp box and 20 dp glyph (1.389). **The type block is always shown** (1.374):
   with no layer selected it stays in place — dimmed to 40 % and blank (empty
   font, colour, size, direction, rotation, border, preview, source and
   translation) — instead of being replaced by a hint line, so selecting a box
@@ -2107,8 +2112,8 @@ on the release page and are not part of the changelog section.
   bottom air stays 10 dp and a ticked last row's wash reaches the card border
   with no 2 dp strip below it (1.387); Archived and both recycle bins
   use 4 dp row padding with a compact clickable `Text` Restore (not Material's
-  48 dp `TextButton`) and 30 dp delete icons; text-layer rows use 1 dp outside
-  and 4 dp inside. Everything else stays at the 1.365 sizes: custom fonts 2 dp
+  48 dp `TextButton`, text padding 8×6 dp in 1.389) and 30 dp delete icons;
+  text-layer rows use 1 dp outside and 4 dp inside. Everything else stays at the 1.365 sizes: custom fonts 2 dp
   with 28 dp star/trash; profile rows 32 dp action icons and no extra vertical
   padding; static layer rows and the Text Layer header 8 dp; pages 2 dp outside
   and 6 dp inside; picker rows 7 dp (fonts), 6 dp (models/stages) and 4 dp
@@ -2430,10 +2435,12 @@ on the release page and are not part of the changelog section.
   primary is in the `produceState` keys so a theme change redraws it.
 - **No font is bundled; the picker searches koharu's library.** The faces come
   from `huggingface.co/datasets/finnuen/lemon-mtl-fonts` — 1,019 faces, 2.8 GB,
-  a mirror of `mayocream/fonts`, the same set koharu desktop downloads. Every
-  downloadable asset comes from finnuen's own accounts: fonts from this dataset,
-  models from `finnuen/lemon-mtl-models`, APK updates from `finnuen/LemonMTL`
-  on GitHub (1.375). The font dropdown (`FontPicker`) lists the whole
+  a mirror of `mayocream/fonts`, the same set koharu desktop downloads. Font
+  files and previews try the finnuen mirror first and fall back to
+  `mayocream/fonts` if a request fails (1.389, `FontLibrary.BASES` and the
+  catalog script's `INDEX_URLS`). Every downloadable asset comes from finnuen's
+  own accounts: fonts from this dataset, models from `finnuen/lemon-mtl-models`,
+  APK updates from `finnuen/LemonMTL` on GitHub (1.375). The font dropdown (`FontPicker`) lists the whole
   library plus the imported faces, with a star and search; **Settings → Fonts**
   keeps only the imported `.ttf`/`.otf` files, at the bottom of the tab, where
   they can be added, starred, sorted and removed. **The custom-font list has a
@@ -2563,6 +2570,14 @@ on the release page and are not part of the changelog section.
   the last second) and by Close Lemon MTL, at most 20 steps per stack; the
   in-session stack stays at 100. A state that comes back costs no new file,
   because the name *is* the hash of the bytes.
+  **Recorded trade-offs from the 1.366-1.387 audit (1.389):** the font mirror
+  is a static snapshot with no automatic upstream sync (#7); text layers have
+  no reorder controls or `LayerEdits.reorder` (#13); layer rows hide the
+  `Dialogue` / `Free text` / `Sound effect` subtitle (#14); the public
+  `finnuen/lemon-mtl-fonts` mirror still carries proprietary faces and its
+  licensing responsibility stays with the account — no code-level fix. A failed
+  delete-all profile write now writes the `untitled N` replacement before
+  moving old profiles, so it leaves the old set intact (1.389).
   **All history files can be cleared at once** (1.368): *Clear all undo history
   files* under the Settings toggle (with a confirm) deletes every `history/`
   folder under Projects, Archived and the project trash - in the active tree and

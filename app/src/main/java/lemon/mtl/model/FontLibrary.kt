@@ -35,7 +35,11 @@ object FontLibrary {
     const val PREFIX = "hf:"
 
     private const val INDEX = "font_catalog.json"
-    private const val BASE = "https://huggingface.co/datasets/finnuen/lemon-mtl-fonts/resolve/main/"
+    /** Primary mirror, then the upstream collection if the mirror fails (1.389). */
+    private val BASES = listOf(
+        "https://huggingface.co/datasets/finnuen/lemon-mtl-fonts/resolve/main/",
+        "https://huggingface.co/datasets/mayocream/fonts/resolve/main/",
+    )
 
     /** One face: the file in the dataset, its name, and what it covers. */
     data class Entry(
@@ -252,9 +256,22 @@ object FontLibrary {
         target: File,
         prefix: String = "",
         onProgress: (Float) -> Unit = {},
+    ): Boolean {
+        val encoded = encodePath(path)
+        for (base in BASES) {
+            target.delete()
+            if (fetchFrom(base + prefix + encoded, target, onProgress)) return true
+            target.delete()
+        }
+        return false
+    }
+
+    private fun fetchFrom(
+        url: String,
+        target: File,
+        onProgress: (Float) -> Unit,
     ): Boolean = runCatching {
-        val url = URL(BASE + prefix + encodePath(path))
-        val connection = (url.openConnection() as HttpURLConnection).apply {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 120_000
             instanceFollowRedirects = true
@@ -276,6 +293,8 @@ object FontLibrary {
                     }
                 }
             }
+            // A CDN can end a transfer early without an error; do not keep it.
+            if (total > 0 && read != total) return false
             target.length() > 0
         } finally {
             connection.disconnect()

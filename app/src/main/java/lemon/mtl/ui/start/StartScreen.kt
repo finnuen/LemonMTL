@@ -769,7 +769,7 @@ fun StartScreen(
             entries = state.archived,
             sort = settings.archiveSort,
             onSort = { sort -> vm.updateSettings { it.copy(archiveSort = sort) } },
-            onRestore = vm::restoreArchived,
+            onRestore = { entries, onRestored -> vm.restoreArchived(entries, onRestored) },
             onDismiss = {
                 showArchived = false
                 vm.refreshArchived()
@@ -1096,24 +1096,25 @@ private fun ProjectRow(
                 // When the project was last opened or written by a run; the
                 // creation date stands in for a scene saved before the stamp
                 // existed (1.179). The date is shown only under Last open sort
-                // (1.379); a run state still earns a line of its own.
-                if (showLastOpen || statusLabel != null) {
-                    Text(
-                        buildAnnotatedString {
-                            if (showLastOpen) {
-                                append("Last open: ${openLabel(project.lastUsedAt.takeIf { it > 0 } ?: project.createdAt)}")
-                                if (statusLabel != null) append(" · ")
+                // (1.379), but the line is always present so the row height
+                // does not change with the sort or a run state (1.389).
+                Text(
+                    buildAnnotatedString {
+                        if (showLastOpen) {
+                            append("Last open: ${openLabel(project.lastUsedAt.takeIf { it > 0 } ?: project.createdAt)}")
+                            if (statusLabel != null) append(" · ")
+                        }
+                        if (statusLabel != null) {
+                            withStyle(SpanStyle(color = colors.primary)) {
+                                append(statusLabel)
                             }
-                            if (statusLabel != null) {
-                                withStyle(SpanStyle(color = colors.primary)) {
-                                    append(statusLabel)
-                                }
-                            }
-                        },
-                        style = LemonType.tiny,
-                        color = colors.mutedForeground,
-                    )
-                }
+                        } else if (!showLastOpen) {
+                            append("\u200B")
+                        }
+                    },
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                )
             }
             RowTick(
                 selected = ticked,

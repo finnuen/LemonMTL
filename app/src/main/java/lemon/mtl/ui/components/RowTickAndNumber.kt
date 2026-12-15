@@ -24,8 +24,9 @@ import lemon.mtl.ui.theme.LocalLemon
 
 /**
  * The checkbox used by every list row (layers, archived projects, instruction
- * profiles, custom fonts, project and page rows). A 20 dp glyph in a 24 dp
- * box keeps the same visual size and hit area everywhere (1.373).
+ * profiles, custom fonts, project and page rows). A 20 dp glyph in a 28 dp
+ * box keeps the same visual size and a larger hit area everywhere (1.373;
+ * enlarged from 24 dp in 1.389).
  */
 @Composable
 fun RowTick(
@@ -37,7 +38,7 @@ fun RowTick(
     val colors = LocalLemon.current
     Box(
         modifier = modifier
-            .size(24.dp)
+            .size(28.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onToggle),
         contentAlignment = Alignment.Center,
@@ -55,12 +56,10 @@ fun RowTick(
  * The checkbox and 1-based row number at the start of a numbered list row (text
  * layers, archived projects, instructions profiles, custom fonts).
  *
- * [RowTick]'s 20 dp glyph is centred in its 24 dp box, leaving 4.5 dp of clear
- * space on its right. The number is centred in a narrow 10 dp column and
- * followed by 4.5 dp, so the gap on either side of the number is the same and
- * tight — about 4.5 dp plus half the column's spare width (1.368, tightened in
- * 1.373). A 3-digit number overflows visibly into that clear space instead of
- * wrapping.
+ * [RowTick]'s 20 dp glyph is centred in its 28 dp box, leaving 4 dp of clear
+ * space on its right. The number is centred in a 10 dp column for 1–2 digits
+ * and widens by 6 dp for every further digit (1.389), followed by 4.5 dp, so
+ * 3- and 4-digit numbers do not overlap the name.
  */
 @Composable
 fun RowTickAndNumber(
@@ -70,6 +69,8 @@ fun RowTickAndNumber(
     onToggle: () -> Unit,
 ) {
     val colors = LocalLemon.current
+    val digits = position.toString().length
+    val numberWidth = (10 + maxOf(0, digits - 2) * 6).dp
     Row(verticalAlignment = Alignment.CenterVertically) {
         RowTick(selected, contentDescription, onToggle)
         Text(
@@ -79,8 +80,8 @@ fun RowTickAndNumber(
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Visible,
-            modifier = Modifier.width(10.dp),
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.width(numberWidth),
         )
         Spacer(Modifier.width(4.5.dp))
     }

@@ -13,14 +13,28 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const INDEX_URL = "https://huggingface.co/datasets/finnuen/lemon-mtl-fonts/resolve/main/index.json";
+// Primary mirror, then the upstream collection if the mirror fails (1.389).
+const INDEX_URLS = [
+  "https://huggingface.co/datasets/finnuen/lemon-mtl-fonts/resolve/main/index.json",
+  "https://huggingface.co/datasets/mayocream/fonts/resolve/main/index.json",
+];
 const OUT = join(HERE, "..", "app", "src", "main", "assets", "font_catalog.json");
 
 const CJK_SCRIPTS = new Set(["jpan", "hans", "hant", "kore", "hang", "kana", "hani"]);
 
-const response = await fetch(INDEX_URL);
-if (!response.ok) throw new Error(`index.json: ${response.status}`);
-const index = await response.json();
+let index;
+let lastError;
+for (const url of INDEX_URLS) {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`index.json: ${response.status}`);
+    index = await response.json();
+    break;
+  } catch (error) {
+    lastError = error;
+  }
+}
+if (!index) throw lastError ?? new Error("index.json could not be loaded");
 
 const fonts = [];
 for (const family of index.families) {

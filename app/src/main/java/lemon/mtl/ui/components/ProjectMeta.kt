@@ -48,12 +48,12 @@ fun ProjectMeta(
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
-        if (showDate) {
-            Text(
-                "$verb ${date.format(Date(at))}",
-                style = LemonType.tiny,
-                color = colors.mutedForeground,
-            )
-        }
+        // Keep the line even when hidden so the row height does not change with
+        // the sort (1.389); a zero-width space holds the line height.
+        Text(
+            if (showDate) "$verb ${date.format(Date(at))}" else "\u200B",
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+        )
     }
 }

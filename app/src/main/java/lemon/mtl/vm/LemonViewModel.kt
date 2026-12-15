@@ -1237,16 +1237,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * Restores [entries] from Archived, one refresh for the lot (1.368). One
      * entry keeps the single-project wording; a batch reports its count.
      */
-    fun restoreArchived(entries: List<ProjectRepository.Archived>) {
+    fun restoreArchived(
+        entries: List<ProjectRepository.Archived>,
+        onRestored: (Set<String>) -> Unit = {},
+    ) {
         if (entries.isEmpty()) return
         viewModelScope.launch {
             var restored = 0
             var singleName: String? = null
             val failed = ArrayList<String>()
+            val restoredPaths = HashSet<String>()
             withContext(Dispatchers.IO) {
                 for (entry in entries) {
                     if (projects.restoreArchived(entry)) {
                         restored++
+                        restoredPaths += entry.folder.absolutePath
                         if (entries.size == 1) singleName = entry.name
                     } else {
                         failed += entry.name
@@ -1270,6 +1275,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     },
                 )
             }
+            onRestored(restoredPaths)
         }
     }
 
@@ -2092,20 +2098,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             var replacement: String? = null
             val loaded = withContext(Dispatchers.IO) {
                 val all = projects.instructionProfiles()
-                for (name in names) projects.deleteInstructionProfile(name)
-                var kept = projects.instructionProfiles()
-                if (kept.isEmpty()) {
-                    // Past the names that were just deleted, and past the
-                    // counter, so a removed "untitled 3" is not handed out again.
+                val deletingAll = all.isNotEmpty() && all.all { it in names }
+                if (deletingAll) {
+                    // Write the blank replacement BEFORE trashing anything, so a
+                    // failed write leaves every old profile untouched (1.389).
+                    // The name is past the profiles about to go, and the counter.
                     val created = Untitled.profileName(settings.untitledProfileCounter, all)
                     if (!projects.writeInstructions(created, "")) {
                         return@withContext null
                     }
-                    kept = listOf(created)
-                    settings.instructionProfile = created
                     replacement = created
+                }
+                for (name in names) projects.deleteInstructionProfile(name)
+                val kept = projects.instructionProfiles()
+                if (deletingAll) {
+                    val created = replacement ?: return@withContext null
+                    settings.instructionProfile = created
                 } else if (settings.instructionProfile in names) {
-                    settings.instructionProfile = kept.first()
+                    settings.instructionProfile = kept.firstOrNull()
+                        ?: return@withContext null
                 }
                 loadInstructions()
             }

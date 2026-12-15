@@ -2,6 +2,26 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.389
+
+- **Deleting every profile no longer risks leaving none**
+  The blank `untitled N` replacement is now written before the old profiles move to the Recycle bin, so a failed write leaves the old set untouched instead of leaving an empty profile folder.
+
+- **Fonts fall back to upstream if the mirror fails**
+  Font files, previews and the catalog script try `finnuen/lemon-mtl-fonts` first, then `mayocream/fonts` if the mirror request fails; a short read is discarded so a partial download is never kept.
+
+- **Bigger tick and Restore hit areas, and numbers that fit**
+  Shared list checkboxes grew to 28 dp and compact `Restore` actions to 28 dp tall; the row-number column widens for 3- and 4-digit numbers instead of overlapping the name.
+
+- **Archived sort labels say “created”**
+  `Newest first` and `Oldest first` in `Archived` are now `Newest created` and `Oldest created`, since they use project creation dates while `Last archived` uses the archive date.
+
+- **Rows keep their height when dates hide or a run starts**
+  Hidden `Last open` and `archived` date lines still hold their line height, and a project row keeps its status line reserved, so switching sort or run state no longer makes rows jump.
+
+- **A failed batch restore keeps its failed entries ticked**
+  Archived’s batch `Restore` clears the ticks only for the projects that were actually restored, leaving failed entries selected in the window.
+
 ## Lemon MTL v1.388
 
 - **Profile lists and selection dialogs are more reliable**

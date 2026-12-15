@@ -58,7 +58,8 @@ internal fun ArchivedDialog(
     entries: List<ProjectRepository.Archived>,
     sort: ArchiveSort,
     onSort: (ArchiveSort) -> Unit,
-    onRestore: (List<ProjectRepository.Archived>) -> Unit,
+    /** Restores the targets; the callback gets the folder paths that succeeded (1.389). */
+    onRestore: (List<ProjectRepository.Archived>, (Set<String>) -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -197,11 +198,12 @@ internal fun ArchivedDialog(
                                         .clickable {
                                             if (!drag.clickMuted) {
                                                 val targets = selectedEntries.ifEmpty { listOf(entry) }
-                                                selected = emptySet()
-                                                onRestore(targets)
+                                                onRestore(targets) { restored ->
+                                                    selected = selected - restored
+                                                }
                                             }
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
                                 )
                             }
                         }

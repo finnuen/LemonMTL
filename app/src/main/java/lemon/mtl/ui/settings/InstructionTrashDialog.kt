@@ -116,7 +116,7 @@ internal fun InstructionTrashDialog(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .clickable { onRestore(entry) }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
                             )
                             GhostIconButton(
                                 Icons.Filled.Delete,

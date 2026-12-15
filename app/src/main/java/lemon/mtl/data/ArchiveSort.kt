@@ -10,8 +10,8 @@ import lemon.mtl.domain.NaturalOrder
  * the window's old order, newest archived first.
  */
 enum class ArchiveSort(val label: String) {
-    NEWEST("Newest first"),
-    OLDEST("Oldest first"),
+    NEWEST("Newest created"),
+    OLDEST("Oldest created"),
     LAST_ARCHIVED("Last archived"),
     NAME_ASC("A \u2192 Z"),
     NAME_DESC("Z \u2192 A"),
