@@ -299,6 +299,29 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                 containerColor = colors.popover,
             )
         }
+        if (state.switchProfilePrompt != null) {
+            AlertDialog(
+                onDismissRequest = vm::dismissSwitchProfilePrompt,
+                title = { Text("Switch profile anyway?", style = LemonType.heading) },
+                text = {
+                    Text(
+                        "The **This project** guidance could not be saved to the **Recycle bin**. " +
+                            "Switching will lose that guidance. Copy the instructions first if you " +
+                            "want to keep them, or switch anyway.",
+                        style = LemonType.body,
+                    )
+                },
+                dismissButton = {
+                    TextButton(onClick = vm::confirmSwitchProfilePrompt) {
+                        Text("Switch anyway", color = colors.destructive)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = vm::dismissSwitchProfilePrompt) { Text("Cancel") }
+                },
+                containerColor = colors.popover,
+            )
+        }
         if (state.stopPrompt != null) {
             // A run left behind by a swiped task cannot be paused from the
             // read-only project, so its Stop does not suggest pausing (1.278).

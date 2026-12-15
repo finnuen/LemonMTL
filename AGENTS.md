@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.412 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.413 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -773,10 +773,12 @@ on the release page and are not part of the changelog section.
   a *Switch profile?* dialog saying the text moves to the **Recycle bin**; a
   chapter following a profile or Settings switches at once. The switch files
   that text as `<project name>` in `Trash/Instructions/` (`trashInstructionsText`,
-  1.412, timestamped like a deleted profile) before changing the scene, and a
-  failed trash write reports *Could not save **This project** guidance to the
-  **Recycle bin*** and leaves the chapter on its own guidance; nothing is
-  dropped.
+  1.412, timestamped like a deleted profile) before changing the scene. A
+  failed trash write opens the switch-anyway warning (`UiState.switchProfilePrompt`,
+  drawn by `LemonApp`, 1.413): *Switch anyway* proceeds with the switch and
+  loses the own guidance (the user was told to copy it first), *Cancel* keeps
+  the chapter on `This project`; nothing is dropped silently. A failed scene
+  write reports *Could not save the profile* and leaves the chapter unchanged.
   **A profile write that fails is reported, not assumed** (1.243):
   `ProjectRepository.writeInstructions` answers whether the file landed, and
   every path that is about to point something at a new name checks it -

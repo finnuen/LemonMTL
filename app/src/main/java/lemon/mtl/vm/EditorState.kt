@@ -50,6 +50,11 @@ data class UiState(
     val readOnlyProjects: Set<String> = emptySet(),
     /** An edit was attempted on a read-only project; show the warning. */
     val readOnlyPrompt: Boolean = false,
+    /**
+     * A switch away from `This project` could not save its guidance to the
+     * Recycle bin: the target profile name, shown with the switch-anyway warning.
+     */
+    val switchProfilePrompt: String? = null,
     val project: Project? = null,
     val activePageId: String? = null,
     /** Pages ticked in the drawer; saved with the project (1.221). */

@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.413
+
+- **Failed Recycle bin copy warns before switching away from `This project`**
+  Switching from `This project` to another primary profile now shows a *Switch profile anyway?* warning when its guidance cannot be written to `Trash/Instructions/`; `Switch anyway` loses that guidance after you were told to copy it first, and `Cancel` keeps the chapter unchanged.
+
 ## Lemon MTL v1.412
 
 - **`This project` guidance is filed when there is a chance and kept on switch**

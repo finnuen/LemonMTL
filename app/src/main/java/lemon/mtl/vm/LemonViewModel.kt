@@ -3325,6 +3325,110 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun targetProfileText(project: Project, name: String): String? {
+        val cached = synchronized(profileTexts) { profileTexts[name] }
+        return cached ?: if (profileFailed(name)) project.instructions else null
+    }
+
+    /**
+     * Switches a chapter whose primary guidance is `This project` to [name].
+     * Without [force] a failed Recycle bin copy stops at the switch-anyway
+     * warning; with [force] the user accepted losing that guidance (1.413).
+     */
+    private fun switchOwnProjectProfile(
+        project: Project,
+        name: String,
+        text: String,
+        force: Boolean,
+    ) {
+        viewModelScope.launch {
+            var needsWarning = false
+            val switched = withContext(Dispatchers.IO) {
+                instructionWrites.withLock {
+                    val latest = projects.read(project.id) ?: return@withLock false
+                    val latestRef = latest.run.instructionsProfile
+                    val latestKnown = latestRef.isNotBlank() && profileKnown(latestRef)
+                    if (latest.run.guidanceSource(latestKnown) == GuidanceSource.OWN &&
+                        latest.instructions.isNotBlank()
+                    ) {
+                        if (!projects.trashInstructionsText(latest.name, latest.instructions) &&
+                            !force
+                        ) {
+                            needsWarning = true
+                            return@withLock false
+                        }
+                    }
+                    projects.updateScene(project.id) { current ->
+                        current.copy(
+                            instructions = text,
+                            run = current.run.copy(
+                                instructionsChosen = true,
+                                instructionsProfile = name,
+                                // A second slot naming the same file is the
+                                // same profile, not a pair: picking it as
+                                // the primary leaves one (1.329).
+                                instructionsProfile2 = current.run.instructionsProfile2
+                                    .takeIf { it != name }.orEmpty(),
+                            ),
+                        )
+                    } != null
+                }
+            }
+            if (!switched) {
+                if (needsWarning) {
+                    _state.update { it.copy(switchProfilePrompt = name) }
+                } else {
+                    _state.value = _state.value.copy(
+                        error = "Could not save the profile. Check that phone storage is writable and try again.",
+                    )
+                }
+                return@launch
+            }
+            _state.update { current ->
+                val open = current.project
+                if (open == null || open.id != project.id) {
+                    return@update current.copy(switchProfilePrompt = null)
+                }
+                current.copy(
+                    switchProfilePrompt = null,
+                    project = open.copy(
+                        instructions = text,
+                        run = open.run.copy(
+                            instructionsChosen = true,
+                            instructionsProfile = name,
+                            instructionsProfile2 = open.run.instructionsProfile2
+                                .takeIf { it != name }.orEmpty(),
+                        ),
+                    ),
+                )
+            }
+            refreshInstructionTrash()
+        }
+    }
+
+    /** Closes the switch-anyway warning without changing the chapter. */
+    fun dismissSwitchProfilePrompt() {
+        if (_state.value.switchProfilePrompt != null) {
+            _state.update { it.copy(switchProfilePrompt = null) }
+        }
+    }
+
+    /** Accepts losing `This project` guidance after its Recycle bin copy failed (1.413). */
+    fun confirmSwitchProfilePrompt() {
+        val name = _state.value.switchProfilePrompt ?: return
+        _state.update { it.copy(switchProfilePrompt = null) }
+        val project = _state.value.project ?: return
+        if (blockReadOnly(project.id)) return
+        val text = targetProfileText(project, name)
+        if (text == null) {
+            _state.value = _state.value.copy(
+                error = "That instructions profile is no longer available.",
+            )
+            return
+        }
+        switchOwnProjectProfile(project, name, text, force = true)
+    }
+
     /**
      * The sheet's profile switch applies to the open project (1.189): the
      * chapter takes that profile's text and records which profile it came from,
@@ -3334,67 +3438,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun selectProjectInstructionProfile(name: String) {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
-        val cached = synchronized(profileTexts) { profileTexts[name] }
-        val text = cached ?: if (profileFailed(name)) project.instructions else return
+        val text = targetProfileText(project, name) ?: return
         val ref = project.run.instructionsProfile
         val known = ref.isNotBlank() && profileKnown(ref)
         if (project.run.guidanceSource(known) == GuidanceSource.OWN) {
             // Switching away from `This project` keeps that text: it is filed
             // in `Trash/Instructions/` under the project's name first, so the
-            // Recycle bin restores it and nothing is lost (1.412).
-            viewModelScope.launch {
-                val switched = withContext(Dispatchers.IO) {
-                    instructionWrites.withLock {
-                        val latest = projects.read(project.id) ?: return@withLock false
-                        val latestRef = latest.run.instructionsProfile
-                        val latestKnown = latestRef.isNotBlank() && profileKnown(latestRef)
-                        if (latest.run.guidanceSource(latestKnown) == GuidanceSource.OWN &&
-                            latest.instructions.isNotBlank()
-                        ) {
-                            if (!projects.trashInstructionsText(latest.name, latest.instructions)) {
-                                return@withLock false
-                            }
-                        }
-                        projects.updateScene(project.id) { current ->
-                            current.copy(
-                                instructions = text,
-                                run = current.run.copy(
-                                    instructionsChosen = true,
-                                    instructionsProfile = name,
-                                    // A second slot naming the same file is the
-                                    // same profile, not a pair: picking it as
-                                    // the primary leaves one (1.329).
-                                    instructionsProfile2 = current.run.instructionsProfile2
-                                        .takeIf { it != name }.orEmpty(),
-                                ),
-                            )
-                        } != null
-                    }
-                }
-                if (!switched) {
-                    _state.value = _state.value.copy(
-                        error = "Could not save **This project** guidance to the **Recycle bin**. " +
-                            "Check that phone storage is writable and try again.",
-                    )
-                    return@launch
-                }
-                _state.update { current ->
-                    val open = current.project
-                    if (open == null || open.id != project.id) return@update current
-                    current.copy(
-                        project = open.copy(
-                            instructions = text,
-                            run = open.run.copy(
-                                instructionsChosen = true,
-                                instructionsProfile = name,
-                                instructionsProfile2 = open.run.instructionsProfile2
-                                    .takeIf { it != name }.orEmpty(),
-                            ),
-                        ),
-                    )
-                }
-                refreshInstructionTrash()
-            }
+            // Recycle bin restores it and nothing is lost (1.412). A failed
+            // copy asks before switching without it (1.413).
+            switchOwnProjectProfile(project, name, text, force = false)
             return
         }
         val updated = project.copy(
