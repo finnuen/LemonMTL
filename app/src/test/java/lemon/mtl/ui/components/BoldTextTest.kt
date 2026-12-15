@@ -1,6 +1,10 @@
 package lemon.mtl.ui.components
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import lemon.mtl.domain.literalText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -47,5 +51,40 @@ class BoldTextTest {
         val result = boldMarked(literalText("**not bold** and ****"))
         assertEquals("**not bold** and ****", result.text)
         assertTrue(result.spanStyles.isEmpty())
+    }
+
+    @Test
+    fun `annotated string parses markers and preserves existing spans and annotations`() {
+        val source = buildAnnotatedString {
+            append("Open ")
+            withStyle(SpanStyle(color = Color.Red)) {
+                append("**Settings → Pipeline**")
+            }
+            append(" and ")
+            pushStringAnnotation("origin", "release")
+            append("**Archived**")
+            pop()
+        }
+        val result = boldMarked(source)
+        assertEquals("Open Settings → Pipeline and Archived", result.text)
+        val red = result.spanStyles.first { it.item.color == Color.Red }
+        assertEquals("Settings → Pipeline", result.text.substring(red.start, red.end))
+        val bold = result.spanStyles
+            .filter { it.item.fontWeight == FontWeight.Bold }
+            .map { result.text.substring(it.start, it.end) }
+        assertEquals(listOf("Settings → Pipeline", "Archived"), bold)
+        val annotation = result.getStringAnnotations("origin", 0, result.length).single()
+        assertEquals("Archived", result.text.substring(annotation.start, annotation.end))
+    }
+
+    @Test
+    fun `annotated string keeps escaped literal asterisks`() {
+        val source = buildAnnotatedString {
+            append("**${literalText("A**B**C")}**")
+        }
+        val result = boldMarked(source)
+        assertEquals("A**B**C", result.text)
+        val bold = result.spanStyles.single { it.item.fontWeight == FontWeight.Bold }
+        assertEquals("A**B**C", result.text.substring(bold.start, bold.end))
     }
 }

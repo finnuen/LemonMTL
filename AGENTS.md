@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.400 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.401 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -186,7 +186,7 @@ on the release page and are not part of the changelog section.
 | `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |
 | `ui/settings/InstructionTrashDialog.kt` | the deleted guidance profiles, opened over the profiles window |
 | `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about |
-| `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection; `ScrollIndicator.kt` is the thin scroll thumb every scrolling window draws; `ReservedHeightBox.kt` reserves a hidden row line's height while centring the visible content; `BoldText.kt` is the app's `Text` wrapper that hides paired `**...**` markers and renders their contents in bold |
+| `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection; `ScrollIndicator.kt` is the thin scroll thumb every scrolling window draws; `ReservedHeightBox.kt` reserves a hidden row line's height while centring the visible content; `BoldText.kt` is the app's `Text` wrapper whose String and AnnotatedString overloads both hide paired `**...**` markers and render their contents in bold while mirroring Material3's `autoSize` and `inlineContent` parameters |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
 | `ui/icons/BroomIcon.kt` | the broom glyph shown by the run bar when no text box is selected (`Broom mode`, 1.390) |
 
@@ -206,11 +206,16 @@ on the release page and are not part of the changelog section.
   keep `contentDescription` plain. Use the same label in code, docs and release
   notes; never rename a control in prose alone.
   `ui/components/BoldText.kt` provides the app's `Text`, which hides paired
-  `**...**` markers and renders their contents in bold. Markdown documents
+  `**...**` markers and renders their contents in bold. Both overloads parse
+  markers: the `AnnotatedString` one remaps the caller's spans, paragraph styles
+  and annotations to the stripped text and preserves inline content, and both
+  expose Material3's `autoSize`/`inlineContent` parameters (1.401). Markdown documents
   (README, release notes, AGENTS) keep backticks for code, feature and control
   names, where they render as inline code; `MarkdownText` renders those
   backticked spans in the update window as monospace inline code on a neutral
-  translucent background.
+  translucent background, including backticks nested inside a bold headline
+  (1.401). It draws its already-parsed `AnnotatedString` through Material3's
+  `Text` so bold markers cannot be parsed twice.
 - **Background processing.** A run or export starts `ProcessingService` (FGS +
   partial wake lock) and stops it on success, failure, Stop and close-project.
   The process must survive Home, screen-off and Doze. Do not move the work back

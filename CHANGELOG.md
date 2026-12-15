@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.401
+
+- **Update notes parse nested code and `BoldText` covers Material3's full API**
+  Backticked names inside bold release-note headlines now render as inline code in the update window. The `AnnotatedString` overload of the app's `Text` parses bold markers while preserving caller spans, annotations and inline content, and both overloads accept Material3's `autoSize` and `inlineContent` parameters.
+
 ## Lemon MTL v1.400
 
 - **Direct-upgrade fixes for markers, profiles, fonts, history and lists**

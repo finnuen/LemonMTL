@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -97,27 +99,27 @@ fun MarkdownText(
         for (block in blocks) {
             if (bulletsOnly && block !is MarkdownBlock.Bullet) continue
             when (block) {
-                is MarkdownBlock.Heading -> Text(
+                is MarkdownBlock.Heading -> MaterialText(
                     inline(block.text),
                     style = LemonType.label,
                     color = colors.foreground,
                 )
 
                 is MarkdownBlock.Bullet -> Row(verticalAlignment = Alignment.Top) {
-                    Text(
+                    MaterialText(
                         "•",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                         modifier = Modifier.width(14.dp),
                     )
                     Column {
-                        Text(
+                        MaterialText(
                             inline(block.headline),
                             style = LemonType.small,
                             color = colors.foreground,
                         )
                         block.body?.let {
-                            Text(
+                            MaterialText(
                                 inline(it),
                                 style = LemonType.small,
                                 color = colors.mutedForeground,
@@ -126,7 +128,7 @@ fun MarkdownText(
                     }
                 }
 
-                is MarkdownBlock.Paragraph -> Text(
+                is MarkdownBlock.Paragraph -> MaterialText(
                     inline(block.text),
                     style = LemonType.small,
                     color = colors.mutedForeground,
@@ -136,76 +138,97 @@ fun MarkdownText(
     }
 }
 
-/** Bold, italics, `code` and links inside one line. */
+/** Bold, italics, `code` and links inside one line, including nesting in bold. */
 @Composable
 private fun inline(text: String): AnnotatedString {
     val colors = LocalLemon.current
-    return remember(text, colors.primary) {
-        buildAnnotatedString {
-            var index = 0
-            while (index < text.length) {
-                when {
-                    text.startsWith("**", index) -> {
-                        val end = text.indexOf("**", index + 2)
-                        if (end > index) {
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                                append(text.substring(index + 2, end))
-                            }
-                            index = end + 2
-                        } else {
-                            append(text[index++])
-                        }
-                    }
+    return remember(text, colors.primary, colors.mutedForeground) {
+        markdownInline(
+            text,
+            primary = colors.primary,
+            codeBackground = colors.mutedForeground.copy(alpha = 0.22f),
+        )
+    }
+}
 
-                    text[index] == '[' -> {
-                        val close = text.indexOf(']', index)
-                        val open = if (close > index) text.indexOf('(', close) else -1
-                        val end = if (open > close) text.indexOf(')', open) else -1
-                        if (close > index && end > open) {
-                            val label = text.substring(index + 1, close)
-                            val url = text.substring(open + 1, end)
-                            withLink(LinkAnnotation.Url(url)) {
-                                withStyle(SpanStyle(color = colors.primary)) { append(label) }
-                            }
-                            index = end + 1
-                        } else {
-                            append(text[index++])
-                        }
-                    }
+/** The pure parser behind [inline]; a JVM test's entry. */
+internal fun markdownInline(
+    text: String,
+    primary: Color,
+    codeBackground: Color,
+): AnnotatedString = buildAnnotatedString {
+    appendMarkdownInline(text, primary, codeBackground)
+}
 
-                    text[index] == '`' -> {
-                        val end = text.indexOf('`', index + 1)
-                        if (end > index) {
-                            withStyle(
-                                SpanStyle(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 0.85.em,
-                                    background = colors.mutedForeground.copy(alpha = 0.22f),
-                                ),
-                            ) {
-                                append(text.substring(index + 1, end))
-                            }
-                            index = end + 1
-                        } else {
-                            append(text[index++])
-                        }
+private fun AnnotatedString.Builder.appendMarkdownInline(
+    text: String,
+    primary: Color,
+    codeBackground: Color,
+) {
+    var index = 0
+    while (index < text.length) {
+        when {
+            text.startsWith("**", index) -> {
+                val end = text.indexOf("**", index + 2)
+                if (end > index) {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                        appendMarkdownInline(text.substring(index + 2, end), primary, codeBackground)
                     }
-
-                    text[index] == '*' -> {
-                        val end = text.indexOf('*', index + 1)
-                        if (end > index) {
-                            withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                                append(text.substring(index + 1, end))
-                            }
-                            index = end + 1
-                        } else {
-                            append(text[index++])
-                        }
-                    }
-
-                    else -> append(text[index++])
+                    index = end + 2
+                } else {
+                    append(text[index++])
                 }
             }
+
+            text[index] == '[' -> {
+                val close = text.indexOf(']', index)
+                val open = if (close > index) text.indexOf('(', close) else -1
+                val end = if (open > close) text.indexOf(')', open) else -1
+                if (close > index && end > open) {
+                    val label = text.substring(index + 1, close)
+                    val url = text.substring(open + 1, end)
+                    withLink(LinkAnnotation.Url(url)) {
+                        withStyle(SpanStyle(color = primary)) {
+                            appendMarkdownInline(label, primary, codeBackground)
+                        }
+                    }
+                    index = end + 1
+                } else {
+                    append(text[index++])
+                }
+            }
+
+            text[index] == '`' -> {
+                val end = text.indexOf('`', index + 1)
+                if (end > index) {
+                    withStyle(
+                        SpanStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 0.85.em,
+                            background = codeBackground,
+                        ),
+                    ) {
+                        append(text.substring(index + 1, end))
+                    }
+                    index = end + 1
+                } else {
+                    append(text[index++])
+                }
+            }
+
+            text[index] == '*' -> {
+                val end = text.indexOf('*', index + 1)
+                if (end > index) {
+                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                        appendMarkdownInline(text.substring(index + 1, end), primary, codeBackground)
+                    }
+                    index = end + 1
+                } else {
+                    append(text[index++])
+                }
+            }
+
+            else -> append(text[index++])
         }
     }
 }
