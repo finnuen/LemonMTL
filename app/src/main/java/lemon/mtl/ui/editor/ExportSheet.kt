@@ -41,6 +41,7 @@ import lemon.mtl.export.MIN_EXPORT_QUALITY
 import lemon.mtl.export.ExportLocation
 import lemon.mtl.export.ExportScope
 import lemon.mtl.export.ExportSelection
+import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.DropdownField
 import lemon.mtl.ui.components.FieldLabel
@@ -112,7 +113,7 @@ fun ExportSheet(
                 Text("Export", style = LemonType.heading, color = colors.foreground)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "Rendered pages, written to the folder below.",
+                    "Saves the rendered pages to the folder below.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                 )
@@ -126,8 +127,10 @@ fun ExportSheet(
                         label = option.label,
                         detail = when (option) {
                             ExportScope.CURRENT_PAGE -> state.page?.label ?: "No page open"
-                            ExportScope.SELECTED_PAGES -> "${state.selectedPages.size} ticked in the rail"
-                            ExportScope.ALL_PAGES -> "${state.project?.pages?.size ?: 0} in this project"
+                            ExportScope.SELECTED_PAGES ->
+                                "${pluralize(state.selectedPages.size, "page", "pages")} ticked in the pages rail"
+                            ExportScope.ALL_PAGES ->
+                                "${pluralize(state.project?.pages?.size ?: 0, "page", "pages")} in this project"
                         },
                         selected = scope == option,
                         enabled = available,
@@ -187,7 +190,7 @@ fun ExportSheet(
                             if (settings.exportTreeUri.isBlank()) {
                                 "Tap to choose a folder"
                             } else {
-                                "Tap to change"
+                                "Tap to change folder"
                             },
                             style = LemonType.tiny,
                             color = colors.mutedForeground,
@@ -195,7 +198,7 @@ fun ExportSheet(
                     }
                     GhostIconButton(
                         icon = Icons.Filled.Refresh,
-                        contentDescription = "Reset to default",
+                        contentDescription = "Reset to default folder",
                         enabled = settings.exportTreeUri.isNotBlank(),
                         onClick = onResetFolder,
                     )
@@ -220,7 +223,7 @@ fun ExportSheet(
                             // writes the same bytes, so say so instead of showing a
                             // control that does nothing.
                             Text(
-                                "lossless",
+                                "Lossless",
                                 style = LemonType.tiny,
                                 color = colors.mutedForeground,
                             )
@@ -254,8 +257,8 @@ fun ExportSheet(
                     Spacer(Modifier.height(8.dp))
                     ToggleRow(
                         title = "Include undo history",
-                        description = "Undo and redo work after importing this zip. Up to " +
-                            "20 steps and the overlays they need, so the file can be " +
+                        description = "Keeps `Undo` and `Redo` history when this project is imported. " +
+                            "Up to 20 steps and the overlays they need are included, so the file can be " +
                             "several megabytes larger.",
                         checked = includeHistory,
                         onCheckedChange = { includeHistory = it },

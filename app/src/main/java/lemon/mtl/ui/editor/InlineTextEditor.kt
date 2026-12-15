@@ -114,7 +114,7 @@ fun InlineTextEditor(
                 onValueChange = onValueChange,
                 singleLine = false,
                 minHeight = 44,
-                placeholder = "Type the translation",
+                placeholder = "Enter the translation",
                 focusRequester = focusRequester,
                 onFocusChanged = { focused = it },
                 // Enter adds a row, as in a chat box; Done is the button.

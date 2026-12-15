@@ -65,7 +65,10 @@ class AnimeTextDetector(
     private fun session(): OrtSession {
         session?.let { return it }
         val weights = ModelLibrary.fileFor(file)
-            ?: error("$name is not downloaded")
+            ?: error(
+                "The `$name` model has not been downloaded. Open `Settings → Pipeline` and " +
+                    "download it, then try again.",
+            )
         val env = environment ?: OrtEnvironment.getEnvironment().also { environment = it }
         val options = OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(threads.coerceAtLeast(1))

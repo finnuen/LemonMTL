@@ -70,12 +70,12 @@ fun LayerRow(
         )
         EyeButton(
             crossed = !layer.visible,
-            contentDescription = "Visibility",
+            contentDescription = if (layer.visible) "Hide text box" else "Show text box",
             size = 26,
             tint = colors.mutedForeground,
             onClick = onVisibility,
         )
-        GhostIconButton(Icons.Filled.Delete, "Delete", size = 26, tint = colors.mutedForeground, onClick = onDelete)
+        GhostIconButton(Icons.Filled.Delete, "Delete text box", size = 26, tint = colors.mutedForeground, onClick = onDelete)
     }
 }
 

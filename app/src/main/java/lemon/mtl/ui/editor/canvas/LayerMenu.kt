@@ -26,7 +26,7 @@ import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
- * The menu a long press on a textbox opens: Select (or Unselect when the box
+ * The menu a long press on a text box opens: Select (or Deselect when the box
  * was already selected), Process, Hide, Delete.
  *
  * One row of actions at the point that was held, clamped inside the canvas so
@@ -80,7 +80,7 @@ fun LayerMenuOverlay(
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MenuItem(if (selected) "Unselect" else "Select", colors.foreground, onSelect)
+        MenuItem(if (selected) "Deselect" else "Select", colors.foreground, onSelect)
         MenuItem("Process", colors.foreground, onProcess)
         MenuItem("Hide", colors.foreground, onHide)
         MenuItem("Delete", colors.destructive, onDelete)

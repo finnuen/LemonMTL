@@ -973,7 +973,8 @@ class Pipeline(
             // Every crop failed: committing would mark OCR finished with the
             // page blank. Fail instead, so the resume reads it again.
             throw IllegalStateException(
-                "OCR read nothing on ${page.label} (${targets.size} boxes failed).",
+                "OCR could not read any text from ${pluralize(targets.size, "text box", "text boxes")} " +
+                    "on `${page.label}`. Check the OCR model in `Settings → Pipeline` and try again.",
             )
         }
         val updated = HashMap<String, TextLayer>(targets.size)
@@ -1222,10 +1223,10 @@ class Pipeline(
             }
             val translations = answer
             if (translations == null) {
-                val reason = lastError?.message?.take(200) ?: "no answer"
+                val reason = lastError?.message?.take(200) ?: "the provider gave no answer"
                 val fatal = lastError?.let { isProviderWideTranslationFailure(it) } == true
                 if (settings.skipFailedPages && !fatal) {
-                    val message = "Translation failed on ${page.label} ($reason)"
+                    val message = "Translation failed on `${page.label}` ($reason)"
                     PipelineLog.line("translate: $message")
                     onProgress(
                         "Translation failed on $name",
@@ -1234,9 +1235,14 @@ class Pipeline(
                     failures += TranslationFailure(page, message)
                     continue
                 }
-                failure = "Translation stopped at $name ($reason). The " +
-                    "${translatedBefore + translated.size} page(s) translated so far " +
-                    "are saved; resume from the run bar to finish the rest."
+                val saved = translatedBefore + translated.size
+                val savedText = if (saved == 1) {
+                    "1 page translated so far is saved"
+                } else {
+                    "$saved pages translated so far are saved"
+                }
+                failure = "Translation stopped at `$name` ($reason). $savedText; resume the " +
+                    "run to finish the rest."
                 PipelineLog.line("translate: ${page.label} gave up: $reason")
                 break
             }
@@ -1245,8 +1251,9 @@ class Pipeline(
             // not; an extra one would shift every following line.
             if (translations.size != chunk.size) {
                 if (settings.skipFailedPages) {
-                    val message = "Translation failed on ${page.label}: the translator " +
-                        "returned ${translations.size} segment(s) for ${chunk.size}."
+                    val message = "Translation failed on `${page.label}`: the translator " +
+                        "returned ${pluralize(translations.size, "segment")} for " +
+                        "${pluralize(chunk.size, "segment")}. Resume the run to retry this page."
                     PipelineLog.line("translate: $message")
                     onProgress(
                         "Translation failed on $name",
@@ -1255,9 +1262,11 @@ class Pipeline(
                     failures += TranslationFailure(page, message)
                     continue
                 }
-                failure = "The translator returned ${translations.size} segment(s) for " +
-                    "${chunk.size} on $name; that page was not applied, and " +
-                    "the ${translatedBefore + translated.size} page(s) before it are saved."
+                val saved = translatedBefore + translated.size
+                val savedText = if (saved == 1) "1 earlier page is saved" else "$saved earlier pages are saved"
+                failure = "The translator returned ${pluralize(translations.size, "segment")} for " +
+                    "${pluralize(chunk.size, "segment")} on `$name`; that page was not applied. " +
+                    "The $savedText."
                 PipelineLog.line("translate: ${page.label} answered ${translations.size}/${chunk.size}")
                 break
             }
@@ -1590,7 +1599,10 @@ class Pipeline(
         overlay.recycle()
         if (!written) {
             file.delete()
-            error("The filled page could not be written to ${file.name}.")
+            error(
+                "The inpainted artwork could not be saved to `${file.name}`. Check free space " +
+                    "and try again.",
+            )
         }
         projects.invalidate(page)
         return page.copy(
@@ -1617,7 +1629,10 @@ class Pipeline(
         existing.recycle()
         if (!written) {
             file.delete()
-            error("The filled page could not be written to ${file.name}.")
+            error(
+                "The inpainted artwork could not be saved to `${file.name}`. Check free space " +
+                    "and try again.",
+            )
         }
         projects.invalidate(page)
         // A fresh name makes the canvas reload the overlay immediately. The

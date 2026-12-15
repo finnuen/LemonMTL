@@ -130,7 +130,7 @@ fun ModelPicker(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "Use \"$typed\"",
+                            "Use `$typed`",
                             style = LemonType.body,
                             color = colors.primary,
                             maxLines = 1,
@@ -141,7 +141,7 @@ fun ModelPicker(
                 }
                 if (models.isEmpty()) {
                     Text(
-                        "No models yet. Type one above, or Refresh to fetch the list.",
+                        "No models listed yet. Type a model name above, or tap `Refresh` to fetch the list.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
@@ -183,7 +183,7 @@ fun ModelPicker(
                                 )
                                 GhostIconButton(
                                     icon = if (model in favorites) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                    contentDescription = if (model in favorites) "Unfavourite model" else "Favourite model",
+                                    contentDescription = if (model in favorites) "Remove model from favourites" else "Add model to favourites",
                                     size = 30,
                                     tint = if (model in favorites) colors.primary else colors.mutedForeground,
                                     onClick = { onToggleFavorite(model) },

@@ -63,7 +63,7 @@ fun SelectRangeDialog(
     val positions = remember(field, total) { parsePositions(field, total) }
     // The hint is the actual last position, so a caller with 42 pages does not
     // have to guess whether the list is 20, 38 or 42 long. A range starts at 1.
-    val rangeHint = if (total > 0) "1-$total" else "No positions"
+    val rangeHint = if (total > 0) "1-$total" else "None"
     // The one button both selects everything and clears it, like the text
     // layer's old link: all ticked -> the next press is Deselect all.
     val allSelected = total > 0 && selectedCount >= total
@@ -75,7 +75,7 @@ fun SelectRangeDialog(
             Column {
                 Text(
                     if (selectedCount == 0) {
-                        "Nothing is ticked yet."
+                        "Nothing ticked yet."
                     } else {
                         "${pluralize(selectedCount, unit, unit + "s")} ticked."
                     },
@@ -116,7 +116,7 @@ fun SelectRangeDialog(
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "Or a range of positions, added to what is already ticked.",
+                    "Or type positions to add, such as 2-5 or 1, 3, 5. Existing ticks stay.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                 )
@@ -139,7 +139,7 @@ fun SelectRangeDialog(
                             Toast.makeText(
                                 context,
                                 if (added == 0) {
-                                    "Nothing new added"
+                                    "Nothing added"
                                 } else {
                                     "Added ${pluralize(added, unit, unit + "s")}"
                                 },

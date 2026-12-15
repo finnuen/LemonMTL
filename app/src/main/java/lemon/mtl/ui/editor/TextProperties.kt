@@ -167,7 +167,7 @@ fun TextProperties(
             }
         }
         Column(Modifier.weight(1f)) {
-            FieldLabel("Direction")
+            FieldLabel("Writing direction")
             Spacer(Modifier.height(3.dp))
             DropdownField(
                 value = if (!enabled) {
@@ -204,7 +204,7 @@ fun TextProperties(
                     color = colors.foreground,
                 )
                 PropertyChip(
-                    label = "Reset",
+                    label = "Reset to 0°",
                     selected = false,
                     dense = true,
                     enabled = enabled,

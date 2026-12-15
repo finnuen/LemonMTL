@@ -113,7 +113,7 @@ fun ColorRow(
                     )
                 }
                 Spacer(Modifier.width(8.dp))
-                OutlineButton("Colour box", enabled = enabled) { pickerOpen = true }
+                OutlineButton("Pick colour…", enabled = enabled) { pickerOpen = true }
             }
         }
     }

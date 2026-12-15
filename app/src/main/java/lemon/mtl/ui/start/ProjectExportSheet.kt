@@ -105,7 +105,7 @@ fun ProjectExportSheet(
             Text("Export projects", style = LemonType.heading, color = colors.foreground)
             Spacer(Modifier.height(2.dp))
             Text(
-                "${pluralize(projectCount, "project")}, ${pluralize(pageCount, "page")}. Every ticked project exports in full.",
+                "${pluralize(projectCount, "project")}, ${pluralize(pageCount, "page")} total. Every ticked project exports all its pages.",
                 style = LemonType.small,
                 color = colors.mutedForeground,
             )
@@ -154,7 +154,7 @@ fun ProjectExportSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        if (settings.exportTreeUri.isBlank()) "Tap to choose a folder" else "Tap to change",
+                        if (settings.exportTreeUri.isBlank()) "Tap to choose a folder" else "Tap to change folder",
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )
@@ -211,8 +211,8 @@ fun ProjectExportSheet(
                 Spacer(Modifier.height(8.dp))
                 ToggleRow(
                     title = "Include undo history",
-                    description = "Undo and redo work after importing these zips. Up to " +
-                        "20 steps and the overlays they need, so each file can be " +
+                    description = "Imported zips keep undo and redo history: up to " +
+                        "20 steps plus the overlay images the history needs, so each file can be " +
                         "several megabytes larger.",
                     checked = includeHistory,
                     onCheckedChange = { includeHistory = it },

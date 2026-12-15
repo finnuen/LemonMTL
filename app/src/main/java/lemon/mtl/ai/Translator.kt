@@ -38,7 +38,9 @@ class GeminiTranslator(
         @Suppress("UNUSED_PARAMETER") onStream: (Int) -> Unit,
     ): List<String> = withContext(Dispatchers.IO) {
         if (texts.isEmpty()) return@withContext emptyList()
-        if (apiKey.isBlank()) throw IllegalStateException("No Gemini API key is configured.")
+        if (apiKey.isBlank()) throw IllegalStateException(
+            "No Gemini API key is configured. Open `Settings → Provider` and add one, then try again.",
+        )
         val pageImage = page?.let { downscale(it, MAX_IMAGE_EDGE) }
 
         // The same prompt every prompt-based provider gets; a second copy here
@@ -110,19 +112,23 @@ class GeminiTranslator(
         val response = post("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey", body)
         val root = json.parseToJsonElement(response) as JsonObject
         val candidates = root["candidates"] as? JsonArray
-            ?: throw IllegalStateException("Gemini returned no candidates.")
+            ?: throw IllegalStateException(
+                "Gemini returned no candidates. Check the model name in `Settings → Provider` and try again.",
+            )
         val first = candidates.firstOrNull() as? JsonObject
-            ?: throw IllegalStateException("Gemini returned an empty response.")
+            ?: throw IllegalStateException("Gemini returned an empty response. Try again.")
         val content = first["content"] as? JsonObject
-            ?: throw IllegalStateException("Gemini returned no content.")
+            ?: throw IllegalStateException("Gemini returned no content. Try again.")
         val responseParts = content["parts"] as? JsonArray
-            ?: throw IllegalStateException("Gemini returned no parts.")
+            ?: throw IllegalStateException("Gemini returned no parts. Try again.")
         val raw = ((responseParts.firstOrNull() as? JsonObject)?.get("text") as? JsonPrimitive)?.content
-            ?: throw IllegalStateException("Gemini returned no text.")
+            ?: throw IllegalStateException("Gemini returned no text. Try again.")
 
         val cleaned = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
         val array = json.parseToJsonElement(cleaned) as? JsonArray
-            ?: throw IllegalStateException("Gemini did not return a JSON array.")
+            ?: throw IllegalStateException(
+                "Gemini did not return a JSON array. Try again or choose another model in `Settings → Provider`.",
+            )
         // Return exactly what the model said, minus a segment number it may
         // have echoed. Substituting the source for a missing line made a short
         // or blank answer look like a translation and bypassed the run's count
@@ -131,7 +137,9 @@ class GeminiTranslator(
     }
 
     override suspend fun test(): String = withContext(Dispatchers.IO) {
-        if (apiKey.isBlank()) throw IllegalStateException("No Gemini API key is configured.")
+        if (apiKey.isBlank()) throw IllegalStateException(
+            "No Gemini API key is configured. Open `Settings → Provider` and add one, then try again.",
+        )
         val body = buildJsonObject {
             put(
                 "contents",

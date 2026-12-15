@@ -184,9 +184,9 @@ fun PropertiesSheet(
                     Spacer(Modifier.weight(1f))
                     Text(
                         when {
-                            selected.isEmpty() -> "no layer"
-                            selected.size > 1 -> "${selected.size} layers"
-                            else -> "1 layer"
+                            selected.isEmpty() -> "No layer selected"
+                            selected.size == 1 -> "1 layer selected"
+                            else -> "${selected.size} layers selected"
                         },
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
@@ -293,7 +293,7 @@ fun PropertiesSheet(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        "${layers.size} text",
+                        pluralize(layers.size, "text layer", "text layers"),
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )
@@ -302,7 +302,7 @@ fun PropertiesSheet(
 
                 if (page == null) {
                     Text(
-                        "Select a page to inspect its layers.",
+                        "Open a page to view its layers.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
@@ -345,7 +345,7 @@ fun PropertiesSheet(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text("Text Layer", style = LemonType.label, color = colors.foreground)
+                        Text("Text layers", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.width(8.dp))
                         Text(
                             "${layers.size}",
@@ -365,7 +365,7 @@ fun PropertiesSheet(
                             if (selected.isEmpty()) {
                                 "Delete all text layers"
                             } else {
-                                "Delete the ${selected.size} ticked text boxes"
+                                "Delete ${selected.size} ticked text boxes"
                             },
                             size = 28,
                             tint = colors.mutedForeground,
@@ -428,7 +428,7 @@ fun PropertiesSheet(
         }
         DeleteSelectedDialog(
             title = "Delete ${pluralize(labels.size, "text box", "text boxes")}?",
-            note = "They are removed from this page. Undo brings them and their text back.",
+            note = "The selected text boxes are removed from this page. `Undo` restores them and their text.",
             items = labels,
             onConfirm = {
                 deletingLayers = null

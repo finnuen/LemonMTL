@@ -279,9 +279,10 @@ fun InferenceSheet(
                     Spacer(Modifier.height(4.dp))
                     Scope.values().forEach { option ->
                         val detail = when (option) {
-                            Scope.SELECTED_PAGES -> "${state.selectedPages.size} ticked in the rail"
+                            Scope.SELECTED_PAGES ->
+                                "${pluralize(state.selectedPages.size, "page", "pages")} ticked in the pages rail"
                             Scope.SELECTED_TEXT -> when {
-                                state.selectedTexts.isEmpty() -> "Select a text box in Properties"
+                                state.selectedTexts.isEmpty() -> "Select a text box in `Properties`."
                                 else -> "${pluralize(state.selectedTexts.size, "text box", "text boxes")} selected"
                             }
                             else -> option.description
@@ -319,7 +320,7 @@ fun InferenceSheet(
                             stage == Stage.DETECTION && !allowed ->
                                 "Not needed: the text box is already placed."
                             stage == Stage.MASKING && state.scope == Scope.SELECTED_TEXT ->
-                                "Reads the selected boxes again; the fill uses that mask."
+                                "Masks the selected text boxes again; the fill uses that mask."
                             else -> stage.description
                         },
                         selected = stage in state.stages,
@@ -362,8 +363,8 @@ fun InferenceSheet(
                 Spacer(Modifier.height(12.dp))
                 if (forProjects) {
                     Text(
-                        "RUN STARTED FROM THIS LIST CANNOT BE UNDONE.\n" +
-                            "CREATE A BACKUP IF YOU AREN'T SURE.",
+                        "A RUN STARTED FROM THIS LIST CANNOT BE UNDONE.\n" +
+                            "CREATE A BACKUP FIRST IF YOU ARE UNSURE.",
                         style = LemonType.tiny,
                         color = colors.destructive,
                     )
@@ -373,7 +374,7 @@ fun InferenceSheet(
                     text = when {
                         forProjects -> "Run selected stages on ticked projects"
                         runActive -> "Running…"
-                        state.runStatus == RunStatus.PAUSED -> "Paused — resume from the run bar"
+                        state.runStatus == RunStatus.PAUSED -> "Paused — tap `Resume` on the run bar"
                         else -> "Run selected stages"
                     },
                     icon = Icons.Filled.PlayArrow,
@@ -399,13 +400,13 @@ fun InferenceSheet(
                     when {
                         forProjects ->
                             "Runs the selected stages on ${pluralize(projectCount, "project")}, in order."
-                        state.running -> "A run is in progress."
+                        state.running -> "A run is already in progress."
                         runnableStages.isEmpty() && state.scope == Scope.SELECTED_TEXT ->
-                            "Detection is not available for a text box; select Masking, OCR, Inpainting or Translation."
+                            "Detection is not available for a text box. Select `Masking`, `OCR`, `Inpainting`, or `Translation`."
                         runnableStages.isEmpty() -> "Select at least one stage."
                         pagesForScope == 0 && state.scope == Scope.SELECTED_TEXT ->
-                            "Select a text box on the canvas or in Properties."
-                        pagesForScope == 0 -> "The chosen scope has no pages."
+                            "Select a text box on the canvas or in `Properties`."
+                        pagesForScope == 0 -> "No pages match the selected scope."
                         state.scope == Scope.SELECTED_TEXT ->
                             "Runs the selected stages on " +
                                 "${pluralize(state.selectedTexts.size, "text box", "text boxes")}."
@@ -419,14 +420,14 @@ fun InferenceSheet(
                 Divider()
                 Spacer(Modifier.height(10.dp))
 
-                FieldLabel("Output")
+                FieldLabel("Translation output")
                 Spacer(Modifier.height(6.dp))
                 if (forProjects) {
                     // Each project brings its own languages and guidance; these
                     // stage ticks and the Settings models apply to the batch
                     // (1.212).
                     Text(
-                        "Each project runs with its own languages and instructions.",
+                        "Each project uses its own languages and instructions.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
@@ -460,7 +461,7 @@ fun InferenceSheet(
                 val translators = vm.providersWithKey()
                 if (translators.isEmpty()) {
                     Text(
-                        "No API key yet. Add one in Settings → Provider.",
+                        "No API key yet. Add one in `Settings → Provider`.",
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )
@@ -490,7 +491,7 @@ fun InferenceSheet(
                     onRefresh = { vm.listModels { _, _ -> } },
                 )
                 Text(
-                    "The list comes from the provider chosen above.",
+                    "The list comes from the provider selected above.",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(top = 6.dp),
@@ -547,8 +548,8 @@ fun InferenceSheet(
             text = {
                 Text(
                     "The selected stages run on every ticked project, in order. " +
-                        "A run started from this list cannot be undone — create a backup " +
-                        "if you are not sure.",
+                        "A run started from this list cannot be undone, so create a backup " +
+                        "first if you are unsure.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                 )
@@ -683,11 +684,11 @@ private fun MaskDilationRuns(vm: LemonViewModel, settings: SettingsState) {
                     }
                 }
                 Spacer(Modifier.width(5.dp))
-                Text("one run", style = LemonType.tiny, color = colors.foreground)
+                Text("Next run only", style = LemonType.tiny, color = colors.foreground)
             }
             Spacer(Modifier.width(8.dp))
             Text(
-                if (draft <= 0f) "off" else "${draft.toInt()} px",
+                if (draft <= 0f) "Off" else "${draft.toInt()} px",
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
             )
@@ -710,9 +711,9 @@ private fun MaskDilationRuns(vm: LemonViewModel, settings: SettingsState) {
         )
         Text(
             if (oneRun) {
-                "Used by the next fill, then back to the global value."
+                "Applies to the next fill, then reverts to the global value."
             } else {
-                "Writes the global setting, the same one Settings → Pipeline shows."
+                "Changes the global setting, also shown in `Settings → Pipeline`."
             },
             style = LemonType.tiny,
             color = colors.mutedForeground,
@@ -888,7 +889,7 @@ private fun StageRunControl(
                             .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
                     ) {
                         Column {
-                            ModelSectionLabel("Detector")
+                            ModelSectionLabel("Text detector")
                             models.forEach { choice ->
                                 ModelMenuItem(
                                     choice = choice,

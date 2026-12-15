@@ -194,7 +194,7 @@ fun BrushBar(
             StepButton("+", modifier = Modifier.size(22.dp)) { onSize(BRUSH_STEPS[(index + 1) % BRUSH_STEPS.size]) }
         }
         if (tool == Tool.PICKER) {
-            Text("Hold to pick", style = LemonType.tiny, color = colors.mutedForeground)
+            Text("Hold to pick a colour", style = LemonType.tiny, color = colors.mutedForeground)
         }
         if (showOpacity) {
             // Right of the size, behind a divider: the two layers the filling

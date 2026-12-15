@@ -112,7 +112,7 @@ fun TextboxPreview(
             )
         } else if (layer != null) {
             Text(
-                "No text yet",
+                "No text to preview",
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
             )

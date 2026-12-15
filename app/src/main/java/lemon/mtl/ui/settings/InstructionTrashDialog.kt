@@ -65,8 +65,7 @@ internal fun InstructionTrashDialog(
             // The explanation stays; only the deleted profiles scroll (1.247).
             Column(Modifier.heightIn(max = 360.dp)) {
                 Text(
-                    "A deleted instructions profile waits here instead of being " +
-                        "removed, so a wrong delete can be undone.",
+                    "Deleted instruction profiles wait here so a wrong delete can be undone.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(start = 14.dp),
@@ -80,7 +79,7 @@ internal fun InstructionTrashDialog(
                         .verticalScroll(scroll),
                 ) {
                     if (entries.isEmpty()) {
-                        Text("Recycle bin is empty.", style = LemonType.body, color = colors.mutedForeground)
+                        Text("The recycle bin is empty.", style = LemonType.body, color = colors.mutedForeground)
                     }
                     entries.forEach { entry ->
                         Row(
@@ -102,7 +101,7 @@ internal fun InstructionTrashDialog(
                                 Text(
                                     // The count goes after the date, the way the
                                     // profiles list prints it under each name.
-                                    "deleted ${date.format(Date(entry.deletedAt))} · " +
+                                    "Deleted ${date.format(Date(entry.deletedAt))} · " +
                                         pluralize(entry.words, "word"),
                                     style = LemonType.tiny,
                                     color = colors.mutedForeground,
@@ -152,8 +151,8 @@ internal fun InstructionTrashDialog(
             title = { Text("Empty bin?", style = LemonType.heading) },
             text = {
                 Text(
-                    "${pluralize(entries.size, "guidance file")} in the recycle bin will be " +
-                        "removed from this device. This cannot be undone.",
+                    "${pluralize(entries.size, "guidance file")} in the `Recycle bin` will be " +
+                        "permanently deleted from this device. This cannot be undone.",
                     style = LemonType.body,
                 )
             },
@@ -176,7 +175,7 @@ internal fun InstructionTrashDialog(
             title = { Text("Delete forever?", style = LemonType.heading) },
             text = {
                 Text(
-                    "\u201c${entry.name}\u201d is removed from this device. This cannot be undone.",
+                    "`${entry.name}` will be permanently deleted from this device. This cannot be undone.",
                     style = LemonType.body,
                 )
             },

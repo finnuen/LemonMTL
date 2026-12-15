@@ -67,7 +67,7 @@ class ExportManager(
         history: HistorySnapshot = HistorySnapshot(),
         onProgress: (Float) -> Unit = {},
     ): ExportSummary = withContext(Dispatchers.IO) {
-        require(pages.isNotEmpty()) { "There is nothing to export." }
+        require(pages.isNotEmpty()) { "There are no pages to export." }
         val q = quality.coerceIn(MIN_EXPORT_QUALITY, 100)
         val written = ArrayList<String>()
         val usedNames = HashSet<String>()
@@ -312,7 +312,8 @@ class ExportManager(
                 // that was quietly incomplete.
                 if (!source.isFile) {
                     throw IllegalStateException(
-                        "Page “${page.label}” is missing; the project changed during the export.",
+                        "The file for page `${page.label}` is missing; the project changed during " +
+                            "the export. Try the export again.",
                     )
                 }
                 zipEntry(zip, "pages/${source.name}", source, written)
@@ -490,14 +491,18 @@ class ExportManager(
         if (settings.exportTreeUri.isNotBlank()) {
             val folder = treeFolder(listOf(format.folder, safeName(projectName)))
             writeTreeDocument(folder, name, imageFormat.mime) { output ->
-                check(bitmap.compress(compress, quality, output)) { "Could not encode $name." }
+                check(bitmap.compress(compress, quality, output)) {
+                    "Could not encode `$name`. Try another image format and export again."
+                }
             }
             return
         }
         File(imageFolder(format, projectName), name).let { target ->
             writeFileAtomically(target) { output ->
                 // A false here used to leave a 0-byte file and report success.
-                check(bitmap.compress(compress, quality, output)) { "Could not encode $name." }
+                check(bitmap.compress(compress, quality, output)) {
+                    "Could not encode `$name`. Try another image format and export again."
+                }
             }
         }
     }
@@ -553,7 +558,10 @@ class ExportManager(
         val existing = folder.findFile(name)
         val target = existing
             ?: folder.createFile(mime, name)
-            ?: throw IllegalStateException("Could not create $name.")
+            ?: throw IllegalStateException(
+                "Could not create `$name` in the export folder. Check that the folder is " +
+                    "writable and try again.",
+            )
         val direct = runCatching {
             context.contentResolver.openOutputStream(target.uri, "wt")
         }.getOrNull()
@@ -562,12 +570,21 @@ class ExportManager(
             return target
         }
         if (existing != null && !existing.delete()) {
-            throw IllegalStateException("Could not replace $name.")
+            throw IllegalStateException(
+                "Could not replace `$name` in the export folder. Check that the folder is " +
+                    "writable and try again.",
+            )
         }
         val fresh = folder.createFile(mime, name)
-            ?: throw IllegalStateException("Could not create $name.")
+            ?: throw IllegalStateException(
+                "Could not create `$name` in the export folder. Check that the folder is " +
+                    "writable and try again.",
+            )
         context.contentResolver.openOutputStream(fresh.uri)?.use(body)
-            ?: throw IllegalStateException("Could not write $name.")
+            ?: throw IllegalStateException(
+                "Could not write `$name` to the export folder. Check free space and folder " +
+                    "permission, then try again.",
+            )
         return fresh
     }
 
@@ -596,20 +613,25 @@ class ExportManager(
     private fun treeFolder(path: List<String>): DocumentFile {
         var folder = DocumentFile.fromTreeUri(context, Uri.parse(settings.exportTreeUri))
             ?: throw IllegalStateException(
-                "The export folder is no longer available. Pick it again, or reset it to the default.",
+                "The export folder is no longer available. Pick the folder again in the export " +
+                    "sheet, or reset it to the default.",
             )
         // A saved tree can outlive its permission (a reinstall revokes the
         // persistable grant); failing with the real reason beats "could not
         // create the folder".
         if (!folder.canRead() || !folder.canWrite()) {
             throw IllegalStateException(
-                "The chosen export folder can no longer be used. Pick it again, or reset it to the default.",
+                "The chosen export folder can no longer be used. Pick the folder again in the " +
+                    "export sheet, or reset it to the default.",
             )
         }
         for (name in path) {
             folder = folder.findFile(name)?.takeIf { it.isDirectory }
                 ?: folder.createDirectory(name)
-                ?: throw IllegalStateException("Could not create the $name folder.")
+                ?: throw IllegalStateException(
+                    "Could not create the `$name` folder in the export folder. Check that the " +
+                        "folder is writable and try again.",
+                )
         }
         return folder
     }

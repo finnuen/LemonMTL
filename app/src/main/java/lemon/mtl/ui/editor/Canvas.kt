@@ -568,7 +568,7 @@ fun EditorCanvas(
                     // "Select" adds the held box to the selection that was in
                     // force before the press, so long-pressing a second box
                     // builds a multi-selection instead of replacing the first.
-                    // "Unselect" is the same rule the other way round.
+                    // "Deselect" is the same rule the other way round.
                     onSelectMany(
                         if (heldWasSelected) {
                             open.before - open.id

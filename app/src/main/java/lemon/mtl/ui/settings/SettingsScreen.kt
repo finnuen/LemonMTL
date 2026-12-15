@@ -169,7 +169,7 @@ fun SettingsScreen(
         scope.launch {
             testResult = "Loading models…"
             vm.listModels { list, error ->
-                testResult = error ?: if (list.isEmpty()) "No models returned." else "${list.size} models available."
+                testResult = error ?: if (list.isEmpty()) "The provider returned no models." else "${list.size} models available."
             }
         }
     }
@@ -271,11 +271,11 @@ fun SettingsScreen(
                         .firstOrNull { it.id == settings.provider }?.local == true
                     var showProviders by remember { mutableStateOf(false) }
                     Card {
-                        Text("AI service", style = LemonType.label, color = colors.foreground)
+                        Text("Translation provider", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "Translation runs through the service you pick here. Each service keeps its own " +
-                                "key, model and favourites on this device.",
+                            "Translation uses the provider selected below. Each provider keeps its own " +
+                                "API key, model and favourites on this device.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -310,7 +310,7 @@ fun SettingsScreen(
                         FieldLabel(if (isLocal) "API key (optional)" else "API key")
                         Spacer(Modifier.height(5.dp))
                         val keyHint = when {
-                            isLocal -> "optional - empty for a local server"
+                            isLocal -> "Optional — leave empty for a local server"
                             Providers.isCustom(settings.provider) -> "API key"
                             else -> provider.keyHint.ifBlank { "API key" }
                         }
@@ -382,7 +382,7 @@ fun SettingsScreen(
                                     trailing = {
                                         PasteClearActions(
                                             pasteLabel = "Paste API key",
-                                            clearLabel = "Clear key",
+                                            clearLabel = "Clear API key",
                                             clearEnabled = keyDraft.isNotBlank(),
                                             onPaste = { pasted ->
                                                 keyDraft = pasted
@@ -461,7 +461,7 @@ fun SettingsScreen(
                              if (base.startsWith("http://", ignoreCase = true)) {
                                  Spacer(Modifier.height(4.dp))
                                  Text(
-                                     "Plain HTTP sends the prompt and this service's key unencrypted. " +
+                                     "Plain HTTP sends the prompt and this provider's API key unencrypted. " +
                                          "Use it only on a trusted local network.",
                                      style = LemonType.tiny,
                                      color = colors.destructive,
@@ -475,9 +475,8 @@ fun SettingsScreen(
                                 ToggleRow(
                                     title = "Skip certificate verification",
                                     description = "Only for this local endpoint, when its HTTPS " +
-                                        "certificate is one Android does not trust. If you don't " +
-                                        "know what this is and the endpoint works with it off, " +
-                                        "keep it off.",
+                                        "certificate is not trusted by Android. Leave it off " +
+                                        "unless the endpoint fails without it.",
                                     checked = settings.allowInsecureSsl,
                                     onCheckedChange = { checked ->
                                         vm.updateSettings { it.copy(allowInsecureSsl = checked) }
@@ -485,9 +484,9 @@ fun SettingsScreen(
                                 )
                                 if (settings.allowInsecureSsl) {
                                     Text(
-                                        "Verification is off for this endpoint: the page text, " +
-                                            "and any key it uses, can be read or changed by " +
-                                            "something between the phone and the server.",
+                                        "Certificate verification is off for this endpoint: page text " +
+                                            "and any API key can be read or changed by anything " +
+                                            "between this phone and the server.",
                                         style = LemonType.tiny,
                                         color = colors.destructive,
                                     )
@@ -497,10 +496,10 @@ fun SettingsScreen(
                         if (isLocal) {
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Local endpoint: the answer streams in as the model writes it, so the " +
-                                    "run strip counts what arrived. There is no total timeout — ten minutes " +
-                                    "without a byte is the only failure — a time-out is not retried, and " +
-                                    "Stop cancels the request.",
+                                "Local endpoint: the answer streams as the model writes it, so the " +
+                                    "progress strip counts characters as they arrive. There is no total " +
+                                    "timeout — ten minutes with no data is the only failure — timeouts " +
+                                    "are not retried, and `Stop` cancels the request.",
                                 style = LemonType.tiny,
                                 color = colors.mutedForeground,
                             )
@@ -535,7 +534,7 @@ fun SettingsScreen(
                             if (settings.geminiModels.isEmpty()) {
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    "Refresh to fetch this provider's model list, or type one in the model window.",
+                                    "Tap `Refresh` to fetch this provider's model list, or type a model name in the model window.",
                                     style = LemonType.tiny,
                                     color = colors.mutedForeground,
                                 )
@@ -591,8 +590,8 @@ fun SettingsScreen(
                         Spacer(Modifier.height(10.dp))
                         ToggleRow(
                             title = "Show source if translation is empty",
-                            description = "A box with no translation yet draws its OCR text on the " +
-                                "page. The canvas and exports follow the setting; the stored " +
+                            description = "A text box with no translation yet shows its OCR text " +
+                                "on the page. This affects the canvas and exports only; the stored " +
                                 "translation stays empty.",
                             checked = settings.showSourceIfEmpty,
                             onCheckedChange = { checked ->
@@ -608,9 +607,9 @@ fun SettingsScreen(
                         ToggleRow(
                             title = "Send the page image",
                             description = if (imageCapable) {
-                                "Gemini sees the artwork to disambiguate speakers and balloons."
+                                "Gemini sees the page artwork to help tell speakers and balloons apart."
                             } else {
-                                "Only the Gemini client sends the page image; this provider's client does not."
+                                "Only Gemini can send the page image; this provider does not support it."
                             },
                             checked = imageCapable && settings.sendPageImage,
                             enabled = imageCapable,
@@ -630,7 +629,7 @@ fun SettingsScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "Off sends no reasoning setting and leaves the model default. " +
+                                "Off sends no reasoning setting and uses the model default. " +
                                     "Some models do not support reasoning and will reject the request. " +
                                     "Applies to the next translation.",
                                 style = LemonType.tiny,
@@ -646,7 +645,7 @@ fun SettingsScreen(
                         // above the profiles button rather than after the field
                         // (1.244).
                         Text(
-                            "One file per profile in Lemon MTL/Instructions/ - edit any of them in a text editor.",
+                            "One file per profile in `Lemon MTL/Instructions/`; edit any profile in a text editor.",
                             style = LemonType.tiny,
                             color = colors.mutedForeground,
                         )
@@ -676,8 +675,9 @@ fun SettingsScreen(
                         Text("Default text style", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "New text, including layers created by detection, starts with this face, " +
-                                "colour, border and width. Every layer can still change them in Properties.",
+                            "New text, including text boxes created by detection, starts with this " +
+                                "font, colour, border colour and width. Each text box can still change " +
+                                "them in `Properties`.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -783,10 +783,10 @@ fun SettingsScreen(
                         FieldLabel("Minimum font size")
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "New OCR and translated text below this size gets a larger frame once, " +
-                                "and Apply minimum font size does the same for the whole project. " +
+                            "New OCR and translated text smaller than this gets a larger frame once, " +
+                                "and `Apply minimum font size` does the same for the whole project. " +
                                 "Nothing is pinned, so a box can still be reduced afterwards. 0 " +
-                                "leaves the built-in 9 px engine floor.",
+                                "uses the built-in 9 px minimum.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -889,26 +889,27 @@ fun SettingsScreen(
                         Spacer(Modifier.height(10.dp))
                         Text(
                             "Detection, bubble detection, OCR and inpainting run on this device. No " +
-                                "model ships in the APK: the ones the chosen pipeline needs download " +
-                                "from Hugging Face the first time a stage runs, and only those count " +
-                                "as missing. The defaults come to about 37 MB: 10 for detection, 11 " +
-                                "for the bubble model, 7 for reading the text, 9 for inpainting. " +
-                                "Translation uses the provider chosen under Settings → Provider.",
+                                "models are bundled in the APK: the chosen pipeline downloads what it " +
+                                "needs from Hugging Face the first time a stage runs, and only those " +
+                                "files count as missing. Defaults total about 37 MB: 10 MB for " +
+                                "detection, 11 MB for bubble detection, 7 MB for OCR and 9 MB for " +
+                                "inpainting. Translation uses the provider chosen in `Settings → Provider`.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Lemon MTL is a fork of Koharu (koharu.rs): its layout model is the quality " +
-                                "option under Detection, and a .khr export opens in Koharu desktop.",
+                            "Lemon MTL is a fork of Koharu (koharu.rs): its layout model is the " +
+                                "high-quality option under `Detection`, and exported `.khr` files open " +
+                                "in Koharu desktop.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Lemon MTL for Android is licensed under the Apache License 2.0. The models, " +
-                                "runtimes and fonts it uses keep their own licences, and the comic faces are " +
-                                "not redistributed here; see THIRD_PARTY_LICENSES.md in the source tree.",
+                            "Licensed under the Apache License 2.0. Models, runtimes and fonts keep " +
+                                "their own licences, and comic fonts are not redistributed in this app; " +
+                                "see `THIRD_PARTY_LICENSES.md` in the source tree.",
                             style = LemonType.tiny,
                             color = colors.mutedForeground,
                         )
@@ -919,9 +920,9 @@ fun SettingsScreen(
                         Spacer(Modifier.height(2.dp))
                         val selectedProvider = Provider.from(settings.provider)
                         val selectedModel = if (selectedProvider.needsModel) {
-                            settings.geminiModel.ifBlank { "no model" }
+                            settings.geminiModel.ifBlank { "No model selected" }
                         } else {
-                            "not used"
+                            "Not used"
                         }
                         val free = runCatching { vm.freeSpaceBytes() }.getOrDefault(0L)
                         AboutLine("Version", "$version · build ${BuildConfig.VERSION_CODE} (${BuildConfig.BUILD_TYPE})")
@@ -933,7 +934,7 @@ fun SettingsScreen(
                         AboutLine(
                             "Pipeline",
                             "Detection: ${StageModels.detector(settings.detectorModel).name} · " +
-                                "Bubble: ${StageModels.bubble(settings.bubbleModel).name} · " +
+                                "Bubble detection: ${StageModels.bubble(settings.bubbleModel).name} · " +
                                 "Masking: ${StageModels.masker(settings.maskModel).name} · " +
                                 "Inpainting: ${StageModels.inpaint(settings.inpaintModel).name} · " +
                                 "OCR: ${StageModels.ocr(settings.ocrModel).name}",
@@ -955,7 +956,7 @@ fun SettingsScreen(
                         Text("Updates", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Lemon MTL checks GitHub for a newer release on every launch. " +
+                            "Lemon MTL checks GitHub for a newer release each time it starts. " +
                                 "This build is version $version.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
@@ -975,42 +976,39 @@ fun SettingsScreen(
                         Text("Processing", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "A fresh install starts on the smallest models and one core, which " +
-                                "is the quickest to set up and the least sure. A bigger model gets " +
-                                "more right and takes longer; Threading decides how much of the " +
-                                "CPU a run may use.",
+                            "A fresh install uses the smallest models and one core: it downloads " +
+                                "least and starts fastest, but is the least accurate. Bigger models " +
+                                "are slower and more accurate; `Threading` sets how much CPU a run may use.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "If results are not great, try a bigger detection, OCR or masking " +
-                                "model. For more speed, raise Threading. Both are under " +
-                                "Settings → Pipeline.",
+                            "If results are poor, try a larger detection, OCR or masking model. " +
+                                "For more speed, raise `Threading`. Both are in `Settings → Pipeline`.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Try a page or two and see what works for your manga: no setting is " +
-                                "best for every chapter.",
+                            "Try a page or two to see what works for your manga; no single setting " +
+                                "suits every chapter.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Android gives a background app less CPU, so a run left in the background " +
-                                "can be slower than the same run while Lemon MTL is on screen. A floating " +
-                                "window or split screen can avoid that, because the app stays visible " +
-                                "and is not treated as a background process.",
+                            "Android gives background apps less CPU, so a run left in the background " +
+                                "can be slower than the same run with Lemon MTL on screen. A floating " +
+                                "window or split screen avoids this because the app stays visible.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "Swiping Lemon MTL out of Recents does not cancel a run: it keeps going, " +
-                                "and the app reopens with that project read-only and a Stop run button. " +
-                                "Only Stop ends it; Close Lemon MTL leaves it paused for the next launch.",
+                                "and the app reopens with that project read-only and a `Stop run` button. " +
+                                "Only `Stop` ends it; `Close Lemon MTL` leaves it paused for the next launch.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -1022,18 +1020,18 @@ fun SettingsScreen(
                         Text("Translation service", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Keys come from the service picked under Settings → Provider. Gemini offers a " +
-                                "free key at Google AI Studio (aistudio.google.com); gemini-3.1-flash-lite and " +
-                                "gemini-3.5-flash-lite both work well for manga.",
+                            "API keys come from the provider chosen in `Settings → Provider`. Gemini " +
+                                "offers a free key at Google AI Studio (aistudio.google.com); " +
+                                "`gemini-3.1-flash-lite` and `gemini-3.5-flash-lite` both work well for manga.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "On-device translation is also possible. Run a model on the phone with " +
-                                "Helldez/BigMoeOnEdge (plug-and-play): turn on “Serve on network” there, " +
-                                "then add it as a Local endpoint in Lemon MTL. For Japanese manga, the " +
-                                "fumetodev/Hy-MT2-1.8B-JP-Manga-Finetune-v2-GGUF model is a good place to start.",
+                            "You can also translate on-device: run a model on the phone with " +
+                                "Helldez/BigMoeOnEdge (plug-and-play), turn on `Serve on network` there, " +
+                                "then add it as a `Local endpoint` in Lemon MTL. For Japanese manga, " +
+                                "`fumetodev/Hy-MT2-1.8B-JP-Manga-Finetune-v2-GGUF` is a good starting model.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -1044,17 +1042,17 @@ fun SettingsScreen(
                         Spacer(Modifier.height(6.dp))
                         Text("A · On-device, then translate", style = LemonType.small, color = colors.foreground)
                         Text(
-                            "Select Detection, OCR and Inpainting, then press Run selected stages. The job keeps " +
-                                "going in the background while you use the phone. When it finishes, translate " +
-                                "each page with the provider you chose and check the result.",
+                            "Select `Detection`, `OCR` and `Inpainting`, then press `Run selected stages`. " +
+                                "The job keeps going in the background while you use the phone. When it " +
+                                "finishes, translate each page with your chosen provider and check the result.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(8.dp))
                         Text("B · Hand translation to a chatbot", style = LemonType.small, color = colors.foreground)
                         Text(
-                            "Same as A, then export OCR texts (.csv), give the file to any chatbot to " +
-                                "translate, import the translated .csv, and check the result.",
+                            "Do step A, then export `OCR texts` as `.csv`, give the file to any chatbot to " +
+                                "translate, import the translated `.csv`, and check the result.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -1064,20 +1062,21 @@ fun SettingsScreen(
                         Text("Gestures", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         val gestures = listOf(
-                            "Double tap selected text box while using Select or Text tool" to
+                            "Double tap a selected text box with the `Select` or `Text` tool" to
                                 "edit its text in place",
-                            "Tap and hold a text box" to "select, hide or delete it",
+                            "Tap and hold a text box" to "open its menu: select, hide or delete the box",
                             "Tap and hold a list row, then slide" to
-                                "tick every row the finger passes",
-                            "Tap and hold the page bar's eye" to "show the cleanup-opacity slider",
+                                "tick every row between the start and the finger",
+                            "Tap and hold the page bar's eye" to
+                                "show the cleanup and mask opacity sliders",
                             "Hold « or » for one second" to "jump to the first or last page",
                             "Tap and hold a move or rotate key" to
-                                "keep stepping; one undo per hold",
+                                "repeat the move or rotation; one undo per hold",
                             "Tap and hold Run's trash" to
-                                "delete the selected boxes with the fill under them",
+                                "delete the selected boxes and the fill under them",
                             "Double tap canvas" to "zoom around the finger",
                             "Drag a selected box or a corner grip" to
-                                "move or resize; the round grip turns it",
+                                "move or resize the box; drag the round grip to rotate it",
                             "Pinch with two fingers" to "zoom; drag to pan",
                         )
                         gestures.forEach { (gesture, action) ->
@@ -1105,17 +1104,19 @@ fun SettingsScreen(
                         Text("Project storage", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Each project is a folder in phone storage: Lemon MTL/Projects/<project name>, holding " +
-                                "project.json, pages, cleanup and masks. It is ordinary files you can copy or " +
-                                "back up, and uninstalling the app does not remove it.",
+                            "Each project is a folder in phone storage: `Lemon MTL/Projects/<project name>`, " +
+                                "holding `project.json`, page images, cleanup overlays and masks. These are " +
+                                "ordinary files you can copy or back up, and uninstalling the app does not " +
+                                "remove them.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Deleting a project moves its folder to Trash/Projects, the Recycle bin, and " +
-                                "Archive moves it to Archived/. Downloads sit in Models and Fonts, exports in " +
-                                "Exports, and a kept undo history in each project's history folder.",
+                            "Deleting a project moves its folder to `Trash/Projects` (the `Recycle bin`), " +
+                                "and archiving moves it to `Archived/`. Downloaded models and fonts sit in " +
+                                "`Models` and `Fonts`, exports in `Exports`, and a kept undo history in each " +
+                                "project's `history` folder.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -1123,15 +1124,15 @@ fun SettingsScreen(
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 "File access has not been granted yet, so projects are in the app's private " +
-                                    "storage for now. Grant it on the project list.",
+                                    "storage for now. You can grant it from the project list.",
                                 style = LemonType.small,
                                 color = colors.destructive,
                             )
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "The translation instructions are the files in Lemon MTL/Instructions/ next to those " +
-                                "folders: edit any profile in a text editor and the app picks it up when you return.",
+                            "Translation instructions are the files in `Lemon MTL/Instructions/` beside those " +
+                                "folders: edit any profile in a text editor and the app reloads it when you return.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -1142,12 +1143,12 @@ fun SettingsScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "Pages and projects never leave the device. Translation sends the extracted " +
-                                "text — and the page image, only if you turn that on — to the provider you " +
-                                "pick. Two things are fetched after install: the models the pipeline " +
-                                "needs (about 37 MB for the defaults) and font previews and faces, " +
-                                "all from Hugging Face, plus " +
-                                "the release check on GitHub. None of those requests carries an identifier. " +
-                                "Exports go to the folder chosen in the export sheet, or Lemon MTL/Exports.",
+                                "text — and the page image only if you turn it on — to the provider you " +
+                                "choose. After install, the app fetches the models the pipeline needs " +
+                                "(about 37 MB for the defaults) and font previews and files from Hugging " +
+                                "Face, and checks GitHub for releases. None of those requests carries an " +
+                                "identifier. Exports go to the folder chosen in the export sheet, or " +
+                                "`Lemon MTL/Exports`.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -1157,8 +1158,8 @@ fun SettingsScreen(
                         Text("Logs", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Every run writes to Lemon MTL/logs, one file per launch and the ten " +
-                                "newest kept. A batch that stopped says which stage failed " +
+                            "Every run writes to `Lemon MTL/logs`, one file per launch with the ten " +
+                                "newest kept. If a batch stops, the log records which stage failed " +
                                 "and why, even after the banner is gone.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
@@ -1309,22 +1310,22 @@ private fun LogActions(hasStorageAccess: Boolean) {
     val browsable = remember { LogFiles.browsableFolder() }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlineButton(text = "Open current log", compact = true) {
-            notice = if (LogFiles.openCurrent(context)) null else "No text viewer opened the log."
+            notice = if (LogFiles.openCurrent(context)) null else "No text viewer could open the log."
         }
         if (browsable != null) {
             OutlineButton(text = "Open log folder", compact = true) {
-                notice = if (LogFiles.openFolder(context)) null else "No file manager opened the folder."
+                notice = if (LogFiles.openFolder(context)) null else "No file manager could open the folder."
             }
         }
     }
     val note = when {
         browsable != null -> null
-        logFolder == null -> "The log folder is not available this launch."
+        logFolder == null -> "The log folder is not available for this launch."
         hasStorageAccess ->
-            "This launch is still writing the app's private log folder; the public one starts " +
+            "This launch is still logging to the app's private folder; the public folder starts " +
                 "with the next launch."
         else ->
-            "Logs are in the app's private storage until file access is granted, so no file " +
+            "Logs stay in the app's private storage until file access is granted, so no file " +
                 "manager can open the folder."
     }
     note?.let {
@@ -1363,13 +1364,13 @@ private fun BackgroundPerformanceRow() {
     if (unrestricted) {
         Text(
             "Unrestricted background use is allowed: Android will not stop this app's " +
-                "network or park its threads while a run continues with the screen off.",
+                "network or pause its threads while a run continues with the screen off.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
     } else {
         Text(
-            "Android can slow or stop a background run with the screen off. Allow " +
+            "Android may slow or stop a background run when the screen is off. Allow " +
                 "unrestricted background use so a chapter keeps going after you leave the app.",
             style = LemonType.small,
             color = colors.mutedForeground,
@@ -1484,7 +1485,7 @@ private fun AppearanceSection(settings: SettingsState, update: ((SettingsState) 
         FieldLabel("Completion sound")
         Spacer(Modifier.height(2.dp))
         Text(
-            "Plays when a run, an inpaint or an export finishes. Imports stay silent - they are instant.",
+            "Plays when a run, a single-page inpaint or an export finishes. Imports stay silent.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
@@ -1554,9 +1555,9 @@ private fun PipelineSection(
     Card {
         ToggleRow(
             title = "Keep undo history",
-            description = "Undo and redo still work after you close Lemon MTL. Up to 20 " +
-                "steps per project, kept in its folder - it can make a project a few " +
-                "megabytes bigger, and spam file explorer categorizer entries.",
+            description = "Undo and redo still work after you close and reopen Lemon MTL. Up to " +
+                "20 steps per project are kept in its folder; this can add a few megabytes to a " +
+                "project, and some file managers may list those undo files.",
             checked = settings.persistHistory,
             onCheckedChange = { checked -> update { it.copy(persistHistory = checked) } },
         )
@@ -1572,9 +1573,9 @@ private fun PipelineSection(
                 title = { Text("Clear all undo history files?", style = LemonType.heading) },
                 text = {
                     Text(
-                        "Every project's saved undo history is deleted, including archived and " +
-                            "trashed projects, and the open project's undo stack is cleared. " +
-                            "New edits start a fresh history while Keep undo history is on.",
+                        "Saved undo history is deleted for every project, including archived and " +
+                            "trashed ones, and the open project's undo stack is cleared. " +
+                            "New edits start a fresh history while `Keep undo history` is on.",
                         style = LemonType.body,
                         color = colors.foreground,
                     )
@@ -1598,7 +1599,7 @@ private fun PipelineSection(
         Text("Threading", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
-            "How much of the CPU the work may use. More is faster; fewer run cooler and " +
+            "How much CPU processing may use. More is faster; fewer run cooler and " +
                 "leave the rest of the phone alone. Takes effect on the next run.",
             style = LemonType.small,
             color = colors.mutedForeground,
@@ -1615,9 +1616,9 @@ private fun PipelineSection(
         Spacer(Modifier.height(10.dp))
         ToggleRow(
             title = "Keep screen on while processing",
-            description = "Turn this on when you expect a long job: a bulk project run or a " +
-                "chapter with many pages. The display stays awake " +
-                "only while a run or export is working, and sleeps as usual once it ends.",
+            description = "Turn this on for long jobs, such as a bulk project run or a chapter " +
+                "with many pages. The display stays awake only while a run or export is working, " +
+                "then sleeps as usual.",
             checked = settings.keepScreenOn,
             onCheckedChange = { checked -> update { it.copy(keepScreenOn = checked) } },
         )
@@ -1626,9 +1627,9 @@ private fun PipelineSection(
         Spacer(Modifier.height(10.dp))
         ToggleRow(
             title = "Skip failed pages",
-            description = "When a stage fails on one page, mark that page and continue with the " +
-                "next one. The page stays unfinished, so a later run retries it; turn this off " +
-                "to stop the whole run at the first failure.",
+            description = "If a stage fails on a page, mark that page as failed and continue with " +
+                "the next one. The page stays unfinished, so resuming or a later run retries it; " +
+                "turn this off to stop the whole run at the first failure.",
             checked = settings.skipFailedPages,
             onCheckedChange = { checked -> update { it.copy(skipFailedPages = checked) } },
         )
@@ -1638,15 +1639,15 @@ private fun PipelineSection(
         Text("Models", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
-            "What the pipeline runs. A model downloads the first time a stage needs it; " +
-                "the project list says how much is still missing.",
+            "The models each pipeline stage uses. A model downloads the first time a stage needs it; " +
+                "the project list shows how much is still missing.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            "As a rule, a bigger model is slower and gets more right. On a slow phone, " +
-                "step down to a smaller one for the next chapter rather than fighting it.",
+            "As a rule, a bigger model is slower and more accurate. On a slow phone, choose a " +
+                "smaller model for the next chapter instead.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
@@ -1671,7 +1672,7 @@ private fun PipelineSection(
             Text("Detection thresholds", style = LemonType.small, color = colors.foreground)
             Spacer(Modifier.height(2.dp))
             Text(
-                "Lower values find more regions; higher values are stricter.",
+                "Lower values detect more regions; higher values are stricter.",
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
             )
@@ -1705,8 +1706,9 @@ private fun PipelineSection(
             onCheckedChange = { checked -> update { it.copy(removeCombinedBoxes = checked) } },
         )
         Text(
-            "Sometimes the detector draws one box around two neighbouring lines. This " +
-                "drops that box and keeps the two, so each line gets its own translation.",
+            "Sometimes the detector draws one box around two neighbouring lines as well as the " +
+                "two separate boxes. This removes the combined box and keeps the two, so each line " +
+                "gets its own translation.",
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
@@ -1725,8 +1727,9 @@ private fun PipelineSection(
         ModelNote(bubble)
         Spacer(Modifier.height(2.dp))
         Text(
-            "Runs after detection, only while Auto-fit to bubble is on (Settings → Fonts). " +
-                "It finds the balloons; the auto-fit pass sizes each translated box to them.",
+            "Runs after detection, only while `Auto-fit to bubble` is on in `Settings → Fonts`. " +
+                "It finds the balloons; the auto-fit pass then sizes each translated text box to " +
+                "its balloon.",
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
@@ -1806,9 +1809,9 @@ private fun PipelineSection(
             if (missingModels > 0) {
                 Text(
                     if (missingModels == 1) {
-                        "1 file is not downloaded yet — a run fetches it too."
+                        "1 file is not downloaded yet — a run will fetch it too."
                     } else {
-                        "$missingModels files are not downloaded yet — a run fetches them too."
+                        "$missingModels files are not downloaded yet — a run will fetch them too."
                     },
                     style = LemonType.small,
                     color = colors.mutedForeground,
@@ -1848,7 +1851,8 @@ private fun PipelineSection(
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                "Every detection, bubble, masking, OCR and inpainting model in the catalogue.",
+                "`Download all models` fetches every detection, bubble, masking, OCR and " +
+                    "inpainting model in the catalogue.",
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
             )
@@ -1881,8 +1885,8 @@ private fun PipelineSection(
         }
         ToggleRow(
             title = "Export archive as ZIP",
-            description = "Write a Comic archive as a .zip instead of a .cbz. The pages and " +
-                "their order are the same; use this when the other software only opens .zip.",
+            description = "Write a `Comic archive` as `.zip` instead of `.cbz`. The pages and " +
+                "their order are unchanged; use this when other software only opens `.zip` files.",
             checked = settings.exportArchiveAsZip,
             onCheckedChange = { checked -> update { it.copy(exportArchiveAsZip = checked) } },
         )
@@ -1890,9 +1894,9 @@ private fun PipelineSection(
             title = "Remove original name",
             description = if (numbered) {
                 "Name exported images and archive entries by page order " +
-                    "($example1, $example2) instead of ${example1}_<original name>."
+                    "(`$example1`, `$example2`) instead of `${example1}_<original name>`."
             } else {
-                "Needs a page number: at zero digits the page name is the only name left."
+                "Requires at least one page number digit; at zero digits the page name is the only name left."
             },
             checked = settings.removeOriginalName,
             enabled = numbered,
@@ -1907,10 +1911,10 @@ private fun PipelineSection(
                 Text("Page number digits", style = LemonType.small, color = colors.foreground)
                 Text(
                     if (numbered) {
-                        "Zero-padded, so $example1 sorts before $later. Zero removes the number, " +
+                        "Zero-padded, so `$example1` sorts before `$later`. At 0 there is no number, " +
                             "and the file uses the page's original name."
                     } else {
-                        "Zero removes the number, and the exported file uses the page's " +
+                        "At 0 there is no number, and the exported file uses the page's " +
                             "original name."
                     },
                     style = LemonType.tiny,
@@ -1984,8 +1988,8 @@ private fun MaskDilationRow(value: Int, onChange: (Int) -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            "Grows every mask by this many page pixels on every side. 0 keeps the " +
-                "lettering-tight mask; larger values may reach balloon outlines and panel rules.",
+            "Expands every mask by this many page pixels on all sides. At 0 the mask stays tight " +
+                "to the lettering; larger values may reach balloon outlines and panel rules.",
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
@@ -2052,19 +2056,20 @@ private fun AutoFitBubbleCard(
         Text("Auto-fit to bubble", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
-            "An alternative to resizing every balloon by hand: the translated text is fitted " +
-                "to the balloon it sits in, once, then left as an ordinary auto-fit box. It may " +
-                "not sit perfectly in every balloon — a curved outline, a long word or a merged " +
-                "pair can still leave some space — but it fixes most of them.",
+            "Instead of resizing each balloon by hand, the translated text is fitted once to " +
+                "the balloon it sits in, then left as an ordinary auto-fit box. This does not fit " +
+                "every balloon perfectly — a curved outline, a long word or two merged balloons " +
+                "can still leave gaps — but it works for most.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
         Spacer(Modifier.height(6.dp))
         ToggleRow(
             title = "Auto-fit to bubble",
-            description = "A run fits each translated box inside a balloon to the percentage " +
-                "below. It is a one-time pass, not a render rule: a box is marked once and " +
-                "skipped afterwards, and a size you change after the fit stays yours.",
+            description = "During a run, each translated text box is fitted inside its balloon " +
+                "at the percentage below. This is a one-time pass, not a render rule: each box is " +
+                "marked after its first fit and skipped later, and a size you change after the fit " +
+                "is kept.",
             checked = settings.autoFitToBubble,
             onCheckedChange = { checked -> onUpdate { it.copy(autoFitToBubble = checked) } },
         )
@@ -2097,9 +2102,9 @@ private fun AutoFitBubbleCard(
             )
         }
         Text(
-            "100% is the balloon's inner frame; 50% is half of it, 150% reaches past the " +
-                "outline. The minimum font size still wins when it is larger than the fit, and " +
-                "Auto leaves the fit alone.",
+            "100% is the balloon's inner frame, 50% is half of that, and 150% reaches past the " +
+                "outline. Text stays at least `Minimum font size` when that is larger than the fit, " +
+                "and `Auto` leaves the fit unchanged.",
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
@@ -2112,10 +2117,10 @@ private fun AutoFitBubbleCard(
         Spacer(Modifier.height(2.dp))
         Text(
             if (projectName == null) {
-                "Open a project to apply the fit to all of its balloons."
+                "Open a project to apply the fit to every balloon in it."
             } else {
-                "Re-fits every box inside a balloon in “$projectName”, one undo step. A run " +
-                    "does the same for the boxes it translates, once each."
+                "Fits every text box inside a balloon in `$projectName` again; this is one undo " +
+                    "step. A run does the same for each box it translates, once per box."
             },
             style = LemonType.tiny,
             color = colors.mutedForeground,

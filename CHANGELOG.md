@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.394
+
+- **Clearer wording across the app**
+  Labels, banners, errors, settings descriptions, model notes and dialog text now name the subject and the next step instead of vague wording. Named features, screens, actions and project or profile names appear in backticks inside sentences so they read as entities, not ordinary words. `README.md` and `AGENTS.md` use the same terms.
+
 ## Lemon MTL v1.393
 
 - **Project rows keep their height with the visible lines centred**

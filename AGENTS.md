@@ -9,9 +9,9 @@ Translation goes through the provider chosen in Settings.
 No desktop shell, no companion server.
 
 The app id is `lemon.mtl` and the version line restarted at 1.0 when the fork was
-renamed. Upstream names stay where they name upstream things: the `Koharu Layout
-RF-DETR Seg 2XL` model, `koharu-layout-rfdetr-seg-2xl`, and the `koharu.rs` /
-`mayocream/koharu` references. Do not rename those.
+renamed. Upstream names stay where they identify upstream products or files: the
+`Koharu Layout RF-DETR Seg 2XL` model, `koharu-layout-rfdetr-seg-2xl`, and the
+`koharu.rs` / `mayocream/koharu` references. Do not rename those.
 
 ## Build, run, test
 
@@ -184,11 +184,22 @@ on the release page and are not part of the changelog section.
 | `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |
 | `ui/settings/InstructionTrashDialog.kt` | the deleted guidance profiles, opened over the profiles window |
 | `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about |
-| `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection; `ScrollIndicator.kt` is the thin scroll thumb every scrolling window draws |
+| `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection; `ScrollIndicator.kt` is the thin scroll thumb every scrolling window draws; `ReservedHeightBox.kt` reserves a hidden row line's height while centring the visible content |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
+| `ui/icons/MopIcon.kt` | the mop glyph shown by the run bar when no text box is selected (`Mop mode`, 1.390) |
 
 ## What must keep working
 
+- **User-facing copy.** Write short, concrete sentences in plain English: name
+  the subject instead of "it", "one" or "something", and say what failed and
+  what the user can try next. In any visible sentence or message, wrap named
+  features, screens, controls, actions, files and interpolated project/profile
+  names in literal backticks (`Recycle bin`, `Settings → Pipeline`,
+  `` `$name` ``) so they read as entities rather than ordinary words. Leave
+  standalone button, tab, menu-item, field and dialog-title labels plain
+  without backticks, and keep `contentDescription` plain because screen readers
+  would read the backticks aloud. Use the same label in code, docs and release
+  notes; never rename a control in prose alone.
 - **Background processing.** A run or export starts `ProcessingService` (FGS +
   partial wake lock) and stops it on success, failure, Stop and close-project.
   The process must survive Home, screen-off and Doze. Do not move the work back
@@ -1963,7 +1974,7 @@ on the release page and are not part of the changelog section.
   long-press time, and longer than the 320 ms double-tap window, so a slow pair
   of taps cannot become a hold — runs
   `host.onLongPress` and opens `LayerMenuOverlay` at the press point; the
-  gesture then skips its release action. The first action reads **Unselect** when
+  gesture then skips its release action. The first action reads **Deselect** when
   the held box was already in the selection and **Select** otherwise, and does
   what it says to the selection that was in force before the press. **Process**
   runs stages 2-5 on the held box (1.354) - masking, inpainting, OCR and
@@ -1974,7 +1985,7 @@ on the release page and are not part of the changelog section.
   placed 10 dp right and below the press and then clamped, so the finger that
   opened it is never over an action and its release cannot fire one (that was
   invisible while the action was always Select, and deselected the box once it
-  became Unselect). Any travel past `LONG_PRESS_SLOP_DP` (4 dp) of the path
+  became Deselect). Any travel past `LONG_PRESS_SLOP_DP` (4 dp) of the path
   cancels the job, so a drag never opens the menu, and Back closes the menu
   instead of falling through to the close-project prompt. **Moving after the menu
   is open takes the gesture back** (1.318): a drag past 3 px dismisses the menu
@@ -2141,7 +2152,7 @@ on the release page and are not part of the changelog section.
   48 dp `TextButton`, text padding 8×6 dp in 1.389) and 30 dp delete icons;
   text-layer rows use 1 dp outside and 4 dp inside. Everything else stays at the 1.365 sizes: custom fonts 2 dp
   with 28 dp star/trash; profile rows 32 dp action icons and no extra vertical
-  padding; static layer rows and the Text Layer header 8 dp; pages 2 dp outside
+  padding; static layer rows and the `Text layers` header 8 dp; pages 2 dp outside
   and 6 dp inside; picker rows 7 dp (fonts), 6 dp (models/stages) and 4 dp
   (providers); delete-selected items 6 dp. **Text layers have no reorder arrows** (1.373): stacking order changes
   nothing the user sees (the boxes are placed, not flowed), so the layer row
@@ -2420,7 +2431,7 @@ on the release page and are not part of the changelog section.
   A slider over a blank page was a
   number that changed nothing - the same reason the open row draws the overlay
   whether or not `Page.cleanupVisible` says so.
-  The Text Layer eye edits every layer's `visible` flag in one undoable step.
+  The `Text layers` eye edits every layer's `visible` flag in one undoable step.
   `Page.cleanupVisible` is per page and only the canvas honours it — exports
   keep the overlay. A hidden layer draws no chrome, so no grips float over a
   blank page. The Properties **Mask** row's eye is `UiState.showMask`, also
@@ -2801,7 +2812,7 @@ on the release page and are not part of the changelog section.
     there are any. The list header's trash keeps its older job, deleting every
     box on the page, and now asks first. Labels are
     `<project> / <page> / <text>` via `domain/textBoxLabel`: translation, else
-    source, else `Text N` by position.
+    source, else `Text box N` by position.
   - profiles - the trash on a profile row in `InstructionProfilesDialog` deletes
     its own profile when nothing is ticked; with any tick, even one, every row's
     trash acts on the ticked set after `DeleteSelectedDialog` lists them, and,
@@ -3101,7 +3112,7 @@ on the release page and are not part of the changelog section.
   (`canvas = Color(primary).copy(alpha = 0.15f).compositeOver(Color.White)`), not
   white: a white page on a white canvas has no visible edge, and a fixed grey
   looked unrelated to the theme. Dark mode keeps a black canvas.
-- **Colour box.** `ColorRow` shows the two fixed defaults (`ColorHistory.DEFAULTS`
+- **Colour picker.** `ColorRow` shows the two fixed defaults (`ColorHistory.DEFAULTS`
   — black and white) then `ColorHistory.recent()`, up to six custom colours,
   newest first. **One palette is shared** by text fill, outline and the brush —
   the user asked for that — so `ColorHistory.remember` writes the list to all

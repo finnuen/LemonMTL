@@ -65,13 +65,13 @@ fun UpdatePrompt(
         ) {
             Column(Modifier.padding(20.dp)) {
                 Text(
-                    "Update ${available.latest}",
+                    "Version ${available.latest} is available",
                     style = LemonType.heading,
                     color = colors.foreground,
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "This is $currentVersion.",
+                    "You have version $currentVersion.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                 )
@@ -86,7 +86,7 @@ fun UpdatePrompt(
                 ) {
                     if (available.notes.isBlank()) {
                         Text(
-                            "The release notes could not be loaded. Open the release page to read them.",
+                            "Release notes could not be loaded. Open the release page to read the notes.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )

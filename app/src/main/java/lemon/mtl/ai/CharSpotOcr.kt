@@ -53,7 +53,10 @@ class CharSpotOcr(
     private fun session(): OrtSession {
         session?.let { return it }
         val weights = ModelLibrary.fileFor(file)
-            ?: error("$name is not downloaded")
+            ?: error(
+                "The `$name` model has not been downloaded. Open `Settings → Pipeline` and " +
+                    "download it, then try again.",
+            )
         val env = environment ?: OrtEnvironment.getEnvironment().also { environment = it }
         val options = OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(threads.coerceAtLeast(1))
@@ -69,7 +72,10 @@ class CharSpotOcr(
     private fun vocabulary(): ModelVocabulary {
         vocabulary?.let { return it }
         val path = ModelLibrary.fileFor(vocabFile)
-            ?: error("$name's vocabulary is not downloaded")
+            ?: error(
+                "The `$name` vocabulary has not been downloaded. Open `Settings → Pipeline` " +
+                    "and download the model, then try again.",
+            )
         val parsed = Json { ignoreUnknownKeys = true }
             .decodeFromString(VocabFile.serializer(), path.readText())
         return ModelVocabulary(parsed.characters, vocabPad).also { vocabulary = it }

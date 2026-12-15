@@ -77,14 +77,20 @@ class OcrEngine(
     private fun prefill(): OrtSession {
         prefillSession?.let { return it }
         val file = ModelLibrary.fileFor("hayai_prefill_int4.onnx")
-            ?: error("Hayai prefill is not downloaded")
+            ?: error(
+                "The `Hayai OCR v2.7 Supernova` prefill graph has not been downloaded. Open " +
+                    "`Settings → Pipeline` and download the model, then try again.",
+            )
         return openSession(file).also { prefillSession = it }
     }
 
     private fun decode(): OrtSession {
         decodeSession?.let { return it }
         val file = ModelLibrary.fileFor("hayai_decode_int8.onnx")
-            ?: error("Hayai decode graph is not downloaded")
+            ?: error(
+                "The `Hayai OCR v2.7 Supernova` decode graph has not been downloaded. Open " +
+                    "`Settings → Pipeline` and download the model, then try again.",
+            )
         return openSession(file).also { decodeSession = it }
     }
 

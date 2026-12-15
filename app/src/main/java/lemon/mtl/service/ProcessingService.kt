@@ -199,7 +199,7 @@ class ProcessingService : Service() {
         private fun ensureChannel(context: Context, manager: NotificationManager) {
             if (manager.getNotificationChannel(CHANNEL_ID) != null) return
             val channel = NotificationChannel(CHANNEL_ID, "Processing", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Pipeline and export progress"
+                description = "Shows progress for runs and exports."
                 setShowBadge(false)
             }
             manager.createNotificationChannel(channel)

@@ -36,7 +36,7 @@ object ChatStream {
             (root["error"] as? JsonObject)?.let { error ->
                 val message = (error["message"] as? JsonPrimitive)?.content
                     ?: (error["code"] as? JsonPrimitive)?.content
-                    ?: "The provider reported an error."
+                    ?: "The provider reported an error without a message. Try again."
                 throw IllegalStateException(message.take(300))
             }
             val choices = root["choices"] as? JsonArray ?: return false

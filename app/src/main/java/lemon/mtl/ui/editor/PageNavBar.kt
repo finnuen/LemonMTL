@@ -69,9 +69,9 @@ import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
- * Page navigation above the bottom toolbar: `Â«  â€¹  current/total  â€º  Â»`.
+ * Page navigation above the bottom toolbar: `«  ‹  current/total  ›  »`.
  *
- * The single arrows are wide targets â€” they are the ones used all the time â€”
+ * The single arrows are wide targets — they are the ones used all the time —
  * while the jump-to-first/last arrows are deliberately small and muted so a
  * thumb aiming for "next" cannot land on "last". The counter opens "Go to page".
  * The bar is the toolbar's height so the two read as one control area.
@@ -190,7 +190,7 @@ fun PageNavBar(
             } else {
                 HoldPageButton(
                     icon = Icons.Filled.FirstPage,
-                    description = "First page (hold)",
+                    description = "Hold to go to first page",
                     enabled = index > 0,
                     progress = holdProgress,
                     onProgress = { holdProgress = it },
@@ -226,7 +226,7 @@ fun PageNavBar(
                 ) { onSelect(index + 1) }
                 HoldPageButton(
                     icon = Icons.Filled.LastPage,
-                    description = "Last page (hold)",
+                    description = "Hold to go to last page",
                     enabled = index < last,
                     progress = holdProgress,
                     onProgress = { holdProgress = it },
@@ -243,7 +243,7 @@ fun PageNavBar(
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { onToggleBorders() }
                 .semantics {
-                    contentDescription = if (bordersShown) "Hide text borders" else "Show text borders"
+                    contentDescription = if (bordersShown) "Hide text box borders" else "Show text box borders"
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -270,7 +270,7 @@ fun PageNavBar(
             title = { Text("Go to page", style = LemonType.heading) },
             text = {
                 Column {
-                    Text("1â€“$count", style = LemonType.tiny, color = colors.mutedForeground)
+                    Text("1–$count", style = LemonType.tiny, color = colors.mutedForeground)
                     Spacer(Modifier.height(6.dp))
                     LemonTextField(
                         value = value,
@@ -435,7 +435,7 @@ private fun PageButton(
 
 /**
  * A nudge arrow: it moves the selected text boxes by the step set in
- * Settings â†’ Fonts, on the same faint plate as a page button.
+ * Settings → Fonts, on the same faint plate as a page button.
  *
  * A press moves once at once and then every [NUDGE_REPEAT_MS] until the
  * release (1.201), so a quick tap is one step and a hold keeps stepping. The

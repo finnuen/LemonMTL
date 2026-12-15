@@ -43,7 +43,9 @@ class DeepLTranslator(private val apiKey: String, baseUrl: String = "") : Transl
         @Suppress("UNUSED_PARAMETER") onStream: (Int) -> Unit,
     ): List<String> = withContext(Dispatchers.IO) {
         if (texts.isEmpty()) return@withContext emptyList()
-        if (apiKey.isBlank()) throw IllegalStateException("No DeepL API key is configured.")
+        if (apiKey.isBlank()) throw IllegalStateException(
+            "No DeepL API key is configured. Open `Settings → Provider` and add one, then try again.",
+        )
         val body = buildJsonObject {
             put("text", buildJsonArray { texts.forEach { add(JsonPrimitive(it)) } })
             put("target_lang", targetCode(targetLanguage))
@@ -53,7 +55,9 @@ class DeepLTranslator(private val apiKey: String, baseUrl: String = "") : Transl
         val translations = runCatching {
             json.parseToJsonElement(response).jsonObject["translations"]!!.jsonArray
                 .map { it.jsonObject["text"]!!.jsonPrimitive.content }
-        }.getOrNull() ?: throw IllegalStateException("DeepL returned an unexpected response.")
+        }.getOrNull() ?: throw IllegalStateException(
+            "DeepL returned an unexpected response. Check `Settings → Provider` and try again.",
+        )
         translations
     }
 
@@ -136,7 +140,7 @@ class DeepLTranslator(private val apiKey: String, baseUrl: String = "") : Transl
          */
         fun targetCode(language: String): String = TARGETS[language]
             ?: throw IllegalStateException(
-                "DeepL does not translate into $language. Pick another provider for it.",
+                "DeepL does not translate into $language. Pick another provider in `Settings → Provider`.",
             )
 
         fun sourceCode(language: String): String? =

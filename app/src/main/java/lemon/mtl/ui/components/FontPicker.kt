@@ -193,7 +193,7 @@ fun FontPicker(
                             )
                             GhostIconButton(
                                 icon = if (id in favorites) Icons.Filled.Star else Icons.Filled.StarBorder,
-                                contentDescription = if (id in favorites) "Unfavourite font" else "Favourite font",
+                                contentDescription = if (id in favorites) "Remove font from favourites" else "Add font to favourites",
                                 size = 30,
                                 tint = if (id in favorites) colors.primary else colors.mutedForeground,
                                 onClick = { onToggleFavorite(id) },

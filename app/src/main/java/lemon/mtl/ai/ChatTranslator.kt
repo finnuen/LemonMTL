@@ -228,7 +228,7 @@ class ChatTranslator(
                     }
                 if (notified < received) onStream(received)
                 if (content.isBlank()) {
-                    throw IllegalStateException("The provider streamed no text.")
+                    throw IllegalStateException("The provider streamed an empty answer. Try again.")
                 }
                 return content
             }
@@ -252,7 +252,10 @@ class ChatTranslator(
         runCatching {
             json.parseToJsonElement(response).jsonObject["choices"]!!.jsonArray[0]
                 .jsonObject["message"]!!.jsonObject["content"]!!.jsonPrimitive.content
-        }.getOrNull() ?: throw IllegalStateException("The provider returned an unexpected response.")
+        }.getOrNull() ?: throw IllegalStateException(
+            "The provider returned an unexpected response. Check the base URL and model in " +
+                "`Settings → Provider` and try again.",
+        )
 
     private fun readBody(connection: HttpURLConnection): String {
         val code = connection.responseCode

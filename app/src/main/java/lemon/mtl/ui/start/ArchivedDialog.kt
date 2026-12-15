@@ -88,8 +88,8 @@ internal fun ArchivedDialog(
             // The explanation stays; only the archived projects scroll (1.247).
             Column(Modifier.heightIn(max = 360.dp)) {
                 Text(
-                    "Finished projects kept here are hidden from the project list. Restore one " +
-                        "to work on it again.",
+                    "Finished projects in this list are hidden from the project list. " +
+                        "Restore a project to keep working on the project.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(start = 14.dp),

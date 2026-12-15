@@ -171,9 +171,8 @@ fun StageModelPicker(
             title = { Text("Delete this model?", style = LemonType.heading) },
             text = {
                 Text(
-                    "${pending.name} takes ${ModelLibrary.sizeLabel(sizeOf(pending))} on the phone. " +
-                        "Deleting frees it, and this screen downloads it again whenever you need it — " +
-                        "a run will ask first.",
+                    "`${pending.name}` takes ${ModelLibrary.sizeLabel(sizeOf(pending))} on this phone. " +
+                        "Deleting frees that space, and a run downloads the model again when needed.",
                     style = LemonType.body,
                 )
             },

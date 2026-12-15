@@ -227,7 +227,7 @@ fun StartScreen(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Open a workspace or start a new translation.",
+                        "Open an existing project or create a new project.",
                         style = LemonType.body,
                         color = colors.mutedForeground,
                     )
@@ -250,12 +250,12 @@ fun StartScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            state.backgroundRunLabel.ifBlank { "A run is still processing" },
+                            state.backgroundRunLabel.ifBlank { "A run is still in progress" },
                             style = LemonType.body,
                             color = colors.foreground,
                         )
                         Text(
-                            "The projects it is writing are read-only until it finishes.",
+                            "Projects this run is working on are read-only until the run finishes.",
                             style = LemonType.tiny,
                             color = colors.mutedForeground,
                         )
@@ -277,12 +277,12 @@ fun StartScreen(
                         .border(1.dp, colors.primary.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                         .padding(18.dp),
                 ) {
-                    Text("Keep projects after uninstalling", style = LemonType.heading, color = colors.foreground)
+                    Text("Keep projects if you reinstall", style = LemonType.heading, color = colors.foreground)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Lemon MTL stores each project in phone storage under Lemon MTL/Projects/<project name>, as plain files. " +
-                            "Grant file access once so a reinstall does not take your projects with it. " +
-                            "Until then they live in the app's private folder.",
+                        "Lemon MTL stores each project as plain files in `Lemon MTL/Projects/<project name>`. " +
+                            "Tap `Grant file access` once so reinstalling does not lose your projects. " +
+                            "Until then, projects stay in the app's private folder.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
@@ -343,7 +343,7 @@ fun StartScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Create a clean workspace for your pages, translations, and exports.",
+                        "Create a new project for your pages, translations and exports.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
@@ -353,7 +353,7 @@ fun StartScreen(
                     LemonTextField(
                         value = name,
                         onValueChange = { name = it },
-                        placeholder = "My new project",
+                        placeholder = "Chapter 1",
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(12.dp))
@@ -400,9 +400,9 @@ fun StartScreen(
                     Spacer(Modifier.height(10.dp))
                     Text(
                         if (storageGranted) {
-                            "Projects are stored as folders in Lemon MTL/Projects."
+                            "Projects are saved as folders in `Lemon MTL/Projects`."
                         } else {
-                            "Projects are stored inside the app's private storage for now."
+                            "Projects are saved in the app's private storage for now."
                         },
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
@@ -410,7 +410,7 @@ fun StartScreen(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "Detection, OCR and inpainting run on this phone. A run keeps going " +
-                            "in the background while you use the phone.",
+                            "in the background while you use your phone.",
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )
@@ -675,7 +675,7 @@ fun StartScreen(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Closing pauses a run, not stops it: open the project and press Resume.",
+                "Closing pauses runs instead of stopping them. Open the project and tap `Resume` to continue.",
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
             )
@@ -688,8 +688,8 @@ fun StartScreen(
             title = { Text("Close Lemon MTL?", style = LemonType.heading) },
             text = {
                 Text(
-                    "The app will close. A run in progress is paused, not stopped, and can be " +
-                        "resumed the next time you open the project.",
+                    "Lemon MTL will close. Runs in progress are paused, not stopped, and can be " +
+                        "resumed when you open the project again.",
                     style = LemonType.body,
                 )
             },
@@ -734,8 +734,8 @@ fun StartScreen(
             title = { Text("Delete project?", style = LemonType.heading) },
             text = {
                 Text(
-                    "\u201c${project.name}\u201d and its pages move to the recycle bin. You can " +
-                        "restore it from the recycle bin in the project list.",
+                    "`${project.name}` and all of its pages move to the `Recycle bin`. You can " +
+                        "restore the project from the `Recycle bin` in the project list.",
                     style = LemonType.body,
                 )
             },
@@ -782,9 +782,8 @@ fun StartScreen(
         val chosen = projects.filter { it.id in selected }
         DeleteSelectedDialog(
             title = "Move ${pluralize(chosen.size, "project", "projects")} to the recycle bin?",
-            note = "These folders and their pages move to the recycle bin, so a wrong delete " +
-                "can be undone. Restore them from the recycle bin, or delete them for good " +
-                "there.",
+            note = "These folders and their pages move to the `Recycle bin`, so a mistaken delete " +
+                "can be undone. Restore projects there, or use `Empty bin` to delete permanently.",
             confirmLabel = "Move to recycle bin",
             items = chosen.map { it.name },
             onConfirm = {
@@ -800,8 +799,8 @@ fun StartScreen(
         val chosen = projects.filter { it.id in selected }
         DeleteSelectedDialog(
             title = "Archive ${pluralize(chosen.size, "project", "projects")}?",
-            note = "Their folders move to Lemon MTL/Archived and leave this list. " +
-                "Restore them from Archived\u2026 beside New project.",
+            note = "Their folders move to `Lemon MTL/Archived` and leave this list. " +
+                "Restore them from `Archived\u2026` beside `New project`.",
             confirmLabel = "Archive",
             destructive = false,
             items = chosen.map { it.name },
@@ -828,7 +827,7 @@ fun StartScreen(
             text = {
                 Column {
                     Text(
-                        "The folder in phone storage is renamed with it.",
+                        "The folder in phone storage is renamed to match.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
@@ -927,22 +926,22 @@ private fun ModelBanner(
         Row {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (count == 1) "1 file is not downloaded" else "$count files are not downloaded",
+                    if (count == 1) "1 model file is missing" else "$count model files are missing",
                     style = LemonType.label,
                     color = colors.foreground,
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
                     if (granted) {
-                        "Detection, OCR and inpainting run models that are not in the app yet. " +
-                            "Choose them in Settings → Pipeline; a run downloads what it needs. " +
-                            "Pages, text boxes, fonts and exports work now."
+                        "Detection, OCR and inpainting use models that are not downloaded yet. " +
+                            "Choose models in `Settings → Pipeline`; a run downloads what it needs. " +
+                            "Pages, text boxes, fonts and exports work without models."
                     } else {
                         // Without the grant the app cannot see Lemon MTL/Models, so a
                         // returning user would download the models a second time.
-                        "Choose the models in Settings → Pipeline — if you have used Lemon MTL " +
-                            "before, grant file access first and they may already be in phone " +
-                            "storage. Pages, text boxes, fonts and exports work now."
+                        "Choose the models in `Settings → Pipeline`. If you have used Lemon MTL " +
+                            "before, grant file access first — the models may already be in phone " +
+                            "storage. Pages, text boxes, fonts and exports work without models."
                     },
                     style = LemonType.small,
                     color = colors.mutedForeground,

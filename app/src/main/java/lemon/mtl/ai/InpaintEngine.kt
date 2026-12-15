@@ -73,7 +73,10 @@ class InpaintEngine(
      */
     private fun modelFile(): File =
         ModelLibrary.fileFor(model.files.first())
-            ?: error("${model.name} is not downloaded")
+            ?: error(
+                "The `${model.name}` model has not been downloaded. Open `Settings → Pipeline` " +
+                    "and download it, then try again.",
+            )
 
     data class Request(
         val source: Bitmap,

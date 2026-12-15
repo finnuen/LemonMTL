@@ -989,9 +989,9 @@ class ProjectRepository(private val context: Context) {
                 }
                 if (!runCatching { dir.renameTo(target) }.getOrDefault(false)) {
                     if (!runCatching { dir.copyRecursively(target, overwrite = true) }.getOrDefault(false)) {
-                        error("Could not move ${project.name} to the recycle bin")
+                        error("Could not move the folder for `${project.name}` into the `Recycle bin`. Check free space and try again.")
                     }
-                    if (!dir.deleteRecursively()) error("Could not clear ${project.name} after moving it")
+                    if (!dir.deleteRecursively()) error("Could not remove the original folder for `${project.name}` after copying it to the `Recycle bin`. Delete it from phone storage by hand.")
                 }
                 folders.remove(project.id)
                 imageCache.evictAll()
@@ -1106,9 +1106,9 @@ class ProjectRepository(private val context: Context) {
                     if (!runCatching { dir.copyRecursively(target, overwrite = true) }
                             .getOrDefault(false)
                     ) {
-                        error("Could not move ${project.name} to the archive")
+                        error("Could not move the folder for `${project.name}` into `Archived`. Check free space and try again.")
                     }
-                    if (!dir.deleteRecursively()) error("Could not clear ${project.name} after archiving it")
+                    if (!dir.deleteRecursively()) error("Could not remove the original folder for `${project.name}` after copying it to `Archived`. Delete it from phone storage by hand.")
                 }
                 folders.remove(project.id)
                 imageCache.evictAll()
@@ -1310,7 +1310,7 @@ class ProjectRepository(private val context: Context) {
      * orphan folder beside the project list.
      */
     private fun writeDir(projectId: String, child: String): File {
-        check(projectId !in deleting) { "This project was deleted." }
+        check(projectId !in deleting) { "This project was deleted, so no more files can be saved for it." }
         return File(directory(projectId), child).apply { mkdirs() }
     }
 

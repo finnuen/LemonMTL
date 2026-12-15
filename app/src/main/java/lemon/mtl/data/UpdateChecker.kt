@@ -28,7 +28,7 @@ sealed interface UpdateResult {
 data class UpdateState(
     val checking: Boolean = false,
     val available: UpdateResult.Available? = null,
-    /** Only set by a check the user asked for: "Up to date." / "Could not check." */
+    /** Only set by a check the user asked for: "Up to date." / "Could not check for updates." */
     val status: String? = null,
     /** 0..1 while the update APK downloads, null otherwise. */
     val downloadProgress: Float? = null,

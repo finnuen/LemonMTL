@@ -147,7 +147,7 @@ fun PageRailContent(
                 if (state.selectedPages.isNotEmpty()) {
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "${state.selectedPages.size} selected",
+                        "${pluralize(state.selectedPages.size, "page", "pages")} selected",
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                         maxLines = 1,
@@ -188,7 +188,7 @@ fun PageRailContent(
                     .padding(horizontal = 6.dp, vertical = 4.dp),
             )
             Spacer(Modifier.width(2.dp))
-            GhostIconButton(Icons.Filled.Close, "Close pages", size = 32, onClick = onClose)
+            GhostIconButton(Icons.Filled.Close, "Close pages panel", size = 32, onClick = onClose)
         }
 
         Box(
@@ -231,7 +231,7 @@ fun PageRailContent(
             ) {
                 Text("No pages yet", style = LemonType.body, color = colors.foreground)
                 Text(
-                    "Import image files or a ZIP/CBZ archive to add pages.",
+                    "Import images or a ZIP/CBZ archive to add pages.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                 )
@@ -303,9 +303,9 @@ fun PageRailContent(
             title = { Text("Sort pages by name?", style = LemonType.heading) },
             text = {
                 Text(
-                    "All ${pluralize(project.pages.size, "page", "pages")} are reordered by their " +
-                        "names, with numbers read as values: 2 comes before 10. The page you are " +
-                        "on stays open, and Undo brings the old order back.",
+                    "Sorts all ${pluralize(project.pages.size, "page", "pages")} by name, with " +
+                        "numbers ordered naturally: 2 comes before 10. The current page stays open, " +
+                        "and `Undo` restores the previous order.",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                 )
@@ -325,7 +325,7 @@ fun PageRailContent(
         val chosen = project.pages.filter { it.id in state.selectedPages }
         DeleteSelectedDialog(
             title = "Delete ${pluralize(chosen.size, "page", "pages")}?",
-            note = "They are removed from “${project.name}”. Undo brings them and their text back.",
+            note = "The selected pages are removed from `${project.name}`. `Undo` restores them and their text.",
             items = chosen.map { "${project.name} / ${it.label}" },
             onConfirm = {
                 confirmingDeletePages = false
@@ -479,10 +479,12 @@ fun PageRailContent(
                 Column {
                     Text(
                         if (count > 1) {
-                            "${pluralize(count, "page", "pages")} move together, in their order. " +
-                                "${first.label} is first, at $firstPosition of ${project.pages.size}."
+                            "Enter the new position of `${first.label}` (1–${project.pages.size}). " +
+                                "${pluralize(count, "page", "pages")} move together in their current order; " +
+                                "`${first.label}` is first, currently at $firstPosition."
                         } else {
-                            "${first.label} is at $firstPosition of ${project.pages.size}."
+                            "Enter the new position of `${first.label}` (1–${project.pages.size}). " +
+                                "`${first.label}` is currently at $firstPosition."
                         },
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
@@ -648,7 +650,11 @@ private fun failedStageLabel(page: Page): String {
     val labels = page.failedStages.map { name ->
         Stage.entries.firstOrNull { it.name == name }?.label ?: name
     }
-    return "${labels.joinToString(", ")} stage failed"
+    return if (labels.size == 1) {
+        "${labels.first()} stage failed"
+    } else {
+        "${labels.joinToString(", ")} stages failed"
+    }
 }
 
 @Composable

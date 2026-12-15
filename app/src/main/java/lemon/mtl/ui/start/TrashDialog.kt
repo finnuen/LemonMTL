@@ -62,7 +62,7 @@ internal fun TrashDialog(
             // The explanation stays; only the deleted projects scroll (1.247).
             Column(Modifier.heightIn(max = 360.dp)) {
                 Text(
-                    "A deleted project waits here instead of being removed, so a wrong " +
+                    "A deleted project waits here instead of being removed, so a mistaken " +
                         "delete can be undone.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
@@ -148,8 +148,8 @@ internal fun TrashDialog(
             title = { Text("Empty bin?", style = LemonType.heading) },
             text = {
                 Text(
-                    "The ${pluralize(entries.size, "project folder")} in the recycle bin and " +
-                        "every page in them are removed from this device. This cannot be undone.",
+                    "The ${pluralize(entries.size, "project folder")} in the `Recycle bin` will " +
+                        "be removed from this device, along with the pages inside. This cannot be undone.",
                     style = LemonType.body,
                 )
             },
@@ -172,7 +172,7 @@ internal fun TrashDialog(
             title = { Text("Delete forever?", style = LemonType.heading) },
             text = {
                 Text(
-                    "\u201c${entry.name}\u201d and every page in it are removed from this " +
+                    "Deleting removes `${entry.name}` and all of its pages from this " +
                         "device. This cannot be undone.",
                     style = LemonType.body,
                 )

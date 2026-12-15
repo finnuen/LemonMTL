@@ -7,20 +7,21 @@ package lemon.mtl.model
  * sheet and the pipeline cannot disagree.
  */
 enum class Stage(val label: String, val description: String) {
-    DETECTION("Detection", "Locate text on the page and apply masking for the inpainter."),
+    DETECTION("Detection", "Find text boxes on the page and build the first mask for inpainting."),
     MASKING(
         "Masking",
-        "Detection always builds a mask; this stage rebuilds it with the selected masking model.",
+        "Redraw the text mask with the selected masking model; with `From the detector` the " +
+            "mask detection wrote is kept.",
     ),
-    INPAINTING("Inpainting", "Rebuild the artwork behind removed text."),
-    OCR("OCR", "Read the text inside each region."),
-    TRANSLATION("Translation", "Convert source text to the target language."),
+    INPAINTING("Inpainting", "Repaint the artwork under the masked lettering."),
+    OCR("OCR", "Read the source text inside each text box."),
+    TRANSLATION("Translation", "Translate the source text into the project's target language."),
 }
 
 enum class Scope(val label: String, val description: String) {
-    PAGE("Current page", "Process only the page in the canvas."),
-    SELECTED_TEXT("Selected text box", "Process only the text boxes selected in Properties."),
-    SELECTED_PAGES("Selected pages", "Process the pages ticked in the rail."),
+    PAGE("Current page", "Process only the page open on the canvas."),
+    SELECTED_TEXT("Selected text box", "Process only the text boxes selected on the page."),
+    SELECTED_PAGES("Selected pages", "Process the pages ticked in the pages drawer."),
     PROJECT("Entire project", "Process every page in this project."),
 }
 

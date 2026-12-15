@@ -156,8 +156,8 @@ internal fun InstructionProfilesDialog(
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "A profile is guidance sent with a translation. Each one is a " +
-                            "file in Lemon MTL/Instructions/.",
+                        "A profile is guidance sent with a translation request. Each profile " +
+                            "is a file in `Lemon MTL/Instructions/`.",
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
@@ -166,8 +166,8 @@ internal fun InstructionProfilesDialog(
                         // A guidance file the first-grant copy could not move out of
                         // private storage: named, retried, never silently dropped.
                         Text(
-                            "Could not copy ${pluralize(pendingImports.size, "guidance file")}: " +
-                                pendingImports.joinToString(", "),
+                            "Could not copy ${pluralize(pendingImports.size, "guidance file")} " +
+                                "from private storage: ${pendingImports.joinToString(", ")}",
                             style = LemonType.small,
                             color = colors.destructive,
                             maxLines = 3,
@@ -414,11 +414,11 @@ internal fun InstructionProfilesDialog(
             title = { Text("Delete profile?", style = LemonType.heading) },
             text = {
                 Text(
-                    "\u201c$name\u201d and its guidance file move to the Recycle bin, where they can be restored. " +
+                    "`$name` and its guidance file move to the `Recycle bin`, where they can be restored. " +
                         if (profiles.size == 1) {
-                            "A new untitled profile is created so there is always one to use."
+                            "A new blank `untitled` profile is created so there is always one to use."
                         } else {
-                            "A project that used it loses only that slot; its other profile stays."
+                            "A project using this profile loses only that slot; its other profile stays."
                         },
                     style = LemonType.body,
                 )
@@ -442,11 +442,11 @@ internal fun InstructionProfilesDialog(
         val allChosen = profiles.all { it in confirming }
         DeleteSelectedDialog(
             title = "Delete ${pluralize(names.size, "profile", "profiles")}?",
-            note = "Their guidance files move to the Recycle bin, and Undo does not bring them back. " +
+            note = "Their guidance files move to the `Recycle bin`, and `Undo` does not bring them back. " +
                 if (allChosen) {
-                    "A new untitled profile is created so there is always one to use."
+                    "A new blank `untitled` profile is created so there is always one to use."
                 } else {
-                    "A project that used one loses only that slot; its other profile stays."
+                    "A project using any of them loses only that slot; its other profile stays."
                 },
             items = names,
             confirmLabel = "Delete profiles",
@@ -468,8 +468,8 @@ internal fun InstructionProfilesDialog(
             title = { Text("Switch profile?", style = LemonType.heading) },
             text = {
                 Text(
-                    "This chapter's primary guidance is its own text, and no profile holds it. " +
-                        "Switching will drop that text.",
+                    "This chapter has its own primary guidance, not a saved profile. " +
+                        "Switching will discard that text.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                 )

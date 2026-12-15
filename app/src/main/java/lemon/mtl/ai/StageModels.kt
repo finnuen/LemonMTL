@@ -76,9 +76,9 @@ object StageModels {
             kind = ModelKind.LAYOUT,
             stage = Stage.DETECTION,
             name = "Koharu Layout RF-DETR Seg 2XL",
-            note = "Finds text, speech balloons, panels and sound effects in one go, and it is " +
-                "the only one that marks the letters themselves rather than the whole box. " +
-                "Big (131 MB) and slow, but the drawing around the text survives better.",
+            note = "Finds text, speech balloons, panels and sound effects together. This is " +
+                "the only detector that marks the lettering itself instead of the whole box, " +
+                "so frames and artwork around text survive the fill better. Large (131 MB) and slow.",
             files = listOf("layout.tflite"),
             licence = "koharu · AGPL-3.0",
         ),
@@ -87,8 +87,8 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12X",
-            note = "The largest AnimeText size and usually the most accurate. 226 MB and slow: " +
-                "worth it for a chapter you only process once.",
+            note = "The largest `AnimeText` size and usually the most accurate. At 226 MB the " +
+                "model is slow to download and run — worth choosing for a chapter you process once.",
             files = listOf("animetext_yolo12x.onnx"),
             licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.425f,
@@ -98,9 +98,10 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12L",
-            note = "The best all-round choice: nearly as accurate as X at half the size, and it " +
-                "finds small, slanted and sideways writing. It finds text only — a speech " +
-                "balloon becomes a plain box.",
+            note = "The best all-round size: nearly as accurate as X at half the size, and good " +
+                "at small, slanted and sideways lettering. AnimeText finds text only, so speech " +
+                "balloons become plain boxes; choose a bubble model under `Bubble detection` in " +
+                "`Settings → Pipeline` to frame them.",
             files = listOf("animetext_yolo12l.onnx"),
             licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.426f,
@@ -110,8 +111,8 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12M",
-            note = "Almost as accurate as L in a smaller file, and quicker. A good middle for a " +
-                "mid-range phone.",
+            note = "Almost as accurate as L in a smaller file, and faster. A good middle choice " +
+                "for a mid-range phone.",
             files = listOf("animetext_yolo12m.onnx"),
             licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.299f,
@@ -121,8 +122,8 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12S",
-            note = "For an older phone. Close to the big ones on ordinary pages; faint grey " +
-                "narration over tone is the first thing it misses.",
+            note = "For an older phone: close to the larger sizes on ordinary pages, but faint " +
+                "grey narration over screentone is the first thing lost.",
             files = listOf("animetext_yolo12s.onnx"),
             licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.272f,
@@ -132,8 +133,8 @@ object StageModels {
             kind = ModelKind.ANIMETEXT,
             stage = Stage.DETECTION,
             name = "AnimeText YOLO12N",
-            note = "The default, and the smallest and quickest. Fine on a slow device, but it " +
-                "does miss small print.",
+            note = "The default: the smallest and fastest `AnimeText` size. Fine on a slow phone, " +
+                "but small print can be missed.",
             files = listOf("animetext_yolo12n.onnx"),
             licence = "deepghs/AnimeText_yolo · GPL-3.0",
             scoreThreshold = 0.251f,
@@ -157,8 +158,9 @@ object StageModels {
             kind = ModelKind.NONE,
             stage = Stage.DETECTION,
             name = "From the detector",
-            note = "The bubbles the detection model found, if it finds any. Free — no second " +
-                "pass and no download. AnimeText finds text only, so it has no bubbles to fit.",
+            note = "Uses the speech balloons the detection model found, if any. Free — no extra " +
+                "pass and no download. AnimeText finds text only, so that detector supplies no " +
+                "bubbles for the fit.",
             files = emptyList(),
         ),
         ModelChoice(
@@ -166,9 +168,9 @@ object StageModels {
             kind = ModelKind.BUBBLE_RTDETR,
             stage = Stage.DETECTION,
             name = "Comic text bubble detector",
-            note = "Finds speech balloons and text blocks with a small RT-DETR model. Best " +
-                "with AnimeText, which finds text only; the layout model already supplies " +
-                "balloons and their outlines. 11 MB and one pass per page.",
+            note = "Finds speech balloons and text blocks in addition to the text detector's " +
+                "boxes. Best with AnimeText, which finds no bubbles; the layout model already " +
+                "supplies balloon outlines. 11 MB and one extra pass per page.",
             files = listOf("comic_text_bubble_detector_int8.onnx"),
             licence = "ogkalu/comic-text-and-bubble-detector · Apache-2.0 " +
                 "(int8 ONNX export: Sundowner123)",
@@ -180,10 +182,10 @@ object StageModels {
             kind = ModelKind.BUBBLE_YOLO11,
             stage = Stage.DETECTION,
             name = "Speech bubble YOLO11n",
-            note = "A YOLO11n segmenter trained on manga bubbles. Best with AnimeText, which " +
-                "finds text only; the layout model already supplies balloons and their " +
-                "outlines. It also returns a mask, which this app does not need. 12 MB and " +
-                "one 1600 px pass per page.",
+            note = "A YOLO11n segmenter trained on manga speech balloons. Best with AnimeText, " +
+                "which finds no bubbles; the layout model already supplies balloon outlines. " +
+                "The model also returns a mask that this app ignores. 12 MB and one 1600 px " +
+                "pass per page.",
             files = listOf("speech_bubble_yolo11n.onnx"),
             licence = "huyvux3005/manga109-segmentation-bubble · Apache-2.0 " +
                 "(ONNX export: NeuronCState)",
@@ -197,8 +199,8 @@ object StageModels {
             kind = ModelKind.CHARSPOT,
             stage = Stage.OCR,
             name = "Manga OCR CharSpot small",
-            note = "Reads the Japanese inside each box. More sure of long or handwritten lines " +
-                "than nano. 42 MB.",
+            note = "Reads Japanese only, and is more reliable than nano on long or handwritten " +
+                "lines. 42 MB.",
             files = listOf("charspot_small.onnx", "charspot_small_vocab.json"),
             licence = "muscgab/manga-ocr-charspot-small · CC BY-NC-SA 4.0",
             vocabPad = 6818,
@@ -209,8 +211,8 @@ object StageModels {
             kind = ModelKind.CHARSPOT,
             stage = Stage.OCR,
             name = "Manga OCR CharSpot nano",
-            note = "The default: a seventh of the size and quicker, a little less sure on long " +
-                "or handwritten lines. 7 MB.",
+            note = "The default: reads Japanese only, at about a seventh of the small model's " +
+                "size and faster, with a little less certainty on long or handwritten lines. 7 MB.",
             files = listOf("charspot_nano.onnx", "charspot_nano_vocab.json"),
             licence = "muscgab/manga-ocr-charspot-nano · CC BY-NC-SA 4.0",
             vocabPad = 6818,
@@ -222,10 +224,10 @@ object StageModels {
             kind = ModelKind.PADDLE,
             stage = Stage.OCR,
             name = "PaddleOCR small (PP-OCRv6)",
-            note = "Finds the lines itself and reads them one at a time, in Chinese, Japanese, " +
-                "English and 46 Latin-script languages. A block of Japanese set in columns " +
-                "comes out rougher than CharSpot reads it; horizontal pages are where it wins. " +
-                "The smaller of the two tiers, 30 MB.",
+            note = "A line-based reader for Chinese, Japanese, English and 46 Latin-script " +
+                "languages; this reader does not read Korean. It finds the text lines itself, so " +
+                "horizontal pages read well, while vertical Japanese columns come out rougher than " +
+                "CharSpot reads them. The smaller of the two tiers, 30 MB.",
             files = listOf(
                 "paddle_v6_small_det.onnx",
                 "paddle_v6_small_rec.onnx",
@@ -238,8 +240,9 @@ object StageModels {
             kind = ModelKind.PADDLE,
             stage = Stage.OCR,
             name = "PaddleOCR medium (PP-OCRv6)",
-            note = "The same languages and the most accurate of the two, at 133 MB: worth it " +
-                "for a dense or hard-to-read page, slow to download.",
+            note = "The same line-based reader for Chinese, Japanese, English and 46 " +
+                "Latin-script languages (no Korean), and the more accurate of the two tiers " +
+                "for dense or hard-to-read pages. 133 MB and slow to download.",
             files = listOf(
                 "paddle_v6_medium_det.onnx",
                 "paddle_v6_medium_rec.onnx",
@@ -252,9 +255,9 @@ object StageModels {
             kind = ModelKind.HAYAI,
             stage = Stage.OCR,
             name = "Hayai OCR v2.7 Supernova",
-            note = "A token-by-token reader with the model's own tokenizer. Batches a page's " +
-                "boxes whose crops are alike, follows vertical and turned text, and reads " +
-                "about a second a box. The biggest reader, 191 MB.",
+            note = "Reads Japanese and Korean, one token at a time with its own tokenizer. " +
+                "Batches text boxes whose crops are alike, follows vertical and turned text, " +
+                "and takes about a second per box. The largest reader, 191 MB.",
             files = listOf("hayai_prefill_int4.onnx", "hayai_decode_int8.onnx"),
             licence = "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx · Apache-2.0",
         ),
@@ -271,8 +274,8 @@ object StageModels {
             kind = ModelKind.LAMA,
             stage = Stage.INPAINTING,
             name = "LaMa Manga",
-            note = "Paints over the letters. The best on screentone, gradients and fine lines, " +
-                "and the slowest. 59 MB.",
+            note = "Repaints the artwork behind removed lettering. The cleanest result on " +
+                "screentone, gradients and fine lines, and the slowest inpainter. 59 MB.",
             files = listOf("lama_512_int8.onnx"),
             licence = "lama-cleaner / advimman · Apache-2.0",
         ),
@@ -281,8 +284,9 @@ object StageModels {
             kind = ModelKind.HAYAI_INPAINT,
             stage = Stage.INPAINTING,
             name = "Hayai Inpaint Nano",
-            note = "Paints over the letters, about eight times faster. Good on most pages; a " +
-                "screentone under the letters comes out a little soft. 9 MB.",
+            note = "Repaints the artwork behind removed lettering about eight times faster than " +
+                "`LaMa Manga`. Good on most pages; screentone under the lettering can come out " +
+                "slightly soft. 9 MB.",
             files = listOf("hayai_inpaint_nano_512.onnx"),
             licence = "JustANormalTinkerer/hayai-inpaint-nano · Apache-2.0",
             isDefault = true,
@@ -303,9 +307,9 @@ object StageModels {
             kind = ModelKind.NONE,
             stage = Stage.MASKING,
             name = "From the detector",
-            note = "The detector's own mask: the layout model marks the letters themselves, " +
-                "AnimeText marks the letters it can pick out inside each box. Free — detection " +
-                "writes it, so the Masking stage keeps it.",
+            note = "Uses the mask detection already wrote: the layout model marks the lettering " +
+                "itself, and AnimeText marks the ink the detector can pick out inside each box. " +
+                "Free — no extra pass or download, and `Masking` keeps the stored mask.",
             files = emptyList(),
             isDefault = true,
         ),
@@ -314,8 +318,9 @@ object StageModels {
             kind = ModelKind.TEXT_MASK,
             stage = Stage.MASKING,
             name = "Comic text mask",
-            note = "Marks just the letters inside each box, so frames, borders and drawings " +
-                "around them stay. About a second a box; 55 MB.",
+            note = "Marks only the lettering inside each text box, so frames, borders and " +
+                "drawings stay. Works only on text boxes detection already placed. About a " +
+                "second per box; 55 MB.",
             files = listOf("comic_text_mask_384.onnx"),
             licence = "TareHimself/comic-text-mask · MIT",
         ),

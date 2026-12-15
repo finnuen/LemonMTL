@@ -407,7 +407,7 @@ fun EditorScreen(
                     // that part, not the number.
                     val place = state.project?.pages?.indexOfFirst { it.id == current.id } ?: -1
                     listOfNotNull(
-                        (place + 1).takeIf { it > 0 }?.let { "page $it" },
+                        (place + 1).takeIf { it > 0 }?.let { "Page $it" },
                         current.label.takeIf { it.isNotBlank() },
                         "${current.width}\u00d7${current.height}",
                     ).joinToString(" \u00b7 ")
@@ -462,7 +462,7 @@ fun EditorScreen(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                "This project is read-only until it finishes.",
+                                "This project is read-only until the run finishes.",
                                 style = LemonType.small,
                                 color = colors.mutedForeground,
                             )
@@ -940,7 +940,7 @@ private fun TitleBar(
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        GhostIconButton(Icons.Filled.ViewSidebar, "Pages", onClick = onPages)
+        GhostIconButton(Icons.Filled.ViewSidebar, "Open pages", onClick = onPages)
         Box(
             Modifier
                 .size(20.dp)
@@ -968,7 +968,7 @@ private fun TitleBar(
         }
         GhostIconButton(Icons.Filled.Undo, "Undo", size = 34, enabled = canUndo, onClick = onUndo)
         GhostIconButton(Icons.Filled.Redo, "Redo", size = 34, enabled = canRedo, onClick = onRedo)
-        GhostIconButton(Icons.Filled.Tune, "Properties", size = 34, onClick = onProperties)
+        GhostIconButton(Icons.Filled.Tune, "Open properties", size = 34, onClick = onProperties)
     }
 }
 
@@ -1105,7 +1105,7 @@ private fun TrashControl(
     val colors = LocalLemon.current
     val currentTap by rememberUpdatedState(onTap)
     val currentHold by rememberUpdatedState(onHold)
-    val description = "Delete the selected text boxes; hold to clear their cleanup"
+    val description = "Delete the selected text boxes. Hold to also clear their cleanup."
     Row(
         modifier
             .height(30.dp)
@@ -1122,7 +1122,7 @@ private fun TrashControl(
                         false
                     }
                 }
-                onLongClick(label = "Delete with cleanup") {
+                onLongClick(label = "Delete and clear cleanup") {
                     if (enabled) {
                         currentHold()
                         true
@@ -1185,9 +1185,9 @@ private fun MopControl(
         else -> colors.primary.copy(alpha = 0.85f)
     }
     val description = when {
-        !enabled -> "Mop mode unavailable while layers are hidden"
-        active -> "Mop mode on; tap to leave delete text box mode"
-        else -> "Mop mode: delete text boxes by tapping them"
+        !enabled -> "Mop mode is unavailable while layers are hidden."
+        active -> "Mop mode is on. Tap to leave mop mode."
+        else -> "Turn on mop mode to delete text boxes by tapping each box."
     }
     Row(
         modifier
@@ -1297,11 +1297,15 @@ private fun EmptyCanvas(onImport: () -> Unit, onPages: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("Select a page to begin.", style = LemonType.body, color = colors.mutedForeground)
+        Text(
+            "No page open. Select or import a page to begin.",
+            style = LemonType.body,
+            color = colors.mutedForeground,
+        )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton("Import pages", onClick = onImport)
-            GhostIconButton(Icons.Filled.ViewSidebar, "Pages", size = 34, onClick = onPages)
+            GhostIconButton(Icons.Filled.ViewSidebar, "Open pages", size = 34, onClick = onPages)
         }
     }
 }

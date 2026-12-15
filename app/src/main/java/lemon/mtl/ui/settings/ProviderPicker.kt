@@ -83,7 +83,7 @@ internal fun ProviderPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Translation service", style = LemonType.heading) },
+        title = { Text("Translation provider", style = LemonType.heading) },
         text = {
             // The two creation buttons stay; the services scroll under them
             // (1.247).
@@ -118,7 +118,7 @@ internal fun ProviderPickerDialog(
 
                     if (groups.isEmpty) {
                         Text(
-                            "No service listed.",
+                            "No translation providers available.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -141,7 +141,7 @@ internal fun ProviderPickerDialog(
                 LemonTextField(
                     value = name,
                     onValueChange = { name = it },
-                    placeholder = "Name",
+                    placeholder = "Endpoint name",
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
@@ -166,8 +166,8 @@ internal fun ProviderPickerDialog(
             title = { Text("Delete this endpoint?", style = LemonType.heading) },
             text = {
                 Text(
-                    "${endpoint.name} goes, and its base URL, key, model and favourites with it. " +
-                        "The pages already translated are not touched.",
+                    "`${endpoint.name}` will be deleted, along with its base URL, API key, model " +
+                        "and favourites. Pages already translated are not changed.",
                     style = LemonType.body,
                 )
             },
@@ -239,7 +239,7 @@ private fun Group(
                 )
                 if (custom != null) {
                     Text(
-                        baseUrlOf(choice.id).ifBlank { "No base URL yet" },
+                        baseUrlOf(choice.id).ifBlank { "No base URL set" },
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                         maxLines = 1,
@@ -264,7 +264,7 @@ private fun Group(
             val starred = choice.id in favorites
             GhostIconButton(
                 icon = if (starred) Icons.Filled.Star else Icons.Filled.StarBorder,
-                contentDescription = if (starred) "Unfavourite ${choice.label}" else "Favourite ${choice.label}",
+                contentDescription = if (starred) "Remove ${choice.label} from favourites" else "Add ${choice.label} to favourites",
                 size = 30,
                 tint = if (starred) colors.primary else colors.mutedForeground,
                 onClick = { onToggleFavorite(choice.id) },

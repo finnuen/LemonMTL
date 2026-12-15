@@ -109,7 +109,7 @@ internal fun InstructionsEditor(
                 // The way back to one profile is not obvious: naming the primary
                 // again is what clears this slot (1.329).
                 hint = if (secondProfile.isNotBlank()) {
-                    "Re-select Primary instructions profile to use only one profile."
+                    "Re-select `Primary instructions profile` to return to a single profile."
                 } else {
                     null
                 },
@@ -123,8 +123,8 @@ internal fun InstructionsEditor(
             val colors = LocalLemon.current
             Spacer(Modifier.height(6.dp))
             Text(
-                "Could not copy ${pluralize(pendingImports.size, "guidance file")}: " +
-                    pendingImports.joinToString(", "),
+                "Could not copy ${pluralize(pendingImports.size, "guidance file")} from private " +
+                    "storage: ${pendingImports.joinToString(", ")}",
                 style = LemonType.small,
                 color = colors.destructive,
                 maxLines = 2,
@@ -221,7 +221,7 @@ private fun GuidanceField(
             // field hid everything past the first.
             singleLine = false,
             minHeight = minHeight,
-            placeholder = "Optional guidance for tone, names, and formatting.",
+            placeholder = "Optional guidance for tone, names and formatting.",
             startCaret = true,
             modifier = Modifier.fillMaxWidth(),
         )

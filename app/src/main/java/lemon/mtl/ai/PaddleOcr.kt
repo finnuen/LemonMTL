@@ -63,7 +63,10 @@ class PaddleOcr(
     }
 
     private fun session(file: String): OrtSession {
-        val weights = ModelLibrary.fileFor(file) ?: error("$name is not downloaded")
+        val weights = ModelLibrary.fileFor(file) ?: error(
+            "The `$name` model has not been downloaded. Open `Settings → Pipeline` and " +
+                "download it, then try again.",
+        )
         val options = OrtSession.SessionOptions().apply {
             setIntraOpNumThreads(threads.coerceAtLeast(1))
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
@@ -87,7 +90,10 @@ class PaddleOcr(
 
     private fun dictionary(): List<String> {
         characters?.let { return it }
-        val file = ModelLibrary.fileFor(dictFile) ?: error("$name's dictionary is not downloaded")
+        val file = ModelLibrary.fileFor(dictFile) ?: error(
+            "The `$name` dictionary has not been downloaded. Open `Settings → Pipeline` and " +
+                "download the model, then try again.",
+        )
         val parsed = Json { ignoreUnknownKeys = true }
             .decodeFromString(ListSerializer(String.serializer()), file.readText())
         return parsed.also { characters = it }

@@ -116,7 +116,7 @@ fun FontsTab(
             Column(Modifier.weight(1f)) {
                 Text("Arrow button step", style = LemonType.label, color = colors.foreground)
                 Text(
-                    "How far one arrow in the bar above the toolbar moves the selected text boxes.",
+                    "How far one arrow press in the bar above the toolbar moves the selected text boxes, in page pixels.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                 )
@@ -145,9 +145,9 @@ fun FontsTab(
         Text("Custom fonts", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
-            "Your own .ttf/.otf files, copied to Lemon MTL/Fonts and kept for every project. " +
-                "A star puts a face in the fallback chain, for glyphs the chosen font cannot cover, " +
-                "and sorts it first under Favourites first.",
+            "Your own `.ttf`/`.otf` files, copied to `Lemon MTL/Fonts` and kept for every project. " +
+                "A star adds a font to the fallback chain for glyphs the chosen font cannot cover, " +
+                "and sorts that font first under `Favourites first`.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
@@ -191,7 +191,7 @@ fun FontsTab(
 
         if (custom.isEmpty()) {
             Text(
-                "No custom fonts yet. Add a .ttf or .otf to use it on a page.",
+                "No custom fonts yet. Add a `.ttf` or `.otf` file to use that font in your projects.",
                 style = LemonType.small,
                 color = colors.mutedForeground,
             )
@@ -246,10 +246,10 @@ fun FontsTab(
                         GhostIconButton(
                             icon = if (font.id in favourites) Icons.Filled.Star else Icons.Filled.StarBorder,
                             contentDescription = when {
-                                ticked.isNotEmpty() && allTickedFavorite -> "Unfavourite ${pluralize(ticked.size, "font")}"
-                                ticked.isNotEmpty() -> "Favourite ${pluralize(ticked.size, "font")}"
-                                font.id in favourites -> "Unfavourite ${font.label}"
-                                else -> "Favourite ${font.label}"
+                                ticked.isNotEmpty() && allTickedFavorite -> "Remove ${pluralize(ticked.size, "font")} from favourites"
+                                ticked.isNotEmpty() -> "Add ${pluralize(ticked.size, "font")} to favourites"
+                                font.id in favourites -> "Remove ${font.label} from favourites"
+                                else -> "Add ${font.label} to favourites"
                             },
                             size = 28,
                             tint = if (font.id in favourites) colors.primary else colors.mutedForeground,
@@ -291,9 +291,9 @@ fun FontsTab(
             title = { Text("Remove font?", style = LemonType.heading) },
             text = {
                 Text(
-                    "\u201c${font.label}\u201d is deleted from Lemon MTL/Fonts. Text boxes " +
-                        "that use it fall back to the default face, and the file cannot be " +
-                        "brought back from the app.",
+                    "`${font.label}` will be deleted from `Lemon MTL/Fonts`. Text boxes " +
+                        "using this font fall back to the default font, and the file cannot be " +
+                        "restored from the app.",
                     style = LemonType.body,
                 )
             },
@@ -315,8 +315,8 @@ fun FontsTab(
         val fonts = custom.filter { it.id in ticked }
         DeleteSelectedDialog(
             title = "Remove ${pluralize(fonts.size, "font")}?",
-            note = "Their files are deleted from Lemon MTL/Fonts and cannot be brought back " +
-                "from the app. Text boxes using them fall back to the default face.",
+            note = "Their files are deleted from `Lemon MTL/Fonts` and cannot be restored " +
+                "from the app. Text boxes using them fall back to the default font.",
             items = fonts.map { it.label },
             confirmLabel = "Remove",
             onConfirm = {
@@ -368,13 +368,13 @@ fun ApplyDefaultFontCard(
     val enabled = projectName != null && textCount > 0
 
     Card {
-        Text("Apply one part of the default style", style = LemonType.label, color = colors.foreground)
+        Text("Apply a default style setting", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
             if (projectName == null) {
-                "Open a project to apply part of the default style to all of its text."
+                "Open a project to apply one of these settings to all of its text."
             } else {
-                "Every text box in “$projectName” — one undo brings the old value back."
+                "Applies to every text box in `$projectName`; one undo restores the previous value."
             },
             style = LemonType.small,
             color = colors.mutedForeground,
@@ -437,20 +437,20 @@ private fun describe(
     count: Int,
     project: String,
 ): String = when (field) {
-    ApplyField.FONT -> "All ${pluralize(count, "text box", "text boxes")} in “$project” move to " +
-        "${FontCatalog.label(settings.defaultFont)}. Colours, positions and sizes stay as they are."
+    ApplyField.FONT -> "All ${pluralize(count, "text box", "text boxes")} in `$project` switch to " +
+        "${FontCatalog.label(settings.defaultFont)}. Colours, positions and sizes stay unchanged."
 
     // The global minimum is a one-time action now, not a render floor: every
     // box whose actual size is below it gets a larger frame so its auto-fit
     // reaches it, and no exact size is written. Every box is marked, so a later
     // run will not raise a size the user reduced by hand.
-    ApplyField.SIZE -> "Of the ${pluralize(count, "text box", "text boxes")} in “$project”, the " +
-        "boxes smaller than ${settings.minFontSize.toInt()} px get the frame they need to auto-fit " +
+    ApplyField.SIZE -> "Of the ${pluralize(count, "text box", "text boxes")} in `$project`, boxes " +
+        "smaller than ${settings.minFontSize.toInt()} px get a larger frame so they auto-fit to " +
         "at least that size. Nothing is pinned, so any box can still be reduced; text that is " +
-        "already large enough is untouched."
+        "already large enough is left alone."
 
-    ApplyField.BORDER -> "All ${pluralize(count, "text box", "text boxes")} in “$project” get a " +
-        "${settings.defaultBorderWidth} px outline. Colours and sizes stay as they are."
+    ApplyField.BORDER -> "All ${pluralize(count, "text box", "text boxes")} in `$project` get a " +
+        "${settings.defaultBorderWidth} px outline. Colours and sizes stay unchanged."
 }
 
 /**

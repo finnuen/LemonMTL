@@ -286,8 +286,8 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                 text = {
                     Text(
                         "This project is still being processed in the background. Editing is " +
-                            "disabled until the run finishes; stop the run from the banner if you " +
-                            "need it now. Other projects stay editable.",
+                            "disabled until the run finishes; use `Stop run` in the banner if you " +
+                            "want to edit now. Other projects stay editable.",
                         style = LemonType.body,
                     )
                 },
@@ -309,10 +309,10 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                 text = {
                     Text(
                         if (detached) {
-                            "Pages finished so far are kept. A stopped run cannot be resumed."
+                            "Pages already finished are kept. A stopped run cannot be resumed."
                         } else {
-                            "Pages finished so far are kept. A stopped run cannot be resumed — " +
-                                "pause it instead if you want to come back later."
+                            "Pages already finished are kept. A stopped run cannot be resumed — " +
+                                "pause the run instead if you want to finish later."
                         },
                         style = LemonType.body,
                     )
@@ -350,9 +350,9 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                 title = { Text("Download over mobile data?", style = LemonType.heading) },
                 text = {
                     Text(
-                        "Detection and OCR need ${lemon.mtl.model.ModelLibrary.sizeLabel(state.missingModelBytes)} " +
-                            "of models, and this connection looks metered. You can keep editing and " +
-                            "download them later on Wi-Fi.",
+                        "The missing models take ${lemon.mtl.model.ModelLibrary.sizeLabel(state.missingModelBytes)}, " +
+                            "and this connection looks metered. You can keep editing and download the " +
+                            "models later on Wi-Fi.",
                         style = LemonType.body,
                     )
                 },

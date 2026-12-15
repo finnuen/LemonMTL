@@ -17,7 +17,7 @@ class SelectionLabelsTest {
 
     @Test
     fun `a blank box is named by its place on the page`() {
-        assertEquals("Text 3", textBoxLabel("", "", 2))
+        assertEquals("Text box 3", textBoxLabel("", "", 2))
     }
 
     @Test

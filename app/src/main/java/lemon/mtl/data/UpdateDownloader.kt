@@ -108,7 +108,7 @@ object UpdateDownloader {
                 }
                 val size = part.length()
                 if (total > 0 && size != total) {
-                    throw IllegalStateException("The download stopped at $size of $total bytes.")
+                    throw IllegalStateException("The download stopped at $size of $total bytes")
                 }
                 moveIntoPlace(part, target)
                 prune(dir, target)
