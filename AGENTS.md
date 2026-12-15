@@ -117,8 +117,8 @@ a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
 keeping project rows stable and centred are one feature bullet, not separate
-fixes. Feature and control names in release notes use Markdown bold, not
-backticks.
+fixes. Feature and control names in release notes keep backticks, which render
+as inline code, matching README.md and AGENTS.md.
 
 Every Lemon MTL release note ends with the two helper links, on every release,
 whether or not the changes in it touch them:
@@ -201,9 +201,11 @@ on the release page and are not part of the changelog section.
   dialog-title labels plain, and keep `contentDescription` plain. Use the same
   label in code, docs and release notes; never rename a control in prose alone.
   `ui/components/BoldText.kt` provides the app's `Text`, which hides paired
-  `**...**` markers and renders their contents in bold; `MarkdownText` treats
-  backticked spans as bold too for older release notes. README and release
-  notes use Markdown bold for feature and control names.
+  `**...**` markers and renders their contents in bold. Markdown documents
+  (README, release notes, AGENTS) keep backticks for code, feature and control
+  names, where they render as inline code; `MarkdownText` renders those
+  backticked spans in the update window as monospace inline code on a neutral
+  translucent background.
 - **Background processing.** A run or export starts `ProcessingService` (FGS +
   partial wake lock) and stops it on success, failure, Stop and close-project.
   The process must survive Home, screen-off and Doze. Do not move the work back

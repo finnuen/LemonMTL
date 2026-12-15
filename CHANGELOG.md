@@ -2,10 +2,15 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.398
+
+- **Markdown documents keep backticks while app text uses bold**
+  Entity names stay backticked in `README.md`, release notes and `AGENTS.md`, where they render as inline code. Only plain app text uses bold markers, and the update window's release notes render backticks in their Markdown style again.
+
 ## Lemon MTL v1.397
 
-- **Names use bold text instead of backticks or inline code**
-  Named features, screens, actions, files and project or profile names in app text are now written with paired double-asterisk markers and rendered in bold with the markers hidden. README and release notes use Markdown bold for those names; backticks are no longer used for entity names.
+- **Names use bold text instead of backticks in app text**
+  Named features, screens, actions, files and project or profile names in visible app text now use paired double-asterisk markers and render in bold with the markers hidden.
 
 ## Lemon MTL v1.396
 

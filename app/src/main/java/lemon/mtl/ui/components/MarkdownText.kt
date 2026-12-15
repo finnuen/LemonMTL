@@ -12,11 +12,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
@@ -174,7 +176,13 @@ private fun inline(text: String): AnnotatedString {
                     text[index] == '`' -> {
                         val end = text.indexOf('`', index + 1)
                         if (end > index) {
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                            withStyle(
+                                SpanStyle(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 0.85.em,
+                                    background = colors.mutedForeground.copy(alpha = 0.22f),
+                                ),
+                            ) {
                                 append(text.substring(index + 1, end))
                             }
                             index = end + 1
