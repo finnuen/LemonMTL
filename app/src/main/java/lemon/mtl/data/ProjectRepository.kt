@@ -349,6 +349,25 @@ class ProjectRepository(private val context: Context) {
             }.getOrDefault(false)
     }
 
+    /**
+     * Saves `This project` guidance that has no profile file into
+     * `Trash/Instructions/`, named after the project with the same timestamp
+     * suffix a deleted profile gets, so a profile switch never loses it and
+     * the Recycle bin can restore it (1.412).
+     */
+    fun trashInstructionsText(projectName: String, text: String): Boolean {
+        val base = instructionFile(projectName).nameWithoutExtension
+        val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
+        val root = instructionTrashRoot()
+        var target = File(root, "$base $stamp.txt")
+        var index = 2
+        while (target.exists()) {
+            target = File(root, "$base $stamp ($index).txt")
+            index++
+        }
+        return runCatching { target.writeText(text, Charsets.UTF_8) }.isSuccess
+    }
+
     /** A deleted instructions profile waiting in `Trash/Instructions/`. */
     data class TrashedInstruction(
         val file: File,

@@ -112,7 +112,7 @@ only — never commit it. The body is a bullet list, one bullet per change: a bo
 headline on its own line, the explanation under it indented two spaces, and a
 blank line between bullets. Lines are never wrapped mid-sentence.
 
-Write it against the last published release (the `1.365` tag for the 1.366-1.411 cycle):
+Write it against the last published release (the `1.365` tag for the 1.366-1.412 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
 the user never saw the broken version. Fold the final behaviour into the
 feature's bullet instead. For example, hiding dates outside date sorts and
@@ -770,9 +770,13 @@ on the release page and are not part of the changelog section.
   unchanged.
   **Picking another profile while the chapter holds its own text warns first**
   (1.330): `InstructionProfilesDialog` takes `ownGuidance`, and a row then opens
-  a *Switch profile?* dialog naming the loss, with *Switch anyway* and *Cancel*.
-  The chapter's scene text is dropped, not filed, because there is no copy action
-  left; a chapter following a profile or Settings switches at once.
+  a *Switch profile?* dialog saying the text moves to the **Recycle bin**; a
+  chapter following a profile or Settings switches at once. The switch files
+  that text as `<project name>` in `Trash/Instructions/` (`trashInstructionsText`,
+  1.412, timestamped like a deleted profile) before changing the scene, and a
+  failed trash write reports *Could not save **This project** guidance to the
+  **Recycle bin*** and leaves the chapter on its own guidance; nothing is
+  dropped.
   **A profile write that fails is reported, not assumed** (1.243):
   `ProjectRepository.writeInstructions` answers whether the file landed, and
   every path that is about to point something at a new name checks it -
@@ -1075,8 +1079,13 @@ on the release page and are not part of the changelog section.
   Settings and clearing a dangling deleted-profile reference), a chapter with
   its own profile writes that profile's file and cache, and legacy or
   import-fallback own guidance is filed as `<project name>` on the first edit
-  before the text lands. `InstructionsEditor`'s second slot already worked this
-  way.
+  before the text lands. **Own guidance is also filed whenever a chance
+  appears** (1.412): `adoptOwnGuidance` retries on `openProject`,
+  `reloadInstructions` and `refreshInstructionProfiles`, writing the next
+  unique `<project name>` profile and pointing the scene at it; a failed write
+  leaves the content-bearing `This project` intact for the next attempt (a
+  numbered profile is preferred over overwriting or losing text).
+  `InstructionsEditor`'s second slot already worked this way.
   **The sheet's profile switch belongs to the project**
   (`selectProjectInstructionProfile`): the chapter takes that profile's text and
   records it, where Settings → Translation keeps `selectInstructionProfile` for

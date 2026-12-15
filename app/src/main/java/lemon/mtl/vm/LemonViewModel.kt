@@ -956,6 +956,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // resumes it when the new one finishes. Merely opening a project does
         // not disturb anything.
         publishRuns()
+        // A legacy or import-fallback `This project` is filed under the
+        // project's name as soon as this open has a chance to write it (1.412).
+        if (!readOnlyOpen) viewModelScope.launch { adoptOwnGuidance(opened) }
         // The banner counts the app's models (1.210).
         refreshModelState()
         syncHistory()
@@ -1797,6 +1800,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // A draft typed a moment ago is still on its debounce; let it land,
             // or this read brings the previous text back (1.235).
             settleInstructionWrites()
+            _state.value.project?.let { adoptOwnGuidance(it) }
             var changed = false
             val (profiles, pending) = withContext(Dispatchers.IO) {
                 val pending = projects.migrateInstructions()
@@ -1888,6 +1892,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun reloadInstructions() {
         viewModelScope.launch {
             settleInstructionWrites()
+            _state.value.project?.let { adoptOwnGuidance(it) }
             applyIfChanged(withContext(Dispatchers.IO) { loadInstructions() })
         }
     }
@@ -3249,6 +3254,78 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     /**
+     * Files legacy or import-fallback `This project` guidance as a profile
+     * named after the project whenever a file write has a chance to succeed
+     * (1.412). A failed write leaves the scene's own guidance untouched so a
+     * later open or reload retries; the numbered name keeps an existing
+     * profile instead of replacing it.
+     */
+    private suspend fun adoptOwnGuidance(project: Project) {
+        if (isReadOnly(project.id)) return
+        val filed = withContext(Dispatchers.IO) {
+            instructionWrites.withLock {
+                val latest = projects.read(project.id) ?: return@withLock null
+                val ref = latest.run.instructionsProfile
+                val known = ref.isNotBlank() && profileKnown(ref)
+                if (latest.run.guidanceSource(known) != GuidanceSource.OWN) {
+                    return@withLock null
+                }
+                val name = projects.uniqueProfileName(latest.name)
+                if (!projects.writeInstructions(name, latest.instructions)) {
+                    return@withLock null
+                }
+                synchronized(profileTexts) { profileTexts[name] = latest.instructions }
+                clearProfileFailure(name)
+                var converted = false
+                val updated = projects.updateScene(project.id) { current ->
+                    val currentRef = current.run.instructionsProfile
+                    val currentKnown = currentRef.isNotBlank() && profileKnown(currentRef)
+                    if (current.run.guidanceSource(currentKnown) != GuidanceSource.OWN) {
+                        current
+                    } else {
+                        converted = true
+                        current.copy(
+                            run = current.run.copy(
+                                instructionsChosen = true,
+                                instructionsProfile = name,
+                            ),
+                        )
+                    }
+                } ?: return@withLock null
+                if (!converted) return@withLock null
+                FiledGuidance(name, updated, created = true)
+            }
+        }
+        if (filed == null) return
+        val state = _settings.value
+        _settings.value = state.copy(
+            instructionProfiles = if (filed.name in state.instructionProfiles) {
+                state.instructionProfiles
+            } else {
+                (state.instructionProfiles + filed.name).sortedBy { it.lowercase() }
+            },
+            instructionWords = state.instructionWords + (filed.name to wordCount(filed.project.instructions)),
+            instructionProfilesLoaded = true,
+            instructionRevision = state.instructionRevision + 1,
+        )
+        _state.update { current ->
+            val open = current.project
+            if (open == null || open.id != project.id) return@update current
+            val openRef = open.run.instructionsProfile
+            val openKnown = openRef.isNotBlank() && profileKnown(openRef)
+            if (open.run.guidanceSource(openKnown) != GuidanceSource.OWN) return@update current
+            current.copy(
+                project = open.copy(
+                    run = open.run.copy(
+                        instructionsChosen = true,
+                        instructionsProfile = filed.name,
+                    ),
+                ),
+            )
+        }
+    }
+
+    /**
      * The sheet's profile switch applies to the open project (1.189): the
      * chapter takes that profile's text and records which profile it came from,
      * so the switch is a choice about this chapter rather than about the app.
@@ -3259,6 +3336,67 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (blockReadOnly(project.id)) return
         val cached = synchronized(profileTexts) { profileTexts[name] }
         val text = cached ?: if (profileFailed(name)) project.instructions else return
+        val ref = project.run.instructionsProfile
+        val known = ref.isNotBlank() && profileKnown(ref)
+        if (project.run.guidanceSource(known) == GuidanceSource.OWN) {
+            // Switching away from `This project` keeps that text: it is filed
+            // in `Trash/Instructions/` under the project's name first, so the
+            // Recycle bin restores it and nothing is lost (1.412).
+            viewModelScope.launch {
+                val switched = withContext(Dispatchers.IO) {
+                    instructionWrites.withLock {
+                        val latest = projects.read(project.id) ?: return@withLock false
+                        val latestRef = latest.run.instructionsProfile
+                        val latestKnown = latestRef.isNotBlank() && profileKnown(latestRef)
+                        if (latest.run.guidanceSource(latestKnown) == GuidanceSource.OWN &&
+                            latest.instructions.isNotBlank()
+                        ) {
+                            if (!projects.trashInstructionsText(latest.name, latest.instructions)) {
+                                return@withLock false
+                            }
+                        }
+                        projects.updateScene(project.id) { current ->
+                            current.copy(
+                                instructions = text,
+                                run = current.run.copy(
+                                    instructionsChosen = true,
+                                    instructionsProfile = name,
+                                    // A second slot naming the same file is the
+                                    // same profile, not a pair: picking it as
+                                    // the primary leaves one (1.329).
+                                    instructionsProfile2 = current.run.instructionsProfile2
+                                        .takeIf { it != name }.orEmpty(),
+                                ),
+                            )
+                        } != null
+                    }
+                }
+                if (!switched) {
+                    _state.value = _state.value.copy(
+                        error = "Could not save **This project** guidance to the **Recycle bin**. " +
+                            "Check that phone storage is writable and try again.",
+                    )
+                    return@launch
+                }
+                _state.update { current ->
+                    val open = current.project
+                    if (open == null || open.id != project.id) return@update current
+                    current.copy(
+                        project = open.copy(
+                            instructions = text,
+                            run = open.run.copy(
+                                instructionsChosen = true,
+                                instructionsProfile = name,
+                                instructionsProfile2 = open.run.instructionsProfile2
+                                    .takeIf { it != name }.orEmpty(),
+                            ),
+                        ),
+                    )
+                }
+                refreshInstructionTrash()
+            }
+            return
+        }
         val updated = project.copy(
             instructions = text,
             run = project.run.copy(

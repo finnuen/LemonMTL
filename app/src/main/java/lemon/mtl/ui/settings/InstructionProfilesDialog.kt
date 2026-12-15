@@ -465,9 +465,8 @@ internal fun InstructionProfilesDialog(
         )
     }
 
-    // The chapter's own text is not a file, so picking a profile would drop it.
-    // The copy that used to be offered is gone (1.330): two profiles cover the
-    // case it was written for, and what is left is a warning, not a copy.
+    // The chapter's own text is not a file yet, so picking a profile moves it
+    // to the Recycle bin first (1.412); say where it goes.
     guardPick?.let { picked ->
         AlertDialog(
             onDismissRequest = { guardPick = null },
@@ -475,7 +474,8 @@ internal fun InstructionProfilesDialog(
             text = {
                 Text(
                     "This chapter has its own primary guidance, not a saved profile. " +
-                        "Switching will discard that text.",
+                        "Switching moves that text to the **Recycle bin** as " +
+                        "**${literalText(newProfileName)}.txt**.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                 )

@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.412
+
+- **`This project` guidance is filed when there is a chance and kept on switch**
+  Legacy or import-fallback `This project` guidance now becomes a profile named after the project on open or profile reload. Switching to another profile first writes that guidance to `Trash/Instructions/` under the project's name so the `Recycle bin` can restore it.
+
 ## Lemon MTL v1.411
 
 - **Primary instructions edit the shown profile**
