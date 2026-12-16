@@ -73,6 +73,7 @@ import kotlinx.coroutines.launch
 import lemon.mtl.BuildConfig
 import lemon.mtl.data.LogFiles
 import lemon.mtl.data.UpdateState
+import lemon.mtl.domain.BubbleFit
 import lemon.mtl.domain.Untitled
 import lemon.mtl.domain.literalText
 import lemon.mtl.export.MAX_EXPORT_DIGITS
@@ -2068,9 +2069,11 @@ private fun ThresholdRow(
 }
 
 /**
- * The one-time balloon fit: the switch, the percentage and the project action.
+ * The bubble box sizing: the switch, the percentage and the project action.
  *
- * It lives in Fonts, next to the minimum size, because both decide how large a
+ * The slider is applied right after the bubble detector during Detection; the
+ * project action re-fits existing boxes without re-running Detection. It lives
+ * in Fonts, next to the minimum size, because both decide how large a
  * translation is drawn. The balloon model itself is chosen in Pipeline →
  * Bubble detection; this card only says what to do with the balloons.
  */
@@ -2090,20 +2093,21 @@ private fun AutoFitBubbleCard(
         Text("Auto-fit to bubble", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
         Text(
-            "Instead of resizing each balloon by hand, the translated text is fitted once to " +
-                "the balloon it sits in, then left as an ordinary auto-fit box. This does not fit " +
-                "every balloon perfectly — a curved outline, a long word or two merged balloons " +
-                "can still leave gaps — but it works for most.",
+            "During Detection, the bubble detector sizes each text box inside a balloon to the " +
+                "percentage below, so translated text auto-fits inside that box. The tight detector " +
+                "box stays hidden for masking, inpainting and OCR. This does not fit every balloon " +
+                "perfectly — a curved outline, a long word or two merged balloons can still leave " +
+                "gaps — but it works for most.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
         Spacer(Modifier.height(6.dp))
         ToggleRow(
             title = "Auto-fit to bubble",
-            description = "During a run, each translated text box is fitted inside its balloon " +
-                "at the percentage below. This is a one-time pass, not a render rule: each box is " +
-                "marked after its first fit and skipped later, and a size you change after the fit " +
-                "is kept.",
+            description = "After the bubble detector runs in Detection, size each lone dialogue " +
+                "box to the percentage below and keep that frame. Moving the slider does not change " +
+                "existing boxes; press **Apply to this project** to re-fit the open project with " +
+                "the new size.",
             checked = settings.autoFitToBubble,
             onCheckedChange = { checked -> onUpdate { it.copy(autoFitToBubble = checked) } },
         )
@@ -2124,7 +2128,7 @@ private fun AutoFitBubbleCard(
                 onValueChangeFinished = {
                     onUpdate { state -> state.copy(bubbleFitPercent = draft) }
                 },
-                valueRange = TextFit.MIN_PERCENT..TextFit.MAX_PERCENT,
+                valueRange = BubbleFit.MIN_PERCENT..BubbleFit.MAX_PERCENT,
                 modifier = Modifier.weight(1f),
             )
             Text(
@@ -2138,7 +2142,8 @@ private fun AutoFitBubbleCard(
         Text(
             "100% is the balloon's inner frame, 50% is half of that, and 150% reaches past the " +
                 "outline. Text stays at least **Minimum font size** when that is larger than the fit, " +
-                "and **Auto** leaves the fit unchanged.",
+                "and **Auto** leaves the fit unchanged. The hidden detector box is what masking, " +
+                "inpainting and OCR use.",
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
@@ -2153,8 +2158,8 @@ private fun AutoFitBubbleCard(
             if (projectName == null) {
                 "Open a project to apply the fit to every balloon in it."
             } else {
-                "Fits every text box inside a balloon in **${literalText(projectName)}** again; this is one undo " +
-                    "step. A run does the same for each box it translates, once per box."
+                "Re-sizes every text box inside a balloon in **${literalText(projectName)}** to the current " +
+                    "percentage without re-running Detection; this is one undo step."
             },
             style = LemonType.tiny,
             color = colors.mutedForeground,

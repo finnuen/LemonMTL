@@ -126,6 +126,9 @@ object LayerEdits {
                 autoFrame = false,
                 maskBox = null,
                 cleanupBoxes = emptyList(),
+                // A copy is not tied to the original's balloon, so it is an
+                // ordinary auto-fit box that may be cropped again.
+                typography = layer.typography.copy(bubbleApplied = false),
             )
         }
         val updated = page.copy(

@@ -16,6 +16,8 @@ import lemon.mtl.model.Box
 import lemon.mtl.model.EffectiveRun
 import lemon.mtl.model.Page
 import lemon.mtl.model.PageStatus
+import lemon.mtl.domain.BubbleFit
+import lemon.mtl.domain.detectionBox
 import lemon.mtl.domain.maskFrames
 import lemon.mtl.domain.pageProgressName
 import lemon.mtl.domain.pluralize
@@ -239,7 +241,7 @@ class Pipeline(
         val pageWidth = source.width
         val uncovered = ArrayList<TextLayer>()
         for (layer in texts) {
-            val box = layer.box
+            val box = layer.detectionBox
             val left = (box.left * TextMask.SCALE).toInt().coerceIn(0, width - 1)
             val top = (box.top * TextMask.SCALE).toInt().coerceIn(0, height - 1)
             val right = (box.right * TextMask.SCALE).toInt().coerceIn(left + 1, width)
@@ -270,7 +272,7 @@ class Pipeline(
             source.height,
             planes = emptyList(),
             source = source,
-            inkBoxes = uncovered.map { it.box to it.angle },
+            inkBoxes = uncovered.map { it.detectionBox to it.angle },
         ) ?: return segmented
         if (fallback.width != width || fallback.height != height) {
             fallback.recycle()
@@ -708,10 +710,12 @@ class Pipeline(
         val defaults = settings.textDefaults()
         val linked = texts.map {
             // The mask below is built from these boxes, so they are the frames
-            // a later crop must not lose (1.226).
+            // a later crop must not lose (1.226). The visible box is resized to
+            // its balloon below, and masking, OCR and inpainting keep reading
+            // this hidden detector box.
             it.copy(typography = it.typography.withDefaults(defaults), maskBox = it.box)
         }
-        return page.copy(
+        val analyzed = page.copy(
             regions = regions,
             text = linked,
             maskFile = maskName,
@@ -722,6 +726,14 @@ class Pipeline(
             cleanupCleared = emptyList(),
             status = PageStatus.DETECTED,
         )
+        // Apply the Text box size slider right after the bubble detector finished:
+        // the visible box is now the percentage-scaled balloon frame, and later
+        // translation lays text out inside this box instead of cropping it back.
+        return if (settings.autoFitToBubble) {
+            BubbleFit.fitDetected(analyzed, settings.bubbleFitPercent)
+        } else {
+            analyzed
+        }
     }
 
     /**
@@ -790,7 +802,7 @@ class Pipeline(
                 page.height,
                 planes = emptyList(),
                 source = source,
-                inkBoxes = page.text.map { it.box to it.angle },
+                inkBoxes = page.text.map { it.detectionBox to it.angle },
             )
         }
         if (isCancelled()) {
@@ -805,11 +817,12 @@ class Pipeline(
             return page
         }
         val name = saveMask(projectId, page.id, mask) ?: return page
-        // The mask was built from these boxes; keep them as the frames a later
-        // crop must not lose (1.226).
+        // The mask was built from the hidden detector boxes; keep them as the
+        // frames a later crop must not lose (1.226), without replacing an
+        // already-recorded hidden box with the visible balloon box.
         return page.copy(
             maskFile = name,
-            text = page.text.map { it.copy(maskBox = it.box) },
+            text = page.text.map { it.copy(maskBox = it.detectionBox) },
         )
     }
 
@@ -861,7 +874,7 @@ class Pipeline(
             // "From the detector" keeps detection's instance planes, and only
             // the boxes detection made have one. A hand-drawn box has none, so
             // its own lettering is the mask that always exists.
-            TextMask.ink(source, targets.map { it.box }, targets.map { it.angle })
+            TextMask.ink(source, targets.map { it.detectionBox }, targets.map { it.angle })
         }
         if (isCancelled()) {
             boxMask?.recycle()
@@ -888,10 +901,11 @@ class Pipeline(
         // its rectangle, and nothing outside it, so a neighbouring balloon
         // keeps the mask it had.
         for (layer in targets) {
-            val left = (layer.box.left * TextMask.SCALE).roundToInt().coerceIn(0, width - 1)
-            val top = (layer.box.top * TextMask.SCALE).roundToInt().coerceIn(0, height - 1)
-            val right = (layer.box.right * TextMask.SCALE).roundToInt().coerceIn(left + 1, width)
-            val bottom = (layer.box.bottom * TextMask.SCALE).roundToInt().coerceIn(top + 1, height)
+            val box = layer.detectionBox
+            val left = (box.left * TextMask.SCALE).roundToInt().coerceIn(0, width - 1)
+            val top = (box.top * TextMask.SCALE).roundToInt().coerceIn(0, height - 1)
+            val right = (box.right * TextMask.SCALE).roundToInt().coerceIn(left + 1, width)
+            val bottom = (box.bottom * TextMask.SCALE).roundToInt().coerceIn(top + 1, height)
             for (y in top until bottom) {
                 val row = y * width
                 for (x in left until right) pixels[row + x] = fresh[row + x]
@@ -902,11 +916,11 @@ class Pipeline(
         val patched = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         patched.setPixels(pixels, 0, width, 0, 0, width, height)
         val name = saveMask(projectId, page.id, patched) ?: return page
-        // The patch covers the selected boxes; their frames are what the mask
-        // was built from (1.226).
+        // The patch covers the hidden detector boxes; keep them as the frames
+        // the mask was built from (1.226).
         return page.copy(
             maskFile = name,
-            text = page.text.map { if (it.id in ids) it.copy(maskBox = it.box) else it },
+            text = page.text.map { if (it.id in ids) it.copy(maskBox = it.detectionBox) else it },
         )
     }
 
@@ -937,7 +951,7 @@ class Pipeline(
         }
         try {
             if (straight.isNotEmpty()) {
-                val read = ocr().recognizePage(source, straight.map { it.box }) { fraction ->
+                val read = ocr().recognizePage(source, straight.map { it.detectionBox }) { fraction ->
                     report(fraction, straight.size)
                 }
                 for ((index, layer) in straight.withIndex()) {
@@ -950,7 +964,7 @@ class Pipeline(
             // the recogniser sees straight lines instead of a diagonal.
             for ((angle, group) in angled.groupBy { it.angle }) {
                 val rotated = rotatePage(source, -angle)
-                val boxes = group.map { rotateBox(it.box, -angle, source.width, source.height) }
+                val boxes = group.map { rotateBox(it.detectionBox, -angle, source.width, source.height) }
                 val read = try {
                     ocr().recognizePage(rotated, boxes) { fraction ->
                         report(fraction, group.size)
@@ -981,9 +995,10 @@ class Pipeline(
         val updated = HashMap<String, TextLayer>(targets.size)
         for (layer in targets) {
             val text = texts[layer.id].orEmpty()
+            val readBox = layer.detectionBox
             val direction = when {
                 layer.direction != WritingMode.AUTO -> layer.direction
-                layer.box.height >= layer.box.width * 1.15f -> WritingMode.VERTICAL
+                readBox.height >= readBox.width * 1.15f -> WritingMode.VERTICAL
                 else -> WritingMode.HORIZONTAL
             }
             // A new source makes the old translation wrong, and only the
@@ -1307,38 +1322,21 @@ class Pipeline(
                         settings.textDefaults(),
                         ids,
                     )
-                    // Auto-fit to bubble is a text-size pass, so it waits for
-                    // the translation: fitting the frame to the source text and
-                    // then replacing that text would size the wrong thing. It
-                    // is one-time per box, like the minimum; the explicit
-                    // Settings action applies the current percentage again.
-                    val settled = if (settings.autoFitToBubble) {
-                        TextFit.applyBubbleFit(
-                            context,
-                            fitted,
-                            settings.bubbleFitPercent,
-                            settings.minFontSize,
-                            settings.fonts(),
-                            settings.textDefaults(),
-                            ids,
-                        )
-                    } else {
-                        fitted
-                    }
-                    // The translation is what the page will show, so the box now
-                    // takes its size: a roomy detection frame or a balloon
-                    // becomes the text's own box, as it does when a box is
-                    // deselected in the editor. The crop pins the drawn size,
-                    // so the text does not move or re-wrap. A fill that follows
-                    // still needs the original frame for its mask, so it is
-                    // cropped after the fill instead.
+                    // The bubble box was already sized by the slider right after
+                    // the bubble detector in Detection. The translation is what
+                    // the page will show, so an ordinary detection box now takes
+                    // its size; a bubble-sized box (`bubbleApplied`) is skipped by
+                    // TextFit.tighten and stays at the slider's geometry. The
+                    // crop pins the drawn size, so the text does not move or
+                    // re-wrap. A fill that follows still needs the original frame
+                    // for its mask, so it is cropped after the fill instead.
                     if (!tight(page)) {
-                        settled.copy(status = PageStatus.TRANSLATED)
+                        fitted.copy(status = PageStatus.TRANSLATED)
                     } else {
                         val cropped = TextFit.tighten(
                             context,
-                            settled,
-                            ids ?: settled.text.mapTo(HashSet()) { it.id },
+                            fitted,
+                            ids ?: fitted.text.mapTo(HashSet()) { it.id },
                             settings.fonts(),
                             settings.textDefaults(),
                         )
@@ -1418,7 +1416,7 @@ class Pipeline(
         val source = projects.pageBitmap(projectId, page) ?: return page
         val bubbles = page.regions.filter { it.kind == RegionKind.BUBBLE }.map { it.polygon }
         val panels = page.regions.filter { it.kind == RegionKind.PANEL }.map { it.box }
-        val boxes = targets.map { it.box }
+        val boxes = targets.map { it.detectionBox }
         val angles = targets.map { it.angle }
         val stored = if (fromMask) projects.maskBitmap(projectId, page) else null
         val base = stored ?: TextMask.ink(source, boxes, angles)
@@ -1472,7 +1470,7 @@ class Pipeline(
             page.height,
             planes = emptyList(),
             source = source,
-            inkBoxes = page.text.map { it.box to it.angle },
+            inkBoxes = page.text.map { it.detectionBox to it.angle },
         )?.also {
             PipelineLog.line(
                 "inpaint: no stored mask for ${page.label}, rebuilt the ink mask",
@@ -1523,15 +1521,16 @@ class Pipeline(
 
     /**
      * Remembers the boxes a fill covered, so deleting the layer can clear the
-     * overlay there later (1.200). The trim after translation shrinks [box], and
-     * the painted area would otherwise be lost. [ids] limits the stamp to the
-     * boxes a text-box-scope fill targeted; null means the whole page.
+     * overlay there later (1.200). The fill is built from the hidden detector
+     * box ([detectionBox]), which also survives a crop of the visible frame.
+     * [ids] limits the stamp to the boxes a text-box-scope fill targeted; null
+     * means the whole page.
      */
     private fun Page.withCleanupBoxes(ids: Set<String>? = null): Page =
         copy(
             text = text.map { layer ->
                 if (ids == null || layer.id in ids) {
-                    layer.copy(cleanupBoxes = (layer.cleanupBoxes + layer.box).distinct())
+                    layer.copy(cleanupBoxes = (layer.cleanupBoxes + layer.detectionBox).distinct())
                 } else {
                     layer
                 }

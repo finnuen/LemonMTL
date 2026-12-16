@@ -1,7 +1,7 @@
 package lemon.mtl.render
 
 import android.content.Context
-import lemon.mtl.domain.Frames
+import lemon.mtl.domain.BubbleFit
 import lemon.mtl.model.Box
 import lemon.mtl.model.Page
 import lemon.mtl.model.TextDefaults
@@ -18,10 +18,6 @@ import lemon.mtl.model.TextRole
  * shrinks a box the user made larger.
  */
 object TextFit {
-
-    /** The range the auto-fit bubble control offers, in percent of the balloon. */
-    const val MIN_PERCENT = 50f
-    const val MAX_PERCENT = 150f
 
     /**
      * The smallest frame whose natural fit reaches [target], or null when the
@@ -169,22 +165,23 @@ object TextFit {
     }
 
     /**
-     * Sets a bubble's text box to [percent] of the balloon, once.
+     * Re-sizes every bubble text box in [page] to [percent] of its balloon.
      *
-     * The balloon's inner rectangle is the 100 % frame — the same one
-     * [Frames.bubbleFrame] gives the renderer — and every other percentage is
-     * that rectangle scaled about its centre. The text is then the input: the
-     * frame is made small enough for the text to be drawn at the size that
-     * fills it, and auto-fit does the rest. [minimum] wins when it is set:
-     * if the bubble frame would draw the text below it, the frame grows past
-     * the requested percentage until the text reaches the minimum. A minimum of
-     * 0 (Auto) leaves the fit alone.
+     * Detection already applies the slider after the bubble detector links the
+     * boxes; this is the Settings action that re-fits existing boxes with the
+     * current percentage without a new Detection run. The balloon's inner
+     * rectangle is the 100 % frame ([BubbleFit.frame]) and every other
+     * percentage is that rectangle scaled about its centre. The text is then
+     * the input: the frame is made small enough for the text to be drawn at the
+     * size that fills it, and auto-fit does the rest. [minimum] wins when it is
+     * set: if the bubble frame would draw the text below it, the frame grows
+     * past the requested percentage until the text reaches the minimum. A
+     * minimum of 0 (Auto) leaves the fit alone. A box with no text yet just
+     * takes the scaled frame.
      *
-     * This is a one-time pass, not a render rule. A box is marked
-     * `bubbleApplied` and skipped on the next run; [includeApplied] is the
-     * explicit Settings action that applies the current percentage again.
-     * A layer that is not on auto-fit, has no text, is not alone in its
-     * balloon, or has no balloon is left alone.
+     * A fitted box is pinned (`autoFrame = false`) and marked `bubbleApplied`,
+     * which also tells [tighten] to keep its geometry. A layer that is not on
+     * auto-fit, is not alone in its balloon, or has no balloon is left alone.
      */
     fun applyBubbleFit(
         context: Context,
@@ -193,69 +190,71 @@ object TextFit {
         minimum: Float,
         fontStack: List<String>,
         defaults: TextDefaults,
-        ids: Set<String>? = null,
-        includeApplied: Boolean = false,
     ): Page {
-        val scale = (percent / 100f).coerceIn(MIN_PERCENT / 100f, MAX_PERCENT / 100f)
         val floor = if (minimum > 0f) maxOf(minimum, 9f) else 0f
         var changed = false
         val layers = page.text.map { layer ->
-            if (ids != null && layer.id !in ids) return@map layer
-            if (!includeApplied && layer.typography.bubbleApplied) return@map layer
             if (layer.role != TextRole.DIALOGUE) return@map layer
             if (!layer.typography.autoFit) return@map layer
-            if (layer.translation.ifBlank { layer.source }.isBlank()) return@map layer
-            val bubble = Frames.bubbleFrame(layer, page) ?: return@map layer
-            val frame = scaleAboutCentre(bubble, scale)
-            val probe = layer.copy(
-                box = frame,
-                autoFrame = false,
-                // A balloon fit is a fresh fit; the old lines do not carry over.
-                breakText = "",
-                breakLines = emptyList(),
-                typography = layer.typography.copy(autoFit = true, sizeOverride = 0f),
-            )
-            val natural = PageRenderer.fittedFontSize(context, page, probe, fontStack, defaults)
-            val target = if (floor > 0f) maxOf(natural, floor) else natural
-            // A minimum above what the percentage would draw needs a larger
-            // frame than the percentage alone: grow it about the centre, past
-            // the balloon if that is what the minimum costs.
-            val box = if (target > natural + 0.05f) {
-                boxForSize(context, page, probe, target, fontStack, defaults) ?: frame
+            val frame = BubbleFit.frame(layer, page, percent) ?: return@map layer
+            val content = layer.translation.ifBlank { layer.source }
+            val updated = if (content.isBlank()) {
+                layer.copy(
+                    box = frame,
+                    autoFrame = false,
+                    breakText = "",
+                    breakLines = emptyList(),
+                    breakVertical = false,
+                    breakSize = 0f,
+                    typography = layer.typography.copy(
+                        autoFit = true,
+                        sizeOverride = 0f,
+                        bubbleApplied = true,
+                    ),
+                )
             } else {
-                frame
+                val probe = layer.copy(
+                    box = frame,
+                    autoFrame = false,
+                    // A balloon fit is a fresh fit; the old lines do not carry over.
+                    breakText = "",
+                    breakLines = emptyList(),
+                    breakVertical = false,
+                    breakSize = 0f,
+                    typography = layer.typography.copy(autoFit = true, sizeOverride = 0f),
+                )
+                val natural = PageRenderer.fittedFontSize(context, page, probe, fontStack, defaults)
+                val target = if (floor > 0f) maxOf(natural, floor) else natural
+                // A minimum above what the percentage would draw needs a larger
+                // frame than the percentage alone: grow it about the centre,
+                // past the balloon if that is what the minimum costs.
+                val box = if (target > natural + 0.05f) {
+                    boxForSize(context, page, probe, target, fontStack, defaults) ?: frame
+                } else {
+                    frame
+                }
+                layer.copy(
+                    box = box,
+                    autoFrame = false,
+                    // A balloon fit is a fresh fit; the old lines do not carry over.
+                    breakText = "",
+                    breakLines = emptyList(),
+                    breakVertical = false,
+                    breakSize = 0f,
+                    typography = layer.typography.copy(
+                        autoFit = true,
+                        sizeOverride = 0f,
+                        // The minimum was considered here when one is set; Auto
+                        // leaves the flag alone so a later minimum still applies.
+                        minApplied = layer.typography.minApplied || floor > 0f,
+                        bubbleApplied = true,
+                    ),
+                )
             }
-            val updated = layer.copy(
-                box = box,
-                autoFrame = false,
-                // A balloon fit is a fresh fit; the old lines do not carry over.
-                breakText = "",
-                breakLines = emptyList(),
-                typography = layer.typography.copy(
-                    autoFit = true,
-                    sizeOverride = 0f,
-                    // The minimum was considered here when one is set; Auto
-                    // leaves the flag alone so a later minimum still applies.
-                    minApplied = layer.typography.minApplied || floor > 0f,
-                    bubbleApplied = true,
-                ),
-            )
             if (updated != layer) changed = true
             updated
         }
         return if (changed) page.copy(text = layers) else page
-    }
-
-    /** The frame scaled about its centre; the balloon and the text share it. */
-    private fun scaleAboutCentre(box: Box, scale: Float): Box {
-        val halfWidth = box.width * scale / 2f
-        val halfHeight = box.height * scale / 2f
-        return Box(
-            box.centerX - halfWidth,
-            box.centerY - halfHeight,
-            box.centerX + halfWidth,
-            box.centerY + halfHeight,
-        )
     }
 
     /**
@@ -270,11 +269,9 @@ object TextFit {
      * set vertically is left alone, so [page] is returned unchanged when there
      * is nothing to cut. A fixed-size layer
      * (an imported koharu block with `fit = none`) keeps its size and only
-     * loses the frame. A box the auto-fit pass fitted to its balloon is cropped
-     * like any other (1.168): the fit is a one-time help, and once the box is
-     * deselected the space around its text is what is in the way. The
-     * `bubbleApplied` flag is left set, so a later run does not fit the balloon
-     * over the crop.
+     * loses the frame. A bubble-sized box (`bubbleApplied`) is left at its
+     * slider geometry: cropping it would replace the size the slider controls,
+     * so the user can still change it from Settings → Fonts.
      */
     fun tighten(
         context: Context,
@@ -287,6 +284,7 @@ object TextFit {
         var changed = false
         val layers = page.text.map { layer ->
             if (layer.id !in ids) return@map layer
+            if (layer.typography.bubbleApplied) return@map layer
             val box = PageRenderer.tightFrame(context, page, layer, fontStack, defaults)
                 ?: return@map layer
             val current = PageRenderer.frameFor(layer, page)

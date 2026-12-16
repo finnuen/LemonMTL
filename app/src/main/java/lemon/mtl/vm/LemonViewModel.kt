@@ -48,6 +48,7 @@ import lemon.mtl.data.UpdateChecker
 import lemon.mtl.data.UpdateDownloader
 import lemon.mtl.data.UpdateResult
 import lemon.mtl.data.UpdateState
+import lemon.mtl.domain.BubbleFit
 import lemon.mtl.domain.CleanupAreas
 import lemon.mtl.domain.CompletionChime
 import lemon.mtl.domain.FontSteps
@@ -4298,13 +4299,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Applies the current bubble percentage to every box inside a balloon.
+     * Re-sizes every box inside a balloon to the current slider percentage.
      *
-     * This is the explicit version of the run's one-time pass: the run skips a
-     * box it already fitted (`bubbleApplied`), while this action re-fits all of
-     * them, so changing the percentage and pressing it once is enough. The
-     * minimum font size still wins inside each box, exactly as it does in a run.
-     * One undo step.
+     * Detection already applies the slider right after the bubble detector, so
+     * this action lets changing the percentage affect existing boxes without
+     * re-running Detection. The minimum font size still wins for a box with
+     * text; a blank box simply takes the scaled frame. One undo step.
      */
     fun applyBubbleFitToProject() {
         val project = _state.value.project ?: return
@@ -4324,13 +4324,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             page.text.count { layer ->
                 layer.typography.autoFit &&
                     layer.role == TextRole.DIALOGUE &&
-                    layer.translation.ifBlank { layer.source }.isNotBlank() &&
-                    Frames.bubbleFrame(layer, page) != null
+                    BubbleFit.frame(layer, page, percent) != null
             }
         }
         if (candidates == 0) {
             _state.value = _state.value.copy(
-                message = "No translated text box in this project is inside a bubble.",
+                message = "No text box in this project is inside a bubble.",
             )
             return
         }
@@ -4343,7 +4342,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 settings.minFontSize,
                 fonts,
                 defaults,
-                includeApplied = true,
             )
             if (result != page) {
                 fitted += result.text.zip(page.text).count { (after, before) -> after != before }

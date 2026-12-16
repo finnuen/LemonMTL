@@ -5,6 +5,18 @@ import lemon.mtl.model.Page
 import lemon.mtl.model.TextLayer
 
 /**
+ * The tight box detection or masking used for a layer, hidden from the canvas.
+ *
+ * The visible [TextLayer.box] can be resized to a balloon or cropped to its
+ * translation; [TextLayer.maskBox] keeps the detector box those stages read.
+ * Masking, inpainting and OCR use this box so the visible bubble box cannot
+ * move their crops. A layer with no recorded box (a hand-drawn box or a scene
+ * from before 1.226) falls back to its current box.
+ */
+val TextLayer.detectionBox: Box
+    get() = maskBox ?: box
+
+/**
  * The frames a page-level mask trim keeps (1.226).
  *
  * The stored mask is built from the boxes detection or masking saw, and it

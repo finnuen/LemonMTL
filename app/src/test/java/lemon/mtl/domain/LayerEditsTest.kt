@@ -172,6 +172,17 @@ class LayerEditsTest {
     }
 
     @Test
+    fun `duplicate of a bubble-sized box is an ordinary auto-fit copy`() {
+        val original = layer("t1").copy(
+            typography = Typography(autoFit = true, bubbleApplied = true),
+        )
+        val (updated, ids) = LayerEdits.duplicate(page(original), setOf("t1"), 32f, 24f)
+        val copy = updated.text.last { it.id == ids.single() }
+        assertFalse(copy.typography.bubbleApplied)
+        assertTrue(updated.text.first { it.id == "t1" }.typography.bubbleApplied)
+    }
+
+    @Test
     fun `duplicate pins a balloon-framed original and offsets from that frame`() {
         val bubble = Region(id = "b1", kind = RegionKind.BUBBLE, box = Box(80f, 80f, 320f, 320f))
         val lone = layer("t1", box = Box(120f, 120f, 200f, 200f), bubbleId = "b1")

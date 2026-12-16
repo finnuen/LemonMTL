@@ -225,6 +225,27 @@ class TightFrameTest {
     }
 
     @Test
+    fun aBubbleControlledBoxKeepsItsSliderGeometry() {
+        val layer = TextLayer(
+            id = "t1",
+            translation = "short",
+            box = Box(300f, 100f, 700f, 900f),
+            typography = Typography(
+                font = Fonts.SYSTEM,
+                autoFit = true,
+                bubbleApplied = true,
+            ),
+            role = lemon.mtl.model.TextRole.DIALOGUE,
+            autoFrame = false,
+        )
+        val page = page(layer)
+        assertEquals(
+            page,
+            TextFit.tighten(context, page, setOf("t1"), emptyList(), TextDefaults()),
+        )
+    }
+
+    @Test
     fun anAlreadyTightBoxIsLeftAlone() {
         val layer = TextLayer(
             id = "t1",

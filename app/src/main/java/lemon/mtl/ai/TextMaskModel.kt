@@ -9,6 +9,7 @@ import android.graphics.Color
 import lemon.mtl.model.Box
 import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.TextLayer
+import lemon.mtl.domain.detectionBox
 import java.io.File
 import java.nio.ByteBuffer
 import kotlin.math.max
@@ -98,7 +99,8 @@ class TextMaskModel(
         var stamped = 0
         for ((index, layer) in boxes.withIndex()) {
             if (isCancelled()) break
-            val box = grow(layer.box, pageWidth, pageHeight)
+            val tight = layer.detectionBox
+            val box = grow(tight, pageWidth, pageHeight)
             val cw = box.right - box.left
             val ch = box.bottom - box.top
             if (cw < 4 || ch < 4) continue
@@ -133,12 +135,12 @@ class TextMaskModel(
                         }
                     }
                 }
-            // Stamp the box's own rectangle, sampling the probability at the
-            // corresponding letterboxed position.
-            val left = (layer.box.left * TextMask.SCALE).toInt().coerceIn(0, width - 1)
-            val top = (layer.box.top * TextMask.SCALE).toInt().coerceIn(0, height - 1)
-            val right = (layer.box.right * TextMask.SCALE).toInt().coerceIn(left + 1, width)
-            val bottom = (layer.box.bottom * TextMask.SCALE).toInt().coerceIn(top + 1, height)
+            // Stamp the hidden detector box's rectangle, sampling the
+            // probability at the corresponding letterboxed position.
+            val left = (tight.left * TextMask.SCALE).toInt().coerceIn(0, width - 1)
+            val top = (tight.top * TextMask.SCALE).toInt().coerceIn(0, height - 1)
+            val right = (tight.right * TextMask.SCALE).toInt().coerceIn(left + 1, width)
+            val bottom = (tight.bottom * TextMask.SCALE).toInt().coerceIn(top + 1, height)
             for (my in top until bottom) {
                 val fy = ((my + 0.5f) / TextMask.SCALE - box.top) * scale
                 val py = (oy + fy).toInt()

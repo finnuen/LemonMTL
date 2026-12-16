@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.425
+
+- **Bubble sizing happens at Detection and stays slidable**
+  Right after the bubble detector runs, `Auto-fit to bubble` sizes each lone dialogue box to the `Text box size` slider's share of the balloon and keeps that frame instead of cropping it back after translation. Masking, inpainting and OCR keep using the tight detector box hidden from the canvas, and `Apply to this project` re-fits the open project to the current percentage without re-running Detection.
+
 ## Lemon MTL v1.424
 
 - **Short foreground finishes stay quiet**

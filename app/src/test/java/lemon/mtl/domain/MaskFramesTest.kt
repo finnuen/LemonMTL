@@ -39,6 +39,14 @@ class MaskFramesTest {
     }
 
     @Test
+    fun `the hidden detector box wins over the visible box`() {
+        val hidden = box(0f, 0f, 100f, 300f)
+        val visible = box(10f, 20f, 90f, 80f)
+        assertEquals(hidden, layer("a", visible, maskBox = hidden).detectionBox)
+        assertEquals(visible, layer("b", visible).detectionBox)
+    }
+
+    @Test
     fun `a layer without a recorded frame falls back to its box`() {
         val current = box(10f, 10f, 20f, 20f)
         assertEquals(listOf(current), maskFrames(page(layer("a", current))))

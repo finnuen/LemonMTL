@@ -86,9 +86,10 @@ data class Typography(
      */
     val minApplied: Boolean = false,
     /**
-     * The one-time auto-fit to a bubble has considered this box. A later run
-     * skips it, so a size the user chose afterwards is not overwritten; the
-     * Settings action applies the fit again on request.
+     * This box is sized to its balloon and stays at the slider's geometry:
+     * Detection sets it right after the bubble detector runs, and the Settings
+     * action re-fits it on request. `TextFit.tighten` skips the box so a crop
+     * cannot replace the geometry the slider controls.
      */
     val bubbleApplied: Boolean = false,
     val color: Long = 0xFF000000,
@@ -123,12 +124,15 @@ data class TextLayer(
     val translation: String = "",
     val box: Box,
     /**
-     * The box the page mask was built from, in page pixels (1.226). The mask
-     * outlives [box]: a crop shrinks the frame to the translated text, and a
-     * page-level fill trims the stored mask to the boxes, which would drop the
-     * source ink outside the crop. The trim keeps this frame as well, so the
-     * fill still erases the lettering the mask was made for. Null for a scene
-     * written before 1.226; the trim then falls back to [box].
+     * The hidden detector/source box, in page pixels (1.226). Detection records
+     * the tight text box here before the visible [box] is resized to its
+     * balloon; masking, inpainting and OCR read this box instead of the visible
+     * one. The mask also outlives [box]: a crop shrinks the frame to the
+     * translated text, and a page-level fill trims the stored mask to the
+     * boxes, which would drop the source ink outside the crop. The trim keeps
+     * this frame as well, so the fill still erases the lettering the mask was
+     * made for. Null for a hand-drawn box or a scene written before 1.226; the
+     * stages then fall back to [box].
      */
     val maskBox: Box? = null,
     val angle: Float = 0f,
