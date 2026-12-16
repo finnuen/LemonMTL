@@ -118,7 +118,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
          */
         const val STOP_PROMPT_BACKGROUND = "background"
 
-        /** How far a pasted text-box copy sits down and right, in page pixels (1.422). */
+        /** How far a pasted text-box copy sits up and left, in page pixels (1.422, 1.423). */
         private const val COPY_PASTE_OFFSET = 32f
     }
 
@@ -4010,8 +4010,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Copies the named text boxes and pastes them immediately, 32 page pixels
-     * down and right of where each is drawn, selecting the pasted copies in one
-     * undo step (1.422). Source text, translation, style, rotation, opacity and
+     * up and left of where each is drawn, selecting the pasted copies in one
+     * undo step (1.423). Source text, translation, style, rotation, opacity and
      * pinned lines come with each copy.
      */
     fun duplicateLayers(ids: Set<String>) {
@@ -4019,7 +4019,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
         val page = _state.value.page ?: return
-        val (updated, pasted) = LayerEdits.duplicate(page, ids, COPY_PASTE_OFFSET, COPY_PASTE_OFFSET)
+        val (updated, pasted) = LayerEdits.duplicate(
+            page,
+            ids,
+            -COPY_PASTE_OFFSET,
+            -COPY_PASTE_OFFSET,
+        )
         if (pasted.isEmpty()) return
         mutatePage(page.id) { updated }
         _state.value = _state.value.copy(selectedTexts = pasted.toSet())

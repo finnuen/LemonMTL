@@ -2076,13 +2076,13 @@ on the release page and are not part of the changelog section.
   `selectionAtDown`. **Process**, **Copy**, **Hide** and **Delete** target all
   selected boxes when the held box was selected, or the held box alone when it
   was not. **Copy** duplicates the target boxes and pastes them 32 page pixels
-  down and right in page order through `LayerEdits.duplicate` and
+  up and left in page order through `LayerEdits.duplicate` and
   `vm.duplicateLayers`, keeping source text, translation, typography, angle,
   opacity, visibility, role and pinned lines; each copy gets a new `tx` id,
   drops detector/mask/cleanup links, pins `autoFrame = false`, and becomes the
   selection in one undo step. A balloon-framed original is pinned to its
   current resolved frame in the same edit so the copy beside it does not make
-  the original jump to its detected box (1.422).
+  the original jump to its detected box (1.422, 1.423).
   **Process** runs stages 2-5 on those target boxes (1.354) - masking,
   inpainting, OCR and translation - and leaves detection out because the boxes
   are already placed; an open inline editor is committed first, so its draft

@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.423
+
+- **Copy pastes up and left**
+  Choosing `Copy` now pastes each duplicate text box 32 page pixels up and left of its original instead of down and right. Source, translation, style, selection and the single undo step are unchanged.
+
 ## Lemon MTL v1.422
 
 - **Copy pastes a duplicate text box**
