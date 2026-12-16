@@ -23,6 +23,8 @@ class SettingsDefaultsTest {
         assertEquals("", settings.bubbleModel)
         assertEquals(true, settings.autoFitToBubble)
         assertEquals(90f, settings.bubbleFitPercent, 0.001f)
+        assertEquals(true, settings.removeCombinedBoxes)
+        assertEquals(0.75f, settings.combinedBoxCoverage, 0.001f)
         assertEquals(lemon.mtl.model.ProjectSort.NEWEST, settings.projectSort)
         // Display and export stay as they were unless the user opts in: the
         // source is not drawn for an untranslated box, a Comic archive stays a

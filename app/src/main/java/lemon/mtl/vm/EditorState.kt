@@ -5,6 +5,7 @@ import lemon.mtl.ai.GeminiTranslator
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.data.ArchiveSort
 import lemon.mtl.data.ProjectRepository
+import lemon.mtl.domain.DEFAULT_UNION_COVERAGE
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.FontSort
@@ -263,6 +264,8 @@ data class SettingsState(
      * as one long line and translated as one, which is never what the page says.
      */
     val removeCombinedBoxes: Boolean = true,
+    /** How much of a combined box the smaller pieces must fill for removal. */
+    val combinedBoxCoverage: Float = DEFAULT_UNION_COVERAGE,
     /** Hold the display awake while a run or export is working. Off by default. */
     val keepScreenOn: Boolean = false,
     /**

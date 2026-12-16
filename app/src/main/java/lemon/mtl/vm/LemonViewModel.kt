@@ -570,6 +570,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             minFontSize = settings.minFontSize,
             showTextBorders = settings.showTextBorders,
             removeCombinedBoxes = settings.removeCombinedBoxes,
+            combinedBoxCoverage = settings.combinedBoxCoverage,
             keepScreenOn = settings.keepScreenOn,
             skipFailedPages = settings.skipFailedPages,
             cleanupOpacityView = settings.cleanupOpacityView,
@@ -6706,6 +6707,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.minFontSize != previous.minFontSize) settings.minFontSize = next.minFontSize
         if (next.removeCombinedBoxes != previous.removeCombinedBoxes) {
             settings.removeCombinedBoxes = next.removeCombinedBoxes
+        }
+        if (next.combinedBoxCoverage != previous.combinedBoxCoverage) {
+            settings.combinedBoxCoverage = next.combinedBoxCoverage
         }
         if (next.keepScreenOn != previous.keepScreenOn) {
             settings.keepScreenOn = next.keepScreenOn

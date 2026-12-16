@@ -435,11 +435,15 @@ on the release page and are not part of the changelog section.
     third box `鉛筆くるま` over both — so `dropDuplicates` runs `domain/unionBoxIndices`
     on the decoded hits before anything downstream sees them (the same rule the
     layout model's `mergeText` uses: two smaller boxes ≥90 % inside, together
-    ≥75 % of it). It is `Settings → Pipeline → Remove combined text boxes`
-    (`removeCombinedBoxes`, on by default), and the detector is rebuilt when the
-    toggle changes because it is part of the detector's key. Dropping the union
-    never loses lettering: by definition two surviving boxes cover it. Measured
-    on 18.jpg: 21 boxes detected, 3 unions dropped, 18 kept.
+    ≥75 % of it by default). It is `Settings → Pipeline → Remove combined text
+    boxes` (`removeCombinedBoxes`, on by default) with a `Coverage needed`
+    slider (`combined_box_coverage`, 50-95 %, default 75 %, lower removes
+    more borderline combined boxes). `AnimeTextDetector` gates the drop with
+    the toggle, and both detectors pass the coverage into `unionBoxIndices`.
+    The detector key includes the toggle and the coverage, so changing either
+    rebuilds the detector. Dropping the union never loses lettering: by
+    definition two surviving boxes cover it. Measured on 18.jpg: 21 boxes
+    detected, 3 unions dropped, 18 kept.
     **It also doubles a text box inside a square balloon** — one box hugging the
     lettering, one on the balloon — so `singleContainerIndices` drops the
     container: exactly one box inside it, ≥90 % contained, under 85 % of its
@@ -600,9 +604,11 @@ on the release page and are not part of the changelog section.
   saves the value for the next Detection run, and `TextFit.applyBubbleFit`
   behind *Apply to this project* re-fits all bubble boxes in the open project
   to the current percentage in one undo step, so experimenting does not need a
-  new Detection run. A blank box takes the scaled frame too; a text-bearing box
-  also honors the minimum. A copy made with *Copy* clears `bubbleApplied` and
-  `bubbleId`, so it is an ordinary auto-fit box again.
+  new Detection run. The button opens a confirmation dialog naming the project
+  and percentage before the re-fit runs; Cancel leaves every box unchanged. A
+  blank box takes the scaled frame too; a text-bearing box also honors the
+  minimum. A copy made with *Copy* clears `bubbleApplied` and `bubbleId`, so it
+  is an ordinary auto-fit box again.
   A shared balloon returns null and is left alone, because fitting two boxes
   to the whole balloon would overlap them. Measured on a 1407x2000 page:
   RT-DETR found 10 balloons in one pass and YOLO11n 7, and at 81 % with a 28 px

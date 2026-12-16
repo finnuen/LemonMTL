@@ -10,6 +10,7 @@ import android.app.ActivityManager
 import kotlinx.coroutines.CancellationException
 import org.tensorflow.lite.Interpreter
 import lemon.mtl.domain.Rotation
+import lemon.mtl.domain.DEFAULT_UNION_COVERAGE
 import lemon.mtl.domain.unionBoxIndices
 import lemon.mtl.model.Box
 import lemon.mtl.model.Pt
@@ -49,6 +50,8 @@ class LayoutDetector(
     private val bubbleThreshold: Float,
     private val panelThreshold: Float,
     private val threads: Int,
+    /** Share of a combined box the smaller pieces must fill for removal. */
+    private val combinedBoxCoverage: Float = DEFAULT_UNION_COVERAGE,
 ) : PageDetector {
 
     override val name: String = "Koharu Layout RF-DETR Seg 2XL"
@@ -557,7 +560,7 @@ class LayoutDetector(
         }
         // A pass that sees two close lines as one instance reports their union
         // as a third box next to the two real ones; drop it.
-        val unions = unionBoxIndices(merged.map { it.box })
+        val unions = unionBoxIndices(merged.map { it.box }, combinedBoxCoverage)
         val kept = if (unions.isEmpty()) merged else merged.filterIndexed { index, _ -> index !in unions }
         return kept.sortedWith(compareBy<Hit> { it.box.top }.thenByDescending { it.box.left })
     }

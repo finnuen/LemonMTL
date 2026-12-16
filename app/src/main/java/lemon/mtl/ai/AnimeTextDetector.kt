@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import kotlinx.coroutines.CancellationException
 import lemon.mtl.domain.singleContainerIndices
+import lemon.mtl.domain.DEFAULT_UNION_COVERAGE
 import lemon.mtl.domain.unionBoxIndices
 import lemon.mtl.model.Box
 import lemon.mtl.model.ModelLibrary
@@ -55,6 +56,8 @@ class AnimeTextDetector(
      * model's merge uses.
      */
     private val dropCombinedBoxes: Boolean,
+    /** Share of a combined box the smaller pieces must fill for removal. */
+    private val combinedBoxCoverage: Float = DEFAULT_UNION_COVERAGE,
     private val threads: Int,
 ) : PageDetector {
 
@@ -178,7 +181,7 @@ class AnimeTextDetector(
      */
     private fun dropDuplicates(hits: List<Hit>): List<Hit> {
         val boxes = hits.map { it.box }
-        val unions = unionBoxIndices(boxes)
+        val unions = unionBoxIndices(boxes, combinedBoxCoverage)
         val containers = singleContainerIndices(boxes, unions)
         val dropped = unions + containers
         if (dropped.isEmpty()) return hits

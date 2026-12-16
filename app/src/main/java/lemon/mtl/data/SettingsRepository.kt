@@ -9,6 +9,9 @@ import lemon.mtl.ai.Provider
 import lemon.mtl.ai.Providers
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.cleanCredential
+import lemon.mtl.domain.DEFAULT_UNION_COVERAGE
+import lemon.mtl.domain.MAX_UNION_COVERAGE
+import lemon.mtl.domain.MIN_UNION_COVERAGE
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.InstructionSort
 import lemon.mtl.model.FontSort
@@ -652,6 +655,18 @@ class SettingsRepository(context: Context) {
     var removeCombinedBoxes: Boolean
         get() = prefs.getBoolean("remove_combined_boxes", true)
         set(value) = prefs.edit().putBoolean("remove_combined_boxes", value).apply()
+
+    /**
+     * How much of a combined box the smaller boxes must together fill for it to
+     * be removed. Lower values remove more borderline boxes; 0.75 is the
+     * default and keeps the old fixed rule's behaviour.
+     */
+    var combinedBoxCoverage: Float
+        get() = prefs.getFloat("combined_box_coverage", DEFAULT_UNION_COVERAGE)
+            .coerceIn(MIN_UNION_COVERAGE, MAX_UNION_COVERAGE)
+        set(value) = prefs.edit()
+            .putFloat("combined_box_coverage", value.coerceIn(MIN_UNION_COVERAGE, MAX_UNION_COVERAGE))
+            .apply()
 
     /**
      * The page bar's eye: the same overlay as the rest of the page sees it.

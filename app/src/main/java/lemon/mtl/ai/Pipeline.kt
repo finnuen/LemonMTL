@@ -133,7 +133,8 @@ class Pipeline(
     private fun detector(): PageDetector {
         val choice = StageModels.detector(detectorModel())
         val key = "${choice.id}/${settings.textThreshold}/" +
-            "${settings.bubbleThreshold}/${settings.panelThreshold}/${settings.removeCombinedBoxes}"
+            "${settings.bubbleThreshold}/${settings.panelThreshold}/" +
+            "${settings.removeCombinedBoxes}/${settings.combinedBoxCoverage}"
         val current = detector
         if (current != null && detectorKey == key) return current
         current?.close()
@@ -142,6 +143,7 @@ class Pipeline(
                 file = choice.files.first(),
                 scoreThreshold = choice.scoreThreshold,
                 dropCombinedBoxes = settings.removeCombinedBoxes,
+                combinedBoxCoverage = settings.combinedBoxCoverage,
                 threads = engineThreads,
             )
 
@@ -151,6 +153,7 @@ class Pipeline(
                 settings.bubbleThreshold,
                 settings.panelThreshold,
                 engineThreads,
+                combinedBoxCoverage = settings.combinedBoxCoverage,
             )
         }
         PipelineLog.line("detector: ${choice.name}")

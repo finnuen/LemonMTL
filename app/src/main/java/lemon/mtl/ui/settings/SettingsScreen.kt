@@ -70,10 +70,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import lemon.mtl.BuildConfig
 import lemon.mtl.data.LogFiles
 import lemon.mtl.data.UpdateState
 import lemon.mtl.domain.BubbleFit
+import lemon.mtl.domain.MAX_UNION_COVERAGE
+import lemon.mtl.domain.MIN_UNION_COVERAGE
 import lemon.mtl.domain.Untitled
 import lemon.mtl.domain.literalText
 import lemon.mtl.export.MAX_EXPORT_DIGITS
@@ -1747,6 +1750,11 @@ private fun PipelineSection(
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
+        CombinedBoxCoverageRow(
+            value = settings.combinedBoxCoverage,
+            enabled = settings.removeCombinedBoxes,
+            onChange = { coverage -> update { it.copy(combinedBoxCoverage = coverage) } },
+        )
         Spacer(Modifier.height(10.dp))
         Text("Bubble detection", style = LemonType.small, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
@@ -1763,8 +1771,8 @@ private fun PipelineSection(
         Spacer(Modifier.height(2.dp))
         Text(
             "Runs after detection, only while **Auto-fit to bubble** is on in **Settings → Fonts**. " +
-                "It finds the balloons; the auto-fit pass then sizes each translated text box to " +
-                "its balloon.",
+                "It finds the balloons; the slider then sizes each dialogue text box to its balloon " +
+                "during Detection.",
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
@@ -2031,6 +2039,54 @@ private fun MaskDilationRow(value: Int, onChange: (Int) -> Unit) {
     }
 }
 
+/**
+ * How much of a combined box the smaller pieces must fill before the combined
+ * box is removed. Dimmed while the toggle above is off, like the model
+ * thresholds, so the control never disappears.
+ */
+@Composable
+private fun CombinedBoxCoverageRow(
+    value: Float,
+    enabled: Boolean,
+    onChange: (Float) -> Unit,
+) {
+    val colors = LocalLemon.current
+    // The thumb follows the finger; the setting is written when it lifts, like
+    // the other thresholds.
+    var draft by remember(value) { mutableFloatStateOf(value) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Coverage needed",
+                style = LemonType.small,
+                color = if (enabled) colors.foreground else colors.mutedForeground,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                "${(draft * 100f).roundToInt()}%",
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+            )
+        }
+        androidx.compose.material3.Slider(
+            value = draft,
+            onValueChange = { draft = it },
+            onValueChangeFinished = { onChange(draft) },
+            valueRange = MIN_UNION_COVERAGE..MAX_UNION_COVERAGE,
+            // 5-point steps from 50% to 95%, including the 75% default.
+            steps = 8,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            "How much of a combined box the smaller boxes together must fill for it to be " +
+                "removed. Lower values remove more borderline boxes; 75% is the default.",
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+        )
+    }
+}
+
 @Composable
 private fun ThresholdRow(
     label: String,
@@ -2089,6 +2145,7 @@ private fun AutoFitBubbleCard(
     // The thumb follows the finger and the setting is written on release; a
     // touch that slides off leaves the percentage alone.
     var draft by remember(settings.bubbleFitPercent) { mutableFloatStateOf(settings.bubbleFitPercent) }
+    var confirming by remember { mutableStateOf(false) }
     Card {
         Text("Auto-fit to bubble", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(2.dp))
@@ -2151,7 +2208,7 @@ private fun AutoFitBubbleCard(
         OutlineButton(
             text = "Apply to this project",
             enabled = projectName != null && textCount > 0,
-            onClick = onApply,
+            onClick = { confirming = true },
         )
         Spacer(Modifier.height(2.dp))
         Text(
@@ -2163,6 +2220,33 @@ private fun AutoFitBubbleCard(
             },
             style = LemonType.tiny,
             color = colors.mutedForeground,
+        )
+    }
+    if (confirming && projectName != null) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Apply bubble size?", style = LemonType.heading) },
+            text = {
+                Text(
+                    "Every bubble text box in **${literalText(projectName)}** will be re-sized to " +
+                        "${settings.bubbleFitPercent.toInt()}% of its balloon. Masking, OCR and " +
+                        "inpainting keep using the hidden detector box. One undo restores the " +
+                        "previous boxes.",
+                    style = LemonType.body,
+                )
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        confirming = false
+                        onApply()
+                    },
+                ) { Text("Apply", color = colors.primary) }
+            },
+            confirmButton = {
+                TextButton(onClick = { confirming = false }) { Text("Cancel") }
+            },
+            containerColor = colors.popover,
         )
     }
 }

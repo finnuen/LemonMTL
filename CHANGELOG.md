@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.426
+
+- **`Remove combined text boxes` gains a coverage slider**
+  Settings → Pipeline now has a `Coverage needed` slider from 50 % to 95 % (75 % by default) under `Remove combined text boxes`. It controls how much of a combined box the smaller boxes must together fill before the combined box is removed; lower values remove more borderline combined boxes, and changing the value rebuilds detection with the new rule.
+
+- **Applying the bubble size asks first**
+  Pressing `Apply to this project` under `Auto-fit to bubble` now opens a confirmation naming the project and percentage. `Apply` re-fits every bubble text box in one undo step; `Cancel` leaves them unchanged.
+
 ## Lemon MTL v1.425
 
 - **Bubble sizing happens at Detection and stays slidable**

@@ -77,6 +77,30 @@ class TextBoxesTest {
     }
 
     @Test
+    fun `a lower coverage removes a looser combined box`() {
+        // The two pieces leave a margin inside the outer box: their union fills
+        // 80x80 of the 100x100 box, 64 %. The default 75 % keeps the outer box;
+        // lowering the slider to 60 % removes it.
+        val left = Box(10f, 10f, 40f, 90f)
+        val right = Box(60f, 10f, 90f, 90f)
+        val outer = Box(0f, 0f, 100f, 100f)
+        val boxes = listOf(left, right, outer)
+        assertEquals(emptySet<Int>(), unionBoxIndices(boxes))
+        assertEquals(setOf(2), unionBoxIndices(boxes, 0.60f))
+        assertEquals(emptySet<Int>(), unionBoxIndices(boxes, 0.65f))
+    }
+
+    @Test
+    fun `coverage is clamped to the slider range`() {
+        val left = Box(10f, 10f, 40f, 90f)
+        val right = Box(60f, 10f, 90f, 90f)
+        val outer = Box(0f, 0f, 100f, 100f)
+        // 64 % is removed at the 50 % minimum and kept at the 95 % maximum.
+        assertEquals(setOf(2), unionBoxIndices(listOf(left, right, outer), 0.1f))
+        assertEquals(emptySet<Int>(), unionBoxIndices(listOf(left, right, outer), 1.0f))
+    }
+
+    @Test
     fun `two boxes alone are never a union`() {
         val first = Box(0f, 0f, 100f, 50f)
         val second = Box(0f, 50f, 100f, 100f)
