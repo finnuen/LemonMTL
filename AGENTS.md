@@ -3225,22 +3225,30 @@ on the release page and are not part of the changelog section.
   the request. DeepL hides the row.
 - **Completion chime.** `service/CompletionSound.kt` plays the chosen system
   sound through `MediaPlayer` at `SettingsState.notificationVolume`;
-  `LemonViewModel.playCompletion()` is called on a run, a page inpaint and an
-  export, never on import. **The manual remove brush is deliberately silent**
-  (1.364): it is used to patch a page over and over, and a chime and a
-  notification per patch were noise; its progress is the activity row. The
-  progress channel is `IMPORTANCE_LOW` and silent
+  `LemonViewModel.playCompletion()` is called on a successful run, page inpaint,
+  export and update download, never on a successful import. **The manual remove
+  brush is deliberately silent** (1.364): it is used to patch a page over and
+  over, and a chime and a notification per patch were noise; its progress is the
+  activity row. The progress channel is `IMPORTANCE_LOW` and silent
   on purpose: the chime is the signal, for a finish and for a failure alike,
   so do not add a sound to the notification as well. `playCompletion` also
   posts a silent notification
   (ID 42) when `AppVisibility.visible` is false, so a background finish is
   visible even with the chime muted; `MainActivity` sets that flag in
-  `onStart`/`onStop`. **A failed stage chimes, and notifies when the app is
-  away** (1.207, chime since 1.208): `notifyFailure` plays the chosen
-  completion chime on every failure - a run out of reach is exactly the case
-  that needs a sound - and posts "Processing failed: <reason>" for a failed
-  run (`finishSession`) and a page job's inpainting failure, only while the app
-  is not visible. The notice itself is silent and shares the finished channel
+  `onStart`/`onStop`. **A short foreground finish stays quiet** (1.424):
+  `domain/CompletionChime` skips the chime only when the app is visible, the
+  job succeeded and its elapsed time since the activity entry's `startedAt` is
+  at most 5,000 ms; a background finish always chimes, a longer finish chimes
+  as before, and every failure chimes. **Every failure chimes, and run/page
+  failures notify when the app is away** (1.207, chime since 1.208, all failure
+  paths 1.424): `notifyFailure` plays the chosen completion chime on every
+  failure - a run out of reach is exactly the case that needs a sound - and
+  posts "Processing failed: <reason>" for a failed run (`finishSession`) and a
+  page job's inpainting failure, only while the app is not visible. Import
+  failures, model-download failures, font-download failures, export failures,
+  update-download failures and a run paused by failed pages call `playChime()`
+  directly (or `playCompletion(..., failed = true)`) without adding a new
+  notice. The notice itself is silent and shares the finished channel
   and ID; the text says which happened, the chime only says to look.
 - **Theme and launch colours.** Palettes live in `ui/theme/Theme.kt`; the
   default palette is **ocean** (`SettingsRepository.palette`, `SettingsState`),

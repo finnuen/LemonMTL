@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.424
+
+- **Short foreground finishes stay quiet**
+  A successful job that finishes in 5 seconds or less while Lemon MTL is open no longer plays the completion chime. Background finishes still chime, longer jobs chime as before, and the silent background notice is unchanged.
+
+- **Every failure now chimes**
+  Failures always play the completion chime regardless of duration or visibility: run failures, a run paused by failed pages, page job failures, export failures, import failures, model-download failures, font-download failures and update-download failures. A failed import or export no longer slips through silently.
+
 ## Lemon MTL v1.423
 
 - **Copy pastes up and left**

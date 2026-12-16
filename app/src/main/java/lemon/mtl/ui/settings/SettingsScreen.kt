@@ -1517,7 +1517,9 @@ private fun AppearanceSection(settings: SettingsState, update: ((SettingsState) 
         FieldLabel("Completion sound")
         Spacer(Modifier.height(2.dp))
         Text(
-            "Plays when a run, a single-page inpaint or an export finishes. Imports stay silent.",
+            "Plays when a run, a single-page inpaint or an export finishes. " +
+                "Finishes of 5 seconds or less stay quiet while the app is open; " +
+                "background finishes and failures always play it. Imports stay silent.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )

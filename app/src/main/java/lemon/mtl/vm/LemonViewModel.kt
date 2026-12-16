@@ -49,6 +49,7 @@ import lemon.mtl.data.UpdateDownloader
 import lemon.mtl.data.UpdateResult
 import lemon.mtl.data.UpdateState
 import lemon.mtl.domain.CleanupAreas
+import lemon.mtl.domain.CompletionChime
 import lemon.mtl.domain.FontSteps
 import lemon.mtl.domain.Frames
 import lemon.mtl.domain.History
@@ -834,6 +835,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 title = if (failed) "Import failed" else parts.joinToString(" · "),
             )
+            if (failed) playChime()
             if (outcome != null && !nothing) {
                 // Always the list, even for a single file: what was imported
                 // is a row to open when the user says so.
@@ -1745,13 +1747,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (outcome.translated > 0) add(pluralize(outcome.translated, "translation"))
                 }
                 // The same two lines the list shows: a result, and the reason
-                // when there is nothing to report (1.269).
+                // when there is nothing to report (1.269). An imported project
+                // archive that opened a new project has no page/translation
+                // count of its own, but it is still a success.
                 val nothing = parts.isEmpty()
+                val failed = nothing && opened == null
                 val title = when {
                     opened != null -> "Imported ${quoted(opened.name)}"
                     // Nothing added and no sheet applied: the file was neither
                     // pages, a sheet nor a project.
-                    nothing -> "Import failed"
+                    failed -> "Import failed"
                     // A sheet-only import applies answers; it adds no pages, so
                     // "Imported" would be the wrong verb.
                     outcome.added == 0 && outcome.translated > 0 ->
@@ -1765,8 +1770,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 // on screen, and a banner would cover the page (1.264).
                 finishActivity(
                     entry.id,
-                    if (nothing) ActivityState.FAILED else ActivityState.DONE,
+                    if (failed) ActivityState.FAILED else ActivityState.DONE,
                     when {
+                        opened != null -> ""
                         !nothing -> ""
                         // A sheet that placed no row is not a skipped file; the
                         // row count is what the user could act on (1.270).
@@ -1781,6 +1787,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     },
                     title = title,
                 )
+                if (failed) playChime()
                 if (opened != null) openProject(opened)
             }.onFailure { error ->
                 finishActivity(
@@ -1789,6 +1796,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     error.message ?: "Import failed",
                     title = "Import failed",
                 )
+                playChime()
             }
             importing = false
         }
@@ -3037,6 +3045,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     _state.value = _state.value.copy(message = "Models downloaded. The selected stages can now run.")
                 } else {
                     finishActivity(entry.id, ActivityState.FAILED, "Could not download all models")
+                    playChime()
                     _state.value = _state.value.copy(
                         error = "Could not download the models. Check the connection and try again.",
                     )
@@ -3044,6 +3053,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 finishActivity(entry.id, ActivityState.STOPPED, "Stopped")
                 throw cancelled
+            } catch (error: Throwable) {
+                finishActivity(
+                    entry.id,
+                    ActivityState.FAILED,
+                    error.message ?: "Could not download all models",
+                )
+                playChime()
+                _state.value = _state.value.copy(
+                    error = "Could not download the models. Check the connection and try again.",
+                )
             } finally {
                 downloadRunning = false
                 modelActivityId = null
@@ -4754,6 +4773,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     updateActivity(failed.id) { it.copy(title = "Could not download **${literalText(font.name)}**") }
                     finishActivity(failed.id, ActivityState.FAILED, size)
+                    playChime()
                 }
             } catch (error: Throwable) {
                 // A failed transfer must not leave a Running line behind.
@@ -4773,6 +4793,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     addActivity(failed)
                     finishActivity(failed.id, ActivityState.FAILED, size)
                 }
+                playChime()
             } finally {
                 fontsInFlight.remove(id)
                 entry?.let { settleActivity(it.id) }
@@ -5514,6 +5535,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // The app is going away: leave the run in the log so the next launch
         // offers to resume it, instead of recording it as stopped.
         if (closing) return
+        val startedAt = _state.value.activity.firstOrNull { it.id == session.id }?.startedAt ?: 0L
         // A failed run keeps the pages that landed and the ones that did not:
         // removing it here made the failure message ("the saved pages stay")
         // true on disk but left no Resume, so a new run re-sent every page. It
@@ -5541,7 +5563,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         ActivityState.PAUSED,
                         "${pluralize(failedPages, "page")} failed; choose **Resume** to retry",
                     )
-                    playCompletion("Processing paused")
+                    playCompletion("Processing paused", startedAt, failed = true)
                     val headline = "Paused because ${pluralize(failedPages, "page")} failed. " +
                         "Choose **Resume** to retry."
                     _state.value = _state.value.copy(
@@ -5555,7 +5577,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         consumeOneRunDilation()
                     }
                     finishActivity(session.id, ActivityState.DONE, "")
-                    playCompletion("Processing finished")
+                    playCompletion("Processing finished", startedAt)
                 }
             }
 
@@ -6056,7 +6078,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         updateActivity(entry.id) { it.copy(progress = fraction) }
                     }
                 }
-                result.onSuccess { updated -> applyPage(updated, entry.id); playCompletion("Inpainting finished") }
+                result.onSuccess { updated -> applyPage(updated, entry.id); playCompletion("Inpainting finished", entry.startedAt) }
                     .onFailure { error ->
                         if (error is kotlinx.coroutines.CancellationException) return@onFailure
                         val message = error.message ?: "Inpainting failed. Open **About → Logs** for details."
@@ -6182,7 +6204,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 result.onSuccess { summary ->
                     stopServiceIfIdle()
-                    playCompletion("Export finished")
+                    playCompletion("Export finished", entry.startedAt)
                     finishActivity(
                         entry.id,
                         ActivityState.DONE,
@@ -6197,6 +6219,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         ActivityState.FAILED,
                         error.message ?: "The export failed. Check that the destination is writable and try again.",
                     )
+                    playChime()
                     _state.value = _state.value.copy(
                         error = error.message ?: "The export failed. Check that the destination is writable and try again.",
                     )
@@ -6275,7 +6298,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 result.onSuccess { summary ->
                     stopServiceIfIdle()
-                    playCompletion("Export finished")
+                    playCompletion("Export finished", entry.startedAt)
                     finishActivity(
                         entry.id,
                         ActivityState.DONE,
@@ -6290,6 +6313,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         ActivityState.FAILED,
                         error.message ?: "The export failed. Check that the destination is writable and try again.",
                     )
+                    playChime()
                     _state.value = _state.value.copy(
                         error = error.message ?: "The export failed. Check that the destination is writable and try again.",
                     )
@@ -6429,6 +6453,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         ProcessingService.start(app, "Lemon MTL · Update", "Downloading **${available.latest}**")
+        val startedAt = System.currentTimeMillis()
         updateInstallJob = viewModelScope.launch {
             try {
                 _update.update { it.copy(downloadProgress = 0f, notice = null) }
@@ -6463,6 +6488,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 "Tap **Download and install now** to resume.",
                         )
                     }
+                    playChime()
                     return@launch
                 }
                 _update.update { it.copy(downloadProgress = null, downloaded = true) }
@@ -6476,7 +6502,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         _update.update { it.copy(notice = "The update is downloaded; tap **Install now**.") }
                     }
                 } else {
-                    playCompletion("Update **${available.latest}** downloaded")
+                    playCompletion("Update **${available.latest}** downloaded", startedAt)
                 }
             } finally {
                 updateInstallJob = null
@@ -6985,9 +7011,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         ProcessingService.update(getApplication(), title, text, progress)
     }
 
-    /** The chime the user picked in Settings > Theme, played on completion. */
-    private fun playCompletion(message: String = "Processing finished") {
-        playChime()
+    /** The chime the user picked in Settings > Theme, played on completion (1.424). */
+    private fun playCompletion(
+        message: String = "Processing finished",
+        startedAt: Long = System.currentTimeMillis(),
+        failed: Boolean = false,
+    ) {
+        val elapsed = System.currentTimeMillis() - startedAt
+        if (CompletionChime.shouldPlay(AppVisibility.visible, elapsed, failed)) playChime()
         // A background run gets a silent notification too; a muted chime is
         // otherwise the only signal, and there is none.
         if (!AppVisibility.visible) {
