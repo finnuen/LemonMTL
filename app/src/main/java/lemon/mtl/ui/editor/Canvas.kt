@@ -1,5 +1,7 @@
 package lemon.mtl.ui.editor
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -593,6 +595,26 @@ fun EditorCanvas(
                 },
                 onProcess = {
                     onProcessTexts(target)
+                    menu = null
+                },
+                onCopy = {
+                    // Copy what the boxes show: the translation, or the source
+                    // when a box has no translation yet. Every target box keeps
+                    // its page order on its own line.
+                    val text = page.text
+                        .filter { it.id in target }
+                        .map { it.translation.ifBlank { it.source } }
+                        .filter { it.isNotBlank() }
+                        .joinToString("\n")
+                    if (text.isNotEmpty()) {
+                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(
+                            ClipData.newPlainText(
+                                if (target.size == 1) "Text box" else "Text boxes",
+                                text,
+                            ),
+                        )
+                    }
                     menu = null
                 },
                 onDelete = {

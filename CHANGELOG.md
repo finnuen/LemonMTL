@@ -2,6 +2,17 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.421
+
+- **About points local translation at Translate Server**
+  `Settings → About → Translation service` now names `finnuen/TranslateServer`, keeps the local endpoint address and empty-key instruction, and adds a `Download Translate Server` button that opens the GitHub repository. The old BigMoeOnEdge and fumetodev model references are gone.
+
+- **Long-press a text box to Copy its text**
+  The canvas text-box hold menu adds `Copy` between `Process` and `Hide`. It copies the held box, or every selected box on separate lines in page order, by translation or source when no translation is set yet, using the clipboard label `Text box` or `Text boxes`.
+
+- **The Close Lemon MTL confirmation is red**
+  The `Close Lemon MTL?` dialog's `Close Lemon MTL` action is now red instead of light blue, with `Cancel` still on the right.
+
 ## Lemon MTL v1.420
 
 - **Switching profiles keeps the draft when the active profile file was deleted externally**

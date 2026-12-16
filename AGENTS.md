@@ -1504,7 +1504,8 @@ on the release page and are not part of the changelog section.
   run — leaving a project keeps it going, and there is nothing to warn about.
   *Close Lemon MTL* still asks, then runs
   `vm.shutdown`: cancel the jobs, save synchronously, `finishAffinity()` +
-  `Process.killProcess`. Closing the app is a **pause**, not a stop: the run log
+  `Process.killProcess`. The `Close Lemon MTL?` dialog's confirmation action is
+  red (`colors.destructive`) with `Cancel` on the right (1.421). Closing the app is a **pause**, not a stop: the run log
   stays, so the next launch lists the project as Paused and Resume continues
   from the first unfinished page. Only the explicit Stop buttons take a run out
   of the log. **Back is the last resort, not the first** (1.177): a press on the
@@ -2066,14 +2067,17 @@ on the release page and are not part of the changelog section.
   gesture then skips its release action. The hold is disabled on every box
   while any inline editor is open (1.410, 1.417), so holding a box - the edited
   one or another - does not raise the menu; a release on another box hands the
-  editor over. The menu has **Select/Deselect**,
-  **Process**, **Hide** and **Delete** (restored in 1.406): if the held box was
+  editor over. The menu has **Select/Deselect**, **Process**, **Copy**, **Hide**
+  and **Delete** (restored in 1.406, Copy in 1.421): if the held box was
   already selected, the selection is kept, the menu reads **Deselect**, and
   Deselect removes only that held box from `selectionAtDown` while other
   selected boxes stay; if the held box was not selected, the long press selects
   it alone, the menu reads **Select**, and Select adds only it back to
-  `selectionAtDown`. **Process**, **Hide** and **Delete** target all selected
-  boxes when the held box was selected, or the held box alone when it was not.
+  `selectionAtDown`. **Process**, **Copy**, **Hide** and **Delete** target all
+  selected boxes when the held box was selected, or the held box alone when it
+  was not. **Copy** writes the target boxes' text to the clipboard in page
+  order, one per line - the translation, or the source when a box has no
+  translation - and closes the menu (`Text box` / `Text boxes` label; 1.421).
   **Process** runs stages 2-5 on those target boxes (1.354) - masking,
   inpainting, OCR and translation - and leaves detection out because the boxes
   are already placed; an open inline editor is committed first, so its draft
@@ -3117,6 +3121,10 @@ on the release page and are not part of the changelog section.
   `GeminiTranslator` (native API), `ChatTranslator` (every OpenAI-compatible
   endpoint: OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI, Together,
   OpenCode Go, and every custom one) or `DeepLTranslator`.
+  **About's Translation service card names `finnuen/TranslateServer`** as the
+  local translator (1.421): the old BigMoeOnEdge and fumetodev model references
+  are gone, the text keeps the local endpoint URL and empty-key guidance, and
+  `Download Translate Server` opens `https://github.com/finnuen/TranslateServer`.
   **Custom endpoints are a list, not a constant** (1.68). Each is
   `custom-<n>` from a counter that never goes back (deleting #2 must not name
   the next one #2), with a name in the `custom_endpoints` JSON pref; its key,

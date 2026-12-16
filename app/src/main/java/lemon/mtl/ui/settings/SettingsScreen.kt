@@ -1,6 +1,8 @@
 package lemon.mtl.ui.settings
 
 import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 
 import androidx.activity.compose.BackHandler
@@ -1034,13 +1036,25 @@ fun SettingsScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            "You can also translate on-device: run a model on the phone with " +
-                                "Helldez/BigMoeOnEdge (plug-and-play), turn on **Serve on network** there, " +
-                                "then add it as a **Local endpoint** in Lemon MTL. For Japanese manga, " +
-                                "**fumetodev/Hy-MT2-1.8B-JP-Manga-Finetune-v2-GGUF** is a good starting model.",
+                            "You can also run a local translator using **finnuen/TranslateServer**. " +
+                                "Start a model there, then add its address (http://127.0.0.1:8080/v1 " +
+                                "on the same phone) as a **Local endpoint** in **Settings → Provider** " +
+                                "and leave the API key empty.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
+                        Spacer(Modifier.height(8.dp))
+                        val context = LocalContext.current
+                        OutlineButton(text = "Download Translate Server") {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://github.com/finnuen/TranslateServer"),
+                                    ),
+                                )
+                            }
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {
@@ -1070,7 +1084,7 @@ fun SettingsScreen(
                         val gestures = listOf(
                             "Double tap a selected text box with the **Select** or **Text** tool" to
                                 "edit its text in place",
-                            "Tap and hold a text box" to "open its menu: Select/Deselect, Process, Hide and Delete (disabled while editing its text)",
+                            "Tap and hold a text box" to "open its menu: Select/Deselect, Process, Copy, Hide and Delete (disabled while editing its text)",
                             "Tap and hold a list row, then slide" to
                                 "tick every row between the start and the finger",
                             "Tap and hold the page bar's eye" to

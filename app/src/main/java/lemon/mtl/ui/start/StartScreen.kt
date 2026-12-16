@@ -703,7 +703,7 @@ fun StartScreen(
                 TextButton(onClick = {
                     confirmingClose = false
                     onCloseApp()
-                }) { Text("Close Lemon MTL", color = colors.accentForeground) }
+                }) { Text("Close Lemon MTL", color = colors.destructive) }
             },
             confirmButton = {
                 TextButton(onClick = { confirmingClose = false }) { Text("Cancel") }

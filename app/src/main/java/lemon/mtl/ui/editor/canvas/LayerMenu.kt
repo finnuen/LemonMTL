@@ -29,7 +29,7 @@ import lemon.mtl.ui.theme.LocalLemon
 
 /**
  * The menu a long press on a text box opens: Select (or Deselect when the box
- * was already selected), Process, Hide, Delete.
+ * was already selected), Process, Copy, Hide, Delete.
  *
  * One row of actions at the point that was held, clamped inside the canvas so
  * an edge press still shows the whole menu. A tap anywhere else closes it; that
@@ -46,6 +46,8 @@ fun LayerMenuOverlay(
     onSelect: () -> Unit,
     onHide: () -> Unit,
     onDelete: () -> Unit,
+    /** Copy the target boxes' translation (or source when blank) to the clipboard (1.421). */
+    onCopy: () -> Unit,
     /** Run stages 2-5 on the selected boxes (1.405). */
     onProcess: () -> Unit,
     onDismiss: () -> Unit,
@@ -85,6 +87,7 @@ fun LayerMenuOverlay(
                 ) {
                     MenuItem(if (selected) "Deselect" else "Select", colors.foreground, onSelect)
                     MenuItem("Process", colors.foreground, onProcess)
+                    MenuItem("Copy", colors.foreground, onCopy)
                     MenuItem("Hide", colors.foreground, onHide)
                     MenuItem("Delete", colors.destructive, onDelete)
                 }
