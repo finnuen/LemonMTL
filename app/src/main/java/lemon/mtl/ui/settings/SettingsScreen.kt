@@ -2176,7 +2176,7 @@ private fun AutoFitBubbleCard(
             Text(
                 "Text box size",
                 style = LemonType.small,
-                color = colors.foreground,
+                color = if (settings.autoFitToBubble) colors.foreground else colors.mutedForeground,
                 modifier = Modifier.width(104.dp),
             )
             androidx.compose.material3.Slider(
@@ -2186,6 +2186,7 @@ private fun AutoFitBubbleCard(
                     onUpdate { state -> state.copy(bubbleFitPercent = draft) }
                 },
                 valueRange = BubbleFit.MIN_PERCENT..BubbleFit.MAX_PERCENT,
+                enabled = settings.autoFitToBubble,
                 modifier = Modifier.weight(1f),
             )
             Text(
@@ -2207,22 +2208,25 @@ private fun AutoFitBubbleCard(
         Spacer(Modifier.height(8.dp))
         OutlineButton(
             text = "Apply to this project",
-            enabled = projectName != null && textCount > 0,
+            enabled = settings.autoFitToBubble && projectName != null && textCount > 0,
             onClick = { confirming = true },
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            if (projectName == null) {
-                "Open a project to apply the fit to every balloon in it."
-            } else {
-                "Re-sizes every text box inside a balloon in **${literalText(projectName)}** to the current " +
-                    "percentage without re-running Detection; this is one undo step."
+            when {
+                !settings.autoFitToBubble ->
+                    "Turn on **Auto-fit to bubble** to change the percentage and apply it to a project."
+                projectName == null ->
+                    "Open a project to apply the fit to every balloon in it."
+                else ->
+                    "Re-sizes every text box inside a balloon in **${literalText(projectName)}** to the current " +
+                        "percentage without re-running Detection; this is one undo step."
             },
             style = LemonType.tiny,
             color = colors.mutedForeground,
         )
     }
-    if (confirming && projectName != null) {
+    if (confirming && settings.autoFitToBubble && projectName != null) {
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("Apply bubble size?", style = LemonType.heading) },

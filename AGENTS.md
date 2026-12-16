@@ -605,10 +605,13 @@ on the release page and are not part of the changelog section.
   behind *Apply to this project* re-fits all bubble boxes in the open project
   to the current percentage in one undo step, so experimenting does not need a
   new Detection run. The button opens a confirmation dialog naming the project
-  and percentage before the re-fit runs; Cancel leaves every box unchanged. A
-  blank box takes the scaled frame too; a text-bearing box also honors the
-  minimum. A copy made with *Copy* clears `bubbleApplied` and `bubbleId`, so it
-  is an ordinary auto-fit box again.
+  and percentage before the re-fit runs; Cancel leaves every box unchanged.
+  While `Auto-fit to bubble` is off, the *Text box size* slider and *Apply to
+  this project* are disabled and dimmed, the card says to turn the toggle on,
+  and `applyBubbleFitToProject` is a no-op if called directly. A blank box
+  takes the scaled frame too; a text-bearing box also honors the minimum. A
+  copy made with *Copy* clears `bubbleApplied` and `bubbleId`, so it is an
+  ordinary auto-fit box again.
   A shared balloon returns null and is left alone, because fitting two boxes
   to the whole balloon would overlap them. Measured on a 1407x2000 page:
   RT-DETR found 10 balloons in one pass and YOLO11n 7, and at 81 % with a 28 px

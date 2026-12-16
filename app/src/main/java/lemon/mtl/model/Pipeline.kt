@@ -43,6 +43,7 @@ data class ActivityEntry(
 
 /** Languages offered in Settings and the Output row, mirroring koharu's list. */
 object Languages {
+    // Both dropdowns list languages A -> Z; the menu itself keeps this order.
     val TARGETS = listOf(
         "English", "Simplified Chinese", "Traditional Chinese", "Japanese", "Korean",
         "French", "German", "Spanish", "Portuguese (Brazil)", "Portuguese (Portugal)",
@@ -51,13 +52,13 @@ object Languages {
         "Marathi", "Gujarati", "Urdu", "Thai", "Vietnamese", "Indonesian",
         "Malay", "Filipino", "Burmese", "Khmer", "Mongolian", "Kazakh", "Tibetan",
         "Belarusian", "Bulgarian", "Hungarian", "Cantonese", "Uyghur",
-    )
+    ).sorted()
 
     val SOURCES = listOf(
         "Japanese", "Korean", "Simplified Chinese", "Traditional Chinese",
         "English", "French", "German", "Spanish", "Portuguese", "Italian",
         "Russian", "Thai", "Vietnamese", "Indonesian",
-    )
+    ).sorted()
 
     /**
      * The BCP 47 tag a koharu text layer records for each name. koharu reads

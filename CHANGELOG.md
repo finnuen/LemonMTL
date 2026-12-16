@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.427
+
+- **Bubble size controls dim when Auto-fit to bubble is off**
+  In Settings → Fonts, the `Text box size` slider and `Apply to this project` button are disabled and dimmed while `Auto-fit to bubble` is off, and the card explains that the toggle must be turned on first. Applying is also a no-op if called directly while the toggle is off.
+
+- **Language dropdowns sort A → Z**
+  The source and target language lists in Settings → Translation and the run sheet now list every language alphabetically, using the same order in both places.
+
 ## Lemon MTL v1.426
 
 - **`Remove combined text boxes` gains a coverage slider**

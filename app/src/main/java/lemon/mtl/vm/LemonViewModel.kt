@@ -4304,10 +4304,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      *
      * Detection already applies the slider right after the bubble detector, so
      * this action lets changing the percentage affect existing boxes without
-     * re-running Detection. The minimum font size still wins for a box with
-     * text; a blank box simply takes the scaled frame. One undo step.
+     * re-running Detection. The slider and this action are disabled while
+     * Auto-fit to bubble is off, and a direct call is a no-op too. The minimum
+     * font size still wins for a box with text; a blank box simply takes the
+     * scaled frame. One undo step.
      */
     fun applyBubbleFitToProject() {
+        if (!settings.autoFitToBubble) return
         val project = _state.value.project ?: return
         val percent = settings.bubbleFitPercent
         val pages = project.pages
