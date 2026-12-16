@@ -1078,7 +1078,9 @@ on the release page and are not part of the changelog section.
   the target is always the chapter's, seeded at create. `Project.effectiveRun`
   resolves the pair, the pipeline uses `run.sourceLanguage`, and the exports name
   the same: `ExportManager.languagesOf(project)` feeds `export.txt` and a resolved
-  copy goes to the CSV prompt and the `.khr` tag.
+  copy goes to the CSV prompt and the `.khr` tag. `Languages.SOURCES` and
+  `Languages.TARGETS` are sorted A → Z (1.427), and both Settings → Translation
+  and the run sheet read those same lists, so the dropdown order cannot drift.
   **A scene from before the language sheet follows Settings** (1.199): every
   project written by 1.163 carries `"Japanese"`/`"English"` because those were
   data-class defaults and `ProjectRepository` writes defaults; the old pipeline
@@ -3005,13 +3007,16 @@ on the release page and are not part of the changelog section.
   clipped off, is dropped before any fill runs. The frames are
   `domain/maskFrames(page)`: each layer's current box **and** the box its mask
   was built from (`TextLayer.maskBox`, 1.226), so a crop that shrinks the box
-  does not strand the source ink outside it. `maskBox` is stamped by detection,
-  masking, box-scope masking and the `.khr` import; a crop leaves it alone; a
-  deleted layer takes its frame with it. Scenes from before 1.226 have none and
-  fall back to the current box. The brush paths (`removeRegion`) pass their
-  own mask and leave the flag false, and a page with no boxes drops the whole
-  mask, which is what "leave the page alone" means. The log line says how many
-  cells went (`inpaint: N mask cell(s) dropped, M box(es) left`), and
+  does not strand the source ink outside it. Since 1.425 detection stamps the
+  tight detector box in `maskBox` before the visible box is resized to its
+  balloon; masking and box-scope masking read `detectionBox` and preserve that
+  hidden box instead of replacing it with the visible balloon box, and the
+  `.khr` import sets it to the imported box. A crop or slider Apply leaves it
+  alone; a deleted layer takes its frame with it. Scenes from before 1.226 have
+  none and fall back to the current box. The brush paths (`removeRegion`) pass
+  their own mask and leave the flag false, and a page with no boxes drops the
+  whole mask, which is what "leave the page alone" means. The log line says how
+  many cells went (`inpaint: N mask cell(s) dropped, M box(es) left`), and
   `MaskTrimTest` and `MaskFramesTest` hold the rule on the JVM.
 - **A deleted text box takes its cleanup with it, on a hold** (1.200). The trim
   after translation shrinks a box away from the area the fill painted, so the
@@ -3897,19 +3902,14 @@ asking; a perfect round trip would need koharu to share this app's layout.
   1.226 has no `maskBox` and falls back to the box; a page already cropped
   before the fix keeps the old behaviour until detection, masking or a `.khr`
   import stamps the frame.
-- **A text-box-scope fill only covers the selected box.** `inpaintLayers` builds
-  its mask and its trim from the current boxes, not `maskBox`, so a cropped box
-  can leave the source ink outside the crop. A page-level fill uses
-  `maskFrames` and covers it.
-- **The cleanup hold records the box at fill time.** A fill after a crop stamps
-  the cropped box in `cleanupBoxes`, so the hold-the-trash cleanup can leave the
-  source fill; a fill before the crop stamps the source and is correct.
-  **The accepted repair for both is a page-scope 1-5 redo**: the fill runs
-  before the new crop, the boxes are the source again, and both are right for
-  that page. It costs the old translation and any manual box/font/stroke edits,
-  and the run is not in the undo stack; the user accepts that, since a redo is
-  cheap. Do not "fix" `inpaintLayers`/`withCleanupBoxes` without the user
-  asking.
+- **A text-box-scope fill and cleanup now use the hidden detector box**
+  (1.425). `inpaintLayers` builds its ink fallback and trim from
+  `detectionBox` (`maskBox ?: box`), and `withCleanupBoxes` stamps the same
+  hidden box, so a cropped or bubble-sized visible box no longer leaves the
+  source lettering outside the fill or the cleanup area. Scenes with no
+  `maskBox` (hand-drawn boxes, pre-1.226 scenes) still fall back to the current
+  box. The old 1.225 page-scope redo repair is therefore no longer needed for
+  this case.
 
 ### Guidance copy, accepted (reviewed 1.232)
 
