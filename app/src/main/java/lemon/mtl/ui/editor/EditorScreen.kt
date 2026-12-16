@@ -641,6 +641,7 @@ fun EditorScreen(
                             if (editingId != null) finishEdit()
                             vm.processTexts(ids)
                         },
+                        onCopyLayers = vm::duplicateLayers,
                         onMoveLayer = { id, dx, dy -> vm.moveLayerBox(id, dx, dy) },
                         onResizeLayer = { id, box -> vm.resizeLayerBox(id, box) },
                         onRotateLayer = { id, angle -> vm.rotateLayer(id, angle) },

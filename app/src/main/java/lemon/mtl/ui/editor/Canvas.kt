@@ -1,7 +1,5 @@
 package lemon.mtl.ui.editor
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -117,6 +115,8 @@ fun EditorCanvas(
     onDeleteLayerWithCleanup: (String) -> Unit,
     /** The layer menu's Process: stages 2-5 on the selected boxes (1.354, 1.405). */
     onProcessTexts: (Set<String>) -> Unit,
+    /** The layer menu's Copy: paste a duplicate of the selected boxes (1.422). */
+    onCopyLayers: (Set<String>) -> Unit,
     onMoveLayer: (String, Float, Float) -> Unit,
     onResizeLayer: (String, Box) -> Unit,
     onRotateLayer: (String, Float) -> Unit,
@@ -598,23 +598,7 @@ fun EditorCanvas(
                     menu = null
                 },
                 onCopy = {
-                    // Copy what the boxes show: the translation, or the source
-                    // when a box has no translation yet. Every target box keeps
-                    // its page order on its own line.
-                    val text = page.text
-                        .filter { it.id in target }
-                        .map { it.translation.ifBlank { it.source } }
-                        .filter { it.isNotBlank() }
-                        .joinToString("\n")
-                    if (text.isNotEmpty()) {
-                        val clipboard = context.getSystemService(ClipboardManager::class.java)
-                        clipboard?.setPrimaryClip(
-                            ClipData.newPlainText(
-                                if (target.size == 1) "Text box" else "Text boxes",
-                                text,
-                            ),
-                        )
-                    }
+                    onCopyLayers(target)
                     menu = null
                 },
                 onDelete = {

@@ -127,4 +127,63 @@ class LayerEditsTest {
         assertEquals("translated", withTranslation.text.single().translation)
         assertEquals(Typography(), withTranslation.text.single().typography)
     }
+
+    @Test
+    fun `duplicate pastes a new box offset with its source and translation`() {
+        val original = layer("t1", box = Box(100f, 100f, 300f, 300f)).copy(
+            source = "source",
+            translation = "translated",
+            angle = 15f,
+            opacity = 0.5f,
+            visible = false,
+            role = TextRole.SOUND_EFFECT,
+            direction = WritingMode.VERTICAL,
+            typography = Typography(font = "Font", size = 20f, strokeWidth = 4f),
+            maskBox = Box(90f, 90f, 310f, 310f),
+            cleanupBoxes = listOf(Box(95f, 95f, 305f, 305f)),
+            breakText = "translated",
+            breakLines = listOf("trans", "lated"),
+            breakVertical = true,
+            breakSize = 12f,
+        )
+        val base = page(original)
+        val (updated, ids) = LayerEdits.duplicate(base, setOf("t1"), 32f, 24f)
+        val copy = updated.text.last()
+        assertTrue(copy.id != original.id)
+        assertEquals(listOf(copy.id), ids)
+        assertEquals(Box(132f, 124f, 332f, 324f), copy.box)
+        assertEquals("source", copy.source)
+        assertEquals("translated", copy.translation)
+        assertEquals(original.typography, copy.typography)
+        assertEquals(15f, copy.angle, 0.01f)
+        assertEquals(0.5f, copy.opacity, 0.01f)
+        assertFalse(copy.visible)
+        assertEquals(TextRole.SOUND_EFFECT, copy.role)
+        assertEquals(WritingMode.VERTICAL, copy.direction)
+        assertFalse(copy.autoFrame)
+        assertEquals(null, copy.regionId)
+        assertEquals(null, copy.bubbleId)
+        assertEquals(null, copy.maskBox)
+        assertTrue(copy.cleanupBoxes.isEmpty())
+        assertEquals(listOf("trans", "lated"), copy.breakLines)
+        assertEquals(12f, copy.breakSize, 0.01f)
+        // The original layer is unchanged when it had no balloon frame to pin.
+        assertEquals(original, updated.text.first())
+    }
+
+    @Test
+    fun `duplicate pins a balloon-framed original and offsets from that frame`() {
+        val bubble = Region(id = "b1", kind = RegionKind.BUBBLE, box = Box(80f, 80f, 320f, 320f))
+        val lone = layer("t1", box = Box(120f, 120f, 200f, 200f), bubbleId = "b1")
+        val base = page(lone, regions = listOf(bubble))
+        val before = Frames.resolve(lone, base)
+        val (updated, ids) = LayerEdits.duplicate(base, setOf("t1"), 32f, 32f)
+        val original = updated.text.first()
+        val copy = updated.text.last()
+        assertFalse(original.autoFrame)
+        assertEquals(before, Frames.resolve(original, updated))
+        assertEquals(BoxMath.translate(before, 32f, 32f), Frames.resolve(copy, updated))
+        assertEquals(listOf(copy.id), ids)
+        assertEquals(null, copy.bubbleId)
+    }
 }

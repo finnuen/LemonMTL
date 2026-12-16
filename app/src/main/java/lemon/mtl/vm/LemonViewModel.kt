@@ -117,6 +117,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
          * [stopRun]. The dialog reads it to word its second sentence (1.278).
          */
         const val STOP_PROMPT_BACKGROUND = "background"
+
+        /** How far a pasted text-box copy sits down and right, in page pixels (1.422). */
+        private const val COPY_PASTE_OFFSET = 32f
     }
 
     private val settings = SettingsRepository(application)
@@ -4002,6 +4005,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         )
         mutatePage(page.id) { it.copy(text = it.text + layer) }
         _state.value = _state.value.copy(selectedTexts = setOf(layer.id))
+        ensurePageFonts()
+    }
+
+    /**
+     * Copies the named text boxes and pastes them immediately, 32 page pixels
+     * down and right of where each is drawn, selecting the pasted copies in one
+     * undo step (1.422). Source text, translation, style, rotation, opacity and
+     * pinned lines come with each copy.
+     */
+    fun duplicateLayers(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val project = _state.value.project ?: return
+        if (blockReadOnly(project.id)) return
+        val page = _state.value.page ?: return
+        val (updated, pasted) = LayerEdits.duplicate(page, ids, COPY_PASTE_OFFSET, COPY_PASTE_OFFSET)
+        if (pasted.isEmpty()) return
+        mutatePage(page.id) { updated }
+        _state.value = _state.value.copy(selectedTexts = pasted.toSet())
         ensurePageFonts()
     }
 

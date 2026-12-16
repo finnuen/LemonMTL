@@ -46,7 +46,7 @@ fun LayerMenuOverlay(
     onSelect: () -> Unit,
     onHide: () -> Unit,
     onDelete: () -> Unit,
-    /** Copy the target boxes' translation (or source when blank) to the clipboard (1.421). */
+    /** Paste a duplicate of the target boxes (1.422). */
     onCopy: () -> Unit,
     /** Run stages 2-5 on the selected boxes (1.405). */
     onProcess: () -> Unit,

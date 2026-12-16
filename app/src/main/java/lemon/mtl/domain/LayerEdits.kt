@@ -5,6 +5,7 @@ import lemon.mtl.model.Page
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.TextRole
 import lemon.mtl.model.Typography
+import lemon.mtl.model.newId
 
 /**
  * Page edits as pure functions. The view model calls these and stores the
@@ -95,6 +96,42 @@ object LayerEdits {
         return page.copy(
             text = page.text.map { if (it.id in ids) it.copy(visible = visible) else it },
         )
+    }
+
+    /**
+     * Copies the named layers and pastes them [dx]/[dy] away from the frame
+     * each is drawn in (1.422). A balloon-framed original is pinned to that
+     * frame first so the new box sitting beside it does not make the original
+     * jump to its detected box. Copies keep the source, translation, style,
+     * rotation, visibility, opacity, role and pinned lines; detector, mask and
+     * cleanup links stay with the original. Copies are appended in page order
+     * and returned as ids for the new selection.
+     */
+    fun duplicate(page: Page, ids: Set<String>, dx: Float, dy: Float): Pair<Page, List<String>> {
+        if (ids.isEmpty()) return page to emptyList()
+        val targets = page.text.filter { it.id in ids }
+        if (targets.isEmpty()) return page to emptyList()
+        val pinned = HashMap<String, TextLayer>()
+        val copies = ArrayList<TextLayer>(targets.size)
+        for (layer in targets) {
+            val frame = Frames.resolve(layer, page)
+            if (frame != layer.box) {
+                pinned[layer.id] = layer.copy(box = frame, autoFrame = false)
+            }
+            copies += layer.copy(
+                id = newId("tx"),
+                regionId = null,
+                bubbleId = null,
+                box = BoxMath.translate(frame, dx, dy),
+                autoFrame = false,
+                maskBox = null,
+                cleanupBoxes = emptyList(),
+            )
+        }
+        val updated = page.copy(
+            text = page.text.map { pinned[it.id] ?: it } + copies,
+        )
+        return updated to copies.map { it.id }
     }
 
     /** Removes layers; the returned page is the same instance when nothing matches. */
