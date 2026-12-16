@@ -127,12 +127,13 @@ data class TextLayer(
      * The hidden detector/source box, in page pixels (1.226). Detection records
      * the tight text box here before the visible [box] is resized to its
      * balloon; masking, inpainting and OCR read this box instead of the visible
-     * one. The mask also outlives [box]: a crop shrinks the frame to the
+     * one. The mask also outlives [box]: an ordinary box may be cropped to its
      * translated text, and a page-level fill trims the stored mask to the
      * boxes, which would drop the source ink outside the crop. The trim keeps
      * this frame as well, so the fill still erases the lettering the mask was
-     * made for. Null for a hand-drawn box or a scene written before 1.226; the
-     * stages then fall back to [box].
+     * made for. A bubble-sized box is not cropped, but keeps the same tight
+     * hidden box. Null for a hand-drawn box or a scene written before 1.226;
+     * the stages then fall back to [box].
      */
     val maskBox: Box? = null,
     val angle: Float = 0f,
@@ -143,8 +144,11 @@ data class TextLayer(
     /** Writing direction the OCR stage measured; AUTO when unknown. */
     val direction: WritingMode = WritingMode.AUTO,
     /**
-     * True while the frame is derived from the balloon. The first manual move
-     * or resize pins [box] as the frame so the drag is what the user sees.
+     * True while the frame is derived from the balloon at render time. The
+     * first manual move or resize pins [box] as the frame so the drag is what
+     * the user sees. Detection's bubble sizing already pins its visible box
+     * (`autoFrame = false`) and marks `bubbleApplied`, so the slider geometry
+     * is used directly instead of resolving back to the 100 % balloon frame.
      */
     val autoFrame: Boolean = true,
     /**

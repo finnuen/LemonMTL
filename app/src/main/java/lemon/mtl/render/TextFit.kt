@@ -9,13 +9,15 @@ import lemon.mtl.model.TextLayer
 import lemon.mtl.model.TextRole
 
 /**
- * Sizes a text box around an exact font size.
+ * Sizes a text box around an exact font size or a balloon percentage.
  *
  * The frame is scaled about its centre, keeping its shape and a balloon's inner
  * rectangle. [boxForSize] finds the smallest frame whose natural auto-fit
  * reaches the target; [ensureExactBoxes] uses it to grow only the boxes whose
- * exact size no longer fits after the text or the font changed. Nothing here
- * shrinks a box the user made larger.
+ * exact size no longer fits after the text or the font changed. [applyBubbleFit]
+ * re-fits a project to the bubble-size slider, and [tighten] crops ordinary
+ * boxes while leaving bubble-sized (`bubbleApplied`) boxes at that geometry.
+ * Nothing here shrinks a box the user made larger.
  */
 object TextFit {
 

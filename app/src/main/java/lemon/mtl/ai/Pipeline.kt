@@ -832,11 +832,13 @@ class Pipeline(
     /**
      * Re-masks just the given boxes, inside the page's stored mask.
      *
-     * A whole-page masking pass would rewrite every box's mask to fix one
-     * broken box, so the masker's answer is stamped into the selected boxes'
-     * area only and every other cell keeps what it had. A page that has no
-     * mask yet is built whole, exactly as the page-wide stage would, so its
-     * other boxes are not left with none.
+     * Each target uses its hidden detector box (`detectionBox`), so a visible
+     * balloon-sized or cropped box does not move the patched area. A whole-page
+     * masking pass would rewrite every box's mask to fix one broken box, so the
+     * masker's answer is stamped into the selected boxes' area only and every
+     * other cell keeps what it had. A page that has no mask yet is built whole,
+     * exactly as the page-wide stage would, so its other boxes are not left
+     * with none.
      */
     private fun maskBoxes(
         projectId: String,
@@ -936,8 +938,9 @@ class Pipeline(
         name: String = page.label,
     ): Page {
         val source = projects.pageBitmap(projectId, page) ?: return page
-        // The same filter the OCR stage counts with: a hidden box is not read,
-        // so its source and translation are left alone.
+        // The same filter the OCR stage counts with: a hidden layer
+        // (`visible = false`) is not read, so its source and translation are
+        // left alone.
         val targets = page.text.filter { it.visible && (ids == null || it.id in ids) }
         onProgress(0f, "Reading $name (${targets.size} boxes)")
         val texts = HashMap<String, String>(targets.size)
@@ -1397,11 +1400,12 @@ class Pipeline(
      * cleanup overlay. A full-page inpaint replaces the overlay outright; this
      * one must only touch the boxes it was given.
      *
-     * A plain fill takes the ink inside the boxes: a textbox has no instance
-     * mask of its own, and masking the whole box (as this used to) erased the
-     * artwork around the lettering — a white rectangle. With masking in the
-     * run, the page mask the masking stage just patched is the hole instead,
-     * trimmed to these boxes so a neighbouring balloon is not filled.
+     * A plain fill takes the ink inside each target's hidden detector box
+     * (`detectionBox`): a textbox has no instance mask of its own, and masking
+     * the whole visible box (as this used to) erased the artwork around the
+     * lettering — a white rectangle. With masking in the run, the page mask
+     * the masking stage just patched is the hole instead, trimmed to the same
+     * hidden boxes so a neighbouring balloon is not filled.
      */
     private suspend fun inpaintLayers(
         projectId: String,

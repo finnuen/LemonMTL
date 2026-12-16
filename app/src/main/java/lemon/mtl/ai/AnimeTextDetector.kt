@@ -53,7 +53,8 @@ class AnimeTextDetector(
      * `鉛筆` and `くるま` inline as a third box `鉛筆くるま` often enough to
      * matter, and that box reads and translates as one line the page does not
      * say. The rule is `domain/unionBoxIndices`, the same one the layout
-     * model's merge uses.
+     * model's merge uses; `combinedBoxCoverage` comes from the *Coverage
+     * needed* slider under *Remove combined text boxes*.
      */
     private val dropCombinedBoxes: Boolean,
     /** Share of a combined box the smaller pieces must fill for removal. */

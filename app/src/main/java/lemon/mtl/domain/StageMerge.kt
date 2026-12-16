@@ -69,11 +69,12 @@ object StageMerge {
     /**
      * The layout a stage that does not own the words may settle.
      *
-     * The fill runs after the translation, and the text boxes are cut to their
-     * text once the fill no longer needs the roomy frame for its mask. That is
-     * a layout change carried by a stage whose page otherwise only adds the
-     * overlay. A box the user moved, resized or restyled while the fill ran is
-     * theirs, exactly as in [text].
+     * The fill runs after the translation, and ordinary text boxes are cut to
+     * their text once the fill no longer needs the roomy frame for its mask.
+     * Bubble-sized boxes (`bubbleApplied`) keep the slider geometry because
+     * `TextFit.tighten` skips them. That is a layout change carried by a stage
+     * whose page otherwise only adds the overlay. A box the user moved, resized
+     * or restyled while the fill ran is theirs, exactly as in [text].
      */
     fun layout(
         current: List<TextLayer>,

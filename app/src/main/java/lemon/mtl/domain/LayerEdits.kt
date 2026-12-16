@@ -103,9 +103,11 @@ object LayerEdits {
      * each is drawn in (1.422). A balloon-framed original is pinned to that
      * frame first so the new box sitting beside it does not make the original
      * jump to its detected box. Copies keep the source, translation, style,
-     * rotation, visibility, opacity, role and pinned lines; detector, mask and
-     * cleanup links stay with the original. Copies are appended in page order
-     * and returned as ids for the new selection.
+     * rotation, visibility, opacity, role and pinned lines; detector, mask,
+     * balloon and cleanup links stay with the original, and a copy's
+     * `bubbleApplied` is cleared so it is an ordinary auto-fit box again.
+     * Copies are appended in page order and returned as ids for the new
+     * selection.
      */
     fun duplicate(page: Page, ids: Set<String>, dx: Float, dy: Float): Pair<Page, List<String>> {
         if (ids.isEmpty()) return page to emptyList()
