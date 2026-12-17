@@ -1371,9 +1371,9 @@ private fun ProjectRow(
                 contentDescription = if (ticked) "Deselect project" else "Select project",
                 onToggle = onTick,
             )
-            // Rename, Archive, Translated and Delete live here: a row that is
-            // read one-handed has no room for three more buttons, and the menu
-            // is also where the batch jobs live. The popup is anchored to this
+            // Delete, Archive, Translated, Find & replace, Duplicate and Rename
+            // live here: a row that is read one-handed has no room for more
+            // buttons, and the menu is also where the batch jobs live. The popup is anchored to this
             // button alone and opens upward from it - emitted beside the row, a
             // DropdownMenu took the row's start edge and appeared at the far
             // left of the screen.
@@ -1404,9 +1404,9 @@ private fun ProjectRow(
                                 .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
                         ) {
                             Column {
-                                // Top to bottom in the order asked for in
-                                // 1.174: the destructive one first, then the
-                                // filing decisions, then the quiet rename.
+                                // Top to bottom: the destructive action first,
+                                // then the filing decisions, then the quiet
+                                // Find & replace, Duplicate and Rename.
                                 DropdownMenuItem(
                                     text = {
                                         Text(

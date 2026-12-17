@@ -76,9 +76,11 @@ import lemon.mtl.ui.theme.LocalLemon
 /**
  * Page navigation above the bottom toolbar: `«  ‹  current/total  ›  »`.
  *
- * The single arrows are wide targets — they are the ones used all the time —
+ * The single arrows are wide targets - they are the ones used all the time -
  * while the jump-to-first/last arrows are deliberately small and muted so a
  * thumb aiming for "next" cannot land on "last". The counter opens "Go to page".
+ * Holding an inner arrow for 400 ms marks the current page reviewed before
+ * turning the page; a reviewed page shows a short primary bar over the counter.
  * The bar is the toolbar's height so the two read as one control area.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -436,7 +438,8 @@ private const val NUDGE_REPEAT_MS = 100L
  * A page-step button: the wide inner arrows, on a faint plate so the pair reads
  * as one control in the bar's centre. A tap turns the page on release; holding
  * for [PAGE_REVIEW_HOLD_MS] runs [onHold] once, which marks the current page
- * reviewed and then turns the page. No progress ring is drawn for the hold.
+ * reviewed and then turns the page. The normal press ripple remains; no hold
+ * progress ring is drawn.
  */
 @Composable
 private fun PageButton(

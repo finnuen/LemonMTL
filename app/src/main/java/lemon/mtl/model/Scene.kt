@@ -230,7 +230,7 @@ data class Page(
      * red; a successful run of that stage removes it again.
      */
     val failedStages: List<String> = emptyList(),
-    /** Marked by hand from the page's three-dot menu as proofread. */
+    /** Marked as proofread from the page's menu or by holding next/previous. */
     val reviewed: Boolean = false,
 ) {
     val hasText: Boolean get() = text.isNotEmpty()
