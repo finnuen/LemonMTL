@@ -33,6 +33,19 @@ object BubbleFit {
     fun frame(layer: TextLayer, page: Page, percent: Float): Box? =
         baseFrame(layer, page)?.let { scaled(it, percent) }
 
+    /**
+     * IDs of the layers *Apply to this project* can re-fit: dialogue boxes on
+     * auto-fit with a saved or resolvable bubble frame. They are also the boxes
+     * the action trims after re-fitting (1.430).
+     */
+    fun eligibleIds(page: Page): Set<String> = page.text
+        .filter { layer ->
+            layer.role == TextRole.DIALOGUE &&
+                layer.typography.autoFit &&
+                baseFrame(layer, page) != null
+        }
+        .mapTo(HashSet()) { it.id }
+
     /** Scales a 100 % bubble frame by [percent], clamped to the slider range. */
     fun scaled(base: Box, percent: Float): Box {
         val scale = percent.coerceIn(MIN_PERCENT, MAX_PERCENT) / 100f

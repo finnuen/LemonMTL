@@ -2165,7 +2165,7 @@ private fun AutoFitBubbleCard(
             description = "After the bubble detector runs in Detection, size each lone dialogue " +
                 "box to the percentage below. A box trims to its text when it leaves focus; " +
                 "**Apply to this project** re-fits the open project from the saved bubble frame " +
-                "to the current size.",
+                "to the current size and trims each box back to its text.",
             checked = settings.autoFitToBubble,
             onCheckedChange = { checked -> onUpdate { it.copy(autoFitToBubble = checked) } },
         )
@@ -2221,8 +2221,8 @@ private fun AutoFitBubbleCard(
                     "Open a project to apply the fit to every balloon in it."
                 else ->
                     "Re-sizes every text box inside a balloon in **${literalText(projectName)}** from its " +
-                        "saved hidden bubble frame to the current percentage without re-running Detection; " +
-                        "this is one undo step."
+                        "saved hidden bubble frame to the current percentage, then trims each box back to " +
+                        "its text without re-running Detection; this is one undo step."
             },
             style = LemonType.tiny,
             color = colors.mutedForeground,
@@ -2235,9 +2235,9 @@ private fun AutoFitBubbleCard(
             text = {
                 Text(
                     "Every bubble text box in **${literalText(projectName)}** will be re-sized from " +
-                        "its saved bubble frame to ${settings.bubbleFitPercent.toInt()}% of its balloon. " +
-                        "Masking, OCR and inpainting keep using the hidden detector box. One undo " +
-                        "restores the previous boxes.",
+                        "its saved bubble frame to ${settings.bubbleFitPercent.toInt()}% of its balloon, " +
+                        "then trimmed back to its text. Masking, OCR and inpainting keep using the " +
+                        "hidden detector box. One undo restores the previous boxes.",
                     style = LemonType.body,
                 )
             },

@@ -106,6 +106,14 @@ class BubbleFitTest {
     }
 
     @Test
+    fun `eligible ids are auto-fit dialogue layers with a bubble frame`() {
+        val fitted = BubbleFit.fitDetected(page(layer()), 90f)
+        assertEquals(setOf("t1"), BubbleFit.eligibleIds(fitted))
+        val shared = page(layer("a"), layer("b"))
+        assertTrue(BubbleFit.eligibleIds(shared).isEmpty())
+    }
+
+    @Test
     fun `a shared balloon is left alone`() {
         val first = layer("a")
         val second = layer("b")

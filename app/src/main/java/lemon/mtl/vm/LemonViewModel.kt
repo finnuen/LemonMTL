@@ -4307,7 +4307,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * re-running Detection. The slider and this action are disabled while
      * Auto-fit to bubble is off, and a direct call is a no-op too. The minimum
      * font size still wins for a box with text; a blank box simply takes the
-     * scaled frame. One undo step.
+     * scaled frame. Every fitted box is then trimmed back to its text
+     * immediately (1.430), keeping its hidden bubble frame for the next Apply.
+     * One undo step.
      */
     fun applyBubbleFitToProject() {
         if (!settings.autoFitToBubble) return
@@ -4326,13 +4328,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         val fonts = settings.fonts()
         val defaults = settings.textDefaults()
-        val candidates = pages.sumOf { page ->
-            page.text.count { layer ->
-                layer.typography.autoFit &&
-                    layer.role == TextRole.DIALOGUE &&
-                    BubbleFit.frame(layer, page, percent) != null
-            }
-        }
+        val candidates = pages.sumOf { BubbleFit.eligibleIds(it).size }
         if (candidates == 0) {
             _state.value = _state.value.copy(
                 message = "No text box in this project is inside a bubble.",
@@ -4341,6 +4337,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         var fitted = 0
         val updated = pages.map { page ->
+            val ids = BubbleFit.eligibleIds(page)
+            if (ids.isEmpty()) return@map page
             val result = TextFit.applyBubbleFit(
                 app,
                 page,
@@ -4349,10 +4347,19 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 fonts,
                 defaults,
             )
-            if (result != page) {
-                fitted += result.text.zip(page.text).count { (after, before) -> after != before }
+            // Apply sizes the boxes from their hidden bubble frame; trim them
+            // back to their text immediately so it matches an unfocus.
+            val trimmed = TextFit.tighten(
+                app,
+                result,
+                ids,
+                fonts,
+                defaults,
+            )
+            if (trimmed != page) {
+                fitted += trimmed.text.zip(page.text).count { (after, before) -> after != before }
             }
-            result
+            trimmed
         }
         if (fitted == 0) {
             _state.value = _state.value.copy(

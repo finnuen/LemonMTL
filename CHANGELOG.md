@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.430
+
+- **Apply to this project trims the re-fitted bubble boxes immediately**
+  Pressing `Apply to this project` now re-fits each bubble text box from its saved hidden bubble frame to the slider percentage, then immediately auto-trims it back to its text at the new fitted size in the same undo step. It ends in the same trimmed state as a box that left focus, instead of leaving it at the full percentage frame until the next unfocus.
+
 ## Lemon MTL v1.429
 
 - **Bubble boxes auto-trim on unfocus and restore from a hidden bubble frame**

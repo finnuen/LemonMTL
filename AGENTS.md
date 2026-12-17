@@ -607,9 +607,12 @@ on the release page and are not part of the changelog section.
   `BubbleFit.baseFrame` (`layer.bubbleBox`, falling back to
   `Frames.bubbleFrame` on older scenes, and stamping it back), scales it to the
   current percentage, and re-fits all bubble boxes in the open project in one
-  undo step. It does not depend on the trimmed or moved visible box, the
-  current `page.regions` or `bubbleId`, so a saved bubble frame restores the
-  box even after `bubbleId` is gone. The button opens a confirmation dialog
+  undo step. `TextFit.tighten` then runs on the same eligible IDs (1.430), so
+  Apply immediately trims the re-fitted boxes back to their text at the new
+  fitted size, ending in the same trimmed state as an unfocus. It does not
+  depend on the trimmed or moved visible box, the current `page.regions` or
+  `bubbleId`, so a saved bubble frame restores the box even after `bubbleId`
+  is gone. The button opens a confirmation dialog
   naming the project and percentage before the re-fit runs; Cancel leaves every
   box unchanged. While `Auto-fit to bubble` is off, the *Text box size* slider
   and *Apply to this project* are disabled and dimmed, the card says to turn
@@ -1951,8 +1954,9 @@ on the release page and are not part of the changelog section.
   and sizes the visible box to the slider; on unfocus the visible box trims to
   its text like any other, while `bubbleBox` stays untouched. *Apply to this
   project* scales the saved hidden frame (falling back to `Frames.bubbleFrame`
-  for older scenes) and restores the visible box, so the slider percentage
-  remains recoverable after a crop or move. Scenes from 1.425–1.428 have no
+  for older scenes), restores the visible box, and trims it back to text
+  immediately (1.430), so the slider percentage remains recoverable after a
+  crop or move and Apply leaves the box tight at the new size. Scenes from 1.425–1.428 have no
   `bubbleBox` yet and use the region fallback until their next Apply stamps it.
   Trimming is forced to the text (1.304): a side that changes by more than a
   pixel is taken, whether it shrinks or grows, and a box the text overflows is
