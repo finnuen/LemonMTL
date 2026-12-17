@@ -444,7 +444,7 @@ fun StartScreen(
                             onClick = { showExport = true },
                         )
                         PrimaryButton(
-                            text = "Run",
+                            text = "Run...",
                             icon = Icons.Filled.PlayArrow,
                             enabled = selected.isNotEmpty() && state.stages.isNotEmpty(),
                             modifier = Modifier.weight(1f),
