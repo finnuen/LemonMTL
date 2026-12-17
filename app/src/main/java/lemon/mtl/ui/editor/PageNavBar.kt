@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -83,6 +84,10 @@ fun PageNavBar(
     count: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** The current page is marked reviewed; shown as a small theme-coloured bar above the counter. */
+    reviewed: Boolean = false,
+    /** Marks the current page reviewed before the held next/previous button turns the page. */
+    onMarkReviewed: () -> Unit = {},
     hidden: Boolean = false,
     onToggleHidden: () -> Unit = {},
     /** The cleanup opacity row is open under the eye: a tap closes it. */
@@ -203,7 +208,12 @@ fun PageNavBar(
                     enabled = index > 0,
                     width = 88.dp,
                     iconSize = 22.dp,
-                ) { onSelect(index - 1) }
+                    onClick = { onSelect(index - 1) },
+                    onHold = {
+                        onMarkReviewed()
+                        onSelect(index - 1)
+                    },
+                )
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -212,7 +222,19 @@ fun PageNavBar(
                             goTo = true
                         }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
+                    if (reviewed) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .offset(y = (-4).dp)
+                                .width(28.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(colors.primary),
+                        )
+                    }
                     Text(
                         "${index + 1}/$count",
                         style = LemonType.label,
@@ -225,7 +247,12 @@ fun PageNavBar(
                     enabled = index < last,
                     width = 88.dp,
                     iconSize = 22.dp,
-                ) { onSelect(index + 1) }
+                    onClick = { onSelect(index + 1) },
+                    onHold = {
+                        onMarkReviewed()
+                        onSelect(index + 1)
+                    },
+                )
                 HoldPageButton(
                     icon = Icons.Filled.LastPage,
                     description = "Hold to go to last page",
@@ -401,8 +428,11 @@ private const val HOLD_MS = 1000L
 /** The gap between two auto-repeat steps of a pressed move arrow (1.201). */
 private const val NUDGE_REPEAT_MS = 100L
 
-/** A page-step button: the wide inner arrows, on a faint plate so the pair reads
- * as one control in the bar's centre.
+/**
+ * A page-step button: the wide inner arrows, on a faint plate so the pair reads
+ * as one control in the bar's centre. A tap turns the page on release; holding
+ * for [PAGE_REVIEW_HOLD_MS] runs [onHold] once, which marks the current page
+ * reviewed and then turns the page. No progress ring is drawn for the hold.
  */
 @Composable
 private fun PageButton(
@@ -412,25 +442,58 @@ private fun PageButton(
     width: Dp,
     iconSize: Dp,
     onClick: () -> Unit,
+    onHold: () -> Unit,
 ) {
     val colors = LocalLemon.current
+    val newestTap by rememberUpdatedState(onClick)
+    val newestHold by rememberUpdatedState(onHold)
     Box(
         Modifier
             .width(width)
             .height(40.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.foreground.copy(alpha = 0.06f))
-            .clickable(enabled = enabled) { onClick() },
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+                if (enabled) {
+                    onClick(label = description) {
+                        newestTap()
+                        true
+                    }
+                }
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures(
+                    onPress = {
+                        var fired = false
+                        coroutineScope {
+                            val hold = launch {
+                                delay(PAGE_REVIEW_HOLD_MS)
+                                fired = true
+                                newestHold()
+                            }
+                            val released = tryAwaitRelease()
+                            hold.cancel()
+                            if (released && !fired) newestTap()
+                        }
+                    },
+                )
+            },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
-            contentDescription = description,
+            contentDescription = null,
             tint = if (enabled) colors.foreground else colors.mutedForeground.copy(alpha = 0.3f),
             modifier = Modifier.size(iconSize),
         )
     }
 }
+
+/** How long the next/previous buttons must be held to mark the current page reviewed. */
+private const val PAGE_REVIEW_HOLD_MS = 400L
 
 /**
  * A nudge arrow: it moves the selected text boxes by the step set in

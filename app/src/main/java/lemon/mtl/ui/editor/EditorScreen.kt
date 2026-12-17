@@ -792,9 +792,14 @@ fun EditorScreen(
                 val pages = state.project?.pages.orEmpty()
                 if (pages.isNotEmpty()) {
                     val pageIndex = pages.indexOfFirst { it.id == state.activePageId }.coerceAtLeast(0)
+                    val currentPage = pages.getOrNull(pageIndex)
                     PageNavBar(
                         index = pageIndex,
                         count = pages.size,
+                        reviewed = currentPage?.reviewed == true,
+                        onMarkReviewed = {
+                            currentPage?.let { vm.setPagesReviewed(setOf(it.id), true) }
+                        },
                         onSelect = { target -> pages.getOrNull(target)?.let { vm.selectPage(it.id) } },
                         onGoTo = { target ->
                             pages.getOrNull(target)?.let {

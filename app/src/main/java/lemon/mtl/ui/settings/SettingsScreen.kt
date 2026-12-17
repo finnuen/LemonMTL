@@ -1157,6 +1157,8 @@ fun SettingsScreen(
                             "Tap and hold the zoom percentage" to
                                 "fit the page on tap; hold 400 ms to lock the zoom ratio across pages, and hold again to unlock",
                             "Hold « or » for one second" to "jump to the first or last page",
+                            "Hold ‹ or › for 400 ms" to
+                                "mark the current page **Reviewed** and turn to the next or previous page",
                             "Tap and hold a move or rotate key" to
                                 "repeat the move or rotation; one undo per hold",
                             "With no text box selected, tap the **broom**" to

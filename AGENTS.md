@@ -1210,7 +1210,10 @@ on the release page and are not part of the changelog section.
   idle end button shows just its arrow: a permanent track read as a progress
   circle that was already used. The counter opens the go-to dialog, and a page
   chosen there fits to the screen (that is the one page change that does not
-  keep the zoom).
+  keep the zoom). **Holding the inner next/previous arrows for 400 ms marks the
+  current page `Reviewed` and turns the page** (1.441): a tap still turns on
+  release, the hold draws no progress ring, and a reviewed current page shows a
+  short theme-primary bar above the counter (`PageNavBar(reviewed = ..., onMarkReviewed = ...)`).
   **With a text box selected the same strip moves and turns it.** `PageNavBar`
   takes `selectionCount`; above zero it draws four arrows (`← ↑ ↓ →`) in place
   of the page controls, and `vm.nudgeSelection` moves every selected box by
@@ -3630,7 +3633,7 @@ on the release page and are not part of the changelog section.
 - **Duplicate project** - `ProjectRepository.duplicate` copies the folder as `<name>-2`, `<name>-3`, … (length capped) and saves a new scene with a fresh id, timestamps and rewritten `HistoryStore` entries; `vm.duplicateProject` refreshes immediately with an activity note.
 - **Provider failover** - `provider_order` in `SettingsRepository` stores the ordered id list (legacy `provider` reads as one entry; Gemini is the default until `provider_order_chosen` marks a deliberate save; then empty means no provider selected; deleting the last selected custom endpoint falls back to Gemini rather than writing an empty order); `Pipeline.providerCandidates()` and `vm.translatorReadiness()` filter ready providers. `Pipeline.translatePages` walks the candidates and advances `preferredProviderId` on failure, retrying transient errors per provider first; a wrong segment count is rejected inside the retry loop so it fails over too. `Settings → Provider` shows numbered picker rows (no literal None row; deselect all to clear) and `Configure` chips (`vm.editProvider`), while `focusPrimaryProvider()` runs when leaving Settings. `ProviderAndModelFields` is shared by the in-project and batch run sheets; its `Provider` field is a multi-select drop-down menu matching the stage model drop-ups, not the Settings modal window, sized to the longest provider label plus equal margins. The batch sheet's per-stage `Run` asks first and runs that one stage on every ticked project (`runProjects(..., stagesOverride = setOf(stage))`).
 - **Lock zoom across pages** - `CanvasViewport` stores `lockAcrossPages`, `relativeToFit()` and `applyRelativeZoom()`; `ZoomControl`'s percentage button uses a 400 ms hold with the same filling-ring indicator as `HoldPageButton`, tapping still fits, and the primary tint marks the locked state.
-- **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour.
+- **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
 
 ## Recipes
