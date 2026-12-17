@@ -2,7 +2,7 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.437
+## Lemon MTL v1.438
 
 - **Find & replace across projects**
   The project three-dot menu now has `Find & replace`, with a case-sensitive switch and a confirmation before replacing. It searches both source and translation text and reports how many replacements were made in a toast.
@@ -14,7 +14,7 @@ Newest first, one section per release.
   Tap and hold the zoom percentage button for 400 ms to lock the screen-to-image zoom ratio across page turns; the ring fills while holding, and holding it again unlocks. The gesture is listed in `Settings → About` → `Gestures`.
 
 - **Project search includes archived and recycle bin projects**
-  The search icon inside the project name field filters the project list by name, case-insensitively, and also lists matching `Archived` and `Recycle bin` projects with their indicators and three-dot `Restore` / `Delete forever` actions.
+  The search icon inside the project name field filters the project list by name, case-insensitively, and also lists matching `Archived` and `Recycle bin` projects with their indicators. `Recycle bin` results show `Restore` and a red trash button directly, like the Recycle bin window; `Archived` results keep the three-dot `Restore` menu.
 
 - **Duplicate project**
   The project three-dot menu has `Duplicate`, creating an immediate copy named with `-2`, `-3`, and so on.

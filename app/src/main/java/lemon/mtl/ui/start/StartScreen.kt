@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.IosShare
@@ -1047,8 +1048,9 @@ private data class FindReplaceRequest(
 
 /**
  * One archived or recycled project in the search results: its name, page
- * count, a category indicator and a three-dot menu with Restore (and Delete
- * forever for the recycle bin).
+ * count, a category indicator and its actions. A recycled entry shows the
+ * recycle bin's own Restore and red trash buttons; an archived entry keeps its
+ * three-dot Restore menu.
  */
 @Composable
 private fun SearchResultRow(
@@ -1100,47 +1102,52 @@ private fun SearchResultRow(
                 color = colors.mutedForeground,
             )
         }
-        Box {
+        if (onDelete != null) {
+            Text(
+                "Restore",
+                style = LemonType.body,
+                color = colors.primary,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onRestore() }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
             GhostIconButton(
-                Icons.Filled.MoreVert,
-                "Project actions",
-                size = 32,
-                tint = colors.mutedForeground,
-            ) { menuOpen = true }
-            if (menuOpen) {
-                Popup(
-                    popupPositionProvider = DropUpOrDownPosition,
-                    onDismissRequest = { menuOpen = false },
-                    properties = PopupProperties(focusable = true),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = colors.popover,
-                        shadowElevation = 8.dp,
-                        modifier = Modifier
-                            .width(176.dp)
-                            .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
+                Icons.Filled.Delete,
+                "Delete forever",
+                size = 30,
+                tint = colors.destructive,
+                onClick = onDelete,
+            )
+        } else {
+            Box {
+                GhostIconButton(
+                    Icons.Filled.MoreVert,
+                    "Project actions",
+                    size = 32,
+                    tint = colors.mutedForeground,
+                ) { menuOpen = true }
+                if (menuOpen) {
+                    Popup(
+                        popupPositionProvider = DropUpOrDownPosition,
+                        onDismissRequest = { menuOpen = false },
+                        properties = PopupProperties(focusable = true),
                     ) {
-                        Column {
-                            DropdownMenuItem(
-                                text = { Text("Restore", style = LemonType.body, color = colors.foreground) },
-                                onClick = {
-                                    menuOpen = false
-                                    onRestore()
-                                },
-                            )
-                            if (onDelete != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = colors.popover,
+                            shadowElevation = 8.dp,
+                            modifier = Modifier
+                                .width(176.dp)
+                                .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
+                        ) {
+                            Column {
                                 DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            "Delete forever",
-                                            style = LemonType.body,
-                                            color = colors.destructive,
-                                        )
-                                    },
+                                    text = { Text("Restore", style = LemonType.body, color = colors.foreground) },
                                     onClick = {
                                         menuOpen = false
-                                        onDelete()
+                                        onRestore()
                                     },
                                 )
                             }
