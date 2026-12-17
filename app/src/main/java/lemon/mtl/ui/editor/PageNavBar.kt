@@ -97,6 +97,8 @@ fun PageNavBar(
     onNudge: (dx: Float, dy: Float) -> Unit = { _, _ -> },
     /** One more step of a held move arrow: the hold is one undo entry (1.200). */
     onNudgeHeld: (dx: Float, dy: Float) -> Unit = { _, _ -> },
+    /** How far one rotate press turns the selected boxes, in degrees. */
+    rotateStep: Float = 5f,
     /** Turns the selected boxes by this many degrees: the arrows' neighbours. */
     onRotate: (degrees: Float) -> Unit = {},
     /** One more step of a pressed rotate arrow: the press is one undo entry (1.202). */
@@ -157,8 +159,8 @@ fun PageNavBar(
                 NudgeButton(
                     Icons.Filled.RotateLeft,
                     "Rotate selection left",
-                    onClick = { onRotate(-ROTATE_STEP) },
-                    onRepeat = { onRotateHeld(-ROTATE_STEP) },
+                    onClick = { onRotate(-rotateStep) },
+                    onRepeat = { onRotateHeld(-rotateStep) },
                 )
                 Spacer(Modifier.width(8.dp))
                 NudgeButton(Icons.AutoMirrored.Filled.ArrowBack, "Move selection left",
@@ -184,8 +186,8 @@ fun PageNavBar(
                 NudgeButton(
                     Icons.Filled.RotateRight,
                     "Rotate selection right",
-                    onClick = { onRotate(ROTATE_STEP) },
-                    onRepeat = { onRotateHeld(ROTATE_STEP) },
+                    onClick = { onRotate(rotateStep) },
+                    onRepeat = { onRotateHeld(rotateStep) },
                 )
             } else {
                 HoldPageButton(
@@ -399,9 +401,6 @@ private const val HOLD_MS = 1000L
 /** The gap between two auto-repeat steps of a pressed move arrow (1.201). */
 private const val NUDGE_REPEAT_MS = 100L
 
-/** How far one rotate step turns the selected boxes, in degrees (1.202). */
-private const val ROTATE_STEP = 5f
-
 /** A page-step button: the wide inner arrows, on a faint plate so the pair reads
  * as one control in the bar's centre.
  */
@@ -440,7 +439,7 @@ private fun PageButton(
  * A press moves once at once and then every [NUDGE_REPEAT_MS] until the
  * release (1.201), so a quick tap is one step and a hold keeps stepping. The
  * press is one undo entry: [onRepeat] steps do not record their own. The rotate
- * arrows take the same gesture at [ROTATE_STEP] a step (1.202).
+ * arrows take the same gesture at the configured rotate step (1.202, 1.434).
  */
 @Composable
 private fun NudgeButton(

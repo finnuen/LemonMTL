@@ -818,6 +818,7 @@ fun EditorScreen(
                         selectionCount = if (state.hideAllLayers) 0 else state.selectedTexts.size,
                         onNudge = vm::nudgeSelection,
                         onNudgeHeld = vm::nudgeSelectionHeld,
+                        rotateStep = settings.rotateStep.toFloat(),
                         onRotate = vm::rotateSelection,
                         onRotateHeld = vm::rotateSelectionHeld,
                         hidden = state.hideAllLayers,

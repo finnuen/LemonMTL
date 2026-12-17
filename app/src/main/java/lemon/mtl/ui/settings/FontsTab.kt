@@ -75,6 +75,7 @@ fun FontsTab(
     onSetFavorite: (Set<String>, Boolean) -> Unit,
     onSort: (FontSort) -> Unit = {},
     onArrowStep: (Int) -> Unit,
+    onRotateStep: (Int) -> Unit,
     /** True while a slide-select runs, so the page's own scroll stands still (1.286). */
     onSelectingChange: (Boolean) -> Unit = {},
 ) {
@@ -143,6 +144,36 @@ fun FontsTab(
             Spacer(Modifier.width(4.dp))
             StepButton(">", Modifier.width(30.dp).height(30.dp)) {
                 onArrowStep((settings.arrowStep + 1).coerceAtMost(50))
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+
+    Card {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Rotate button step", style = LemonType.label, color = colors.foreground)
+                Text(
+                    "How far one rotate press in the bar above the toolbar turns the selected text boxes, in degrees.",
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            StepButton("<", Modifier.width(30.dp).height(30.dp)) {
+                onRotateStep((settings.rotateStep - 1).coerceAtLeast(1))
+            }
+            Spacer(Modifier.width(4.dp))
+            NumberField(
+                value = settings.rotateStep.toFloat(),
+                onCommit = { onRotateStep(it.toInt().coerceIn(1, 90)) },
+                modifier = Modifier.width(58.dp),
+                min = 1f,
+                max = 90f,
+            )
+            Spacer(Modifier.width(4.dp))
+            StepButton(">", Modifier.width(30.dp).height(30.dp)) {
+                onRotateStep((settings.rotateStep + 1).coerceAtMost(90))
             }
         }
     }

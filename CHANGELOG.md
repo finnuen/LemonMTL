@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.434
+
+- **Rotate button step is configurable**
+  Settings → Fonts now has a `Rotate button step` card beside `Arrow button step`, from 1° to 90° (5° by default). The rotate arrows above the toolbar use this step for taps and holds.
+
 ## Lemon MTL v1.433
 
 - **Properties opens at Layers when no text box is selected**

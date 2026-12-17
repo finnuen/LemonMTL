@@ -33,6 +33,8 @@ class SettingsDefaultsTest {
         assertEquals(false, settings.exportArchiveAsZip)
         assertEquals(false, settings.removeOriginalName)
         assertEquals(3, settings.exportNameDigits)
+        assertEquals(5, settings.arrowStep)
+        assertEquals(5, settings.rotateStep)
         assertEquals(0, settings.maskDilation)
         // A failed page is skipped by default; the run does not stop.
         assertEquals(true, settings.skipFailedPages)

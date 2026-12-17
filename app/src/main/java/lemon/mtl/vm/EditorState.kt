@@ -217,6 +217,8 @@ data class SettingsState(
     val maskDilationPending: Int = -1,
     /** How far one arrow moves the selected text boxes, in page pixels. */
     val arrowStep: Int = 5,
+    /** How far one rotate press turns the selected text boxes, in degrees. */
+    val rotateStep: Int = 5,
     /** Which balloon model the auto-fit pass uses; empty is the default model. */
     val bubbleModel: String = "",
     /** One-time auto-fit of a translated box to its balloon. */

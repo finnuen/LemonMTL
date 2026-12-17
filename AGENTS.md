@@ -1223,7 +1223,9 @@ on the release page and are not part of the changelog section.
   `settings.arrowStep` page pixels. One undo entry per tap, and the box keeps
   the frame it lands on (`autoFrame = false`) exactly like a drag. The step is
   *Arrow button step* in Settings → Fonts, above Custom fonts
-  (`arrow_step`, 1-50, default 5). **A pressed move arrow repeats** (1.200,
+  (`arrow_step`, 1-50, default 5). A matching **Rotate button step** card just
+  below sets `rotate_step` (1-90 degrees, default 5, 1.434), so the rotate
+  arrows' step is configurable too. **A pressed move arrow repeats** (1.200,
   immediate since 1.201): it moves once as the finger goes down and then every
   100 ms until the release, through `vm.nudgeSelectionHeld`, which does not
   record - so the whole press is one undo entry and the debounced save writes the
@@ -1232,8 +1234,9 @@ on the release page and are not part of the changelog section.
   step and the repeat is predictable from the first touch. **The rotate
   buttons are part of the same
   group** (1.174, tightened in 1.175): `RotateLeft`/`RotateRight` turn every
-  selected box 5° a step (`vm.rotateSelection`, `ROTATE_STEP`, the angle
-  wrapping through `Rotation.normalize`) and take the identical pressed gesture -
+  selected box by `PageNavBar`'s `rotateStep` degrees (`settings.rotateStep`,
+  default 5, 1-90 since 1.434; `vm.rotateSelection` receives the signed
+  degrees, the angle wrapping through `Rotation.normalize`) and take the identical pressed gesture -
   `vm.rotateSelectionHeld` for the repeats, one undo per press (1.202). They
   take an 8 dp
   spacer like the arrows do and sit in the centred group with them, so the six
@@ -4183,8 +4186,9 @@ asking; a perfect round trip would need koharu to share this app's layout.
   every switch into or out of a paint tool re-renders the whole page. Select,
   Text and the colour picker draw the text; exports always do.
 - **The arrow repeat is press-time** (1.200-1.202). The first step lands on the
-  press, then every 100 ms; the whole press is one undo. The rotate step is 5°
-  since 1.202, so a quarter turn is 18 taps or a ~1.7 s hold, and the arrows lost
+  press, then every 100 ms; the whole press is one undo. The rotate step
+  defaults to 5° since 1.202 and is configurable 1-90° since 1.434, so a
+  quarter turn is 18 taps or a ~1.7 s hold at the default, and the arrows lost
   the ripple because they run `detectTapGestures` instead of `clickable`.
 - **The language marker's edges** (1.199). An explicit English/Japanese choice
   made in the unpublished 1.181-1.198 builds has no `languagesChosen` and is

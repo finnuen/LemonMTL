@@ -546,6 +546,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             maskDilationOneRun = settings.maskDilationOneRun,
             maskDilationPending = settings.maskDilationPending,
             arrowStep = settings.arrowStep,
+            rotateStep = settings.rotateStep,
             bubbleModel = settings.bubbleModel,
             autoFitToBubble = settings.autoFitToBubble,
             bubbleFitPercent = settings.bubbleFitPercent,
@@ -6699,6 +6700,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.arrowStep != previous.arrowStep) {
             settings.arrowStep = next.arrowStep
+        }
+        if (next.rotateStep != previous.rotateStep) {
+            settings.rotateStep = next.rotateStep
         }
         if (next.bubbleModel != previous.bubbleModel) {
             settings.bubbleModel = next.bubbleModel
