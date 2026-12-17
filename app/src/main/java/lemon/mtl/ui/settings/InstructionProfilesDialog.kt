@@ -60,9 +60,9 @@ import lemon.mtl.ui.theme.LocalLemon
  * is a file in `Lemon MTL/Instructions/`, which is why renaming and deleting are
  * offered here rather than in a text editor alone.
  *
- * **The delete button acts on the ticks** (1.190), the same rule the project
- * list and the page rail follow: with nothing ticked it deletes its own profile,
- * with a tick it deletes every ticked one and asks first. The tick is there
+ * **A row's delete button acts on the ticks only when that row itself is
+ * ticked** (1.435): a ticked row deletes the ticked profiles (asking first when
+ * several), while an unticked row deletes its own profile alone. The tick is there
  * because an imported chapter files its guidance as a profile of its own
  * (1.189), so a run of imports leaves a list worth cleaning in one go.
  */

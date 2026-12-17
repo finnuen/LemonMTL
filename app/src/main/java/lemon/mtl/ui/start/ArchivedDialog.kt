@@ -52,8 +52,8 @@ import lemon.mtl.ui.theme.LocalLemon
  * (1.241).
  *
  * Each row is numbered and ticked like a text layer (1.368), with the shared
- * `Select…` dialog; the row's Restore button restores its own entry when
- * nothing is ticked, or every ticked entry when there are ticks.
+ * `Select…` dialog; a ticked row's Restore button restores every ticked entry,
+ * while an unticked row's Restore restores its own entry alone (1.435).
  */
 @Composable
 internal fun ArchivedDialog(

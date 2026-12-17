@@ -459,8 +459,8 @@ fun StartScreen(
                         )
                     }
                     // No batch button: the delete button on a row is the one
-                    // delete button, and it acts on the ticks when there are
-                    // any. See [ProjectRow]'s onDelete below.
+                    // delete button, and it acts on the ticks only when that
+                    // row itself is ticked. See [ProjectRow]'s onDelete below.
                     Spacer(Modifier.height(10.dp))
                     Text(
                         if (storageGranted) {

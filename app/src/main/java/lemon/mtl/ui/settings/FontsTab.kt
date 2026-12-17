@@ -83,8 +83,8 @@ fun FontsTab(
     val favourites = settings.favoriteFonts
     // The font whose file a tap on the trash would delete (1.282).
     var confirmRemove by remember { mutableStateOf<lemon.mtl.model.LocalFont?>(null) }
-    // Ticked rows: the star and the trash act on them when there are any, the
-    // way the project list and the layers do (1.283).
+    // A ticked row's star and trash act on the ticked set; an unticked row
+    // acts on itself alone, the rule shared with projects, pages and layers (1.435).
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selecting by remember { mutableStateOf(false) }
     var confirmRemoveMany by remember { mutableStateOf(false) }
@@ -317,7 +317,7 @@ fun FontsTab(
                             tint = colors.mutedForeground,
                             // Deleting the file is the one thing here that cannot
                             // be undone, so it asks first, like every other
-                            // delete (1.282); with ticks it asks for all of them.
+                            // delete (1.282); a ticked row with several ticks asks for all of them.
                             onClick = {
                                 if (drag.clickMuted) return@GhostIconButton
                                 if (isTicked && starTargets.size > 1) {
