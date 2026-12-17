@@ -5,828 +5,828 @@ Newest first, one section per release.
 ## Lemon MTL v1.442
 
 - **Find & replace across projects**
-  The project three-dot menu now has `Find & replace`, with a case-sensitive switch and a confirmation before replacing. It searches both source and translation text and reports how many replacements were made in a toast.
+The project three-dot menu now has `Find & replace`, with a case-sensitive switch and a confirmation before replacing. It searches both source and translation text and reports how many replacements were made in a toast.
 
 - **Providers fail over in a numbered order**
-  `Settings → Provider` and the run sheets' `Provider` drop-down now select several providers in a numbered failover order; tapping a provider adds or removes it, and deselecting every provider leaves the translator unselected. The drop-down sizes itself to the longest provider name with matching left and right margins. Gemini is the default provider when no order has been chosen, and deleting the last selected custom endpoint also falls back to Gemini; the translator stays unselected only after an explicit deselect-all. When a provider fails during translation, including when it returns the wrong number of translations, the next selected provider takes over; with none selected, a run reports `Translator is not selected`. The project list's `Run...` button opens its batch run sheet, which now shows `Provider` and `Provider model` like the in-project sheet, and every stage row has the same `[▾ | Run]` controls.
+`Settings → Provider` and the run sheets' `Provider` drop-down now select several providers in a numbered failover order; tapping a provider adds or removes it, and deselecting every provider leaves the translator unselected. The drop-down sizes itself to the longest provider name with matching left and right margins. Gemini is the default provider when no order has been chosen, and deleting the last selected custom endpoint also falls back to Gemini; the translator stays unselected only after an explicit deselect-all. When a provider fails during translation, including when it returns the wrong number of translations, the next selected provider takes over; with none selected, a run reports `Translator is not selected`. The project list's `Run...` button opens its batch run sheet, which now shows `Provider` and `Provider model` like the in-project sheet, and every stage row has the same `[▾ | Run]` controls.
 
 - **Lock zoom across pages**
-  Tap and hold the zoom percentage button for 400 ms to lock the screen-to-image zoom ratio across page turns; the ring fills while holding, and holding it again unlocks. The gesture is listed in `Settings → About` → `Gestures`.
+Tap and hold the zoom percentage button for 400 ms to lock the screen-to-image zoom ratio across page turns; the ring fills while holding, and holding it again unlocks. The gesture is listed in `Settings → About` → `Gestures`.
 
 - **Project search includes archived and recycle bin projects**
-  The search icon inside the project name field filters the project list by name, case-insensitively, and also lists matching `Archived` and `Recycle bin` projects with their indicators. Both categories show the same direct `Restore` button as their own windows, and `Recycle bin` results also show the red trash button for `Delete forever`. `Create` is disabled while searching, and changing the query drops selections that are no longer visible so batch actions never touch hidden projects.
+The search icon inside the project name field filters the project list by name, case-insensitively, and also lists matching `Archived` and `Recycle bin` projects with their indicators. Both categories show the same direct `Restore` button as their own windows, and `Recycle bin` results also show the red trash button for `Delete forever`. `Create` is disabled while searching, and changing the query drops selections that are no longer visible so batch actions never touch hidden projects.
 
 - **Duplicate project**
-  The project three-dot menu has `Duplicate`, creating an immediate copy named with `-2`, `-3`, and so on.
+The project three-dot menu has `Duplicate`, creating an immediate copy named with `-2`, `-3`, and so on.
 
 - **Row actions respect whether the row itself is ticked**
-  A row's menu or action now acts on the ticked items only when that row is itself ticked; opening it on an unticked row acts on that row alone. This applies to projects, pages, archived projects, profiles, custom fonts and text layers.
+A row's menu or action now acts on the ticked items only when that row is itself ticked; opening it on an unticked row acts on that row alone. This applies to projects, pages, archived projects, profiles, custom fonts and text layers.
 
 - **Reviewed page mark**
-  The page three-dot menu can mark a page `Reviewed` or clear it, and a reviewed page shows a `Reviewed` line in the pages drawer. Hold the next or previous page button for 400 ms to mark the current page `Reviewed` and turn the page in one gesture; no progress ring is drawn for this hold, and the buttons keep their normal press ripple. The current reviewed page also shows a short theme-coloured bar above the page counter. The shortcut is listed in `Settings → About` → `Gestures`.
+The page three-dot menu can mark a page `Reviewed` or clear it, and a reviewed page shows a `Reviewed` line in the pages drawer. Hold the next or previous page button for 400 ms to mark the current page `Reviewed` and turn the page in one gesture; no progress ring is drawn for this hold, and the buttons keep their normal press ripple. The current reviewed page also shows a short theme-coloured bar above the page counter. The shortcut is listed in `Settings → About` → `Gestures`.
 
 - **ETA and finished time on the project list**
-  While a run is progressing, a thin line above the project list's process rows shows `ETA: ...`; after it finishes, it shows `Finished in ...` while the finished row is still visible.
+While a run is progressing, a thin line above the project list's process rows shows `ETA: ...`; after it finishes, it shows `Finished in ...` while the finished row is still visible.
 
 - **Run timing summary**
-  `Settings → About` has one card named `Run timing summary` at the bottom of the tab, with a `Clear` button; it keeps collapsible entries for finished runs with the project names, an accurate total text box count across resumes, and per-stage times for detector, bubble detection, masking, inpainting, OCR and translation.
+`Settings → About` has one card named `Run timing summary` at the bottom of the tab, with a `Clear` button; it keeps collapsible entries for finished runs with the project names, an accurate total text box count across resumes, and per-stage times for detector, bubble detection, masking, inpainting, OCR and translation.
 
 - **Notification Pause, Resume and Stop actions**
-  The foreground notification now offers `Pause`/`Resume` and `Stop` buttons for runs, plus `Stop` for exports and model downloads.
+The foreground notification now offers `Pause`/`Resume` and `Stop` buttons for runs, plus `Stop` for exports and model downloads.
 
 - **Model storage summary**
-  `Settings → Pipeline` now shows `Total downloaded model: ...` below the download buttons.
+`Settings → Pipeline` now shows `Total downloaded model: ...` below the download buttons.
 
 ## Lemon MTL v1.434
 
 - **Rotate button step is configurable**
-  Settings → Fonts now has a `Rotate button step` card beside `Arrow button step`, from 1° to 90° (5° by default). The rotate arrows above the toolbar use this step for taps and holds.
+Settings → Fonts now has a `Rotate button step` card beside `Arrow button step`, from 1° to 90° (5° by default). The rotate arrows above the toolbar use this step for taps and holds.
 
 ## Lemon MTL v1.433
 
 - **Properties opens at Layers when no text box is selected**
-  Opening the Properties sheet with nothing selected now scrolls straight to the Layers section, so the layer list is reachable without dragging past the dimmed type controls. With a text box selected it still opens at the Type section.
+Opening the Properties sheet with nothing selected now scrolls straight to the Layers section, so the layer list is reachable without dragging past the dimmed type controls. With a text box selected it still opens at the Type section.
 
 ## Lemon MTL v1.432
 
 - **Fixed a bug where the mask layer could unhide itself**
-  Using the eraser, `Remove`, or the page-bar eye's opacity card no longer leaves the mask permanently visible. Those still preview the mask temporarily while the tool is in hand or the card is open, but only the Mask layer eye in `Properties` keeps it shown.
+Using the eraser, `Remove`, or the page-bar eye's opacity card no longer leaves the mask permanently visible. Those still preview the mask temporarily while the tool is in hand or the card is open, but only the Mask layer eye in `Properties` keeps it shown.
 
 ## Lemon MTL v1.431
 
 - **CSV imports auto-trim the boxes they fill**
-  Applying a translated `.csv` now trims each box whose translation came from that sheet to its text, using the current font stack and text defaults. Only rows that actually filled a box are trimmed, and an in-project import trims the live boxes after merging so edits made while the sheet was read keep their frame.
+Applying a translated `.csv` now trims each box whose translation came from that sheet to its text, using the current font stack and text defaults. Only rows that actually filled a box are trimmed, and an in-project import trims the live boxes after merging so edits made while the sheet was read keep their frame.
 
 - **Rename dialogs start with the whole name selected**
-  Project, page, instruction profile and custom endpoint rename dialogs focus the name field with all text selected, so one Backspace clears it before typing the new name. The custom endpoint rename now also focuses its field on open like the others.
+Project, page, instruction profile and custom endpoint rename dialogs focus the name field with all text selected, so one Backspace clears it before typing the new name. The custom endpoint rename now also focuses its field on open like the others.
 
 - **The mask wash turns on only from the Properties mask eye**
-  The eraser and `Remove` tools, the brush strip's `Mask` opacity box, and the page-bar eye's opacity card no longer unhide the mask layer. The mask wash now appears only while the Mask layer eye in the `Properties` sheet is on; the sliders still store their opacity values.
+The eraser and `Remove` tools, the brush strip's `Mask` opacity box, and the page-bar eye's opacity card no longer unhide the mask layer. The mask wash now appears only while the Mask layer eye in the `Properties` sheet is on; the sliders still store their opacity values.
 
 ## Lemon MTL v1.430
 
 - **Apply to this project trims the re-fitted bubble boxes immediately**
-  Pressing `Apply to this project` now re-fits each bubble text box from its saved hidden bubble frame to the slider percentage, then immediately auto-trims it back to its text at the new fitted size in the same undo step. It ends in the same trimmed state as a box that left focus, instead of leaving it at the full percentage frame until the next unfocus.
+Pressing `Apply to this project` now re-fits each bubble text box from its saved hidden bubble frame to the slider percentage, then immediately auto-trims it back to its text at the new fitted size in the same undo step. It ends in the same trimmed state as a box that left focus, instead of leaving it at the full percentage frame until the next unfocus.
 
 ## Lemon MTL v1.429
 
 - **Bubble boxes auto-trim on unfocus and restore from a hidden bubble frame**
-  Detection now saves each bubble box's 100 % balloon frame as a hidden `bubbleBox`. The visible box still starts at the `Text box size` percentage, but when it leaves focus — deselecting, closing the inline editor, a drag release or translation — it trims to its text like any other box. Pressing `Apply to this project` scales the saved hidden bubble frame to the current percentage and restores the box, even after it was trimmed, moved or lost its balloon link. Older scenes fall back to their saved bubble region until their next Apply.
+Detection now saves each bubble box's 100 % balloon frame as a hidden `bubbleBox`. The visible box still starts at the `Text box size` percentage, but when it leaves focus — deselecting, closing the inline editor, a drag release or translation — it trims to its text like any other box. Pressing `Apply to this project` scales the saved hidden bubble frame to the current percentage and restores the box, even after it was trimmed, moved or lost its balloon link. Older scenes fall back to their saved bubble region until their next Apply.
 
 ## Lemon MTL v1.428
 
 - **Long-press menu returns while inline editing, with a 500 ms hold**
-  With the inline text editor open, holding a text box for 500 ms opens its layer menu again; a shorter hold or tap keeps editing or hands the editor over normally. Outside inline editing the hold stays at 200 ms. The Gestures card now documents both timings.
+With the inline text editor open, holding a text box for 500 ms opens its layer menu again; a shorter hold or tap keeps editing or hands the editor over normally. Outside inline editing the hold stays at 200 ms. The Gestures card now documents both timings.
 
 ## Lemon MTL v1.427
 
 - **Bubble size controls dim when Auto-fit to bubble is off**
-  In Settings → Fonts, the `Text box size` slider and `Apply to this project` button are disabled and dimmed while `Auto-fit to bubble` is off, and the card explains that the toggle must be turned on first. Applying is also a no-op if called directly while the toggle is off.
+In Settings → Fonts, the `Text box size` slider and `Apply to this project` button are disabled and dimmed while `Auto-fit to bubble` is off, and the card explains that the toggle must be turned on first. Applying is also a no-op if called directly while the toggle is off.
 
 - **Language dropdowns sort A → Z**
-  The source and target language lists in Settings → Translation and the run sheet now list every language alphabetically, using the same order in both places.
+The source and target language lists in Settings → Translation and the run sheet now list every language alphabetically, using the same order in both places.
 
 ## Lemon MTL v1.426
 
 - **`Remove combined text boxes` gains a coverage slider**
-  Settings → Pipeline now has a `Coverage needed` slider from 50 % to 95 % (75 % by default) under `Remove combined text boxes`. It controls how much of a combined box the smaller boxes must together fill before the combined box is removed; lower values remove more borderline combined boxes, and changing the value rebuilds detection with the new rule.
+Settings → Pipeline now has a `Coverage needed` slider from 50 % to 95 % (75 % by default) under `Remove combined text boxes`. It controls how much of a combined box the smaller boxes must together fill before the combined box is removed; lower values remove more borderline combined boxes, and changing the value rebuilds detection with the new rule.
 
 - **Applying the bubble size asks first**
-  Pressing `Apply to this project` under `Auto-fit to bubble` now opens a confirmation naming the project and percentage. `Apply` re-fits every bubble text box in one undo step; `Cancel` leaves them unchanged.
+Pressing `Apply to this project` under `Auto-fit to bubble` now opens a confirmation naming the project and percentage. `Apply` re-fits every bubble text box in one undo step; `Cancel` leaves them unchanged.
 
 ## Lemon MTL v1.425
 
 - **Bubble sizing happens at Detection and stays slidable**
-  Right after the bubble detector runs, `Auto-fit to bubble` sizes each lone dialogue box to the `Text box size` slider's share of the balloon and keeps that frame instead of cropping it back after translation. Masking, inpainting and OCR keep using the tight detector box hidden from the canvas, and `Apply to this project` re-fits the open project to the current percentage without re-running Detection.
+Right after the bubble detector runs, `Auto-fit to bubble` sizes each lone dialogue box to the `Text box size` slider's share of the balloon and keeps that frame instead of cropping it back after translation. Masking, inpainting and OCR keep using the tight detector box hidden from the canvas, and `Apply to this project` re-fits the open project to the current percentage without re-running Detection.
 
 ## Lemon MTL v1.424
 
 - **Short foreground finishes stay quiet**
-  A successful job that finishes in 5 seconds or less while Lemon MTL is open no longer plays the completion chime. Background finishes still chime, longer jobs chime as before, and the silent background notice is unchanged.
+A successful job that finishes in 5 seconds or less while Lemon MTL is open no longer plays the completion chime. Background finishes still chime, longer jobs chime as before, and the silent background notice is unchanged.
 
 - **Every failure now chimes**
-  Failures always play the completion chime regardless of duration or visibility: run failures, a run paused by failed pages, page job failures, export failures, import failures, model-download failures, font-download failures and update-download failures. A failed import or export no longer slips through silently.
+Failures always play the completion chime regardless of duration or visibility: run failures, a run paused by failed pages, page job failures, export failures, import failures, model-download failures, font-download failures and update-download failures. A failed import or export no longer slips through silently.
 
 ## Lemon MTL v1.423
 
 - **Copy pastes up and left**
-  Choosing `Copy` now pastes each duplicate text box 32 page pixels up and left of its original instead of down and right. Source, translation, style, selection and the single undo step are unchanged.
+Choosing `Copy` now pastes each duplicate text box 32 page pixels up and left of its original instead of down and right. Source, translation, style, selection and the single undo step are unchanged.
 
 ## Lemon MTL v1.422
 
 - **Copy pastes a duplicate text box**
-  Choosing `Copy` in the canvas hold menu now duplicates the held box (or every selected box) 32 page pixels down and right and selects the pasted copies in one undo step. Each copy keeps its source text, translation, style, rotation, opacity and pinned lines; detector, mask and cleanup links stay with the original.
+Choosing `Copy` in the canvas hold menu now duplicates the held box (or every selected box) 32 page pixels down and right and selects the pasted copies in one undo step. Each copy keeps its source text, translation, style, rotation, opacity and pinned lines; detector, mask and cleanup links stay with the original.
 
 ## Lemon MTL v1.421
 
 - **About points local translation at Translate Server**
-  `Settings → About → Translation service` now names `finnuen/TranslateServer`, keeps the local endpoint address and empty-key instruction, and adds a `Download Translate Server` button that opens the GitHub repository. The old BigMoeOnEdge and fumetodev model references are gone.
+`Settings → About → Translation service` now names `finnuen/TranslateServer`, keeps the local endpoint address and empty-key instruction, and adds a `Download Translate Server` button that opens the GitHub repository. The old BigMoeOnEdge and fumetodev model references are gone.
 
 - **The Close Lemon MTL confirmation is red**
-  The `Close Lemon MTL?` dialog's `Close Lemon MTL` action is now red instead of light blue, with `Cancel` still on the right.
+The `Close Lemon MTL?` dialog's `Close Lemon MTL` action is now red instead of light blue, with `Cancel` still on the right.
 
 ## Lemon MTL v1.420
 
 - **Switching profiles keeps the draft when the active profile file was deleted externally**
-  Choosing another profile in `Settings → Translation` now saves the held draft into its named profile, recreating the file if it was deleted outside the app, and then switches. A missing active file no longer passes the save check silently and drops the text; only a real write failure stops the switch.
+Choosing another profile in `Settings → Translation` now saves the held draft into its named profile, recreating the file if it was deleted outside the app, and then switches. A missing active file no longer passes the save check silently and drops the text; only a real write failure stops the switch.
 
 ## Lemon MTL v1.419
 
 - **Creating a new profile no longer blocks when the active profile file was deleted externally**
-  Pressing `+ New profile` now saves the held draft into its named profile, recreating the file if it was deleted outside the app, and then creates the new blank profile. A vanished active profile no longer stops profile creation with a message telling you to create another profile.
+Pressing `+ New profile` now saves the held draft into its named profile, recreating the file if it was deleted outside the app, and then creates the new blank profile. A vanished active profile no longer stops profile creation with a message telling you to create another profile.
 
 ## Lemon MTL v1.418
 
 - **Cached fonts verify quietly and project-list edge scrolling stays above the footer**
-  Opening a project no longer shows a fake `Downloading` line for a font that is already on disk; the cached file is checked quietly in the background and an activity row appears only when bytes are actually fetched. The project-list scroll and drag surface end at the top of the pinned footer, so edge auto-scroll selects only visible rows. Creating or renaming a profile whose file was deleted externally now reports that the profile is no longer available instead of treating the old draft as saved.
+Opening a project no longer shows a fake `Downloading` line for a font that is already on disk; the cached file is checked quietly in the background and an activity row appears only when bytes are actually fetched. The project-list scroll and drag surface end at the top of the pinned footer, so edge auto-scroll selects only visible rows. Creating or renaming a profile whose file was deleted externally now reports that the profile is no longer available instead of treating the old draft as saved.
 
 ## Lemon MTL v1.417
 
 - **Long-pressing another text box while the inline editor is open no longer opens the layer menu**
-  With the inline editor open, the 200 ms hold is disabled on every text box, so a press that turns into a hold simply hands the editor over to the other box on release; holding the edited box keeps the editor open without raising the menu. The 200 ms/320 ms tap timing when no editor is open is unchanged.
+With the inline editor open, the 200 ms hold is disabled on every text box, so a press that turns into a hold simply hands the editor over to the other box on release; holding the edited box keeps the editor open without raising the menu. The 200 ms/320 ms tap timing when no editor is open is unchanged.
 
 ## Lemon MTL v1.416
 
 - **Quick code and UI audit fixes for profile saves, undo history, gestures and text escaping**
-  Guidance profile saves now report missing or failed files without losing edits or leaving orphan files, a failed undo-history clear keeps the redo stack, hidden text boxes ignore canvas grips, slide-select release guards every row control, project-list edge scrolling uses the viewport, and user-entered names stay literal in dialogs, exports and provider pickers. Font downloads re-verify cached files by length and hash.
+Guidance profile saves now report missing or failed files without losing edits or leaving orphan files, a failed undo-history clear keeps the redo stack, hidden text boxes ignore canvas grips, slide-select release guards every row control, project-list edge scrolling uses the viewport, and user-entered names stay literal in dialogs, exports and provider pickers. Font downloads re-verify cached files by length and hash.
 
 ## Lemon MTL v1.415
 
 - **Audit fixes: reliable profile saves and sorting, measured layer menu, Broom hold back to 200 ms**
-  Guidance file write failures now report `Could not save the profile` and profile creation times persist across edits; `This project` filing skips ordinary projects, blanks and duplicate copies; the layer menu measures itself before clamping; the Broom cleanup hold is restored to 200 ms; the 200 ms text-box long press is kept.
+Guidance file write failures now report `Could not save the profile` and profile creation times persist across edits; `This project` filing skips ordinary projects, blanks and duplicate copies; the layer menu measures itself before clamping; the Broom cleanup hold is restored to 200 ms; the 200 ms text-box long press is kept.
 
 ## Lemon MTL v1.414
 
 - **Instruction profiles sort by creation time; fonts gain Newly added**
-  `Instructions profiles` adds `Newest created` and `Oldest created` from profile file creation times; custom fonts add `Newly added` showing the newest import first.
+`Instructions profiles` adds `Newest created` and `Oldest created` from profile file creation times; custom fonts add `Newly added` showing the newest import first.
 
 ## Lemon MTL v1.413
 
 - **Failed Recycle bin copy warns before switching away from `This project`**
-  Switching from `This project` to another primary profile now shows a *Switch profile anyway?* warning when its guidance cannot be written to `Trash/Instructions/`; `Switch anyway` loses that guidance after you were told to copy it first, and `Cancel` keeps the chapter unchanged.
+Switching from `This project` to another primary profile now shows a *Switch profile anyway?* warning when its guidance cannot be written to `Trash/Instructions/`; `Switch anyway` loses that guidance after you were told to copy it first, and `Cancel` keeps the chapter unchanged.
 
 ## Lemon MTL v1.412
 
 - **`This project` guidance is filed when there is a chance and kept on switch**
-  Legacy or import-fallback `This project` guidance now becomes a profile named after the project on open or profile reload. Switching to another profile first writes that guidance to `Trash/Instructions/` under the project's name so the `Recycle bin` can restore it.
+Legacy or import-fallback `This project` guidance now becomes a profile named after the project on open or profile reload. Switching to another profile first writes that guidance to `Trash/Instructions/` under the project's name so the `Recycle bin` can restore it.
 
 ## Lemon MTL v1.411
 
 - **Primary instructions edit the shown profile**
-  Editing the primary instructions field in the run sheet now writes the profile named on its button instead of creating `This project` scene-only guidance. Chapters following `Settings` edit the active profile there and keep following it; existing own guidance is filed as a profile when edited.
+Editing the primary instructions field in the run sheet now writes the profile named on its button instead of creating `This project` scene-only guidance. Chapters following `Settings` edit the active profile there and keep following it; existing own guidance is filed as a profile when edited.
 
 ## Lemon MTL v1.410
 
 - **Long-press menu disabled on the text box being edited**
-  While the inline text editor is open, holding that text box no longer opens the long-press menu; other boxes can still be held.
+While the inline text editor is open, holding that text box no longer opens the long-press menu; other boxes can still be held.
 
 ## Lemon MTL v1.409
 
 - **Long-press menu gap eased to 30 dp**
-  The text-box long-press menu sits 30 dp above the held point when there is room, instead of 50 dp.
+The text-box long-press menu sits 30 dp above the held point when there is room, instead of 50 dp.
 
 ## Lemon MTL v1.408
 
 - **Long-press menu clears the finger by 50 dp**
-  The text-box long-press menu now sits 50 dp above the held point when there is room, falling back below only near the top edge.
+The text-box long-press menu now sits 50 dp above the held point when there is room, falling back below only near the top edge.
 
 ## Lemon MTL v1.407
 
 - **Long-press menu above the finger, faster holds**
-  The text-box long-press menu opens above the held point when there is room (falling back below only near the top edge), opens after 200 ms instead of 400 ms, and the Broom mode cleanup hold is 100 ms instead of 200 ms.
+The text-box long-press menu opens above the held point when there is room (falling back below only near the top edge), opens after 200 ms instead of 400 ms, and the Broom mode cleanup hold is 100 ms instead of 200 ms.
 
 ## Lemon MTL v1.406
 
 - **Select/Deselect returns to the text-box long-press menu**
-  Deselect removes only the held box from a multi-selection, leaving the others selected; Process, Hide and Delete still act on the selected boxes.
+Deselect removes only the held box from a multi-selection, leaving the others selected; Process, Hide and Delete still act on the selected boxes.
 
 ## Lemon MTL v1.405
 
 - **Long-press menu drops Select and acts on the selection**
-  The text-box long-press menu now lists Process, Hide and Delete only; each applies to all selected boxes when the held box is selected, or to the held box alone when it was not selected.
+The text-box long-press menu now lists Process, Hide and Delete only; each applies to all selected boxes when the held box is selected, or to the held box alone when it was not selected.
 
 ## Lemon MTL v1.404
 
 - **Marquee selection starts immediately**
-  The 100 ms activation wait was removed; an empty-canvas drag on a fitted or smaller page draws the marquee right away. Adding a second finger still cancels it and switches to pinch-to-zoom.
+The 100 ms activation wait was removed; an empty-canvas drag on a fitted or smaller page draws the marquee right away. Adding a second finger still cancels it and switches to pinch-to-zoom.
 
 ## Lemon MTL v1.403
 
 - **Marquee selection and dimmed Run controls while editing**
-  On a fitted or smaller page, an empty-canvas drag in `Select` draws a marquee after 100 ms and adds the visible text boxes it intersects without clearing the existing selection; a second finger still pinches to zoom, and a zoomed-in page still pans. While a text box's inline editor is open, the run settings pill and the Run/Stop pill are dimmed and disabled.
+On a fitted or smaller page, an empty-canvas drag in `Select` draws a marquee after 100 ms and adds the visible text boxes it intersects without clearing the existing selection; a second finger still pinches to zoom, and a zoomed-in page still pans. While a text box's inline editor is open, the run settings pill and the Run/Stop pill are dimmed and disabled.
 
 ## Lemon MTL v1.402
 
 - **Settings tab spacing and two-line Gestures list**
-  Settings keeps a fixed gap below its tabs and bottom padding on the scrolling content, and the Gestures card puts each gesture on one line with its explanation indented beneath it.
+Settings keeps a fixed gap below its tabs and bottom padding on the scrolling content, and the Gestures card puts each gesture on one line with its explanation indented beneath it.
 
 ## Lemon MTL v1.401
 
 - **Update notes parse nested code and `BoldText` covers Material3's full API**
-  Backticked names inside bold release-note headlines now render as inline code in the update window. The `AnnotatedString` overload of the app's `Text` parses bold markers while preserving caller spans, annotations and inline content, and both overloads accept Material3's `autoSize` and `inlineContent` parameters.
+Backticked names inside bold release-note headlines now render as inline code in the update window. The `AnnotatedString` overload of the app's `Text` parses bold markers while preserving caller spans, annotations and inline content, and both overloads accept Material3's `autoSize` and `inlineContent` parameters.
 
 ## Lemon MTL v1.400
 
 - **Direct-upgrade fixes for markers, profiles, fonts, history and lists**
-  Notifications and logs show plain text without `**` markers; user-entered names and text keep literal asterisks. Unreadable profiles keep their guidance through exports, sheet selection and rename. Font mirror downloads validate each attempt before falling back, an undo-history clear failure preserves the live stacks and clears do not race open/close, stale list ticks are pruned, row numbers scale, and Broom help and hidden-layer state match.
+Notifications and logs show plain text without `**` markers; user-entered names and text keep literal asterisks. Unreadable profiles keep their guidance through exports, sheet selection and rename. Font mirror downloads validate each attempt before falling back, an undo-history clear failure preserves the live stacks and clears do not race open/close, stale list ticks are pruned, row numbers scale, and Broom help and hidden-layer state match.
 
 ## Lemon MTL v1.399
 
 - **Gesture rows render bold names and the mop becomes a broom**
-  The Gestures card now shows its tool names in bold without literal markers, and the About model paragraph says exactly what a first run downloads. The run bar's delete-text mode uses a broom icon and is named `Broom mode`.
+The Gestures card now shows its tool names in bold without literal markers, and the About model paragraph says exactly what a first run downloads. The run bar's delete-text mode uses a broom icon and is named `Broom mode`.
 
 ## Lemon MTL v1.398
 
 - **Markdown documents keep backticks while app text uses bold**
-  Entity names stay backticked in `README.md`, release notes and `AGENTS.md`, where they render as inline code. Only plain app text uses bold markers, and the update window's release notes render backticks in their Markdown style again.
+Entity names stay backticked in `README.md`, release notes and `AGENTS.md`, where they render as inline code. Only plain app text uses bold markers, and the update window's release notes render backticks in their Markdown style again.
 
 ## Lemon MTL v1.397
 
 - **Names use bold text instead of backticks in app text**
-  Named features, screens, actions, files and project or profile names in visible app text now use paired double-asterisk markers and render in bold with the markers hidden.
+Named features, screens, actions, files and project or profile names in visible app text now use paired double-asterisk markers and render in bold with the markers hidden.
 
 ## Lemon MTL v1.396
 
 - **Backticked names use a JustViewMD-style inline code look**
-  Backticked names now render as monospace at 85 % size on a neutral translucent background, keeping the surrounding text colour, instead of the selection-like primary tint. Update-window release notes use the same style.
+Backticked names now render as monospace at 85 % size on a neutral translucent background, keeping the surrounding text colour, instead of the selection-like primary tint. Update-window release notes use the same style.
 
 ## Lemon MTL v1.395
 
 - **Names in backticks are highlighted, not shown as literal backticks**
-  Backticked names in visible app text now render as highlighted content with the backtick characters hidden. Release notes in the update window use the same highlight. Plain button, tab and dialog-title labels are unchanged.
+Backticked names in visible app text now render as highlighted content with the backtick characters hidden. Release notes in the update window use the same highlight. Plain button, tab and dialog-title labels are unchanged.
 
 ## Lemon MTL v1.394
 
 - **Clearer wording across the app**
-  Labels, banners, errors, settings descriptions, model notes and dialog text now name the subject and the next step instead of vague wording. Named features, screens, actions and project or profile names appear in backticks inside sentences so they read as entities, not ordinary words. `README.md` and `AGENTS.md` use the same terms.
+Labels, banners, errors, settings descriptions, model notes and dialog text now name the subject and the next step instead of vague wording. Named features, screens, actions and project or profile names appear in backticks inside sentences so they read as entities, not ordinary words. `README.md` and `AGENTS.md` use the same terms.
 
 ## Lemon MTL v1.393
 
 - **Project rows keep their height with the visible lines centred**
-  When a date or run-status line is hidden, its space is still reserved so rows do not change height, but the two visible lines now sit centred relative to the row number and buttons instead of at the top with an invisible line below them. `Archived` rows do the same when their date is hidden.
+When a date or run-status line is hidden, its space is still reserved so rows do not change height, but the two visible lines now sit centred relative to the row number and buttons instead of at the top with an invisible line below them. `Archived` rows do the same when their date is hidden.
 
 ## Lemon MTL v1.392
 
 - **Cancel and Close sit on the right in every modal window**
-  Two-button dialogs now put the action on the left and `Cancel` or `Close` on the right, so the recycle bin and its confirmations match: `[Empty bin] [Close]` and `[Empty bin] [Cancel]`. The same order applies to delete confirmations, rename and move prompts, apply and run dialogs, and the prompt whose dismissive button is `Not now`.
+Two-button dialogs now put the action on the left and `Cancel` or `Close` on the right, so the recycle bin and its confirmations match: `[Empty bin] [Close]` and `[Empty bin] [Cancel]`. The same order applies to delete confirmations, rename and move prompts, apply and run dialogs, and the prompt whose dismissive button is `Not now`.
 
 ## Lemon MTL v1.391
 
 - **CSV translation sheets no longer change instruction profiles**
-  Importing a returned `.csv` now ignores the quoted guidance rows above the header and applies only the translation table; old guidance from a sheet will not overwrite the active profile. Copy any guidance you still want into a profile by hand.
+Importing a returned `.csv` now ignores the quoted guidance rows above the header and applies only the translation table; old guidance from a sheet will not overwrite the active profile. Copy any guidance you still want into a profile by hand.
 
 - **An unreadable profile is never overwritten as blank**
-  When a profile file cannot be read, the app keeps its cached or last shown text instead of replacing it with empty text; automatic saves and the close-time flush skip that profile until it loads again or you edit it explicitly.
+When a profile file cannot be read, the app keeps its cached or last shown text instead of replacing it with empty text; automatic saves and the close-time flush skip that profile until it loads again or you edit it explicitly.
 
 - **A deleted profile stays deleted after a pending save**
-  Deleting a profile now waits for any pending guidance save to land first, and a queued save can no longer recreate the file; the latest draft moves to the Recycle bin with the profile.
+Deleting a profile now waits for any pending guidance save to land first, and a queued save can no longer recreate the file; the latest draft moves to the Recycle bin with the profile.
 
 - **The profile trash button always targets the ticked profiles**
-  With one or more profiles ticked, pressing the trash on any row now asks to delete the ticked set instead of the row pressed; with nothing ticked it still deletes that row.
+With one or more profiles ticked, pressing the trash on any row now asks to delete the ticked set instead of the row pressed; with nothing ticked it still deletes that row.
 
 ## Lemon MTL v1.390
 
 - **Broom mode deletes text boxes directly on the canvas**
-  With no text box selected, the run bar’s trash is now a broom. Tap it to enter Broom mode (lit red); a quick tap on a text box deletes that box alone, while a 200 ms hold also deletes its cleanup area and mask. Tap the broom again or press Back to leave Broom mode.
+With no text box selected, the run bar’s trash is now a broom. Tap it to enter Broom mode (lit red); a quick tap on a text box deletes that box alone, while a 200 ms hold also deletes its cleanup area and mask. Tap the broom again or press Back to leave Broom mode.
 
 - **The trash hold is now 400 ms**
-  With a selection, a quick tap on the red trash still deletes the selected boxes and a hold clears their cleanup areas and mask after 400 ms instead of 500 ms.
+With a selection, a quick tap on the red trash still deletes the selected boxes and a hold clears their cleanup areas and mask after 400 ms instead of 500 ms.
 
 ## Lemon MTL v1.389
 
 - **Deleting every profile no longer risks leaving none**
-  The blank `untitled N` replacement is now written before the old profiles move to the Recycle bin, so a failed write leaves the old set untouched instead of leaving an empty profile folder.
+The blank `untitled N` replacement is now written before the old profiles move to the Recycle bin, so a failed write leaves the old set untouched instead of leaving an empty profile folder.
 
 - **Fonts fall back to upstream if the mirror fails**
-  Font files, previews and the catalog script try `finnuen/lemon-mtl-fonts` first, then `mayocream/fonts` if the mirror request fails; a short read is discarded so a partial download is never kept.
+Font files, previews and the catalog script try `finnuen/lemon-mtl-fonts` first, then `mayocream/fonts` if the mirror request fails; a short read is discarded so a partial download is never kept.
 
 - **Bigger tick and Restore hit areas, and numbers that fit**
-  Shared list checkboxes grew to 28 dp and compact `Restore` actions to 28 dp tall; the row-number column widens for 3- and 4-digit numbers instead of overlapping the name.
+Shared list checkboxes grew to 28 dp and compact `Restore` actions to 28 dp tall; the row-number column widens for 3- and 4-digit numbers instead of overlapping the name.
 
 - **Archived sort labels say “created”**
-  `Newest first` and `Oldest first` in `Archived` are now `Newest created` and `Oldest created`, since they use project creation dates while `Last archived` uses the archive date.
+`Newest first` and `Oldest first` in `Archived` are now `Newest created` and `Oldest created`, since they use project creation dates while `Last archived` uses the archive date.
 
 - **Rows keep their height when dates hide or a run starts**
-  Hidden `Last open` and `archived` date lines still hold their line height, and a project row keeps its status line reserved, so switching sort or run state no longer makes rows jump.
+Hidden `Last open` and `archived` date lines still hold their line height, and a project row keeps its status line reserved, so switching sort or run state no longer makes rows jump.
 
 - **A failed batch restore keeps its failed entries ticked**
-  Archived’s batch `Restore` clears the ticks only for the projects that were actually restored, leaving failed entries selected in the window.
+Archived’s batch `Restore` clears the ticks only for the projects that were actually restored, leaving failed entries selected in the window.
 
 ## Lemon MTL v1.388
 
 - **Profile lists and selection dialogs are more reliable**
-  Long-press slide selection in the instructions-profiles window now auto-scrolls at the visible edges; ticks are filtered against existing profiles after a rename or external delete; the delete-all replacement counter updates on the main thread. The shared `Select…` dialog reports only newly added rows, clears the range field after `Add`, and a disabled type field closes its picker instead of reopening later.
+Long-press slide selection in the instructions-profiles window now auto-scrolls at the visible edges; ticks are filtered against existing profiles after a rename or external delete; the delete-all replacement counter updates on the main thread. The shared `Select…` dialog reports only newly added rows, clears the range field after `Add`, and a disabled type field closes its picker instead of reopening later.
 
 - **Undo history clearing reports failures**
-  Clearing undo history now reports an error when a folder cannot be read or deleted instead of claiming success, and background/close writes wait for an in-flight clear.
+Clearing undo history now reports an error when a folder cannot be read or deleted instead of claiming success, and background/close writes wait for an in-flight clear.
 
 - **New tests for list sorting and selection**
-  Added JVM tests for the Archived, instruction-profile and custom-font sorts, range selection and tick filtering, and the profile replacement name.
+Added JVM tests for the Archived, instruction-profile and custom-font sorts, range selection and tick filtering, and the profile replacement name.
 
 ## Lemon MTL v1.387
 
 - **A ticked last project row washes to the card edge**
-  The extra 2 dp bottom air now sits inside the last row's own padding instead of a spacer below the list, so selecting the bottom project no longer leaves a thin unwashed strip above the card border.
+The extra 2 dp bottom air now sits inside the last row's own padding instead of a spacer below the list, so selecting the bottom project no longer leaves a thin unwashed strip above the card border.
 
 ## Lemon MTL v1.386
 
 - **Project card spacing is back to the 1.382 layout**
-  The bottom-padding experiments from 1.383–1.385 are reverted; the project list rows and card padding are the same as 1.382 again.
+The bottom-padding experiments from 1.383–1.385 are reverted; the project list rows and card padding are the same as 1.382 again.
 
 ## Lemon MTL v1.382
 
 - **Five list rows ease down from the 1.365 size toward normal**
-  Project rows use 8 dp vertical padding with a 2 dp bottom spacer so the card's bottom air stays 10 dp; `Archived` and both recycle bins use a compact `Restore` action instead of Material's 48 dp `TextButton`, so rows fit their text; text-layer rows use 4 dp inner padding. Pages, custom fonts, profiles, static layer rows and pickers stay at their 1.365 sizes.
+Project rows use 8 dp vertical padding with a 2 dp bottom spacer so the card's bottom air stays 10 dp; `Archived` and both recycle bins use a compact `Restore` action instead of Material's 48 dp `TextButton`, so rows fit their text; text-layer rows use 4 dp inner padding. Pages, custom fonts, profiles, static layer rows and pickers stay at their 1.365 sizes.
 
 ## Lemon MTL v1.381
 
 - **Every list row returns to the 1.365 size**
-  Row padding and control sizes now match the 1.365 build across the project, page, `Archived`, recycle bin, profile, custom-font, text-layer and picker lists: 10 dp project rows, 4 dp `Archived` and recycle-bin rows with `TextButton` `Restore`, 2 dp font rows with 28 dp icons, 32 dp profile actions, 1/7 dp layer rows, 8 dp static layer rows and header, 2/6 dp page rows, and the original picker spacing.
+Row padding and control sizes now match the 1.365 build across the project, page, `Archived`, recycle bin, profile, custom-font, text-layer and picker lists: 10 dp project rows, 4 dp `Archived` and recycle-bin rows with `TextButton` `Restore`, 2 dp font rows with 28 dp icons, 32 dp profile actions, 1/7 dp layer rows, 8 dp static layer rows and header, 2/6 dp page rows, and the original picker spacing.
 
 ## Lemon MTL v1.380
 
 - **Project rows use the 1.365 height and padding again**
-  The project list row has 10 dp vertical padding, matching the 1.365 build, with no extra spacer under the last row, so the bottom of the card has the same room as before.
+The project list row has 10 dp vertical padding, matching the 1.365 build, with no extra spacer under the last row, so the bottom of the card has the same room as before.
 
 ## Lemon MTL v1.379
 
 - **Dates appear only under the sort that explains them**
-  A project row shows `Last open: …` only while the list is sorted by `Last open`, and an archived row shows its `archived …` date only under `Last archived`. A run state still shows on its own line when a project is running, paused or queued.
+A project row shows `Last open: …` only while the list is sorted by `Last open`, and an archived row shows its `archived …` date only under `Last archived`. A run state still shows on its own line when a project is running, paused or queued.
 
 - **List rows get a little more breathing room**
-  The tightened rows from 1.378 are eased back slightly on the project list (plus extra space under its last row before the card border), `Archived`, both recycle bins, profiles, custom fonts, the static layer rows and picker lists. The page list and text layer rows are left as they were.
+The tightened rows from 1.378 are eased back slightly on the project list (plus extra space under its last row before the card border), `Archived`, both recycle bins, profiles, custom fonts, the static layer rows and picker lists. The page list and text layer rows are left as they were.
 
 - **Text layers no longer print their role**
-  `Dialogue`, `Free text` and `Sound effect` subtitles are gone from the text-layer rows; only the text itself remains. The role still drives balloon framing and `.khr` export.
+`Dialogue`, `Free text` and `Sound effect` subtitles are gone from the text-layer rows; only the text itself remains. The role still drives balloon framing and `.khr` export.
 
 ## Lemon MTL v1.378
 
 - **List rows sit compactly again**
-  The vertical gaps between rows are reduced throughout: less padding on the project list, `Archived`, both recycle bins, the profile list, custom fonts, text layers, static layer rows, pages and picker lists, smaller row icon buttons, and a compact `Restore` action so the archive and recycle bins are no longer stretched to Material's 48 dp button height.
+The vertical gaps between rows are reduced throughout: less padding on the project list, `Archived`, both recycle bins, the profile list, custom fonts, text layers, static layer rows, pages and picker lists, smaller row icon buttons, and a compact `Restore` action so the archive and recycle bins are no longer stretched to Material's 48 dp button height.
 
 ## Lemon MTL v1.376
 
 - **The profile list distinguishes loading from empty**
-  The instructions profiles window now shows `Reading profiles…` only while the folder is still being read. Once the read finishes with no profiles it says `No profiles yet.` instead of keeping the loading sentence.
+The instructions profiles window now shows `Reading profiles…` only while the folder is still being read. Once the read finishes with no profiles it says `No profiles yet.` instead of keeping the loading sentence.
 
 ## Lemon MTL v1.375
 
 - **Fonts download from the app's own Hugging Face mirror**
-  The font library and its previews now come from `finnuen/lemon-mtl-fonts` on Hugging Face, an exact mirror of `mayocream/fonts`, instead of the upstream collection. Font ids, files and checksums are unchanged, so already-downloaded faces keep working.
+The font library and its previews now come from `finnuen/lemon-mtl-fonts` on Hugging Face, an exact mirror of `mayocream/fonts`, instead of the upstream collection. Font ids, files and checksums are unchanged, so already-downloaded faces keep working.
 
 ## Lemon MTL v1.374
 
 - **The type block stays in place with nothing selected**
-  In Properties, clearing the selection now leaves the font, colour, size and other type controls in place, dimmed and blank, instead of replacing them with a hint line. Selecting a text box changes what they show without pushing the Layers list up and down.
+In Properties, clearing the selection now leaves the font, colour, size and other type controls in place, dimmed and blank, instead of replacing them with a hint line. Selecting a text box changes what they show without pushing the Layers list up and down.
 
 - **Sort and Select stay visible when a list is empty**
-  On the project list, the pages drawer, the Layers header, Archived, Instructions and Custom fonts, the `Sort` and `Select…` controls are now dimmed rather than hidden while the list has no rows.
+On the project list, the pages drawer, the Layers header, Archived, Instructions and Custom fonts, the `Sort` and `Select…` controls are now dimmed rather than hidden while the list has no rows.
 
 - **Custom fonts keep Sort and Select on one row**
-  In Settings → Fonts, the `Sort` menu and `Select…` now share a single row under `Add local font`.
+In Settings → Fonts, the `Sort` menu and `Select…` now share a single row under `Add local font`.
 
 - **Close buttons on dialogs match**
-  The instruction profiles window and the page menu now use the same primary-coloured `Close` as the other dialogs.
+The instruction profiles window and the page menu now use the same primary-coloured `Close` as the other dialogs.
 
 ## Lemon MTL v1.373
 
 - **Custom fonts can be sorted**
-  The Custom fonts card gains a `Sort` menu — `Favourites first` (the default), `A → Z` and `Z → A` — and remembers the choice.
+The Custom fonts card gains a `Sort` menu — `Favourites first` (the default), `A → Z` and `Z → A` — and remembers the choice.
 
 - **Every list shows how many rows are ticked**
-  The Layers header and the Custom fonts card now print `N selected` beside `Select…`, like the project, page, `Archived` and profile lists.
+The Layers header and the Custom fonts card now print `N selected` beside `Select…`, like the project, page, `Archived` and profile lists.
 
 - **Every checkbox looks the same**
-  The project and page checkboxes now use the shared 24 dp box and 20 dp glyph of the other lists, so every tickable row matches.
+The project and page checkboxes now use the shared 24 dp box and 20 dp glyph of the other lists, so every tickable row matches.
 
 - **Text layers lose the move arrows**
-  The up and down buttons are gone from the layer rows; stacking order changes nothing on the page.
+The up and down buttons are gone from the layer rows; stacking order changes nothing on the page.
 
 ## Lemon MTL v1.372
 
 - **Deleting every instruction profile leaves `untitled N`**
-  The profile trash is no longer dimmed when every row is ticked. Deleting all of them — or the only one — moves them to the Recycle bin, creates a blank `untitled N` profile and makes it active, so there is always one to use.
+The profile trash is no longer dimmed when every row is ticked. Deleting all of them — or the only one — moves them to the Recycle bin, creates a blank `untitled N` profile and makes it active, so there is always one to use.
 
 ## Lemon MTL v1.371
 
 - **The Archived list auto-scrolls while sliding**
-  Dragging a selection to the top or bottom edge now scrolls the archived list, so a long archive can be selected in one gesture.
+Dragging a selection to the top or bottom edge now scrolls the archived list, so a long archive can be selected in one gesture.
 
 - **The layer list stays still while sliding**
-  Sliding over the text-layer rows no longer scrolls the Properties sheet at the edges; the rows under the finger stay put.
+Sliding over the text-layer rows no longer scrolls the Properties sheet at the edges; the rows under the finger stay put.
 
 ## Lemon MTL v1.370
 
 - **The tick rows sit tight and even**
-  The checkbox, the number and the name share one compact layout on the text-layer, archived, instruction-profile and custom-font lists (20 dp glyph in a 24 dp box, a 10 dp number column and a 4.5 dp gap), so the number sits right beside the checkbox with equal space after it.
+The checkbox, the number and the name share one compact layout on the text-layer, archived, instruction-profile and custom-font lists (20 dp glyph in a 24 dp box, a 10 dp number column and a 4.5 dp gap), so the number sits right beside the checkbox with equal space after it.
 
 - **Every checkbox list slides and has `Select…`**
-  Long-press and drag selects a run of rows in the Archived and instruction-profile windows as well as the project, page, layer and font lists; the profile and custom-font lists gain the shared `Select…` dialog with the `Select all`/`Deselect all` toggle, `Invert selection` and a range.
+Long-press and drag selects a run of rows in the Archived and instruction-profile windows as well as the project, page, layer and font lists; the profile and custom-font lists gain the shared `Select…` dialog with the `Select all`/`Deselect all` toggle, `Invert selection` and a range.
 
 - **Instruction profiles can be sorted**
-  The profiles window has a `Sort` menu: `A → Z`, `Z → A`, `Most words`, `Least words`.
+The profiles window has a `Sort` menu: `A → Z`, `Z → A`, `Most words`, `Least words`.
 
 ## Lemon MTL v1.369
 
 - **The row numbers sit closer to the checkbox**
-  The number column in the text-layer and archived rows shrinks from 22 dp to 12 dp, pulling the checkbox and the name about two spaces closer to the number while keeping the gaps equal; a 3-digit number overflows visibly instead of wrapping.
+The number column in the text-layer and archived rows shrinks from 22 dp to 12 dp, pulling the checkbox and the name about two spaces closer to the number while keeping the gaps equal; a 3-digit number overflows visibly instead of wrapping.
 
 ## Lemon MTL v1.368
 
 - **The `Archived` window has `Sort` and a selection**
-  The window gains a `Sort` menu — `Newest first`, `Oldest first`, `Last archived`, `A → Z`, `Z → A`, `Most pages`, `Fewest pages` and `Translated first` — plus a `Select…` dialog and a checkbox with the row number on every entry. A row's `Restore` restores its own project, or every ticked project when there are ticks.
+The window gains a `Sort` menu — `Newest first`, `Oldest first`, `Last archived`, `A → Z`, `Z → A`, `Most pages`, `Fewest pages` and `Translated first` — plus a `Select…` dialog and a checkbox with the row number on every entry. A row's `Restore` restores its own project, or every ticked project when there are ticks.
 
 - **The layer and archive rows have even gaps**
-  The checkbox, the number and the text in each text-layer row and archived-project row now share one layout, so the space either side of the number is the same.
+The checkbox, the number and the text in each text-layer row and archived-project row now share one layout, so the space either side of the number is the same.
 
 - **Undo history files can be cleared**
-  `Settings` → `Pipeline` gains `Clear all undo history files` under `Keep undo history`. It removes every project's `history` folder — the `s-*.json.gz` files and index, including archived and trashed projects — and clears the open project's undo stack; a confirmation names what goes.
+`Settings` → `Pipeline` gains `Clear all undo history files` under `Keep undo history`. It removes every project's `history` folder — the `s-*.json.gz` files and index, including archived and trashed projects — and clears the open project's undo stack; a confirmation names what goes.
 
 ## Lemon MTL v1.367
 
 - **The `Select…` dialog stays open**
-  `Select all`, `Deselect all`, `Invert selection` and `Add` no longer close the window; each updates the count and the left button in place and shows a short toast — `Selected 5 pages`, `Selection cleared`, `Selection inverted`, `Added 3 pages`. Only `Close`, Back or a tap outside dismisses it.
+`Select all`, `Deselect all`, `Invert selection` and `Add` no longer close the window; each updates the count and the left button in place and shows a short toast — `Selected 5 pages`, `Selection cleared`, `Selection inverted`, `Added 3 pages`. Only `Close`, Back or a tap outside dismisses it.
 
 - **Text layers are numbered**
-  Each row in the Properties layer list now shows its position before its text, 1-based like the page and project rows, so the `Select…` range field can be aimed without counting rows by eye.
+Each row in the Properties layer list now shows its position before its text, 1-based like the page and project rows, so the `Select…` range field can be aimed without counting rows by eye.
 
 ## Lemon MTL v1.366
 
 - **The text layer list gets the Select… dialog**
-  Properties now opens the same Select… window as the page and project lists instead of a Select all / Deselect all link. Its left button selects every layer, or clears them when all are ticked; the new *Invert selection* button on the right flips the ticks; a typed range still adds to them.
+Properties now opens the same Select… window as the page and project lists instead of a Select all / Deselect all link. Its left button selects every layer, or clears them when all are ticked; the new *Invert selection* button on the right flips the ticks; a typed range still adds to them.
 
 - **The page and project Select… dialogs have Invert selection**
-  Their separate Select all and Deselect all buttons are now one left button — select all, or clear when every row is ticked — and *Invert selection* on the right flips the ticks.
+Their separate Select all and Deselect all buttons are now one left button — select all, or clear when every row is ticked — and *Invert selection* on the right flips the ticks.
 
 ## Lemon MTL v1.365
 
 - **Keep undo history warns about file explorer clutter**
-  The toggle's description now says the kept snapshots can also appear in a file explorer's categorizer, which `.nomedia` does not hide.
+The toggle's description now says the kept snapshots can also appear in a file explorer's categorizer, which `.nomedia` does not hide.
 
 ## Lemon MTL v1.364
 
 - **The inpaint brush is silent**
-  Filling a region by hand no longer plays the completion chime or posts a notification, so patching a page over and over stays quiet. The in-app activity row still shows it running.
+Filling a region by hand no longer plays the completion chime or posts a notification, so patching a page over and over stays quiet. The in-app activity row still shows it running.
 
 - **The glass covers the activity bar**
-  A loupe near the top now draws over the in-progress activity bar instead of under it, so the disc stays visible; the bar keeps its place.
+A loupe near the top now draws over the in-progress activity bar instead of under it, so the disc stays visible; the bar keeps its place.
 
 ## Lemon MTL v1.363
 
 - **The inpaint brush fills from the page as it looks**
-  A manual fill now reads the artwork with the cleanup layer applied, not the original lettering under it, so patching a missed spot beside an earlier fill blends into the cleaned page instead of reconstructing what was already removed.
+A manual fill now reads the artwork with the cleanup layer applied, not the original lettering under it, so patching a missed spot beside an earlier fill blends into the cleaned page instead of reconstructing what was already removed.
 
 ## Lemon MTL v1.362
 
 - **The resize glass was removed**
-  Dragging a text box's corner no longer shows a loupe; it did not feel right in use. The drafting, eyedropper and brush glasses are unchanged.
+Dragging a text box's corner no longer shows a loupe; it did not feel right in use. The drafting, eyedropper and brush glasses are unchanged.
 
 ## Lemon MTL v1.361
 
 - **The brush and eraser glass is live again**
-  The stroke being made now shows in the magnified glass as the finger moves; an offset put the preview outside the disc, so the glass looked like it was not updating.
+The stroke being made now shows in the magnified glass as the finger moves; an offset put the preview outside the disc, so the glass looked like it was not updating.
 
 - **The inpaint trail is a smooth red mark**
-  The remove brush's preview is one 50 % red trail now, on the canvas and in the glass, instead of a ring around every dab.
+The remove brush's preview is one 50 % red trail now, on the canvas and in the glass, instead of a ring around every dab.
 
 - **A glass follows a resize grip**
-  Dragging a text box's corner shows the same 1x glass with the live box drawn in it, so the corner under the finger is visible.
+Dragging a text box's corner shows the same 1x glass with the live box drawn in it, so the corner under the finger is visible.
 
 ## Lemon MTL v1.360
 
 - **The loupe also covers the title bar**
-  The drafting, eyedropper and brush glasses now rise over the title bar as well, stopping under the notification bar, so placing a box at the top of the page no longer pushes the glass down over the artwork.
+The drafting, eyedropper and brush glasses now rise over the title bar as well, stopping under the notification bar, so placing a box at the top of the page no longer pushes the glass down over the artwork.
 
 ## Lemon MTL v1.359
 
 - **The loupe covers the run bar**
-  A glass near the top now paints over the run settings, trash and Run buttons and stops under the title bar, instead of jumping below the finger. It hits the top edge and slides along it, the way it already behaves at the sides, and the brush and eyedropper loupes do the same.
+A glass near the top now paints over the run settings, trash and Run buttons and stops under the title bar, instead of jumping below the finger. It hits the top edge and slides along it, the way it already behaves at the sides, and the brush and eyedropper loupes do the same.
 
 ## Lemon MTL v1.358
 
 - **The text loupe is 1:1 with the canvas**
-  The drafting glass shows the page at the canvas's own scale, with smooth sampling instead of the brush loupe's nearest-neighbour pixels, so the box and the artwork stay legible. The eyedropper keeps its 5×.
+The drafting glass shows the page at the canvas's own scale, with smooth sampling instead of the brush loupe's nearest-neighbour pixels, so the box and the artwork stay legible. The eyedropper keeps its 5×.
 
 ## Lemon MTL v1.357
 
 - **The text loupe zooms out to 75 %**
-  The drafting glass now shows a wider area than the canvas, so more of the box and its surroundings fit while the finger is down; the eyedropper keeps its 5×.
+The drafting glass now shows a wider area than the canvas, so more of the box and its surroundings fit while the finger is down; the eyedropper keeps its 5×.
 
 ## Lemon MTL v1.356
 
 - **The text loupe is 1.5×, the eyedropper 5×**
-  The Text tool's drafting glass shows a wider area so the box and its corner fit in the disc; the eyedropper magnifies further, to pick an exact pixel.
+The Text tool's drafting glass shows a wider area so the box and its corner fit in the disc; the eyedropper magnifies further, to pick an exact pixel.
 
 - **Process leaves the run settings alone**
-  The box menu's *Process* no longer switches the scope pill or the selection to the selected-text mode. It runs stages 2-5 on the held box directly, so the run settings stay as you had them.
+The box menu's *Process* no longer switches the scope pill or the selection to the selected-text mode. It runs stages 2-5 on the held box directly, so the run settings stay as you had them.
 
 ## Lemon MTL v1.355
 
 - **The drafting loupe shows the text box**
-  The magnified disc now draws the box being dragged, dashed and filled, so its shape is visible while the finger covers the corner.
+The magnified disc now draws the box being dragged, dashed and filled, so its shape is visible while the finger covers the corner.
 
 ## Lemon MTL v1.354
 
 - **The Text tool shows a loupe while you draw a box**
-  The finger no longer hides the corner being placed: a magnified disc with a crosshair follows it while a new text box is drawn, the same loupe the eyedropper uses.
+The finger no longer hides the corner being placed: a magnified disc with a crosshair follows it while a new text box is drawn, the same loupe the eyedropper uses.
 
 - **Long-press a box to Process it**
-  The box menu gains *Process*, which runs masking, inpainting, OCR and translation on that box — stages 2-5, no detection — so a spot the detector missed can be re-read and re-translated in one tap. An open text editor is committed first.
+The box menu gains *Process*, which runs masking, inpainting, OCR and translation on that box — stages 2-5, no detection — so a spot the detector missed can be re-read and re-translated in one tap. An open text editor is committed first.
 
 ## Lemon MTL v1.353
 
 - **The eye card shows the stored mask level on opening**
-  Reopening the card used to show 100% in the Mask box but draw nothing until the box was dragged. The card now previews the mask as soon as it opens, at the saved level, and still puts it back when the card closes.
+Reopening the card used to show 100% in the Mask box but draw nothing until the box was dragged. The card now previews the mask as soon as it opens, at the saved level, and still puts it back when the card closes.
 
 ## Lemon MTL v1.352
 
 - **The eye's Mask box no longer leaves the mask on**
-  Using the Mask box in the page bar's opacity card now previews the wash only while the card is open; closing the card returns the mask to whatever its Properties eye says. The eraser strip's Mask box still turns the eye on, because the tool works on it.
+Using the Mask box in the page bar's opacity card now previews the wash only while the card is open; closing the card returns the mask to whatever its Properties eye says. The eraser strip's Mask box still turns the eye on, because the tool works on it.
 
 ## Lemon MTL v1.351
 
 - **The mask sits under the text**
-  The red mask wash used to be drawn over the translation, so it dimmed the words. It is now drawn between the cleanup layer and the text, so the fill area is still visible and the translation stays readable on top.
+The red mask wash used to be drawn over the translation, so it dimmed the words. It is now drawn between the cleanup layer and the text, so the fill area is still visible and the translation stays readable on top.
 
 ## Lemon MTL v1.350
 
 - **The eye's cleanup slider no longer paints it red**
-  The red tint was a stand-in for the mask before the mask had its own box. The cleanup is now drawn as itself at the chosen opacity, so the fill can be judged without a colour laid over it.
+The red tint was a stand-in for the mask before the mask had its own box. The cleanup is now drawn as itself at the chosen opacity, so the fill can be judged without a colour laid over it.
 
 - **The opacity boxes follow the finger 1:1**
-  Dragging across a *Cleanup* or *Mask* box sets the value to the finger's place in it — the left edge is 0 %, the right edge is 100 % — so one pass across the box covers the range on a phone.
+Dragging across a *Cleanup* or *Mask* box sets the value to the finger's place in it — the left edge is 0 %, the right edge is 100 % — so one pass across the box covers the range on a phone.
 
 ## Lemon MTL v1.349
 
 - **The eye card has both Cleanup and Mask**
-  The page bar's opacity card now shows the same *Opacity* row as the eraser strip: *Cleanup* and *Mask* boxes, each sliding and filled to its level. The card keeps its own pair of values, so inspecting the page does not move the eraser's or the remove brush's levels; the Mask box brings the mask eye on.
+The page bar's opacity card now shows the same *Opacity* row as the eraser strip: *Cleanup* and *Mask* boxes, each sliding and filled to its level. The card keeps its own pair of values, so inspecting the page does not move the eraser's or the remove brush's levels; the Mask box brings the mask eye on.
 
 ## Lemon MTL v1.348
 
 - **The eye uses the same sliding cleanup box**
-  The page bar's cleanup card now shows *Cleanup: 80%* as the same drag box as the eraser strip, not a slider; drag it sideways to change the page's cleanup level.
+The page bar's cleanup card now shows *Cleanup: 80%* as the same drag box as the eraser strip, not a slider; drag it sideways to change the page's cleanup level.
 
 - **The opacity boxes fill to their level**
-  Each *Cleanup* and *Mask* box fills from the left to its percentage, so the level reads at a glance as well as from the number.
+Each *Cleanup* and *Mask* box fills from the left to its percentage, so the level reads at a glance as well as from the number.
 
 ## Lemon MTL v1.347
 
 - **Cleanup and mask opacity are separate sliding boxes**
-  The eraser and the remove brush now show *Opacity* with two compact boxes, *Cleanup* and *Mask*. Drag either sideways to change it — 2 dp of travel is one percent, and the layer follows the drag. The levels are independent, each tool keeps its own pair, and the page bar's eye still has its own cleanup level for inspecting the page.
+The eraser and the remove brush now show *Opacity* with two compact boxes, *Cleanup* and *Mask*. Drag either sideways to change it — 2 dp of travel is one percent, and the layer follows the drag. The levels are independent, each tool keeps its own pair, and the page bar's eye still has its own cleanup level for inspecting the page.
 
 ## Lemon MTL v1.346
 
 - **The eraser's opacity slider now fades the cleanup layer too**
-  The eraser and the remove brush draw the cleanup layer and the red mask at one level, set by the strip's *Opacity* slider (it was labelled *Mask*), so dragging it shows the artwork through both. Each tool keeps its own level, and the page bar's eye still has its separate cleanup opacity for inspecting the page.
+The eraser and the remove brush draw the cleanup layer and the red mask at one level, set by the strip's *Opacity* slider (it was labelled *Mask*), so dragging it shows the artwork through both. Each tool keeps its own level, and the page bar's eye still has its separate cleanup opacity for inspecting the page.
 
 ## Lemon MTL v1.345
 
 - **Toggle descriptions keep clear of the switch**
-  The description under a Settings toggle ran right up to the switch, so a long line looked clipped. Every toggle now leaves a gap before the switch, the same width throughout Settings.
+The description under a Settings toggle ran right up to the switch, so a long line looked clipped. Every toggle now leaves a gap before the switch, the same width throughout Settings.
 
 ## Lemon MTL v1.344
 
 - **The page-image switch no longer disappears**
-  *Send the page image* was hidden for every provider except Gemini, so the setting looked missing when you were on another one. It now stays in Settings → Translation, dimmed and off while the selected provider's client does not send the image, with a line saying only Gemini receives it; switching back to Gemini shows the choice you had.
+*Send the page image* was hidden for every provider except Gemini, so the setting looked missing when you were on another one. It now stays in Settings → Translation, dimmed and off while the selected provider's client does not send the image, with a line saying only Gemini receives it; switching back to Gemini shows the choice you had.
 
 ## Lemon MTL v1.343
 
 - **Brush, eraser and remove keep their own size**
-  The three paint tools shared one size, so a 48 px brush also made the eraser and the remove brush 48 px. Each now has its own: the brush keeps the size it had, and the eraser and remove start from that same value the first time this build runs, then stay where they are put. Changing one no longer moves the other two.
+The three paint tools shared one size, so a 48 px brush also made the eraser and the remove brush 48 px. Each now has its own: the brush keeps the size it had, and the eraser and remove start from that same value the first time this build runs, then stay where they are put. Changing one no longer moves the other two.
 
 ## Lemon MTL v1.342
 
 - **A held trash takes the mask with the cleanup**
-  Holding the RunBar trash for 500 ms already removed the boxes and the cleanup overlay under them; it now clears the stored mask there too, so the next Inpainting has no hole where the deleted text was. The mask is written under a fresh name, and the boxes, the cleanup rectangles and the mask change undo together. A plain tap still deletes only the boxes.
+Holding the RunBar trash for 500 ms already removed the boxes and the cleanup overlay under them; it now clears the stored mask there too, so the next Inpainting has no hole where the deleted text was. The mask is written under a fresh name, and the boxes, the cleanup rectangles and the mask change undo together. A plain tap still deletes only the boxes.
 
 ## Lemon MTL v1.341
 
 - **A one-page chapter dims its sort action**
-  *Sort by name* stays in the drawer's header but is dimmed while the chapter has a single page, where there is no order to change; it lights up with the second page, and the header does not shift.
+*Sort by name* stays in the drawer's header but is dimmed while the chapter has a single page, where there is no order to change; it lights up with the second page, and the header does not shift.
 
 ## Lemon MTL v1.340
 
 - **A profile created during a run keeps the page the run just merged**
-  The open chapter now takes only the new profile into its state, instead of replacing the whole scene with the copy it read from disk. A page the run merged a moment later stays on screen, and the next save cannot write the chapter without it.
+The open chapter now takes only the new profile into its state, instead of replacing the whole scene with the copy it read from disk. A page the run merged a moment later stays on screen, and the next save cannot write the chapter without it.
 
 ## Lemon MTL v1.339
 
 - **A read-only project explains a refused profile action**
-  While a run is writing a chapter, switching either guidance profile, editing either field or creating a profile used to do nothing. Each now raises the *Read-only project* dialog, like every other edit, and a field closed without a change still asks nothing.
+While a run is writing a chapter, switching either guidance profile, editing either field or creating a profile used to do nothing. Each now raises the *Read-only project* dialog, like every other edit, and a field closed without a change still asks nothing.
 
 - **Creating a profile no longer risks the page a run just wrote**
-  A profile made from the sheet used to save the chapter from a snapshot taken before its file was written, so a page the run finished in that moment could be overwritten. The run choices are now applied to the scene as it stands on disk, under the same lock the run's page saves use.
+A profile made from the sheet used to save the chapter from a snapshot taken before its file was written, so a page the run finished in that moment could be overwritten. The run choices are now applied to the scene as it stands on disk, under the same lock the run's page saves use.
 
 ## Lemon MTL v1.338
 
 - **The profile delete confirmation names the Recycle bin**
-  A single profile's delete said its guidance file was removed and could not be undone. It moves to the Recycle bin, where it can be restored, and a project that used it loses only that slot.
+A single profile's delete said its guidance file was removed and could not be undone. It moves to the Recycle bin, where it can be restored, and a project that used it loses only that slot.
 
 - **A one-page chapter offers no sort**
-  *Sort by name* is hidden while the chapter has a single page, where there is no order to change and the confirmation would have promised to reorder “all 1 page”.
+*Sort by name* is hidden while the chapter has a single page, where there is no order to change and the confirmation would have promised to reorder “all 1 page”.
 
 ## Lemon MTL v1.337
 
 - **The pages drawer can sort a chapter by name**
-  *Sort by name* sits beside *Select…* in the drawer's header and asks first, because the page order is the chapter. Names are read the way a person reads them, so page 2 comes before page 10 whatever the picker did; the page you are on stays open, Undo brings the old order back, and a chapter already in order is left alone.
+*Sort by name* sits beside *Select…* in the drawer's header and asks first, because the page order is the chapter. Names are read the way a person reads them, so page 2 comes before page 10 whatever the picker did; the page you are on stays open, Undo brings the old order back, and a chapter already in order is left alone.
 
 - **An image import lands in name order**
-  Picking a chapter as a batch of images used to keep the picker's order, which is the file system's, so `10` could arrive before `2`. The import now sorts the picked files by name, the same way an archive's entries always were, and the existing *Sort by name* fixes a chapter that arrived before this build.
+Picking a chapter as a batch of images used to keep the picker's order, which is the file system's, so `10` could arrive before `2`. The import now sorts the picked files by name, the same way an archive's entries always were, and the existing *Sort by name* fixes a chapter that arrived before this build.
 
 ## Lemon MTL v1.336
 
 - **Deleting a profile leaves the other one in place**
-  Removing the primary guidance profile used to clear the secondary slot with it, so one deletion cost a chapter both choices. Now only the slot that names the deleted profile is cleared: the chapter's primary falls back to Settings while its second profile stays, and deleting the second leaves the primary and its text alone. The delete confirmation says the same.
+Removing the primary guidance profile used to clear the secondary slot with it, so one deletion cost a chapter both choices. Now only the slot that names the deleted profile is cleared: the chapter's primary falls back to Settings while its second profile stays, and deleting the second leaves the primary and its text alone. The delete confirmation says the same.
 
 ## Lemon MTL v1.335
 
 - **A new profile is named first, and lands in the slot you opened**
-  The profiles window's *+ New profile* now asks for a name instead of creating one silently — prefilled with the open project's name, or `untitled n` in Settings — and the profile is equipped in the slot whose button opened the window: a secondary-slot profile no longer replaces the primary, and a primary-slot profile leaves the secondary in place. The `untitled n` number only moves forward, like a project's, so deleting a profile never hands its number to the next one.
+The profiles window's *+ New profile* now asks for a name instead of creating one silently — prefilled with the open project's name, or `untitled n` in Settings — and the profile is equipped in the slot whose button opened the window: a secondary-slot profile no longer replaces the primary, and a primary-slot profile leaves the secondary in place. The `untitled n` number only moves forward, like a project's, so deleting a profile never hands its number to the next one.
 
 ## Lemon MTL v1.333
 
 - **A chapter can run two guidance profiles together**
-  The instructions card in a chapter's run sheet now has a primary and a secondary profile, each with its own field, and the profiles window is titled for the slot it fills. A general profile for the whole book — keep the honorifics — and a per-title one for names can finally travel side by side: the translation request, a `.csv` export and a project zip receive the two texts joined with a `---` rule, while each field still saves into its own file, so editing one never touches the other. Naming the primary again in the secondary slot clears it, and a line under that slot says so. Settings keeps its single profile.
+The instructions card in a chapter's run sheet now has a primary and a secondary profile, each with its own field, and the profiles window is titled for the slot it fills. A general profile for the whole book — keep the honorifics — and a per-title one for names can finally travel side by side: the translation request, a `.csv` export and a project zip receive the two texts joined with a `---` rule, while each field still saves into its own file, so editing one never touches the other. Naming the primary again in the secondary slot clears it, and a line under that slot says so. Settings keeps its single profile.
 
 - **`Copy profile and rename` is gone**
-  It filed a chapter's guidance as a new profile so a general rule and a per-title one could be paired by hand; the two profile slots do that directly now, so the button and its name dialog are removed. A chapter still holding its own text warns before a switch drops it, instead of offering to copy it.
+It filed a chapter's guidance as a new profile so a general rule and a per-title one could be paired by hand; the two profile slots do that directly now, so the button and its name dialog are removed. A chapter still holding its own text warns before a switch drops it, instead of offering to copy it.
 
 - **A run over the project list asks first**
-  The list's run walks every ticked project and cannot be undone, so pressing *Run selected stages on ticked projects* now opens a confirmation naming how many projects it will process. *Cancel* leaves the sheet exactly as it was; only *Run* starts it.
+The list's run walks every ticked project and cannot be undone, so pressing *Run selected stages on ticked projects* now opens a confirmation naming how many projects it will process. *Cancel* leaves the sheet exactly as it was; only *Run* starts it.
 
 ## Lemon MTL v1.327
 
 - **A font-size step keeps a one-line box on one line**
-  Stepping the size scaled the box proportionally, and glyphs do not grow by exactly that ratio, so the line could come up a few pixels short of room and the wrap rule split a single row into two — `some thing` became `some` / `thing`. The box now widens just enough to hold the line it keeps whenever the size changes, and a vertical box holding Latin - which is turned on its side - grows along the way its line runs; a box with several lines keeps its wrap as before.
+Stepping the size scaled the box proportionally, and glyphs do not grow by exactly that ratio, so the line could come up a few pixels short of room and the wrap rule split a single row into two — `some thing` became `some` / `thing`. The box now widens just enough to hold the line it keeps whenever the size changes, and a vertical box holding Latin - which is turned on its side - grows along the way its line runs; a box with several lines keeps its wrap as before.
 
 - **The eraser and the remove brush keep their own mask opacity**
-  The red mask that shows what a fill will take had one strength for both tools, so judging an erase and judging an inpaint moved each other. Each tool now has its own level, remembered separately, and an existing install starts both from the value it had.
+The red mask that shows what a fill will take had one strength for both tools, so judging an erase and judging an inpaint moved each other. Each tool now has its own level, remembered separately, and an existing install starts both from the value it had.
 
 ## Lemon MTL v1.323
 
 - **Double tap a word to select it**
-  Tapping twice in a text field only moved the caret, so replacing one word meant holding, dragging and hoping. A double tap now selects the word under the finger — letters and digits, with an apostrophe kept inside "don't" — in the inline editor and in every other field, so cut, copy and replace act on it straight away. A double tap on a space or punctuation still just places the caret.
+Tapping twice in a text field only moved the caret, so replacing one word meant holding, dragging and hoping. A double tap now selects the word under the finger — letters and digits, with an apostrophe kept inside "don't" — in the inline editor and in every other field, so cut, copy and replace act on it straight away. A double tap on a space or punctuation still just places the caret.
 
 - **A blank row keeps its height**
-  Pressing Enter twice between two paragraphs drew the text as if the newline was never there, so a gap between two beats could not be made. A blank row is now part of the layout: the canvas, an export and the crop all leave its height, and only a newline at the very end is ignored, because that is a stray keypress rather than spacing. A line break inside ordinary text never invents one, so a wrapped paragraph keeps its even spacing.
+Pressing Enter twice between two paragraphs drew the text as if the newline was never there, so a gap between two beats could not be made. A blank row is now part of the layout: the canvas, an export and the crop all leave its height, and only a newline at the very end is ignored, because that is a stray keypress rather than spacing. A line break inside ordinary text never invents one, so a wrapped paragraph keeps its even spacing.
 
 - **A held box opens its menu at 400 ms, and moving keeps the move**
-  The hold that shows Select / Hide / Delete waited half a second; it now opens at 400 ms, the same time Android uses for a long press. Moving on after the menu appears takes the gesture back: the menu goes, and the box stays where you release it, instead of following your finger and snapping home.
+The hold that shows Select / Hide / Delete waited half a second; it now opens at 400 ms, the same time Android uses for a long press. Moving on after the menu appears takes the gesture back: the menu goes, and the box stays where you release it, instead of following your finger and snapping home.
 
 - **The pages drawer opens from the edge, not from a swipe on the page**
-  Dragging a box in the middle of the page could slide the page list in: the drawer listened to a swipe across the whole canvas. It now opens only from the 16 dp strip at the left edge, or from the Pages button in the title bar, so a swipe anywhere else drags what is under the finger. While it is open the swipe still closes it, and the scrim tap works as before.
+Dragging a box in the middle of the page could slide the page list in: the drawer listened to a swipe across the whole canvas. It now opens only from the 16 dp strip at the left edge, or from the Pages button in the title bar, so a swipe anywhere else drags what is under the finger. While it is open the swipe still closes it, and the scrim tap works as before.
 
 - **A dragged text box keeps up with the finger**
-  Every frame of a drag laid the text out again, which on a long narration box was the whole cost of moving it, so the box could trail the finger. The layout is now measured once for the shape and drawn at the new place; resizing still re-fits as you pull, because its size is the thing that changes.
+Every frame of a drag laid the text out again, which on a long narration box was the whole cost of moving it, so the box could trail the finger. The layout is now measured once for the shape and drawn at the new place; resizing still re-fits as you pull, because its size is the thing that changes.
 ## Lemon MTL v1.313
 
 - **A swipe while typing no longer opens the pages drawer**
-  With the text card or a size field holding the keyboard, a sideways swipe near the edge dragged the pages drawer in over the page you were typing on, and the 16 dp strip at the edge did the same. Both now step aside while an input has focus: the drawer's own swipe is off and the edge strips are not drawn, so the drag pans the page instead. The title bar's icons still open the pages drawer and Properties, and the swipes come back as soon as the field lets go.
+With the text card or a size field holding the keyboard, a sideways swipe near the edge dragged the pages drawer in over the page you were typing on, and the 16 dp strip at the edge did the same. Both now step aside while an input has focus: the drawer's own swipe is off and the edge strips are not drawn, so the drag pans the page instead. The title bar's icons still open the pages drawer and Properties, and the swipes come back as soon as the field lets go.
 
 - **A box opens the editor at a third of the canvas**
-  Double tapping a box zoomed it to half the canvas, leaving a quarter free on each side — not much page around it while you read the source line and type. It now fills a third, so a third is left either side, and the same zoom is used when a size field takes the keyboard.
+Double tapping a box zoomed it to half the canvas, leaving a quarter free on each side — not much page around it while you read the source line and type. It now fills a third, so a third is left either side, and the same zoom is used when a size field takes the keyboard.
 
 ## Lemon MTL v1.311
 
 - **Hidden text boxes are untouchable**
-  The page bar's eye hid the boxes but left them live: a tap selected an invisible frame and a drag moved it. Crossing the eye now drops the selection with them, so a tap pans, a drag moves the page, and the arrows cannot nudge a box nobody can see. Crossing it back brings the boxes, and you select one again by tapping it.
+The page bar's eye hid the boxes but left them live: a tap selected an invisible frame and a drag moved it. Crossing the eye now drops the selection with them, so a tap pans, a drag moves the page, and the arrows cannot nudge a box nobody can see. Crossing it back brings the boxes, and you select one again by tapping it.
 
 - **Resizing a box picks where a long word breaks**
-  A long word was cut wherever the room ran out, which produced "responsibi-lity", and a word too small to hyphenate was shredded letter by letter, which produced "Mistre-ss" and "stoppi-ng". The cut now starts the next piece on a consonant, keeps three letters on each side, and takes the longest break the line holds, so the box width walks the hyphen. A word no rule can cut is left whole instead of taking a hyphen in the wrong place, and a resized box keeps the hyphen it just drew.
+A long word was cut wherever the room ran out, which produced "responsibi-lity", and a word too small to hyphenate was shredded letter by letter, which produced "Mistre-ss" and "stoppi-ng". The cut now starts the next piece on a consonant, keeps three letters on each side, and takes the longest break the line holds, so the box width walks the hyphen. A word no rule can cut is left whole instead of taking a hyphen in the wrong place, and a resized box keeps the hyphen it just drew.
 
 - **The eraser takes the mask with it**
-  Erasing put the artwork back but left the page's mask alone, so the page looked restored while the next Inpainting still found a hole under that stroke. The eraser now clears the mask inside the same stroke. Undo puts the mask back with the stroke.
+Erasing put the artwork back but left the page's mask alone, so the page looked restored while the next Inpainting still found a hole under that stroke. The eraser now clears the mask inside the same stroke. Undo puts the mask back with the stroke.
 
 - **A translated word fills its box instead of shrinking**
-  When the translation did not fit at the size the box could hold, auto-fit shrank the words and the minimum-size step then grew the frame — often past the balloon it sat in. A hyphen now counts as a way to fill the frame: if breaking a long word lets the text be drawn bigger, the bigger layout is taken, so the translated text keeps the detected box and carries a hyphen where a line ends. The box grows only when even a break cannot reach the minimum size, and where neither layout fits the height, the one whose lines fit the width wins — a mark beats a word running out of the frame.
+When the translation did not fit at the size the box could hold, auto-fit shrank the words and the minimum-size step then grew the frame — often past the balloon it sat in. A hyphen now counts as a way to fill the frame: if breaking a long word lets the text be drawn bigger, the bigger layout is taken, so the translated text keeps the detected box and carries a hyphen where a line ends. The box grows only when even a break cannot reach the minimum size, and where neither layout fits the height, the one whose lines fit the width wins — a mark beats a word running out of the frame.
 
 - **A box is always trimmed to its text**
-  The trim refused a box whose text overflowed it, and refused to grow a frame, so a box that no longer matched its text could sit there through every deselect. Deselecting, or closing the editor, now forces the frame to the text — shrinking or growing it to what is drawn. A blank box, Latin set vertically and a turned box that is not a centred block are still left alone, because a trim there would move the text.
+The trim refused a box whose text overflowed it, and refused to grow a frame, so a box that no longer matched its text could sit there through every deselect. Deselecting, or closing the editor, now forces the frame to the text — shrinking or growing it to what is drawn. A blank box, Latin set vertically and a turned box that is not a centred block are still left alone, because a trim there would move the text.
 
 - **A held step runs**
-  The `<` and `>` beside border width and font size now repeat while the finger stays down: one step at once, then every 100 ms, with no hold delay, and the run stops the moment the finger lifts. Every one of them steps a point — on the tap and on each repeat alike — so the button behaves the same whether you tap it or hold it. The same pair of controls in Properties and in Settings → Fonts behaves the same.
+The `<` and `>` beside border width and font size now repeat while the finger stays down: one step at once, then every 100 ms, with no hold delay, and the run stops the moment the finger lifts. Every one of them steps a point — on the tap and on each repeat alike — so the button behaves the same whether you tap it or hold it. The same pair of controls in Properties and in Settings → Fonts behaves the same.
 
 - **A long word stops running out of its box**
-  A box narrowed after its lines were cut kept the old wrap, and a pinned size that left room for only three glyphs had no syllable break to take, so a word like “Insecticide?” was drawn straight across the frame with no hyphen. A wrap that no longer fits is cut again, a break that shortens an overflowing line is taken even if the piece left over still spills, and a box on auto-fit gives up its pinned size so the word is hyphenated at a size that does fit. The box you are dragging now shows that break while your finger is still down, instead of hyphenating only once you let go. A size you set yourself is kept, and the box grows instead.
+A box narrowed after its lines were cut kept the old wrap, and a pinned size that left room for only three glyphs had no syllable break to take, so a word like “Insecticide?” was drawn straight across the frame with no hyphen. A wrap that no longer fits is cut again, a break that shortens an overflowing line is taken even if the piece left over still spills, and a box on auto-fit gives up its pinned size so the word is hyphenated at a size that does fit. The box you are dragging now shows that break while your finger is still down, instead of hyphenating only once you let go. A size you set yourself is kept, and the box grows instead.
 
 ## Lemon MTL v1.288
 
 - **A run in progress names its page, shows how far it has got, and asks before it is stopped**
-  While a run writes a project, opening it says the project is read-only. That notice was one small line with a text-link *Stop run* smaller than the sentence around it, and it sat still: a run left in the background has no row of its own to read. It is now two lines — *Run in progress (page 23 of 30)* over *This project is read-only until it finishes.* — with a percentage and the same hairline progress rule the activity rows use, read from the run itself as it works. *Stop run* is a filled red button and it asks first, like every other Stop — the project list's card for that run asks too — so pages finished are kept, and a stopped run cannot be resumed.
+While a run writes a project, opening it says the project is read-only. That notice was one small line with a text-link *Stop run* smaller than the sentence around it, and it sat still: a run left in the background has no row of its own to read. It is now two lines — *Run in progress (page 23 of 30)* over *This project is read-only until it finishes.* — with a percentage and the same hairline progress rule the activity rows use, read from the run itself as it works. *Stop run* is a filled red button and it asks first, like every other Stop — the project list's card for that run asks too — so pages finished are kept, and a stopped run cannot be resumed.
 
 - **Removing a font asks first**
-  Removing an imported font deleted the file outright, and it was the only delete in the app that did not ask. It now names the face, says text boxes using it fall back to the default face, and that the file cannot be brought back from the app.
+Removing an imported font deleted the file outright, and it was the only delete in the app that did not ask. It now names the face, says text boxes using it fall back to the default face, and that the file cannot be brought back from the app.
 
 - **Custom fonts are a tickable list**
-  Each face in Settings → Fonts has a tick on its left and its row number, and a long press drags a run of ticks like the project list. The star and the trash then act on the ticked faces: one row still favourites or removes just itself, the star puts the ticked ones in or out together, and the trash asks once for all of them.
+Each face in Settings → Fonts has a tick on its left and its row number, and a long press drags a run of ticks like the project list. The star and the trash then act on the ticked faces: one row still favourites or removes just itself, the star puts the ticked ones in or out together, and the trash asks once for all of them.
 
 ## Lemon MTL v1.275
 
 - **The project list keeps its runs in the footer**
-  A run, export or download no longer adds a strip above the project rows, where it pushed every row down and stacked one bar per job. The rows and *Close Lemon MTL* now share one card at the bottom, like the project card above: about three rows at a time with the rest scrolling inside, the button fixed below them, and the list scrolling clear of the card instead of being cut off behind it. The canvas keeps its own strip, now as tall as the page bar above it.
+A run, export or download no longer adds a strip above the project rows, where it pushed every row down and stacked one bar per job. The rows and *Close Lemon MTL* now share one card at the bottom, like the project card above: about three rows at a time with the rest scrolling inside, the button fixed below them, and the list scrolling clear of the card instead of being cut off behind it. The canvas keeps its own strip, now as tall as the page bar above it.
 
 - **Results are reported in the activity bar**
-  Importing, creating, deleting, restoring, archiving, marking translated and exporting no longer raise a banner over the list: the result appears as a row where the jobs sit, and clears itself after six seconds. A row can carry a second line for what the title cannot say — where an export went, or why an import failed, such as *1 file skipped: not a project, readable page or translation sheet* — and the canvas strip draws the same two lines as the list. An import that reads nothing, in the list or inside a project, fails by name instead of saying nothing new, and a translation sheet whose project is not there reads *1 sheet skipped: no project with that name*. A finished run no longer adds *Processing finished*, since its own row already reads Done. Settings keeps its messages, and other errors keep the red banner.
+Importing, creating, deleting, restoring, archiving, marking translated and exporting no longer raise a banner over the list: the result appears as a row where the jobs sit, and clears itself after six seconds. A row can carry a second line for what the title cannot say — where an export went, or why an import failed, such as *1 file skipped: not a project, readable page or translation sheet* — and the canvas strip draws the same two lines as the list. An import that reads nothing, in the list or inside a project, fails by name instead of saying nothing new, and a translation sheet whose project is not there reads *1 sheet skipped: no project with that name*. A finished run no longer adds *Processing finished*, since its own row already reads Done. Settings keeps its messages, and other errors keep the red banner.
 
 - **A two-line row has room to breathe**
-  A result and its reason sat two pixels apart with the same tight margin above and below, so the pair read as one cramped block. The row now pads its lines apart and from its edges, while a single-line row keeps the height that matches the page bar.
+A result and its reason sat two pixels apart with the same tight margin above and below, so the pair read as one cramped block. The row now pads its lines apart and from its edges, while a single-line row keeps the height that matches the page bar.
 
 - **A project name reads as a name**
-  Every row that names one project quotes it — *Created “note”*, *“note” moved to the recycle bin*, *Archived “note”*, *Processing “tensei shoujo 51.2”* — so a title that holds a verb cannot read as the result itself, and every operation words it the same way.
+Every row that names one project quotes it — *Created “note”*, *“note” moved to the recycle bin*, *Archived “note”*, *Processing “tensei shoujo 51.2”* — so a title that holds a verb cannot read as the result itself, and every operation words it the same way.
 
 - **A deleted instructions profile says how much it held**
-  Its row in the instructions recycle bin now reads `deleted 2026-12-12 04:00 · 7 words`, counted from the file itself when the bin opens, the same count the profiles list shows under each name.
+Its row in the instructions recycle bin now reads `deleted 2026-12-12 04:00 · 7 words`, counted from the file itself when the bin opens, the same count the profiles list shows under each name.
 
 - **A page delete is refused cleanly in a read-only project**
-  Deleting pages from a project a run is writing used to clear the ticks, move the canvas and report the pages deleted while they stayed. The edit is now refused before anything changes, and the read-only notice is the only feedback.
+Deleting pages from a project a run is writing used to clear the ticks, move the canvas and report the pages deleted while they stayed. The edit is now refused before anything changes, and the read-only notice is the only feedback.
 
 - **A paused run stays paused**
-  With two runs paused, resuming one made the other start again on its own as soon as that one finished or was stopped. A run the user paused was being counted as "paused by the queue", so the next one to end brought it back. Pressing Pause now also ends that queue: everything else keeps its Paused row and its Resume button until it is asked.
+With two runs paused, resuming one made the other start again on its own as soon as that one finished or was stopped. A run the user paused was being counted as "paused by the queue", so the next one to end brought it back. Pressing Pause now also ends that queue: everything else keeps its Paused row and its Resume button until it is asked.
 
 ## Lemon MTL v1.257
 
 - **About writes down the things you cannot see**
-  The Gestures card names the hidden holds — a move or rotate step keeps repeating while held, the red trash also clears the fill under a deleted box, and a hold-and-slide ticks a run of rows — and says what a double tap needs. Processing says a swipe does not cancel a run, and Project storage names `Trash/Projects`, `Archived/` and the other folders beside `Projects/`.
+The Gestures card names the hidden holds — a move or rotate step keeps repeating while held, the red trash also clears the fill under a deleted box, and a hold-and-slide ticks a run of rows — and says what a double tap needs. Processing says a swipe does not cancel a run, and Project storage names `Trash/Projects`, `Archived/` and the other folders beside `Projects/`.
 
 - **The Gemini fallback is a model that still exists**
-  The built-in fallback still named `gemini-2.0-flash`, which Google shut down in June 2026, so a build whose model setting was left blank would have failed on every page. It now names `gemini-3.5-flash-lite`, the model the app already sends; a normal install sees no difference.
+The built-in fallback still named `gemini-2.0-flash`, which Google shut down in June 2026, so a build whose model setting was left blank would have failed on every page. It now names `gemini-3.5-flash-lite`, the model the app already sends; a normal install sees no difference.
 
 ## Lemon MTL v1.255
 
 - **A failed stage on a page can be dismissed**
-  The red *Inpainting stage failed* line now has a *Dismiss error* entry in the page's three-dot menu, dimmed when that page has no failure. With pages ticked it reads *Dismiss error on N selected pages* and clears those, and Undo brings the line back.
+The red *Inpainting stage failed* line now has a *Dismiss error* entry in the page's three-dot menu, dimmed when that page has no failure. With pages ticked it reads *Dismiss error on N selected pages* and clears those, and Undo brings the line back.
 
 - **The page row reads its resolution first**
-  Each row now reads `1284 × 1826 · 6 text layers`, then `Translated · Cleanup layer` on the next line when there is anything to say, and the red failure line last, instead of the size sitting under the summary.
+Each row now reads `1284 × 1826 · 6 text layers`, then `Translated · Cleanup layer` on the next line when there is anything to say, and the red failure line last, instead of the size sitting under the summary.
 
 ## Lemon MTL v1.254
 
 - **A word that already has a dash breaks at that dash**
-  `Rudolf-sama,` was cut as `Rudolf-sam` / `a,`. Now the part after the dash moves whole, so it reads `Rudolf-` / `sama,`, with no second hyphen drawn. A compound whose first part does not fit the line moves whole instead of being cut inside it.
+`Rudolf-sama,` was cut as `Rudolf-sam` / `a,`. Now the part after the dash moves whole, so it reads `Rudolf-` / `sama,`, with no second hyphen drawn. A compound whose first part does not fit the line moves whole instead of being cut inside it.
 
 - **Trailing punctuation does not count as a letter**
-  A `,` or `.` at the end of a word no longer lets a hyphen leave one letter behind, and a short word like `hurt?!` is no longer long enough to split. The punctuation stays on the last piece.
+A `,` or `.` at the end of a word no longer lets a hyphen leave one letter behind, and a short word like `hurt?!` is no longer long enough to split. The punctuation stays on the last piece.
 
 - **A box you resize keeps the layout the drag showed**
-  A long word the drag hyphenated used to shrink back to one word when the finger lifted. The release now lands on exactly the wrap and size that was on screen, and a text edit drops that pin so the box re-fits as before.
+A long word the drag hyphenated used to shrink back to one word when the finger lifted. The release now lands on exactly the wrap and size that was on screen, and a text edit drops that pin so the box re-fits as before.
 
 ## Lemon MTL v1.252
 
 - **A local HTTPS endpoint with an untrusted certificate can be used**
-  An `https://` local endpoint has a *Skip certificate verification* toggle, off by default; with it off the handshake fails as before, with it on the page text and any key can be read or changed between the phone and the server. Only that endpoint is affected, and the description tells anyone who does not know what it is to leave it off.
+An `https://` local endpoint has a *Skip certificate verification* toggle, off by default; with it off the handshake fails as before, with it on the page text and any key can be read or changed between the phone and the server. Only that endpoint is affected, and the description tells anyone who does not know what it is to leave it off.
 
 - **The provider list puts your endpoints above the presets**
-  The window now reads Favourites, Custom endpoints, Local endpoints, Presets, so the small list someone made sits above the built-in services instead of below them.
+The window now reads Favourites, Custom endpoints, Local endpoints, Presets, so the small list someone made sits above the built-in services instead of below them.
 
 ## Lemon MTL v1.250
 
 - **A resize release is the drag you saw**
-  Releasing a grip used to re-fit the wrap the box had before the drag, so the text could change size and line count under the finger; the release now fits from the same cleared state the preview draws and keeps exactly that.
+Releasing a grip used to re-fit the wrap the box had before the drag, so the text could change size and line count under the finger; the release now fits from the same cleared state the preview draws and keeps exactly that.
 
 - **The default style steps like Properties**
-  Settings → Fonts' Border width and Minimum font size rows carry the same `<` `>` pairs as the Properties sheet, one point and four points a tap, with both number fields 84 dp wide so the two pairs line up.
+Settings → Fonts' Border width and Minimum font size rows carry the same `<` `>` pairs as the Properties sheet, one point and four points a tap, with both number fields 84 dp wide so the two pairs line up.
 
 - **A paused run names why a page failed**
-  The pause banner puts the first skipped page's reason under the count, so a 503 or a 404 from the provider is visible instead of only *1 page failed*.
+The pause banner puts the first skipped page's reason under the count, so a 503 or a 404 from the provider is visible instead of only *1 page failed*.
 
 ## Lemon MTL v1.247
 
 - **A scrolling window keeps its buttons and description still**
-  The profiles window, Archived, both recycle bins and the provider picker used to scroll as one block, so the buttons and the explanation slid away with the entries. They stay put now and only the list scrolls under them, with the bar beside the list.
+The profiles window, Archived, both recycle bins and the provider picker used to scroll as one block, so the buttons and the explanation slid away with the entries. They stay put now and only the list scrolls under them, with the bar beside the list.
 
 - **Each profile shows its word count**
-  Under the profile's name in the window: *32 words*, *0 words* for the blank one a new profile starts as, read from the guidance file itself.
+Under the profile's name in the window: *32 words*, *0 words* for the blank one a new profile starts as, read from the guidance file itself.
 
 ## Lemon MTL v1.246
 
 - **The project list grows with the page**
-  A list longer than six projects used to get a scroll area of its own inside the project screen, so two scrolls fought for the finger. The rows are part of the page now: the whole screen scrolls as one, a long list keeps going, a new project is still brought into view, and dragging a selection still scrolls at the edges.
+A list longer than six projects used to get a scroll area of its own inside the project screen, so two scrolls fought for the finger. The rows are part of the page now: the whole screen scrolls as one, a long list keeps going, a new project is still brought into view, and dragging a selection still scrolls at the edges.
 
 - **The instructions hint sits above the profile button**
-  *One file per profile in Lemon MTL/Instructions/ - edit any of them in a text editor.* now follows the *Instructions* headline, before the profile button and the field, instead of after them.
+*One file per profile in Lemon MTL/Instructions/ - edit any of them in a text editor.* now follows the *Instructions* headline, before the profile button and the field, instead of after them.
 
 - **The Close Lemon MTL outline reads against the canvas**
-  The pill's outline now uses the field colour - the same one the new-project name box uses - instead of the card border, which nearly vanished on the project screen's canvas.
+The pill's outline now uses the field colour - the same one the new-project name box uses - instead of the card border, which nearly vanished on the project screen's canvas.
 
 - **An off switch has a visible knob**
-  The off thumb was drawn in the card-border grey, a shade off the pale track, so the circle barely read. It now uses the secondary-text grey; the checked switch looks the same as before.
+The off thumb was drawn in the card-border grey, a shade off the pale track, so the circle barely read. It now uses the secondary-text grey; the checked switch looks the same as before.
 
 ## Lemon MTL v1.243
 
 - **A scrolling window shows where it is**
-  The bottom sheets and the dialogs that scroll draw a thin bar on their left, sized and moved by the content: Processing, Properties, Export, the project export sheet, Recycle bin, Archived, both instruction windows, the provider picker, the update window, *delete selected*, and the font, model and stage-model pickers. It is drawn only, so it takes no tap or drag and the list underneath keeps the whole gesture.
+The bottom sheets and the dialogs that scroll draw a thin bar on their left, sized and moved by the content: Processing, Properties, Export, the project export sheet, Recycle bin, Archived, both instruction windows, the provider picker, the update window, *delete selected*, and the font, model and stage-model pickers. It is drawn only, so it takes no tap or drag and the list underneath keeps the whole gesture.
 
 - **Archived is dimmed while it is empty, and restores only**
-  *Archived…* beside *New project* is dimmed and does nothing while nothing is archived. The window no longer carries a delete: an archived project that should go for good is restored first and deleted from the project list, so there is one confirmed delete rather than two.
+*Archived…* beside *New project* is dimmed and does nothing while nothing is archived. The window no longer carries a delete: an archived project that should go for good is restored first and deleted from the project list, so there is one confirmed delete rather than two.
 
 - **A chapter's guidance gets a profile when you ask**
-  The profiles window, opened from a chapter, has `Copy profile and rename` under *+ New profile*. It opens a name dialog with the project's name already in the field and `Create` instead of Rename, and files the guidance the chapter currently runs with - the profile it follows, its own text, or Settings' - as a new profile, which the chapter then uses. Settings' active profile is left alone. Nothing files a chapter's guidance on its own; an imported chapter still keeps its guidance as a profile, exactly as before.
+The profiles window, opened from a chapter, has `Copy profile and rename` under *+ New profile*. It opens a name dialog with the project's name already in the field and `Create` instead of Rename, and files the guidance the chapter currently runs with - the profile it follows, its own text, or Settings' - as a new profile, which the chapter then uses. Settings' active profile is left alone. Nothing files a chapter's guidance on its own; an imported chapter still keeps its guidance as a profile, exactly as before.
 
 - **Switching away from a chapter's own guidance asks first**
-  Picking another profile while the chapter holds guidance no profile carries opens that same copy dialog: *Create* keeps the text as a profile and then switches, *Switch without copying* drops it and switches, *Cancel* stays where it was.
+Picking another profile while the chapter holds guidance no profile carries opens that same copy dialog: *Create* keeps the text as a profile and then switches, *Switch without copying* drops it and switches, *Cancel* stays where it was.
 
 - **A profile that cannot be saved says so**
-  Copying a chapter's guidance, starting a new profile, switching or renaming one now checks that the file actually landed. If the folder refuses the write, nothing changes and *Could not save the profile.* appears. Before, the new profile looked created and vanished at the next launch, with the chapter quietly falling back to Settings.
+Copying a chapter's guidance, starting a new profile, switching or renaming one now checks that the file actually landed. If the folder refuses the write, nothing changes and *Could not save the profile.* appears. Before, the new profile looked created and vanished at the next launch, with the chapter quietly falling back to Settings.
 
 ## Lemon MTL v1.240
 
@@ -835,325 +835,325 @@ Everything below changed after 1.163, the last published release. This is 1.240:
 ### Highlights
 
 - **Arrow buttons move and turn the selection**
-  With a text box selected, the page bar becomes four arrows and two rotate buttons: the arrows move the box by the step set in Settings → Fonts, the rotate buttons turn it 5° a press. Hold either and it repeats every tenth of a second, and the whole press is one undo.
+With a text box selected, the page bar becomes four arrows and two rotate buttons: the arrows move the box by the step set in Settings → Fonts, the rotate buttons turn it 5° a press. Hold either and it repeats every tenth of a second, and the whole press is one undo.
 
 - **Hold the trash to take a box's fill with it**
-  A tap on the trash beside Run deletes the selected box. Hold it for half a second and the fill under the box is cleared too, so the original artwork comes back under it; one undo restores both.
+A tap on the trash beside Run deletes the selected box. Hold it for half a second and the fill under the box is cleared too, so the original artwork comes back under it; one undo restores both.
 
 - **A chapter keeps its own source language**
-  The run sheet's *Source language* row is saved with the chapter, so one project can be Japanese, another Korean or Chinese, while Settings stays on its own default. The pair the run used is what the `.csv`, `.khr` and `export.txt` name. A Korean page uses Hayai OCR v2.7 Supernova, which reads Hangul (about a second a box, 191 MB); CharSpot and the PaddleOCR tiers do not.
+The run sheet's *Source language* row is saved with the chapter, so one project can be Japanese, another Korean or Chinese, while Settings stays on its own default. The pair the run used is what the `.csv`, `.khr` and `export.txt` name. A Korean page uses Hayai OCR v2.7 Supernova, which reads Hangul (about a second a box, 191 MB); CharSpot and the PaddleOCR tiers do not.
 
 - **A project zip carries the languages and guidance it exported with**
-  The *Lemon MTL project* zip writes the exact source/target pair and the guidance into the scene, so an imported chapter keeps both instead of following the new phone's Settings. It carries nothing else of the run: the stage ticks and scope stay on the phone that has the chapter, the stage models and provider are Settings. None of them is in the zip. The guidance is also written beside the scene, with `export.txt` naming the pair and where it came from.
+The *Lemon MTL project* zip writes the exact source/target pair and the guidance into the scene, so an imported chapter keeps both instead of following the new phone's Settings. It carries nothing else of the run: the stage ticks and scope stay on the phone that has the chapter, the stage models and provider are Settings. None of them is in the zip. The guidance is also written beside the scene, with `export.txt` naming the pair and where it came from.
 
 ### The run
 
 - **The project keeps its stage ticks, scope, ticked pages, languages and guidance**
-  A chapter owns the stages it ticked, its scope, the pages ticked in its drawer, its source and target language and its guidance, all saved with the project on this phone. A chapter that never ticked its own starts with all five, and a new chapter starts on *Current page* with nothing ticked. An export leaves the ticks, scope and page ticks out, so a *Lemon MTL project* zip carries only the pair and the guidance. The four stage models and the provider are one choice for the app: changing the OCR model in a chapter's sheet changes it in Settings too.
+A chapter owns the stages it ticked, its scope, the pages ticked in its drawer, its source and target language and its guidance, all saved with the project on this phone. A chapter that never ticked its own starts with all five, and a new chapter starts on *Current page* with nothing ticked. An export leaves the ticks, scope and page ticks out, so a *Lemon MTL project* zip carries only the pair and the guidance. The four stage models and the provider are one choice for the app: changing the OCR model in a chapter's sheet changes it in Settings too.
 
 - **The source language belongs to the chapter**
-  The run sheet has a *Source language* row beside the target. Left alone it follows Settings; once picked, a chapter can translate from Japanese, Korean, Chinese or another source while Settings stays where it is. The `.csv` prompt, the `.khr` tag and `export.txt` name the same pair the run used. A Korean page uses *Hayai OCR v2.7 Supernova*, which reads Hangul at about a second a box; CharSpot and the PaddleOCR tiers do not.
+The run sheet has a *Source language* row beside the target. Left alone it follows Settings; once picked, a chapter can translate from Japanese, Korean, Chinese or another source while Settings stays where it is. The `.csv` prompt, the `.khr` tag and `export.txt` name the same pair the run used. A Korean page uses *Hayai OCR v2.7 Supernova*, which reads Hangul at about a second a box; CharSpot and the PaddleOCR tiers do not.
 
 - **Old chapters keep following your language settings**
-  Projects made before the run sheet could choose a language carry the old Japanese/English defaults. A chapter now follows *Settings → Translation* until you pick a language in its sheet; a pick, a new project and an imported chapter keep their own pair, and an export records it.
+Projects made before the run sheet could choose a language carry the old Japanese/English defaults. A chapter now follows *Settings → Translation* until you pick a language in its sheet; a pick, a new project and an imported chapter keep their own pair, and an export records it.
 
 - **The stages run in the order the list shows, one page at a time**
-  Detection, Masking, Inpainting, OCR, Translation, and then the next page. A chapter finishes page by page, so a stop leaves the pages before it whole - translation included - instead of every page half-done. The progress bar is weighted by how long each stage takes on that page and only moves forward.
+Detection, Masking, Inpainting, OCR, Translation, and then the next page. A chapter finishes page by page, so a stop leaves the pages before it whole - translation included - instead of every page half-done. The progress bar is weighted by how long each stage takes on that page and only moves forward.
 
 - **The notification names the page, not the file**
-  The progress line reads `Detecting page 4` for a one-page run, and `Detecting page 1 of 3` when the run covers more pages, counting the pages it will process. Masking, inpainting, reading and translating read the same way. The file name stays in the log, where it is useful.
+The progress line reads `Detecting page 4` for a one-page run, and `Detecting page 1 of 3` when the run covers more pages, counting the pages it will process. Masking, inpainting, reading and translating read the same way. The file name stays in the log, where it is useful.
 
 - **The bubble detector is chosen with detection**
-  Detection's model drop-up has a dimmed *Detector* label above its models, then a divider and a dimmed *Bubble detector* label above *From the detector* and the downloaded bubble models, with their sizes and a tick. It is the same choice as Settings → Pipeline.
+Detection's model drop-up has a dimmed *Detector* label above its models, then a divider and a dimmed *Bubble detector* label above *From the detector* and the downloaded bubble models, with their sizes and a tick. It is the same choice as Settings → Pipeline.
 
 - **The provider and the models are one choice for the whole app**
-  The service and its model are picked once, in the run sheet or in Settings → Provider, and every chapter uses them. The four stage models are shared the same way: changing one in a chapter's sheet changes it in Settings too. The stage ticks are the chapter's own on this phone; its languages and guidance are its own everywhere.
+The service and its model are picked once, in the run sheet or in Settings → Provider, and every chapter uses them. The four stage models are shared the same way: changing one in a chapter's sheet changes it in Settings too. The stage ticks are the chapter's own on this phone; its languages and guidance are its own everywhere.
 
 - **The run sheet calls the service Provider**
-  The row that picks the translation service is labelled *Provider*, like *Settings → Provider*, instead of *Translator*.
+The row that picks the translation service is labelled *Provider*, like *Settings → Provider*, instead of *Translator*.
 
 - **Resume is as strong as Stop**
-  The wide run bar used to draw *Resume* at 70% opacity, which read as a disabled control. It now uses the same text colour as *Stop*.
+The wide run bar used to draw *Resume* at 70% opacity, which read as a disabled control. It now uses the same text colour as *Stop*.
 
 - **A Korean page has a reader**
-  *Hayai OCR v2.7 Supernova* reads Hangul (and English) from the app's text boxes at about a second a box. It is the 191 MB reader, and the other readers do not read Hangul; a Korean chapter picks it.
+*Hayai OCR v2.7 Supernova* reads Hangul (and English) from the app's text boxes at about a second a box. It is the 191 MB reader, and the other readers do not read Hangul; a Korean chapter picks it.
 
 - **A model name is not cut off**
-  The stage model drop-up measures its longest name plus its size and widens to fit (at least 240 dp, capped to the window), so *Manga OCR CharSpot small*, *PaddleOCR medium (PP-OCRv6)* and *Hayai OCR v2.7 Supernova* all read in full; the menu stays right-aligned to its arrow.
+The stage model drop-up measures its longest name plus its size and widens to fit (at least 240 dp, capped to the window), so *Manga OCR CharSpot small*, *PaddleOCR medium (PP-OCRv6)* and *Hayai OCR v2.7 Supernova* all read in full; the menu stays right-aligned to its arrow.
 
 - **A provider with no model skips translation instead of failing**
-  A custom or local endpoint with no model chosen used to fail on every page. The run now drops translation and says why, the way a missing API key does, and names the fix when translation was the only stage.
+A custom or local endpoint with no model chosen used to fail on every page. The run now drops translation and says why, the way a missing API key does, and names the fix when translation was the only stage.
 
 - **The batch run uses its sheet's stages and the app's models**
-  The project list's sheet keeps its own stage ticks for the batch and uses the models picked in Settings; each ticked project still runs with its own languages and guidance.
+The project list's sheet keeps its own stage ticks for the batch and uses the models picked in Settings; each ticked project still runs with its own languages and guidance.
 
 - **Settings' Download fetches the models it lists**
-  The Pipeline tab now counts and downloads the models its own pickers name, even with a chapter open behind it.
+The Pipeline tab now counts and downloads the models its own pickers name, even with a chapter open behind it.
 
 - **Undo leaves the Processing sheet alone**
-  Undo and redo no longer revert the chapter's language or guidance. Undoing an edit used to flip them back to how they were when it was made.
+Undo and redo no longer revert the chapter's language or guidance. Undoing an edit used to flip them back to how they were when it was made.
 
 - **The app no longer warns that a run is slow**
-  The project list's note no longer says on-device stages "can take a while", and the About card no longer tells you to raise Threading "if processing is slow". Both now describe what they do - a run keeps going in the background, and more threads buy more speed - because a page takes seconds. The "overnight" wording in the keep-screen-on row and the log note is gone too.
+The project list's note no longer says on-device stages "can take a while", and the About card no longer tells you to raise Threading "if processing is slow". Both now describe what they do - a run keeps going in the background, and more threads buy more speed - because a page takes seconds. The "overnight" wording in the keep-screen-on row and the log note is gone too.
 
 - **A failed run says so while you are away**
-  A run, or a page fill, that fails now plays the completion chime, the same one a finished run uses, and if the app was in the background it also posts a notification with the reason. Before, the progress notification simply disappeared and the failure was only visible after reopening the app. A failed run still waits as *Paused*, so Resume picks up where it stopped.
+A run, or a page fill, that fails now plays the completion chime, the same one a finished run uses, and if the app was in the background it also posts a notification with the reason. Before, the progress notification simply disappeared and the failure was only visible after reopening the app. A failed run still waits as *Paused*, so Resume picks up where it stopped.
 
 - **A failed page no longer stops the run**
-  *Skip failed pages* is on by default. A stage that fails on one page is recorded there, the later stages for that page are skipped, and the run moves on to the next page. The pages drawer prints `<stage names> stage failed` in red under the resolution. If any page was skipped, the run finishes *Paused*, not Done, so Resume retries those pages. A network error, a 400 or a short translation answer skips that page; a provider-wide 401, 403 or 404 still stops the run. *Settings → Pipeline* has the switch.
+*Skip failed pages* is on by default. A stage that fails on one page is recorded there, the later stages for that page are skipped, and the run moves on to the next page. The pages drawer prints `<stage names> stage failed` in red under the resolution. If any page was skipped, the run finishes *Paused*, not Done, so Resume retries those pages. A network error, a 400 or a short translation answer skips that page; a provider-wide 401, 403 or 404 still stops the run. *Settings → Pipeline* has the switch.
 
 ### Translation guidance
 
 - **An imported chapter keeps the guidance it was exported with**
-  The archive writes the guidance the chapter ran with into the scene; on import it is saved as `Instructions/<project name>.txt`, and the chapter uses that file. Your own profiles are not touched, and editing the profile changes the chapter.
+The archive writes the guidance the chapter ran with into the scene; on import it is saved as `Instructions/<project name>.txt`, and the chapter uses that file. Your own profiles are not touched, and editing the profile changes the chapter.
 
 - **The profile button in a chapter's sheet is that chapter's**
-  Choosing a profile in the run sheet changes the open project only. *Settings → Translation* still sets the app default.
+Choosing a profile in the run sheet changes the open project only. *Settings → Translation* still sets the app default.
 
 - **The sheet no longer pins the chapter's guidance**
-  Switching a profile, or just opening and closing the Processing sheet, used to copy the text into the open project - so it stopped following the profile, and a later switch could overwrite guidance it had. Neither happens now: a chapter follows the active profile until guidance is written into its own sheet.
+Switching a profile, or just opening and closing the Processing sheet, used to copy the text into the open project - so it stopped following the profile, and a later switch could overwrite guidance it had. Neither happens now: a chapter follows the active profile until guidance is written into its own sheet.
 
 - **Settings no longer overwrites the open chapter's guidance**
-  Editing the field in *Settings → Translation* used to copy that text into the chapter you had open, replacing guidance it had of its own. The field now changes the default only: a chapter that follows Settings picks the new text up at its next run, and a chapter with its own guidance keeps it.
+Editing the field in *Settings → Translation* used to copy that text into the chapter you had open, replacing guidance it had of its own. The field now changes the default only: a chapter that follows Settings picks the new text up at its next run, and a chapter with its own guidance keeps it.
 
 - **Profiles can be cleaned in one go**
-  Every profile row has a tick. Tick a few and the trash deletes all of them after asking; a single profile still deletes on its own. The last profile cannot be deleted. A name too long for its row is cut in the middle, so the end stays readable. A chapter that used a deleted profile falls back to the one that takes its place, text and all.
+Every profile row has a tick. Tick a few and the trash deletes all of them after asking; a single profile still deletes on its own. The last profile cannot be deleted. A name too long for its row is cut in the middle, so the end stays readable. A chapter that used a deleted profile falls back to the one that takes its place, text and all.
 
 - **A deleted profile waits in its own recycle bin**
-  *Recycle bin…* in the profiles window opens over it and lists the guidance files deleted from it, each with *Restore* and *Delete forever*. Its *Empty bin* removes guidance files only; the project bin in `Trash/Projects` is untouched. A folder an older build left directly in `Trash` is moved into `Trash/Projects` once. The button is dimmed while the bin is empty, like the project list's.
+*Recycle bin…* in the profiles window opens over it and lists the guidance files deleted from it, each with *Restore* and *Delete forever*. Its *Empty bin* removes guidance files only; the project bin in `Trash/Projects` is untouched. A folder an older build left directly in `Trash` is moved into `Trash/Projects` once. The button is dimmed while the bin is empty, like the project list's.
 
 - **A renamed or deleted profile stays renamed or deleted**
-  Profiles made before phone storage was granted are copied out once now, not on every load. Before, renaming *Default* left the old name behind as an empty second profile, and a deleted profile came back from the stale private copy.
+Profiles made before phone storage was granted are copied out once now, not on every load. Before, renaming *Default* left the old name behind as an empty second profile, and a deleted profile came back from the stale private copy.
 
 - **A guidance file that could not be copied is reported**
-  The first-grant copy writes each file under a `.part` name and renames it, retries twice, and leaves the migration unfinished if a file still fails. The profiles window lists the missing files with *Retry*, and the next launch tries once more; the file is not silently dropped. The old single guidance file is moved into the private folder before the grant too, and the pass is serialized.
+The first-grant copy writes each file under a `.part` name and renames it, retries twice, and leaves the migration unfinished if a file still fails. The profiles window lists the missing files with *Retry*, and the next launch tries once more; the file is not silently dropped. The old single guidance file is moved into the private folder before the grant too, and the pass is serialized.
 
 - **The pending guidance line is where the guidance is edited**
-  Settings → Translation and the run sheet's Output show the same "could not copy" line with *Retry*, so the notice is reachable without opening the profiles window; dismissing the window's line no longer hides the only way to retry.
+Settings → Translation and the run sheet's Output show the same "could not copy" line with *Retry*, so the notice is reachable without opening the profiles window; dismissing the window's line no longer hides the only way to retry.
 
 - **A storage grant reads the guidance from the files**
-  The restore reloads the instructions folder after the mirrored settings, so the editor, the profile list and the pending copy come from the files rather than the older stored text; an external edit is not replaced by saving the preference.
+The restore reloads the instructions folder after the mirrored settings, so the editor, the profile list and the pending copy come from the files rather than the older stored text; an external edit is not replaced by saving the preference.
 
 - **Switching provider keeps the profile state**
-  The profile list, its recycle bin and the pending copy line survive a provider switch; before, rebuilding the settings state reset them until the profiles window was opened.
+The profile list, its recycle bin and the pending copy line survive a provider switch; before, rebuilding the settings state reset them until the profiles window was opened.
 
 - **The guidance field reads the file when it appears**
-  Opening *Settings → Translation* or the run sheet's Output re-reads the profiles folder, so a guidance file edited in a text editor is what the field shows. A run also reads the folder before it starts, so it sends the guidance the file holds rather than the copy loaded at launch; a draft typed a moment earlier is written first, and a reload never discards keystrokes in the field.
+Opening *Settings → Translation* or the run sheet's Output re-reads the profiles folder, so a guidance file edited in a text editor is what the field shows. A run also reads the folder before it starts, so it sends the guidance the file holds rather than the copy loaded at launch; a draft typed a moment earlier is written first, and a reload never discards keystrokes in the field.
 
 - **A rename to a taken name gets a number**
-  Renaming a profile to a name another profile already holds appends ` (2)`, ` (3)` …, like renaming a project, instead of refusing the rename. A full-length (60-character) name keeps its number instead of being truncated onto the existing file.
+Renaming a profile to a name another profile already holds appends ` (2)`, ` (3)` …, like renaming a project, instead of refusing the rename. A full-length (60-character) name keeps its number instead of being truncated onto the existing file.
 
 - **Renaming a profile starts in the name field**
-  The rename window opens with the keyboard up and the caret in the name, so renaming is tap, type, done.
+The rename window opens with the keyboard up and the caret in the name, so renaming is tap, type, done.
 
 - **A chapter's guidance says where it comes from**
-  The button above the field names the profile the text belongs to, and the two always match: deleting a profile, or creating one, no longer leaves one profile's name over another's text. Text typed with no profile of its own reads *This project*.
+The button above the field names the profile the text belongs to, and the two always match: deleting a profile, or creating one, no longer leaves one profile's name over another's text. Text typed with no profile of its own reads *This project*.
 
 - **A new profile in a chapter's sheet belongs to that chapter**
-  Creating one there gives the open project a blank profile and leaves the default in *Settings → Translation* alone. Saved guidance of the chapter's own is filed as a profile first, so nothing is lost.
+Creating one there gives the open project a blank profile and leaves the default in *Settings → Translation* alone. Saved guidance of the chapter's own is filed as a profile first, so nothing is lost.
 
 ### On the page
 
 - **A deleted text box takes its cleanup with it**
-  Hold the trash beside Run for half a second: the box is deleted and the area it was filled in is cleared, so the original artwork comes back under it. A tap still deletes the box alone and leaves the fill. The areas are the ones the fill covered before translation trimmed the box; the whole hold is one undo.
+Hold the trash beside Run for half a second: the box is deleted and the area it was filled in is cleared, so the original artwork comes back under it. A tap still deletes the box alone and leaves the fill. The areas are the ones the fill covered before translation trimmed the box; the whole hold is one undo.
 
 - **The arrows move, turn and repeat**
-  With a box selected, the page bar becomes four arrows that move the selection by the step set in Settings → Fonts, with a rotate button on each side that turns it 5°. Press one: the first step lands at once, then again every tenth of a second until you let go, and one undo puts a whole press back.
+With a box selected, the page bar becomes four arrows that move the selection by the step set in Settings → Fonts, with a rotate button on each side that turns it 5°. Press one: the first step lands at once, then again every tenth of a second until you let go, and one undo puts a whole press back.
 
 - **A held arrow no longer opens the pages drawer**
-  Holding a move or rotate key and letting the thumb drift sideways used to open the pages drawer partway through the hold. The drawer's swipe is off while one of those keys is pressed, so the hold only steps the selection; a normal edge swipe still opens the drawer.
+Holding a move or rotate key and letting the thumb drift sideways used to open the pages drawer partway through the hold. The drawer's swipe is off while one of those keys is pressed, so the hold only steps the selection; a normal edge swipe still opens the drawer.
 
 - **A size step, a crop and a resize keep the text on its lines**
-  A word no longer moves to the next line when you step the font size, let go of a corner resize or close the text editor. The app records the lines the text is drawn on and reuses them while the words are unchanged; editing the translation, or changing its face or writing direction, wraps it naturally again.
+A word no longer moves to the next line when you step the font size, let go of a corner resize or close the text editor. The app records the lines the text is drawn on and reuses them while the words are unchanged; editing the translation, or changing its face or writing direction, wraps it naturally again.
 
 - **The eraser and the inpaint brush show the cleanup under the mask**
-  With the mask eye on, the canvas now draws the page in three layers: the artwork, then the cleanup layer, then the red mask. The cleanup is shown as itself rather than tinted red, so the previous fills stay readable under the mask; both tools draw it even when the cleanup eye is off. The open opacity row still tints it red.
+With the mask eye on, the canvas now draws the page in three layers: the artwork, then the cleanup layer, then the red mask. The cleanup is shown as itself rather than tinted red, so the previous fills stay readable under the mask; both tools draw it even when the cleanup eye is off. The open opacity row still tints it red.
 
 - **The mask belongs to the eraser and the inpaint brush**
-  Choosing either tool brings the Properties mask eye up, so the red hole is already there, and leaving them takes it down again. The strip's slider is now *Mask* and sets how strongly the red wash is drawn; the cleanup stays underneath, and moving the slider turns the eye back on if it was shut.
+Choosing either tool brings the Properties mask eye up, so the red hole is already there, and leaving them takes it down again. The strip's slider is now *Mask* and sets how strongly the red wash is drawn; the cleanup stays underneath, and moving the slider turns the eye back on if it was shut.
 
 - **Font size has a stepper in Properties**
-  The Font size row now wraps its number in `<` and `>`, four points a tap - the same step as the bar above the page. The preset list keeps the left half of the row and the steppers the right, so the number is as wide as Border width's and the two pairs line up.
+The Font size row now wraps its number in `<` and `>`, four points a tap - the same step as the bar above the page. The preset list keeps the left half of the row and the steppers the right, so the number is as wide as Border width's and the two pairs line up.
 
 - **The text tool also moves, resizes and rotates a box**
-  Pressing a box with the text tool selects it. From there a drag moves it, a corner grip resizes it, the grip above turns it, and a long press opens its menu. A tap on empty canvas still draws a new box, and a double tap types into one.
+Pressing a box with the text tool selects it. From there a drag moves it, a corner grip resizes it, the grip above turns it, and a long press opens its menu. A tap on empty canvas still draws a new box, and a double tap types into one.
 
 - **Long words hyphenate instead of shrinking the text**
-  When text does not fit at all, long words are split with a hyphen and the box keeps its size. A box whose text fits looks exactly as before.
+When text does not fit at all, long words are split with a hyphen and the box keeps its size. A box whose text fits looks exactly as before.
 
 - **A box the balloon fit touched now trims like any other**
-  A short line in a tall balloon is cut to its text when you deselect it, like any other box.
+A short line in a tall balloon is cut to its text when you deselect it, like any other box.
 
 - **A cropped box no longer leaves its source lettering behind**
-  A fill after a crop still erases the lettering the mask was made for, even outside the new frame. Deleting the box still drops its area, and a project written before this version falls back to the box itself.
+A fill after a crop still erases the lettering the mask was made for, even outside the new frame. Deleting the box still drops its area, and a project written before this version falls back to the box itself.
 
 - **One opacity slider at a time, each with its own level**
-  The eye's row has a level of its own and draws the page while it is open, even with the layers hidden. The eraser and the inpaint brush carry a second slider beside the brush size; it is the *Mask* now, and only one slider is on screen at a time. Each keeps its value across tool switches, and both apply live while you drag.
+The eye's row has a level of its own and draws the page while it is open, even with the layers hidden. The eraser and the inpaint brush carry a second slider beside the brush size; it is the *Mask* now, and only one slider is on screen at a time. Each keeps its value across tool switches, and both apply live while you drag.
 
 - **The magnifier shows where the page ends**
-  Brushing near an edge no longer slides the artwork under the ring.
+Brushing near an edge no longer slides the artwork under the ring.
 
 - **The text steps aside while you paint**
-  With the brush, the eraser or the remove brush in hand, the canvas shows the page without its text layers, so the artwork under a translated line is what you paint on. Switching back to Select, Text or the colour picker brings the words back.
+With the brush, the eraser or the remove brush in hand, the canvas shows the page without its text layers, so the artwork under a translated line is what you paint on. Switching back to Select, Text or the colour picker brings the words back.
 
 - **The eye is one icon, with a gap around its slash**
-  Every show and hide button uses the same eye. When crossed, the slash cuts a transparent gap through it.
+Every show and hide button uses the same eye. When crossed, the slash cuts a transparent gap through it.
 
 - **Back leaves the editor last**
-  Back closes one thing per press: the text editor, a menu or a sheet, the cleanup opacity row, a non-Select tool, a selected text box. Page ticks stay ticked, and the project closes last.
+Back closes one thing per press: the text editor, a menu or a sheet, the cleanup opacity row, a non-Select tool, a selected text box. Page ticks stay ticked, and the project closes last.
 
 - **Undo and redo step aside while a text box is edited**
-  With the inline editor open, the title bar's undo and redo arrows are dimmed, so a stray tap cannot revert the scene under the keyboard. Done, Back or a page change brings them back.
+With the inline editor open, the title bar's undo and redo arrows are dimmed, so a stray tap cannot revert the scene under the keyboard. Done, Back or a page change brings them back.
 
 - **Tap the source text to copy it**
-  With the inline editor open, the header reads *Source text:* and tapping the source line copies it. The translation field below stays editable, and there is no extra button. Android's own “Copied” is the confirmation.
+With the inline editor open, the header reads *Source text:* and tapping the source line copies it. The translation field below stays editable, and there is no extra button. Android's own “Copied” is the confirmation.
 
 - **The title bar says which page you are on**
-  It names the page, the imported file and the size: `page 9 · 00149 · 1350×1920`.
+It names the page, the imported file and the size: `page 9 · 00149 · 1350×1920`.
 
 ### Projects and pages
 
 - **The project row's menu holds every action**
-  A row keeps its tick and a three-dot menu: *Delete*, *Archive*, *Set as translated*, *Rename*. With projects ticked, the first three act on all of them, and archiving asks first.
+A row keeps its tick and a three-dot menu: *Delete*, *Archive*, *Set as translated*, *Rename*. With projects ticked, the first three act on all of them, and archiving asks first.
 
 - **Every project says when it was last opened**
-  It sits on a second line under the details, and the *Last open* sort orders by it. A background run counts as use, so a chapter left processing moves up too.
+It sits on a second line under the details, and the *Last open* sort orders by it. A background run counts as use, so a chapter left processing moves up too.
 
 - **A project's run state sits with its date**
-  *Running*, *Paused* or *Queued* now follows the last-open time on that second line instead of sitting on the page count.
+*Running*, *Paused* or *Queued* now follows the last-open time on that second line instead of sitting on the page count.
 
 - **A project reopens on the page it was left on**
-  Closing the app no longer sends a chapter back to page 1.
+Closing the app no longer sends a chapter back to page 1.
 
 - **Ticked pages stay with the chapter**
-  Pages ticked in the drawer are saved with the project. Leave and reopen and they are still ticked; a deleted page is dropped. A new chapter starts with nothing ticked.
+Pages ticked in the drawer are saved with the project. Leave and reopen and they are still ticked; a deleted page is dropped. A new chapter starts with nothing ticked.
 
 - **The page moves act on the ticked pages**
-  With pages ticked, the page menu reads *Move 2 selected pages up*, *Move 2 selected pages down* and *Move…*, and moves all of them. They move together, a page already at the edge stays put while the rest move, and *Move…* puts the ticked pages at the position you type, in their order.
+With pages ticked, the page menu reads *Move 2 selected pages up*, *Move 2 selected pages down* and *Move…*, and moves all of them. They move together, a page already at the edge stays put while the rest move, and *Move…* puts the ticked pages at the position you type, in their order.
 
 - **A new project shows up at once**
-  Creating or importing a project scrolls the list to the new row. Before, it landed out of view and the button looked like it had done nothing.
+Creating or importing a project scrolls the list to the new row. Before, it landed out of view and the button looked like it had done nothing.
 
 - **A new chapter starts in the language set in Settings**
-  New projects now take the target language from Settings. Before, they always started at English.
+New projects now take the target language from Settings. Before, they always started at English.
 
 - **Leaving a project puts the toolbar back on Select**
-  A brush picked for one page is no longer in hand in the next project.
+A brush picked for one page is no longer in hand in the next project.
 
 - **The recycle bin is always on screen**
-  The entry is dimmed while the bin is empty instead of hidden.
+The entry is dimmed while the bin is empty instead of hidden.
 
 ### Exports
 
 - **The export quality reads `< 100% >`**
-  The quality is one field with the number and `%` inside it, a 5 % step on either side, and a narrower format dropdown beside it. Typing a value still works.
+The quality is one field with the number and `%` inside it, a 5 % step on either side, and a narrower format dropdown beside it. Typing a value still works.
 
 - **The lowest export quality is 5 %**
-  The stepper stops at 5 %, where the page was unreadable anyway. Typing a lower number gives 5.
+The stepper stops at 5 %, where the page was unreadable anyway. Typing a lower number gives 5.
 
 - **Small numbers can be typed again**
-  Typing 15 in a field with a minimum of 5 now gives 15. The floor used to rewrite the text as you typed, so it came out as 55. A number above the maximum still snaps down to it.
+Typing 15 in a field with a minimum of 5 now gives 15. The floor used to rewrite the text as you typed, so it came out as 55. A number above the maximum still snaps down to it.
 
 - **A project archive carries its languages and guidance, and nothing else of the run**
-  Exporting writes the scene with the exact source/target pair and the guidance it used, both marked as chosen, and writes the guidance beside it as `<profile>.txt` (or `project.txt`), plus `export.txt` naming the project, the pair and where the guidance came from. An imported chapter keeps both. The stage ticks, scope, stage models and provider are not in the zip: the ticks and scope stay on the phone, and the models and provider are Settings.
+Exporting writes the scene with the exact source/target pair and the guidance it used, both marked as chosen, and writes the guidance beside it as `<profile>.txt` (or `project.txt`), plus `export.txt` naming the project, the pair and where the guidance came from. An imported chapter keeps both. The stage ticks, scope, stage models and provider are not in the zip: the ticks and scope stay on the phone, and the models and provider are Settings.
 
 ## Lemon MTL v1.163
 
 - **The pages drawer numbers its rows**
-  Every page row starts with its place in the project, before the thumbnail, so the number matches the page bar's n/total, the go-to field and the *Select…* range without counting rows by eye.
+Every page row starts with its place in the project, before the thumbnail, so the number matches the page bar's n/total, the go-to field and the *Select…* range without counting rows by eye.
 
 - **Lists select by sliding**
-  Long-press a row in the project list, the pages drawer or the layer list and drag up or down: every row the finger passes takes the state of the row it started on, a fast flick cannot skip one, and sliding back puts the rows it left the way they were. Holding near the top or bottom scrolls the list. The project row's long-press menu moved to a three-dot button to make room for the gesture.
+Long-press a row in the project list, the pages drawer or the layer list and drag up or down: every row the finger passes takes the state of the row it started on, a fast flick cannot skip one, and sliding back puts the rows it left the way they were. Holding near the top or bottom scrolls the list. The project row's long-press menu moved to a three-dot button to make room for the gesture.
 
 ## Lemon MTL v1.161
 
 - **The update window lists every release you missed**
-  When the app is a few versions behind, the window now shows the notes of each release between the installed one and the latest — newest first, each under its version number — instead of only the newest one. Up to ten are listed; the release page has the rest.
+When the app is a few versions behind, the window now shows the notes of each release between the installed one and the latest — newest first, each under its version number — instead of only the newest one. Up to ten are listed; the release page has the rest.
 
 ## Lemon MTL v1.160
 
 - **A downloaded update stays downloaded**
-  The update APK is kept in `Lemon MTL/Updates/` instead of the cache, and the transfer resumes from the byte it stopped at if the app is closed or the connection drops. Cancelling the installer, dismissing the update window or leaving the app no longer costs a second 106 MB download, and the window reads *Update downloaded, install now* once the file is complete.
+The update APK is kept in `Lemon MTL/Updates/` instead of the cache, and the transfer resumes from the byte it stopped at if the app is closed or the connection drops. Cancelling the installer, dismissing the update window or leaving the app no longer costs a second 106 MB download, and the window reads *Update downloaded, install now* once the file is complete.
 
 ## Lemon MTL v1.159
 
 - **An export replaces its file cleanly**
-  Exporting over an existing archive now overwrites that same file and moves its modified date, instead of deleting it first and creating a new one; a chosen folder no longer leaves a `(1)` copy beside it. Two exports can no longer run at once and silently overwrite each other.
+Exporting over an existing archive now overwrites that same file and moves its modified date, instead of deleting it first and creating a new one; a chosen folder no longer leaves a `(1)` copy beside it. Two exports can no longer run at once and silently overwrite each other.
 
 ## Lemon MTL v1.157
 
 - **Updates install from inside the app**
-  A newer release opens a window with each change and its explanation, plus four full-width actions: *Ignore this update* stays quiet until the next release, *Remind me later* closes it for this launch, *Download on GitHub* opens the page, and *Download and install now* fetches the APK and opens Android's installer.
+A newer release opens a window with each change and its explanation, plus four full-width actions: *Ignore this update* stays quiet until the next release, *Remind me later* closes it for this launch, *Download on GitHub* opens the page, and *Download and install now* fetches the APK and opens Android's installer.
 
 - **A single text box can be re-masked and refilled on its own**
-  Select the broken box, tick *Masking* and *Inpainting*, and run. The chosen masker reads just that box and the fill uses the result, so every other box keeps the mask it had. With *From the detector* a hand-drawn box is masked from its own lettering.
+Select the broken box, tick *Masking* and *Inpainting*, and run. The chosen masker reads just that box and the fill uses the result, so every other box keeps the mask it had. With *From the detector* a hand-drawn box is masked from its own lettering.
 
 - **The mask is a layer you can see**
-  *Properties* has a *Mask* row with an eye: it draws the mask as a red wash over the page, so even a masking-only run shows what it changed. An export never includes it.
+*Properties* has a *Mask* row with an eye: it draws the mask as a red wash over the page, so even a masking-only run shows what it changed. An export never includes it.
 
 - **Mask dilation can be armed for one run**
-  The masking drop-up in the run sheet now carries *Mask dilation* with a *one run* checkbox. Checked, the value applies to the next successful run, then the box unchecks and the slider returns to the global setting; unchecked, it writes that setting, which Settings → Pipeline still shows.
+The masking drop-up in the run sheet now carries *Mask dilation* with a *one run* checkbox. Checked, the value applies to the next successful run, then the box unchecks and the slider returns to the global setting; unchecked, it writes that setting, which Settings → Pipeline still shows.
 
 - **Archived and the recycle bin say which projects are translated**
-  A project marked *Translated* keeps the mark in *Archived…* and in *Recycle bin*: its page count and the mark share one line, and the date sits on the next, so a finished chapter still says so while it waits there or after a wrong delete.
+A project marked *Translated* keeps the mark in *Archived…* and in *Recycle bin*: its page count and the mark share one line, and the date sits on the next, so a finished chapter still says so while it waits there or after a wrong delete.
 
 - **The Text tool only draws on empty canvas**
-  A press or tap on an existing text box no longer puts a new box on top of it, and a drag from there pans the page. Double tap a box with the Text tool to open its editor; the tap that follows a box you just made still opens that one too.
+A press or tap on an existing text box no longer puts a new box on top of it, and a drag from there pans the page. Double tap a box with the Text tool to open its editor; the tap that follows a box you just made still opens that one too.
 
 - **A light brush has no outline while you draw**
-  The stroke trail is the brush colour alone. The dark hairline that used to surround a white or pale brush is gone, so a white brush on white paper becomes visible when you lift the finger.
+The stroke trail is the brush colour alone. The dark hairline that used to surround a white or pale brush is gone, so a white brush on white paper becomes visible when you lift the finger.
 
 - **Hayai OCR is selectable again**
-  *Hayai OCR v2.7 Supernova* is back as a reader at 191 MB: it batches boxes whose crops are alike, reads about a second a text box, and follows vertical and turned text. CharSpot stays the default.
+*Hayai OCR v2.7 Supernova* is back as a reader at 191 MB: it batches boxes whose crops are alike, reads about a second a text box, and follows vertical and turned text. CharSpot stays the default.
 
 - **Every model downloads from one repository**
-  All 22 files now resolve through `finnuen/lemon-mtl-models`, including the Hayai prefill and decode graphs, so no weight depends on another author's repository.
+All 22 files now resolve through `finnuen/lemon-mtl-models`, including the Hayai prefill and decode graphs, so no weight depends on another author's repository.
 
 - **Detection settings sit with detection**
-  The layout model's three thresholds and *Reset to default* appear only when that detector is picked, and *Remove combined text boxes* moved above *Bubble detection*.
+The layout model's three thresholds and *Reset to default* appear only when that detector is picked, and *Remove combined text boxes* moved above *Bubble detection*.
 
 ## Lemon MTL v1.145
 
 - **Exported pages can be numbered in their own order**
-  Settings → Pipeline → *Remove original name* drops the original page name and names each file `001`, `002` … instead of `001_<original name>`. *Page number digits* beside it sets the width from 0 to 4: three by default, and 0 removes the number so the exported file uses the page's original name. Two pages with the same name get `_2`, `_3` … instead of overwriting each other.
+Settings → Pipeline → *Remove original name* drops the original page name and names each file `001`, `002` … instead of `001_<original name>`. *Page number digits* beside it sets the width from 0 to 4: three by default, and 0 removes the number so the exported file uses the page's original name. Two pages with the same name get `_2`, `_3` … instead of overwriting each other.
 
 - **A Comic archive can be written as ZIP**
-  Settings → Pipeline → *Export archive as ZIP* writes `<project>.zip` instead of `<project>.cbz`. The export sheet renames the option *Comic archive (ZIP)* and says so.
+Settings → Pipeline → *Export archive as ZIP* writes `<project>.zip` instead of `<project>.cbz`. The export sheet renames the option *Comic archive (ZIP)* and says so.
 
 - **An untranslated page can show its OCR text**
-  Settings → Translation → *Show source if translation is empty* draws the source lettering in a box that has no translation yet, on the canvas and in an export. The stored translation stays empty.
+Settings → Translation → *Show source if translation is empty* draws the source lettering in a box that has no translation yet, on the canvas and in an export. The stored translation stays empty.
 
 - **About names every pipeline stage**
-  The *This install* card now reads *Detection*, *Bubble*, *Masking*, *OCR* and *Inpainting* before each chosen model, so bubble detection and the detector's own mask are no longer unlabelled.
+The *This install* card now reads *Detection*, *Bubble*, *Masking*, *OCR* and *Inpainting* before each chosen model, so bubble detection and the detector's own mask are no longer unlabelled.
 
 ## Lemon MTL v1.139
 
 - **The app stays usable while a run finishes**
-  A run left executing in the background no longer blocks the project list with a dialog. Its projects read *Running* and open read-only (pan, zoom and selection work; an edit shows a warning), a banner offers *Stop run*, and every other project opens and edits normally.
+A run left executing in the background no longer blocks the project list with a dialog. Its projects read *Running* and open read-only (pan, zoom and selection work; an edit shows a warning), a banner offers *Stop run*, and every other project opens and edits normally.
 
 - **Finished projects move to Archived**
-  Long-press a project and choose *Archive*; its folder moves to `Lemon MTL/Archived`. *Archived…* beside *New project* restores it or deletes it for good.
+Long-press a project and choose *Archive*; its folder moves to `Lemon MTL/Archived`. *Archived…* beside *New project* restores it or deletes it for good.
 
 - **A page switch fits the page**
-  The page you move to is fitted to the screen, so a different page size no longer lands cropped or tiny.
+The page you move to is fitted to the screen, so a different page size no longer lands cropped or tiny.
 
 - **A resize previews the snapped size**
-  The drag draws the whole-point size the release stores, so the text no longer shifts when you lift your finger.
+The drag draws the whole-point size the release stores, so the text no longer shifts when you lift your finger.
 
 - **The Text tool edits without switching**
-  After creating a box, a second tap on it opens the editor; a drag still draws a new box.
+After creating a box, a second tap on it opens the editor; a drag still draws a new box.
 
 - **The instructions field starts at the top**
-  Focusing the guidance textarea leaves the caret at the beginning instead of scrolling the whole text to the bottom.
+Focusing the guidance textarea leaves the caret at the beginning instead of scrolling the whole text to the bottom.
 
 - **A list run warns first**
-  The run sheet started from the project list says in two lines that the run cannot be undone; create a backup if you aren't sure.
+The run sheet started from the project list says in two lines that the run cannot be undone; create a backup if you aren't sure.
 
 - **The log opens from About**
-  *Open current log* hands this launch's log to a text viewer, and *Open log folder* opens `Lemon MTL/logs` in the Files app.
+*Open current log* hands this launch's log to a text viewer, and *Open log folder* opens `Lemon MTL/logs` in the Files app.
 
 - **The .khr note warns about flattening**
-  The export sheet says `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED WHEN EXPORTED AS .KHR, DON'T USE IT AS BACKUP.`
+The export sheet says `PAGE LAYER AND CLEANUP LAYER WILL BE MERGED WHEN EXPORTED AS .KHR, DON'T USE IT AS BACKUP.`
 
 ## Lemon MTL v1.134
 
