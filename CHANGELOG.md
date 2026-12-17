@@ -4,8 +4,8 @@ Newest first, one section per release.
 
 ## Lemon MTL v1.432
 
-- **Mask previews stay temporary; only the Properties mask eye persists**
-  The eraser/`Remove` tools and the page-bar eye's opacity card preview the mask wash again while active or open, but neither changes the persistent mask state. The Mask opacity sliders store their values without turning the Properties mask eye on, and leaving the tool or closing the eye card returns the mask to whatever the Properties eye says.
+- **Fixed a bug where the mask layer could unhide itself**
+  Using the eraser, `Remove`, or the page-bar eye's opacity card no longer leaves the mask permanently visible. Those still preview the mask temporarily while the tool is in hand or the card is open, but only the Mask layer eye in `Properties` keeps it shown.
 
 ## Lemon MTL v1.431
 
