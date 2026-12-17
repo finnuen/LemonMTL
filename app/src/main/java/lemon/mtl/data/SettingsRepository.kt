@@ -155,23 +155,27 @@ class SettingsRepository(context: Context) {
     /**
      * The translation services in failover order. Older installs stored one
      * `provider` id; that still reads as a one-entry order until the user saves
-     * an order of their own. An empty list is a real state (no provider
-     * selected), so the app reports "Translator is not selected" instead of
-     * quietly using Gemini.
+     * an order of their own. Gemini is the default whenever no order has been
+     * chosen; a deliberately emptied order is remembered by the
+     * `provider_order_chosen` marker so it stays unselected.
      */
     fun providerOrder(): List<String> {
         val raw = prefs.getString("provider_order", null)
         if (raw != null) {
-            return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            val ids = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            if (ids.isNotEmpty()) return ids
+            if (prefs.getBoolean("provider_order_chosen", false)) return emptyList()
+            return listOf(Provider.GEMINI.id)
         }
         val legacy = prefs.getString("provider", "gemini") ?: "gemini"
-        return if (legacy.isBlank()) emptyList() else listOf(legacy)
+        return listOf(legacy.ifBlank { Provider.GEMINI.id })
     }
 
     fun setProviderOrder(ids: List<String>) {
         val clean = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         prefs.edit()
             .putString("provider_order", clean.joinToString(","))
+            .putBoolean("provider_order_chosen", true)
             .putString("provider", clean.firstOrNull().orEmpty())
             .apply()
     }
@@ -201,6 +205,10 @@ class SettingsRepository(context: Context) {
                 endpointJson.encodeToString(ListSerializer(lemon.mtl.model.RunSummary.serializer()), next),
             )
             .apply()
+    }
+
+    fun clearRunSummaries() {
+        prefs.edit().remove("run_summaries").apply()
     }
 
     /**

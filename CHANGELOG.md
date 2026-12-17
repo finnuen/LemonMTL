@@ -2,13 +2,13 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.436
+## Lemon MTL v1.437
 
 - **Find & replace across projects**
   The project three-dot menu now has `Find & replace`, with a case-sensitive switch and a confirmation before replacing. It searches both source and translation text and reports how many replacements were made in a toast.
 
 - **Providers fail over in a numbered order**
-  `Settings → Provider` and the run sheets' `Provider` drop-down now select several providers in a numbered failover order; tapping a provider adds or removes it, and deselecting every provider leaves the translator unselected. When a provider fails during translation, the next selected provider takes over; with none selected, a run reports `Translator is not selected`. The batch run sheet on the project list now shows `Provider` and `Provider model` like the in-project sheet, and every stage row has the same `[▾ | Run]` controls.
+  `Settings → Provider` and the run sheets' `Provider` drop-down now select several providers in a numbered failover order; tapping a provider adds or removes it, and deselecting every provider leaves the translator unselected. The drop-down sizes itself to the longest provider name with matching left and right margins. Gemini is the default provider when no order has been chosen. When a provider fails during translation, the next selected provider takes over; with none selected, a run reports `Translator is not selected`. The batch run sheet on the project list now shows `Provider` and `Provider model` like the in-project sheet, and every stage row has the same `[▾ | Run]` controls.
 
 - **Lock zoom across pages**
   Tap and hold the zoom percentage button for 400 ms to lock the screen-to-image zoom ratio across page turns; the ring fills while holding, and holding it again unlocks. The gesture is listed in `Settings → About` → `Gestures`.
@@ -29,7 +29,7 @@ Newest first, one section per release.
   While a run is progressing, a thin line above the project list's process rows shows `ETA: ...`; after it finishes, it shows `Finished in ...` while the finished row is still visible.
 
 - **Run timing summary**
-  `Settings → About` has one card named `Run timing summary` that keeps collapsible entries for finished runs with the project names, total text boxes and per-stage times for detector, bubble detection, masking, inpainting, OCR and translation.
+  `Settings → About` has one card named `Run timing summary` at the bottom of the tab, with a `Clear` button; it keeps collapsible entries for finished runs with the project names, total text boxes and per-stage times for detector, bubble detection, masking, inpainting, OCR and translation.
 
 - **Notification Pause, Resume and Stop actions**
   The foreground notification now offers `Pause`/`Resume` and `Stop` buttons for runs, plus `Stop` for exports and model downloads.

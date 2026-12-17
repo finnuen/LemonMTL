@@ -645,6 +645,25 @@ private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) 
         }.joinToString(", ")
     }
     val translators = vm.providersWithKey()
+    val labels = translators.map { Providers.labelOf(it, settings.customEndpoints) }
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
+    // Each row starts with 16 dp padding, a 22 dp number column and a 12 dp
+    // gap; the menu's right side keeps the same 50 dp clear of the longest
+    // name, so the drop-down fits its labels instead of keeping a fixed width.
+    val menuWidth = remember(labels, measurer, density, windowWidth) {
+        if (labels.isEmpty()) {
+            220.dp
+        } else {
+            val widest = labels.maxOf { name ->
+                measurer.measure(AnnotatedString(name), style = LemonType.body).size.width
+            }
+            val textWidth = with(density) { widest.toDp() }
+            val max = (windowWidth - 24.dp).coerceAtLeast(120.dp)
+            (textWidth + 100.dp).coerceIn(140.dp, max)
+        }
+    }
     FieldLabel("Provider")
     Spacer(Modifier.height(5.dp))
     Box(Modifier.fillMaxWidth()) {
@@ -680,7 +699,7 @@ private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) 
                     color = colors.background,
                     shadowElevation = 8.dp,
                     modifier = Modifier
-                        .width(240.dp)
+                        .width(menuWidth)
                         .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
                 ) {
                     Column(
@@ -700,30 +719,34 @@ private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) 
                             translators.forEach { id ->
                                 val position = order.indexOf(id)
                                 val selected = position >= 0
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            literalText(Providers.labelOf(id, settings.customEndpoints)),
-                                            style = LemonType.body,
-                                            color = if (selected) colors.primary else colors.foreground,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Box(Modifier.width(22.dp)) {
-                                            if (selected) {
-                                                Text(
-                                                    "${position + 1}",
-                                                    style = LemonType.tiny,
-                                                    color = colors.primary,
-                                                    maxLines = 1,
-                                                )
-                                            }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .clickable { vm.toggleProviderOrder(id) }
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(Modifier.width(22.dp)) {
+                                        if (selected) {
+                                            Text(
+                                                "${position + 1}",
+                                                style = LemonType.tiny,
+                                                color = colors.primary,
+                                                maxLines = 1,
+                                            )
                                         }
-                                    },
-                                    onClick = { vm.toggleProviderOrder(id) },
-                                )
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        literalText(Providers.labelOf(id, settings.customEndpoints)),
+                                        style = LemonType.body,
+                                        color = if (selected) colors.primary else colors.foreground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         }
                     }

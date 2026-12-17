@@ -1089,8 +1089,6 @@ fun SettingsScreen(
                         BackgroundPerformanceRow()
                     }
                     Spacer(Modifier.height(12.dp))
-                    RunTimingSummaryCard(settings.runSummaries)
-                    Spacer(Modifier.height(12.dp))
                     Card {
                         Text("Translation service", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
@@ -1267,6 +1265,11 @@ fun SettingsScreen(
                         Spacer(Modifier.height(8.dp))
                         LogActions(hasStorageAccess = vm.hasStorageAccess())
                     }
+                    Spacer(Modifier.height(12.dp))
+                    RunTimingSummaryCard(
+                        summaries = settings.runSummaries,
+                        onClear = vm::clearRunSummaries,
+                    )
                 }
             }
             Spacer(Modifier.height(40.dp))
@@ -1489,13 +1492,29 @@ private fun BackgroundPerformanceRow() {
  * timings.
  */
 @Composable
-private fun RunTimingSummaryCard(summaries: List<RunSummary>) {
+private fun RunTimingSummaryCard(summaries: List<RunSummary>, onClear: () -> Unit) {
     val colors = LocalLemon.current
     val stamp = remember {
         java.text.SimpleDateFormat("dd-MM-yyyy, HH:mm", java.util.Locale.getDefault())
     }
     Card {
-        Text("Run timing summary", style = LemonType.label, color = colors.foreground)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Run timing summary",
+                style = LemonType.label,
+                color = colors.foreground,
+                modifier = Modifier.weight(1f),
+            )
+            OutlineButton(
+                text = "Clear",
+                compact = true,
+                enabled = summaries.isNotEmpty(),
+                onClick = onClear,
+            )
+        }
         Spacer(Modifier.height(4.dp))
         if (summaries.isEmpty()) {
             Text(

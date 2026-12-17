@@ -5902,6 +5902,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         _settings.update { it.copy(runSummaries = settings.runSummaries()) }
     }
 
+    /** Removes every saved run timing summary. */
+    fun clearRunSummaries() {
+        settings.clearRunSummaries()
+        _settings.update { it.copy(runSummaries = emptyList()) }
+    }
+
     /** The strip's Pause. The page in flight finishes first. */
     fun pauseRun(entryId: String) {
         val session = synchronized(sessions) { sessions.firstOrNull { it.id == entryId } } ?: return
