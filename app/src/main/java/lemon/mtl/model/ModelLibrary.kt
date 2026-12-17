@@ -168,6 +168,12 @@ object ModelLibrary {
 
     fun missingBytes(names: Collection<String>): Long = missing(names).sumOf { it.bytes }
 
+    /** Bytes on disk for every model file in the catalogue that is downloaded. */
+    fun downloadedBytes(): Long =
+        entries.distinctBy { it.file }
+            .filter { fileFor(it.file) != null }
+            .sumOf { it.bytes }
+
     /**
      * The downloaded file for [file], or null when it has not arrived.
      *

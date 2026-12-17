@@ -43,7 +43,39 @@ class CanvasViewport {
     /** The next page should be fitted to the screen (a *Go to page* jump). */
     var fitRequested by mutableStateOf(false)
 
+    /**
+     * Keep the same ratio between the page and the screen when turning pages:
+     * zoomed to twice the fit on one page, the next page starts at twice its
+     * own fit too. It is toggled by holding the zoom percentage button.
+     */
+    var lockAcrossPages by mutableStateOf(false)
+        private set
+
+    fun toggleLockAcrossPages() {
+        lockAcrossPages = !lockAcrossPages
+    }
+
     val zoomPercent: Int get() = (scale * 100).roundToInt()
+
+    /** How much larger than a fit-to-screen view the current zoom is. */
+    fun relativeToFit(): Float {
+        if (viewSize.width <= 0f || viewSize.height <= 0f) return 1f
+        val fitted = min(viewSize.width / pageWidth, viewSize.height / pageHeight)
+            .coerceAtLeast(0.0001f)
+        return scale / fitted
+    }
+
+    /** Fits the page, then applies [ratio] of that fit about its centre. */
+    fun applyRelativeZoom(ratio: Float) {
+        if (viewSize.width <= 0f || viewSize.height <= 0f) return
+        val fitted = min(viewSize.width / pageWidth, viewSize.height / pageHeight)
+        scale = (fitted * ratio.coerceAtLeast(0.01f)).coerceIn(MIN_SCALE, MAX_SCALE)
+        offset = Offset(
+            (viewSize.width - pageWidth * scale) / 2f,
+            (viewSize.height - pageHeight * scale) / 2f,
+        )
+        constrain()
+    }
 
     /** True when the whole page fits inside the view at the current zoom. */
     fun isFittedOrSmaller(): Boolean {

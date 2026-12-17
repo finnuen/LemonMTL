@@ -117,7 +117,6 @@ fun FontsTab(
     LaunchedEffect(customIds) {
         selected = ListSelection.existing(selected, customIds)
     }
-    val allTickedFavorite = ticked.isNotEmpty() && custom.filter { it.id in ticked }.all { it.id in favourites }
 
     Card {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -241,6 +240,9 @@ fun FontsTab(
             ) {
                 custom.forEachIndexed { index, font ->
                     val isTicked = font.id in ticked
+                    val starTargets = if (isTicked) ticked else setOf(font.id)
+                    val allStarTargetsFavorite = starTargets.isNotEmpty() &&
+                        custom.filter { it.id in starTargets }.all { it.id in favourites }
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -284,8 +286,8 @@ fun FontsTab(
                         GhostIconButton(
                             icon = if (font.id in favourites) Icons.Filled.Star else Icons.Filled.StarBorder,
                             contentDescription = when {
-                                ticked.isNotEmpty() && allTickedFavorite -> "Remove ${pluralize(ticked.size, "font")} from favourites"
-                                ticked.isNotEmpty() -> "Add ${pluralize(ticked.size, "font")} to favourites"
+                                isTicked && allStarTargetsFavorite -> "Remove ${pluralize(starTargets.size, "font")} from favourites"
+                                isTicked -> "Add ${pluralize(starTargets.size, "font")} to favourites"
                                 font.id in favourites -> "Remove ${font.label} from favourites"
                                 else -> "Add ${font.label} to favourites"
                             },
@@ -295,18 +297,22 @@ fun FontsTab(
                                 // A drag that ended on this button must not also
                                 // press it (1.285).
                                 if (drag.clickMuted) return@GhostIconButton
-                                if (ticked.isEmpty()) {
+                                if (!isTicked) {
                                     onToggleFavorite(font.id)
                                 } else {
                                     // One action can only finish the job: the
-                                    // inverse of the ticks' own state.
-                                    onSetFavorite(ticked, !allTickedFavorite)
+                                    // inverse of the ticked rows' own state.
+                                    onSetFavorite(starTargets, !allStarTargetsFavorite)
                                 }
                             },
                         )
                         GhostIconButton(
                             Icons.Filled.Delete,
-                            if (ticked.isEmpty()) "Remove font" else "Remove ${pluralize(ticked.size, "font")}",
+                            if (isTicked && starTargets.size > 1) {
+                                "Remove ${pluralize(starTargets.size, "font")}"
+                            } else {
+                                "Remove font"
+                            },
                             size = 28,
                             tint = colors.mutedForeground,
                             // Deleting the file is the one thing here that cannot
@@ -314,7 +320,11 @@ fun FontsTab(
                             // delete (1.282); with ticks it asks for all of them.
                             onClick = {
                                 if (drag.clickMuted) return@GhostIconButton
-                                if (ticked.isEmpty()) confirmRemove = font else confirmRemoveMany = true
+                                if (isTicked && starTargets.size > 1) {
+                                    confirmRemoveMany = true
+                                } else {
+                                    confirmRemove = font
+                                }
                             },
                         )
                     }

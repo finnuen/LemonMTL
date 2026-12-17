@@ -2,6 +2,41 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.435
+
+- **Find & replace across projects**
+  The project three-dot menu now has `Find & replace`, with a case-sensitive switch and a confirmation before replacing. It searches both source and translation text and reports how many replacements were made in a toast.
+
+- **Providers fail over in a numbered order**
+  `Settings → Provider` now selects several providers in a numbered failover order, with `None` to clear the selection. When a provider fails during translation, the next selected provider takes over; with none selected, a run reports `Translator is not selected`. The batch run sheet on the project list now shows `Provider` and `Provider model` like the in-project sheet.
+
+- **Lock zoom across pages**
+  Tap and hold the zoom percentage button for 400 ms to lock the screen-to-image zoom ratio across page turns; the ring fills while holding, and holding it again unlocks.
+
+- **Project search includes archived and recycle bin projects**
+  The search icon inside the project name field filters the project list by name, case-insensitively, and also lists matching `Archived` and `Recycle bin` projects with their indicators and three-dot `Restore` / `Delete forever` actions.
+
+- **Duplicate project**
+  The project three-dot menu has `Duplicate`, creating an immediate copy named with `-2`, `-3`, and so on.
+
+- **Row actions respect whether the row itself is ticked**
+  A row's menu or action now acts on the ticked items only when that row is itself ticked; opening it on an unticked row acts on that row alone. This applies to projects, pages, archived projects, profiles, custom fonts and text layers.
+
+- **Reviewed page mark**
+  The page three-dot menu can mark a page `Reviewed` or clear it, and a reviewed page shows a `Reviewed` line in the pages drawer.
+
+- **ETA and finished time on the project list**
+  While a run is progressing, a thin line above the project list's process rows shows `ETA: ...`; after it finishes, it shows `Finished in ...` while the finished row is still visible.
+
+- **Run timing summary**
+  `Settings → About → Performance` keeps collapsible entries for finished runs with the project names, total text boxes and per-stage times for detector, bubble detection, masking, inpainting, OCR and translation.
+
+- **Notification Pause, Resume and Stop actions**
+  The foreground notification now offers `Pause`/`Resume` and `Stop` buttons for runs, plus `Stop` for exports and model downloads.
+
+- **Model storage summary**
+  `Settings → Pipeline` now shows `Total downloaded model: ...` below the download buttons.
+
 ## Lemon MTL v1.434
 
 - **Rotate button step is configurable**

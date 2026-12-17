@@ -178,8 +178,14 @@ data class SettingsState(
     val geminiModels: List<String> = emptyList(),
     /** Off, low, medium, high or max; Off sends no reasoning setting. */
     val reasoning: String = "off",
-    /** The selected AI service; the three fields above belong to it. */
+    /**
+     * The provider whose key, model and base URL the fields above hold. In
+     * Settings this follows the "Configure" choice; otherwise it is the primary
+     * provider (the first entry of [providerOrder]).
+     */
     val provider: String = "gemini",
+    /** All translation providers in failover order; empty means None. */
+    val providerOrder: List<String> = listOf("gemini"),
     /** Endpoints the user made, in creation order: each is a full provider. */
     val customEndpoints: List<CustomEndpoint> = emptyList(),
     /** Starred provider ids, custom ones included; the picker lists them first. */
@@ -296,6 +302,8 @@ data class SettingsState(
     val favoriteFonts: Set<String> = emptySet(),
     /** Font files the user imported. */
     val localFonts: List<lemon.mtl.model.LocalFont> = emptyList(),
+    /** Completed runs, newest first, for About → Performance. */
+    val runSummaries: List<lemon.mtl.model.RunSummary> = emptyList(),
 ) {
     /** What the renderer is told to force, if anything. */
     val textDefaults: TextDefaults

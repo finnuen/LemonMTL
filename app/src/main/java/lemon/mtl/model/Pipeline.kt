@@ -35,11 +35,27 @@ data class ActivityEntry(
     val progress: Float = 0f,
     val startedAt: Long = System.currentTimeMillis(),
     val durationMs: Long = 0L,
+    /** Active (not paused or queued) time accumulated before the current segment. */
+    val activeMs: Long = 0L,
+    /** When the current running segment began; 0 when not running. */
+    val activeSince: Long = 0L,
+    /** When the entry reached a terminal state; 0 while it is live. */
+    val finishedAt: Long = 0L,
     /** A run: the strip offers Pause next to Stop. Downloads are not pausable. */
     val pausable: Boolean = false,
     /** The strip offers Stop. A font download has no handle to cancel. */
     val stoppable: Boolean = true,
-)
+) {
+    /** Active running time as of [now], for ETA and the finished duration. */
+    fun activeElapsed(now: Long = System.currentTimeMillis()): Long {
+        val current = if (state == ActivityState.RUNNING && activeSince > 0L) {
+            (now - activeSince).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        return activeMs + current
+    }
+}
 
 /** Languages offered in Settings and the Output row, mirroring koharu's list. */
 object Languages {

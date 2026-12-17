@@ -1,7 +1,9 @@
 package lemon.mtl.ui.editor
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,13 +26,25 @@ import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Icon
 import lemon.mtl.ui.components.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import lemon.mtl.model.Typography
 import lemon.mtl.ui.components.ColorRow
 import lemon.mtl.ui.components.DragPercent
@@ -107,21 +121,89 @@ fun EditorToolbar(
 @Composable
 private fun ZoomControl(viewport: CanvasViewport) {
     val colors = LocalLemon.current
+    var holdProgress by remember { mutableFloatStateOf(0f) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         ZoomStep(Icons.Filled.Remove, "Zoom out") { viewport.zoomBy(1f / 1.3f) }
-        Text(
-            "${viewport.zoomPercent}%",
-            style = LemonType.tiny,
-            color = colors.foreground,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
+        // Tap fits the page; holding for 400 ms toggles the lock that keeps the
+        // fit ratio when turning pages. The ring draws only during the hold,
+        // matching the first/last page buttons.
+        Box(
+            Modifier
                 .width(44.dp)
-                .clickable { viewport.fit() }
-                .padding(vertical = 8.dp),
-        )
+                .height(32.dp)
+                .semantics {
+                    contentDescription = if (viewport.lockAcrossPages) {
+                        "Zoom ${viewport.zoomPercent}%, zoom locked across pages"
+                    } else {
+                        "Zoom ${viewport.zoomPercent}%, tap to fit, hold to lock zoom across pages"
+                    }
+                }
+                .pointerInput(viewport) {
+                    detectTapGestures(
+                        onPress = {
+                            var fired = false
+                            coroutineScope {
+                                val started = System.currentTimeMillis()
+                                val ticker = launch {
+                                    while (true) {
+                                        val fraction =
+                                            (System.currentTimeMillis() - started) / LOCK_ZOOM_HOLD_MS.toFloat()
+                                        holdProgress = fraction.coerceIn(0f, 1f)
+                                        if (fraction >= 1f) {
+                                            holdProgress = 0f
+                                            fired = true
+                                            viewport.toggleLockAcrossPages()
+                                            break
+                                        }
+                                        delay(16)
+                                    }
+                                }
+                                try {
+                                    val released = tryAwaitRelease()
+                                    ticker.cancel()
+                                    holdProgress = 0f
+                                    if (released && !fired) viewport.fit()
+                                } finally {
+                                    ticker.cancel()
+                                    holdProgress = 0f
+                                }
+                            }
+                        },
+                    )
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(31.dp)) {
+                if (holdProgress > 0f) {
+                    drawArc(
+                        color = colors.mutedForeground.copy(alpha = 0.28f),
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = 1.5.dp.toPx()),
+                    )
+                    drawArc(
+                        color = colors.primary,
+                        startAngle = -90f,
+                        sweepAngle = 360f * holdProgress,
+                        useCenter = false,
+                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                }
+            }
+            Text(
+                "${viewport.zoomPercent}%",
+                style = LemonType.tiny,
+                color = if (viewport.lockAcrossPages) colors.primary else colors.foreground,
+                textAlign = TextAlign.Center,
+            )
+        }
         ZoomStep(Icons.Filled.Add, "Zoom in") { viewport.zoomBy(1.3f) }
     }
 }
+
+/** How long the zoom percentage must be held to toggle the page zoom lock. */
+private const val LOCK_ZOOM_HOLD_MS = 400L
 
 @Composable
 private fun ZoomStep(icon: ImageVector, description: String, onClick: () -> Unit) {

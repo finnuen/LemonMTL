@@ -430,13 +430,19 @@ fun PropertiesSheet(
                                     },
                                     onDelete = {
                                         if (layerDrag.clickMuted) return@LayerRow
-                                        // The row's trash means that row until
-                                        // something is ticked, and the ticks after
-                                        // that — in which case it asks, listing them.
-                                        if (selected.isEmpty()) {
-                                            vm.deleteLayers(setOf(layer.id))
+                                        // A ticked row's trash acts on the ticks;
+                                        // an unticked row's trash deletes only
+                                        // that box. More than one asks first.
+                                        val rowSelected = layer.id in state.selectedTexts
+                                        val targets = if (rowSelected) {
+                                            state.selectedTexts
                                         } else {
-                                            deletingLayers = selected.map { it.id }.toSet()
+                                            setOf(layer.id)
+                                        }
+                                        if (targets.size > 1) {
+                                            deletingLayers = targets
+                                        } else {
+                                            vm.deleteLayers(targets)
                                         }
                                     },
                                 )

@@ -1011,13 +1011,7 @@ on the release page and are not part of the changelog section.
   Delete, and `Move…` for any distance: a dialog takes the position (1-based,
   clamped) and the move is one undo step, a no-op when the page is already
   there. The Rename and Move dialogs focus their field on open.
-  **With pages ticked the moves act on the ticks** (1.186), like Delete: the
-  rows read *Move 2 selected pages up / down / …*, and the maths is
-  `domain/PageOrder` - `step` walks a run one place, `to` gathers the ticks at
-  the position asked for. A run shifts together, and a ticked page at the edge
-  stays put while the rest move, so ticking page 1 as well never freezes them.
-  `Move…` keeps the ticks in their order and says which page is first. Rename
-  stays the row's own, like the project list's.
+  **A row's menu acts on the ticks only when that row itself is ticked** (1.435): with pages ticked, a ticked row's Move / Delete / Reviewed acts on the ticks, while an unticked row's menu acts on that row alone. The move rows read *Move 2 selected pages up / down / …* and the maths is `domain/PageOrder` - `step` walks a run one place, `to` gathers the ticks at the position asked for. A run shifts together, and a ticked page at the edge stays put while the rest move, so ticking page 1 as well never freezes them. `Move…` keeps the ticks in their order and says which page is first. Rename stays the row's own, like the project list's. A ticked page's menu also toggles `Reviewed` (one undo step, shown as a `Reviewed` line on the row).
   It exists because an imported page lands last and
   walking it into place with Move up on a 38-page chapter was the only way.
   **The drawer sorts the chapter by name on request** (1.337): *Sort by name*
@@ -1583,6 +1577,10 @@ on the release page and are not part of the changelog section.
   a line, or a line plus its detail line) and scrolls past that, so a run
   starting never pushes the project rows down and *Close Lemon MTL* never moves.
   The canvas keeps its overlay strip.
+  **Run ETA and finished time** (1.435): `ProcessingPanel` draws a thin `RunProgressHeader` above its scrollable entries, only on the project list. `ActivityEntry` carries `activeMs`, `activeSince` and `finishedAt`; active running time accumulates only while RUNNING (paused/queued time is excluded), and `finishActivity` stores that active time in `durationMs`. The header shows `ETA: ...` from `estimateRemainingMs(activeElapsed, progress)` while a pausable run is RUNNING with progress above 1 %, omits zero units (`formatDuration`), and hides when there is no meaningful estimate; after a pausable run ends it shows `Finished in ...` while the terminal row is still visible (6 s).
+  **Notification actions** (1.435): `ProcessingService` exposes Pause/Resume/Stop actions through `ProcessingControls`, a process-wide handler the view model registers when it owns the work (and leaves registered for a detached run). Pause/Resume call `pauseRun`/`resumeRun`; Stop cancels the active run, export or model download. `ProcessingService.update` changes only title/text/progress; `ACTION_SET_PAUSED` changes the action button state. Runs start the service with `pausable = true`; update downloads pass `stoppable = false` so their notification has no Stop.
+  **Run timing summary** (1.435): `RunTiming` accumulates stage wall times and page counts in `Pipeline.run` (detector and bubble split separately inside `detect`), `session.timing.textBoxes` counts layers from each plan's returned project, and `recordRunSummary` saves a `RunSummary` via `SettingsRepository.addRunSummary` (last 20) when a non-paused run finishes. `Settings → About → Performance` renders collapsible `run <time>` rows with `Finished in ...`, project names, text box count and the six stage lines.
+  **Model storage summary** (1.435): `ModelLibrary.downloadedBytes()` sums the catalogue's present files (deduplicated by file name); `Settings → Pipeline` shows `Total downloaded model: ...` below the download buttons and recomposes on `ModelLibrary.revision`.
 - **Renaming from the list renames the folder.** *Rename* in the project row's
   three-dot menu opens a name dialog whose field is focused when the dialog
   appears (a
@@ -1822,7 +1820,7 @@ on the release page and are not part of the changelog section.
   later ones wait 350 ms so the inline editor's keyboard or the go-to dialog has
   settled before measuring. A height change alone (a sheet, the keyboard) does
   not re-fit. *Go to page* still sets `fitRequested`, so choosing the page
-  already on screen fits it too.
+  already on screen fits it too. **Lock zoom across pages** (1.435): holding the zoom percentage button for 400 ms toggles `CanvasViewport.lockAcrossPages`; the ring fills during the hold, the percentage turns primary while locked, and a page switch then applies the previous page's `relativeToFit()` ratio with `applyRelativeZoom` instead of a fresh 100 % fit. A tap still fits the page; *Go to page* still forces a fit. The lock is per-project viewport state, not a preference, and `TextSizeBar` shares the same `ZoomControl` and viewport.
 - **Tap selects the drawn text.** The canvas asks `host.textAt` before
   `Selection.hitTest`: `hitText` tests the finger against the line/column
   rectangles in `CanvasComposite.textHits`, which `PageRenderer.draw` records
@@ -2420,15 +2418,7 @@ on the release page and are not part of the changelog section.
   - a `DropdownMenu` beside the row anchors to the row's start
   edge and appeared at the far left of the screen, and a popup's constraints
   are the window's, so a minimum width alone let the menu stretch across it.
-  **The menu is the row's whole action set** (1.167): *Delete*, *Archive*,
-  *Set as translated* and *Rename*, in that order (1.174) - the destructive one
-  first, then the filing decisions, then the quiet rename - with Delete in the
-  destructive colour. Three icon buttons beside the tick left no room for a
-  long name, and the batch jobs had to live somewhere; the row keeps the tick
-  and the three-dot alone. Rename is the row's own; the other three act on the
-  ticks when there are any (see *The one control for a batch acts on the
-  ticks*), and `selectionCount`/`selectionTranslated` are what their labels
-  read.
+  **The menu is the row's whole action set** (1.167): *Delete*, *Archive*, *Set as translated* / *Set as not translated*, *Find & replace*, *Duplicate* and *Rename*, in that order (1.435 added Find & replace and Duplicate) - the destructive one first, then the filing decisions, then the quiet actions. Three icon buttons beside the tick left no room for a long name, and the batch jobs had to live somewhere; the row keeps the tick and the three-dot alone. A row's menu acts on the ticked projects only when that row itself is ticked; otherwise it acts on that row alone. Rename, Duplicate, Find & replace and every other row action follow the same rule; `selectionMode`, `selectionCount` and `selectionTranslated` are what the labels read. Find & replace searches source and translation text across its targets with a case-sensitive toggle and a confirmation, then toasts the number replaced. Duplicate copies the folder immediately as `<name>-2`, `<name>-3`, … with a fresh project id and rewritten history. The search icon inside the project name field filters the list case-insensitively and also shows matching `Archived` and `Recycle bin` projects with indicators and three-dot Restore / Delete forever menus.
 - **A second tap on a paint tool returns to Select.** `vm.setTool` switches to
   `Tool.SELECT` when the tapped tool is the one already active and is not
   Select itself; Select stays Select. **Leaving a project drops the tool**
@@ -2957,82 +2947,11 @@ on the release page and are not part of the changelog section.
   512 is the resolution that makes screentone continue instead of turning white.
   Region crops are square, `max(512, region)`, pasted back only where the mask is
   set.
-- **The one control for a batch acts on the ticks.** There is no separate
-  batch button, and there must not be one: each place keeps its single delete
-  control, and that control has two jobs. With nothing ticked it deletes its own
-  entry, immediately, exactly as before. With a tick or more it deletes whatever
-  is ticked and asks first, through `ui/components/DeleteSelectedDialog` — a
-  title, a note, and the entries in a `LazyColumn` capped at 260 dp, so a long
-  selection scrolls instead of growing past the screen. Its `destructive` flag
-  colours the confirm button: false for Archive, which is a move, not a loss.
-  - projects - *Delete* in a project row's three-dot menu, which reads *Delete N
-    projects* while ticks exist. `deleteProjects` stops each project's
-    session on the main thread, then moves its folder to `Trash/` (a page in
-    flight would otherwise recreate it; the repository's `deleting` guard is
-    the second line of defence) and reports how many failed; the note says the
-    folder can be restored from the Recycle bin, and the confirm button reads
-    *Move to recycle bin*. **Archive and the translated mark take the same two jobs**
-    (1.167): *Archive N projects* asks first and calls `archiveProjects`, which
-    stops each run, moves each folder and refreshes once; *Set N projects as
-    translated* calls `setProjectsTranslated` with the inverse of the
-    selection's own state (`all { translated }`), so one action can only finish
-    the job and never leaves half of them flipped, and it asks nothing because
-    no page is written. Rename stays the row's own and is not batched.
-    Do not add a "Delete selected" row under Export/Run: one was tried in 1.50
-    and it was not what the delete button was supposed to mean. The one
-    exception is the trash the RunBar carries beside Run (1.68): it acts on the
-    canvas *selection*, not on the layer ticks, so it is not a second batch
-    control where the 1.50 row was - it is the only way to delete a selected box
-    without a gesture. With a selection it is the red trash: a quick tap deletes
-    the boxes, and a **400 ms hold** also clears the cleanup areas those boxes
-    were filled in and the mask under them (1.200, 1.342; hold shortened from
-    500 ms in 1.390). **With nothing selected it is the broom** (`Tool.BROOM`, 1.390):
-    tapping it enters Broom mode (lit red), tapping it again or Back leaves; in Broom
-    mode a tap on a text box deletes the box alone and a **200 ms hold** deletes
-    it with its cleanup area and mask (1.415; restored from 100 ms in 1.407). While the eye hides all layers the broom is
-    dimmed (including when it was active; show the layers or press Back to leave).
-    The Gestures card lists the 200 ms broom hold as well as the 400 ms trash hold.
-    Broom mode keeps the text visible and pans on an empty canvas. See
-    *A deleted text box takes its cleanup with it* below. It is drawn as
-    the Run button's shorter red neighbour (same 30 dp, 8 dp corners, 0.85
-    fill) and takes `.weight(1f)`: the scope pill is content-width (1.85),
-    since a stretched pill put all its spare room on the right and its right
-    inset was wider than the 8 dp on the left. The trash grows left by the
-    freed room, so the bar keeps its 8 dp gaps and no hole appears.
-  - pages - *Delete page* in a page row's menu, which becomes *Delete N selected
-    pages* while ticks exist. `deletePages` is one `mutateProject`, so Undo
-    brings the pages and their text back. The three **moves** take the ticks the
-    same way (1.186) - *Move N selected pages up / down / …* - and they do not
-    clear the selection, so a run can be walked a step at a time. ***Dismiss
-    error*** sits between them and Delete and takes the ticks as well, reading
-    *Dismiss error on N selected pages*; it is the same two-job control, dimmed
-    on a target that carries no failed stage (1.255).
-  - text boxes - the trash on a text box row, which deletes the ticked boxes when
-    there are any. The list header's trash keeps its older job, deleting every
-    box on the page, and now asks first. Labels are
-    `<project> / <page> / <text>` via `domain/textBoxLabel`: translation, else
-    source, else `Text box N` by position.
-  - profiles - the trash on a profile row in `InstructionProfilesDialog` deletes
-    its own profile when nothing is ticked; with any tick, even one, every row's
-    trash acts on the ticked set after `DeleteSelectedDialog` lists them, and,
-    when the set names every profile (or the only one), writes a blank
-    `untitled N` and makes it active, so one always exists (1.372). A deleted
-    profile is not lost: it moves to
-    `Trash/Instructions` and the window's *Recycle bin…* restores it (1.222).
-    The tick is there because an import files each
-    chapter's guidance as a profile of its own (1.189), so a run of imports
-    leaves a list worth cleaning in one go. Its names use
-    `TextOverflow.MiddleEllipsis`, like the project list, because the end of a
-    profile name is what tells two of them apart.
-  - fonts - the trash on a custom-font row in Settings → Fonts: with nothing
-    ticked it asks about that face, with a tick or more it removes them all after
-    `DeleteSelectedDialog` lists them, along with their files (1.283). The star
-    works the same two ways: one row toggles it, a tick or more sets them all to
-    the inverse of the ticks' own state. The rows carry the tick first, then the
-    row number, then the face drawn in itself, and `rememberDragSelect` runs over
-    them.
-  The note always says whether Undo brings the deletion back, because one of
-  the five does not.
+- **A row's action acts on the ticks only when that row itself is ticked.** There is no separate batch button, and there must not be one: each list keeps its single row control/menu, and the two modes are decided by whether the row itself is ticked (1.435). A ticked row acts on all ticked items and asks first for multi-item deletion/archiving through `ui/components/DeleteSelectedDialog`; an unticked row acts on itself alone even when other rows are ticked. This applies to projects, pages, archived projects, profiles, custom fonts and text layers; Rename (and project Duplicate) stays the row's own. The note always says whether Undo brings the deletion back, because one of the five does not. The RunBar trash beside Run remains a separate control acting on the canvas selection, not on layer ticks. See the per-list details below.
+  - projects - *Delete*, *Archive*, *Set as translated*, *Find & replace* act on the ticks when the row is ticked, otherwise on that row alone; `Delete` and `Archive` ask first. `deleteProjects` stops each session then moves folders to `Trash/`; `archiveProjects` moves to `Archived/`; `setProjectsTranslated` uses the targets' own state. Rename, Duplicate and Find & replace are covered in the project list section above. Do not add a "Delete selected" row under Export/Run: one was tried in 1.50 and it was not what the delete button was supposed to mean. The one exception is the trash the RunBar carries beside Run (1.68): it acts on the canvas *selection*, not the layer ticks. With a selection it is the red trash: a quick tap deletes the boxes, and a **400 ms hold** also clears the cleanup areas and mask under them (1.200, 1.342, 1.390). **With nothing selected it is the broom** (`Tool.BROOM`, 1.390): tap to enter, tap again or Back leaves; a tap deletes a box alone, a **200 ms hold** also clears its cleanup and mask (1.415). The Gestures card lists both holds; Broom mode keeps text visible and pans on empty canvas.
+  - pages - *Delete page* / *Move up* / *Move down* / *Move…* / *Dismiss error* / `Reviewed` act on the ticks when the tapped page is ticked, otherwise on that page alone. `deletePages` is one `mutateProject`, so Undo restores pages and text. `setPagesReviewed` marks or clears `Page.reviewed` in one undo step; a reviewed page shows a `Reviewed` line on its row.
+  - text boxes - the row trash deletes the ticked boxes when that row is ticked, otherwise only that box; more than one asks first. The list header's trash keeps its older job (ticked boxes if any, otherwise every box on the page) and asks first. Labels are `<project> / <page> / <text>` via `domain/textBoxLabel`.
+  - profiles and fonts - a ticked row's trash acts on the ticked set after `DeleteSelectedDialog`; an unticked row acts on its own profile/font. The font star is the same: ticked row sets the ticked set to the inverse of their state, unticked row toggles itself. Profiles still write a blank `untitled N` when the last one goes; deleted profiles and projects go to their own Recycle bins.
 - **Deleting a text box leaves that area alone.** The page mask is built once by
   detection and outlives the boxes it was built from, so a page-level inpaint
   used to repaint a box the user had just deleted (ten boxes, two deleted, ten
@@ -3202,16 +3121,7 @@ on the release page and are not part of the changelog section.
   answers Gemini for an id it does not know, so anything that needs the wire
   format asks `Providers.kindOf` / `Providers.isCustom` instead - and
   `Translation.create` takes the *id*, not the enum.
-  **The picker is a window** (`ui/settings/ProviderPicker.kt`), the font
-  picker's pattern: `[+ Custom endpoint]` where a search field would be,
-  then *Favourites* (either kind), *Custom endpoints*, *Local endpoints*,
-  *Presets*. Custom rows
-  carry rename and delete, presets only the star; `fav_providers` holds the
-  ids, custom ones included. Deleting drops the id's key, model, list, base,
-  favourites and reasoning (`SettingsRepository.forgetProvider`) and moves
-  the selection to the first remaining custom endpoint or Gemini. The old
-  single `custom` id is migrated to `custom-1` on first launch and is still a
-  legal id, so a build that has not migrated cannot lose the setup.
+  **The picker is a window** (`ui/settings/ProviderPicker.kt`), the font picker's pattern: `[+ Custom endpoint]`, `[+ Local endpoint]`, a `None` row, then *Favourites* (either kind), *Custom endpoints*, *Local endpoints*, *Presets*. Tapping a row adds or removes it from the numbered failover order (order is selection order); `None` clears the order (1.435). Custom rows carry rename and delete, presets only the star; `fav_providers` holds the ids, custom ones included. Deleting drops the id's key, model, list, base, favourites and reasoning (`SettingsRepository.forgetProvider`) and removes it from the order. Settings shows `Configure` chips when more than one provider is selected, and `editProvider(id)` loads that provider's fields without changing the order; leaving Settings calls `focusPrimaryProvider()`. The old single `custom` id is migrated to `custom-1` on first launch and is still a legal id, so a build that has not migrated cannot lose the setup.
   **A model can be typed** in the model window (`Use "<what you typed>"`),
   which is the only way to name a model on an endpoint whose `/models` is
   empty or unreachable.
@@ -3237,16 +3147,7 @@ on the release page and are not part of the changelog section.
   the flag is on and the connection is HTTPS. It never reaches a shipped
   provider or the update and model/font download clients, and the toggle says
   the risk and tells a user who does not know what it is to leave it off.
-  **The run sheet picks the provider too** (1.76): between the target
-  language and the model row, labelled *Provider*, listing only providers that
-  can actually
-  translate - a shipped service with a key, or a custom endpoint with a key *or*
-  a base URL (`vm.providersWithKey`). A service with an empty key is not a
-  choice there, so the sheet cannot offer one that would fail on the first
-  page. Choosing one switches the shared provider setting, which reloads that
-  service's model, list and key. The stage model pickers in the same sheet
-  write Settings' `detector_model`/`mask_model`/`ocr_model`/`inpaint_model`
-  (1.210), so the sheet and Settings → Pipeline are one choice.
+  **The run sheet picks the provider too** (1.76, 1.435): the shared `Provider` field opens the ordered multi-select picker, and `Provider model` edits the first provider's model (fallback providers keep their own models from Settings). The same `ProviderAndModelFields` composable is used by the project sheet and by the project-list batch sheet (`forProjects = true`), which previously omitted both. The run sheet no longer offers only providers with a key; validation (`translatorReadiness`) filters usable providers in order and reports `Translator is not selected` when the order is empty. `Pipeline.translatePages` keeps a `preferredProviderId` for the run and moves to the next usable provider when one fails after its retry policy; `resetProviderFailover()` runs at the start of each execution. The stage model pickers in the same sheet write Settings' `detector_model`/`mask_model`/`ocr_model`/`inpaint_model` (1.210), so the sheet and Settings → Pipeline are one choice.
   Every client implements `Translator` (`translate`/`listModels`/`test`).
   Keys, models, base URL and favourites are stored **per provider id**
   (`key_<id>`, `model_<id>`, `models_<id>`, `base_<id>`, `fav_models_<id>`;
@@ -3721,6 +3622,16 @@ on the release page and are not part of the changelog section.
   box edits it too (`lastTextTapAt`), keeping create-then-type at two taps.
   There is no `Mode.BLOCK` any more; do not bring it back, or a box under the
   Text tool becomes uncontrollable again.
+
+### 1.435 additions
+
+- **Project search** - the search icon inside the project name `LemonTextField` filters `projects` by `name.contains(..., ignoreCase = true)`, also filtering `state.archived` and `state.trash` and rendering `SearchResultRow` rows with `Archived` / `Recycle bin` indicators and three-dot Restore / Delete forever (trash delete asks first). Activation refreshes both lists; the icon becomes a close button that clears the query.
+- **Find & replace** - project menu action target follows the row/ticks rule; `FindReplaceDialog` collects find, replace and case-sensitive, `DeleteSelectedDialog` confirms, and `vm.findReplaceProjects` re-reads/saves each project under `updateScene`, replacing both `TextLayer.source` and `TextLayer.translation` with `domain.replaceOccurrences`, clearing break lines when translation changes, and toasting `<n> replaced`.
+- **Duplicate project** - `ProjectRepository.duplicate` copies the folder as `<name>-2`, `<name>-3`, … (length capped) and saves a new scene with a fresh id, timestamps and rewritten `HistoryStore` entries; `vm.duplicateProject` refreshes immediately with an activity note.
+- **Provider failover** - `provider_order` in `SettingsRepository` stores the ordered id list (legacy `provider` reads as one entry; empty is `None`); `Pipeline.providerCandidates()` and `vm.translatorReadiness()` filter ready providers. `Pipeline.translatePages` walks the candidates and advances `preferredProviderId` on failure, retrying transient errors per provider first. `Settings → Provider` shows numbered picker rows, a `None` row and `Configure` chips (`vm.editProvider`), while `focusPrimaryProvider()` runs when leaving Settings. `ProviderAndModelFields` is shared by the in-project and batch run sheets.
+- **Lock zoom across pages** - `CanvasViewport` stores `lockAcrossPages`, `relativeToFit()` and `applyRelativeZoom()`; `ZoomControl`'s percentage button uses a 400 ms hold with the same filling-ring indicator as `HoldPageButton`, tapping still fits, and the primary tint marks the locked state.
+- **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour.
+- **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
 
 ## Recipes
 

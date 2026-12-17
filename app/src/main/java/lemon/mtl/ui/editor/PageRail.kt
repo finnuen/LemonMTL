@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -119,7 +120,7 @@ fun PageRailContent(
     var movingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var moveValue by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<Page?>(null) }
-    var confirmingDeletePages by remember { mutableStateOf(false) }
+    var deletePageIds by remember { mutableStateOf<Set<String>?>(null) }
     var selecting by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
 
@@ -326,32 +327,29 @@ fun PageRailContent(
         )
     }
 
-    if (confirmingDeletePages) {
-        val chosen = project.pages.filter { it.id in state.selectedPages }
+    deletePageIds?.let { ids ->
+        val chosen = project.pages.filter { it.id in ids }
         DeleteSelectedDialog(
             title = "Delete ${pluralize(chosen.size, "page", "pages")}?",
             note = "The selected pages are removed from **${literalText(project.name)}**. **Undo** restores them and their text.",
             items = chosen.map { "${project.name} / ${it.label}" },
             onConfirm = {
-                confirmingDeletePages = false
-                vm.deletePages(state.selectedPages)
+                deletePageIds = null
+                vm.deletePages(ids)
             },
-            onDismiss = { confirmingDeletePages = false },
+            onDismiss = { deletePageIds = null },
         )
     }
 
     menuFor?.let { page ->
-        // With pages ticked, the moves act on the ticks, like Delete below it
-        // (1.186): a page drawer with three ticked pages moves those three.
-        val ticked = if (state.selectedPages.isEmpty()) {
-            setOf(page.id)
+        // A row's menu acts on the ticked pages only when this row itself is
+        // ticked; a menu opened on an unticked row acts on that page alone.
+        val selectionMode = page.id in state.selectedPages
+        val targets = if (selectionMode) state.selectedPages else setOf(page.id)
+        val targetLabel = if (selectionMode) {
+            " ${pluralize(targets.size, "selected page", "selected pages")}"
         } else {
-            state.selectedPages
-        }
-        val tickedLabel = if (state.selectedPages.isEmpty()) {
             ""
-        } else {
-            " ${pluralize(ticked.size, "selected page", "selected pages")}"
         }
         AlertDialog(
             onDismissRequest = { menuFor = null },
@@ -363,20 +361,37 @@ fun PageRailContent(
                         renaming = page
                         menuFor = null
                     }
-                    MenuRow("Move$tickedLabel up", Icons.Filled.ArrowUpward) {
-                        vm.movePages(ticked, -1)
+                    MenuRow("Move$targetLabel up", Icons.Filled.ArrowUpward) {
+                        vm.movePages(targets, -1)
                         menuFor = null
                     }
-                    MenuRow("Move$tickedLabel down", Icons.Filled.ArrowDownward) {
-                        vm.movePages(ticked, 1)
+                    MenuRow("Move$targetLabel down", Icons.Filled.ArrowDownward) {
+                        vm.movePages(targets, 1)
                         menuFor = null
                     }
-                    MenuRow("Move$tickedLabel…", Icons.Filled.SwapVert) {
-                        movingIds = ticked
+                    MenuRow("Move$targetLabel…", Icons.Filled.SwapVert) {
+                        movingIds = targets
                         moveValue = (
-                            project.pages.indexOfFirst { it.id in ticked } + 1
+                            project.pages.indexOfFirst { it.id in targets } + 1
                             ).toString()
                         moving = page
+                        menuFor = null
+                    }
+                    val allReviewed = project.pages
+                        .filter { it.id in targets }
+                        .let { list -> list.isNotEmpty() && list.all { it.reviewed } }
+                    MenuRow(
+                        when {
+                            selectionMode && allReviewed ->
+                                "Clear reviewed$targetLabel"
+                            selectionMode ->
+                                "Mark$targetLabel as reviewed"
+                            allReviewed -> "Clear reviewed"
+                            else -> "Mark as reviewed"
+                        },
+                        Icons.Filled.Check,
+                    ) {
+                        vm.setPagesReviewed(targets, !allReviewed)
                         menuFor = null
                     }
                     // The red "stage failed" line is a record, not a fault the
@@ -384,40 +399,41 @@ fun PageRailContent(
                     // ticks that exist, as one undo step (1.255). Dimmed when
                     // there is nothing to clear.
                     val failedPages = project.pages.count {
-                        it.id in ticked && it.failedStages.isNotEmpty()
+                        it.id in targets && it.failedStages.isNotEmpty()
                     }
                     MenuRow(
-                        if (state.selectedPages.isEmpty()) {
-                            "Dismiss error"
-                        } else {
+                        if (selectionMode) {
                             "Dismiss error on ${
-                                pluralize(ticked.size, "selected page", "selected pages")
+                                pluralize(targets.size, "selected page", "selected pages")
                             }"
+                        } else {
+                            "Dismiss error"
                         },
                         Icons.Filled.Warning,
                         enabled = failedPages > 0,
                     ) {
-                        vm.dismissFailedStages(ticked)
+                        vm.dismissFailedStages(targets)
                         menuFor = null
                     }
                     Spacer(Modifier.height(6.dp))
                     Divider()
                     Spacer(Modifier.height(6.dp))
-                    if (state.selectedPages.isEmpty()) {
+                    if (!selectionMode) {
                         MenuRow("Delete page", Icons.Filled.Delete, destructive = true) {
                             vm.deletePage(page.id)
                             menuFor = null
                         }
                     } else {
-                        // The same button, acting on the ticks: a page rail with
-                        // three ticked pages deletes those three, and asks first.
+                        // The same button, acting on the ticks when this row is
+                        // one of them: a page rail with three ticked pages
+                        // deletes those three, and asks first.
                         MenuRow(
-                            "Delete ${pluralize(state.selectedPages.size, "selected page", "selected pages")}",
+                            "Delete ${pluralize(targets.size, "selected page", "selected pages")}",
                             Icons.Filled.Delete,
                             destructive = true,
                         ) {
                             menuFor = null
-                            confirmingDeletePages = true
+                            deletePageIds = targets
                         }
                     }
                 }
@@ -631,6 +647,14 @@ private fun PageRow(
                     color = colors.mutedForeground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (page.reviewed) {
+                Text(
+                    "Reviewed",
+                    style = LemonType.tiny,
+                    color = colors.primary,
+                    maxLines = 1,
                 )
             }
             if (page.failedStages.isNotEmpty()) {

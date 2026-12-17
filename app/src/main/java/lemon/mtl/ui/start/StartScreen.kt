@@ -1,6 +1,7 @@
 package lemon.mtl.ui.start
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -51,6 +53,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +67,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import lemon.mtl.data.ProjectRepository
 import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Project
 import lemon.mtl.model.ProjectSort
@@ -132,6 +136,7 @@ fun StartScreen(
 ) {
     val colors = LocalLemon.current
     var name by remember { mutableStateOf("") }
+    var searchActive by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Project?>(null) }
     var pendingRename by remember { mutableStateOf<Project?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -139,11 +144,19 @@ fun StartScreen(
     var selectedProjects by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showExport by remember { mutableStateOf(false) }
     var showRunSheet by remember { mutableStateOf(false) }
-    var confirmingDeleteSelected by remember { mutableStateOf(false) }
-    var confirmingArchiveSelected by remember { mutableStateOf(false) }
+    var confirmingDeleteIds by remember { mutableStateOf<Set<String>?>(null) }
+    var confirmingArchiveIds by remember { mutableStateOf<Set<String>?>(null) }
     var selectingProjects by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
+    var findReplaceIds by remember { mutableStateOf<Set<String>?>(null) }
+    var confirmingFindReplace by remember {
+        mutableStateOf<FindReplaceRequest?>(null)
+    }
+    var pendingForgetTrash by remember {
+        mutableStateOf<ProjectRepository.Trashed?>(null)
+    }
+    val context = LocalContext.current
     // The pinned footer measures itself, so the list can always scroll clear of
     // it wherever the process panel has grown to (1.258).
     val density = LocalDensity.current
@@ -166,14 +179,36 @@ fun StartScreen(
 
     // A selection cannot outlive its project: drop ids the list no longer has.
     val selected = selectedProjects intersect projects.map { it.id }.toSet()
+    val searchQuery = name.trim()
+    val activeProjects = if (searchActive) {
+        projects.filter { it.name.contains(searchQuery, ignoreCase = true) }
+    } else {
+        projects
+    }
+    val archivedMatches = if (searchActive) {
+        state.archived.filter { it.name.contains(searchQuery, ignoreCase = true) }
+    } else {
+        emptyList()
+    }
+    val trashMatches = if (searchActive) {
+        state.trash.filter { it.name.contains(searchQuery, ignoreCase = true) }
+    } else {
+        emptyList()
+    }
+    LaunchedEffect(searchActive) {
+        if (searchActive) {
+            vm.refreshTrash()
+            vm.refreshArchived()
+        }
+    }
 
     // One scroll for the whole screen: the rows are part of the page, so a long
     // list keeps going instead of getting a scroll area of its own (1.244).
     val pageScroll = rememberScrollState()
     val drag = rememberDragSelect(
-        itemCount = projects.size,
+        itemCount = activeProjects.size,
         selectedIds = selected,
-        idAt = { projects.getOrNull(it)?.id },
+        idAt = { activeProjects.getOrNull(it)?.id },
         onSelection = { selectedProjects = it },
         scrollBy = { pageScroll.scrollBy(it) },
     )
@@ -227,7 +262,7 @@ fun StartScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Projects", style = LemonType.title, color = colors.foreground)
                         Spacer(Modifier.width(8.dp))
-                        CountPill(projects.size.toString())
+                        CountPill((if (searchActive) activeProjects.size else projects.size).toString())
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -352,13 +387,29 @@ fun StartScreen(
                         color = colors.mutedForeground,
                     )
                     Spacer(Modifier.height(14.dp))
-                    FieldLabel("Project name")
+                    FieldLabel(if (searchActive) "Search projects" else "Project name")
                     Spacer(Modifier.height(6.dp))
                     LemonTextField(
                         value = name,
                         onValueChange = { name = it },
-                        placeholder = "Chapter 1",
+                        placeholder = if (searchActive) "Search by project name" else "Chapter 1",
                         modifier = Modifier.fillMaxWidth(),
+                        trailing = {
+                            GhostIconButton(
+                                icon = if (searchActive) Icons.Filled.Close else Icons.Filled.Search,
+                                contentDescription = if (searchActive) "Clear project search" else "Search projects",
+                                size = 30,
+                                tint = colors.mutedForeground,
+                            ) {
+                                if (searchActive) {
+                                    searchActive = false
+                                    name = ""
+                                } else {
+                                    searchActive = true
+                                    selectedProjects = emptySet()
+                                }
+                            }
+                        },
                     )
                     Spacer(Modifier.height(12.dp))
                     // Create, Import, Export and Run in two rows of two: four in a
@@ -372,6 +423,7 @@ fun StartScreen(
                             onClick = {
                                 onCreate(name.trim())
                                 name = ""
+                                searchActive = false
                             },
                         )
                         PrimaryButton(
@@ -476,7 +528,9 @@ fun StartScreen(
                     )
                 }
 
-                if (projects.isEmpty()) {
+                val hasVisible = activeProjects.isNotEmpty() ||
+                    archivedMatches.isNotEmpty() || trashMatches.isNotEmpty()
+                if (!searchActive && projects.isEmpty()) {
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -500,13 +554,21 @@ fun StartScreen(
                             color = colors.mutedForeground,
                         )
                     }
+                } else if (searchActive && !hasVisible) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("No matching projects", style = LemonType.body, color = colors.foreground)
+                        Text(
+                            "Archived and Recycle bin projects are included in the search.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
                 } else {
-                    // The ticked rows, in list order: the batch menu items and
-                    // the translated toggle both read this, so every row's menu
-                    // says the same thing about the same selection.
-                    val tickedProjects = projects.filter { it.id in selected }
-                    val allTickedTranslated =
-                        tickedProjects.isNotEmpty() && tickedProjects.all { it.translated }
                     // The rows are one column in the page's scroll: with more
                     // than a screenful the page keeps going, and the list has no
                     // scroll of its own (1.244).
@@ -514,12 +576,16 @@ fun StartScreen(
                         Modifier
                             .fillMaxWidth(),
                     ) {
-                        projects.forEachIndexed { index, project ->
+                        activeProjects.forEachIndexed { index, project ->
                             key(project.id) {
-                                // A row the view model asked for is brought into
-                                // view inside the page - a new project or an
-                                // import's row would otherwise sit off-screen
-                                // while the banner says it arrived (1.187).
+                                // A row's menu acts on the ticked projects only
+                                // when this row itself is ticked; otherwise it
+                                // acts on this row alone.
+                                val selectionMode = project.id in selected
+                                val targets = if (selectionMode) selected else setOf(project.id)
+                                val targetProjects = projects.filter { it.id in targets }
+                                val allTranslated =
+                                    targetProjects.isNotEmpty() && targetProjects.all { it.translated }
                                 val bringIntoView = remember { BringIntoViewRequester() }
                                 val revealed = state.revealProjectId == project.id
                                 LaunchedEffect(revealed) {
@@ -530,14 +596,9 @@ fun StartScreen(
                                 }
                                 ProjectRow(
                                     project = project,
-                                    // The row's position as the list is shown: the
-                                    // Select… range asks for these numbers.
                                     position = index + 1,
                                     ticked = project.id in selected,
                                     runStatus = state.runIndicators[project.id],
-                                    // A chapter's target follows Settings until its
-                                    // sheet chose one (1.199), so the row shows what a
-                                    // run will use.
                                     language = project.languages(
                                         settings.sourceLanguage,
                                         settings.targetLanguage,
@@ -546,9 +607,11 @@ fun StartScreen(
                                         .dragSelectItem(drag, index)
                                         .bringIntoViewRequester(bringIntoView),
                                     showLastOpen = settings.projectSort == ProjectSort.LAST_OPEN,
-                                    isLast = index == projects.lastIndex,
-                                    selectionCount = selected.size,
-                                    selectionTranslated = allTickedTranslated,
+                                    isLast = index == activeProjects.lastIndex &&
+                                        archivedMatches.isEmpty() && trashMatches.isEmpty(),
+                                    selectionMode = selectionMode,
+                                    selectionCount = targets.size,
+                                    selectionTranslated = allTranslated,
                                     clickMuted = drag.clickMuted,
                                     onOpen = { if (!drag.clickMuted) onOpen(project) },
                                     onTick = {
@@ -560,63 +623,69 @@ fun StartScreen(
                                             }
                                         }
                                     },
-                                onDelete = {
-                                    // With a tick or more the item deletes
-                                    // whatever is ticked - and then it asks,
-                                    // listing them.
-                                    val locked = if (selected.isEmpty()) {
-                                        if (project.id in state.readOnlyProjects) project.id else null
-                                    } else {
-                                        selected.firstOrNull { it in state.readOnlyProjects }
-                                    }
-                                    if (locked != null) {
-                                        vm.warnReadOnly(locked)
-                                    } else if (selected.isEmpty()) {
-                                        pendingDelete = project
-                                    } else {
-                                        confirmingDeleteSelected = true
-                                    }
-                                },
-                                onRename = {
-                                    if (project.id in state.readOnlyProjects) {
-                                        vm.warnReadOnly(project.id)
-                                    } else {
-                                        renameText = project.name
-                                        pendingRename = project
-                                    }
-                                },
-                                onToggleTranslated = {
-                                    // The same two jobs as delete: the row's
-                                    // mark, or the ticked projects' marks. The
-                                    // batch sets them from the selection's own
-                                    // state, so one action can only ever finish
-                                    // the job rather than flip half of them.
-                                    if (selected.isEmpty()) {
-                                        vm.setProjectTranslated(project.id, project.name, !project.translated)
-                                    } else {
-                                        vm.setProjectsTranslated(selected, !allTickedTranslated)
-                                    }
-                                },
-                                onArchive = {
-                                    if (selected.isEmpty()) {
+                                    onDelete = {
+                                        val locked = targets.firstOrNull { it in state.readOnlyProjects }
+                                        if (locked != null) {
+                                            vm.warnReadOnly(locked)
+                                        } else if (!selectionMode) {
+                                            pendingDelete = project
+                                        } else {
+                                            confirmingDeleteIds = targets
+                                        }
+                                    },
+                                    onRename = {
                                         if (project.id in state.readOnlyProjects) {
                                             vm.warnReadOnly(project.id)
                                         } else {
-                                            vm.archiveProject(project)
+                                            renameText = project.name
+                                            pendingRename = project
                                         }
-                                    } else {
-                                        val locked = selected.firstOrNull { it in state.readOnlyProjects }
+                                    },
+                                    onToggleTranslated = {
+                                        if (!selectionMode) {
+                                            vm.setProjectTranslated(
+                                                project.id, project.name, !project.translated,
+                                            )
+                                        } else {
+                                            vm.setProjectsTranslated(targets, !allTranslated)
+                                        }
+                                    },
+                                    onArchive = {
+                                        val locked = targets.firstOrNull { it in state.readOnlyProjects }
                                         if (locked != null) {
                                             vm.warnReadOnly(locked)
+                                        } else if (!selectionMode) {
+                                            vm.archiveProject(project)
                                         } else {
-                                            // Moving a batch out of the list
-                                            // asks first, like the batch delete.
-                                            confirmingArchiveSelected = true
+                                            confirmingArchiveIds = targets
                                         }
-                                    }
-                                },
-                                readOnly = project.id in state.readOnlyProjects,
-                            )
+                                    },
+                                    onFindReplace = { findReplaceIds = targets },
+                                    onDuplicate = { vm.duplicateProject(project) },
+                                    readOnly = project.id in state.readOnlyProjects,
+                                )
+                            }
+                        }
+                        archivedMatches.forEach { entry ->
+                            key("archived-" + entry.folder.absolutePath) {
+                                SearchResultRow(
+                                    name = entry.name,
+                                    pages = entry.pages,
+                                    indicator = "Archived",
+                                    onRestore = { vm.restoreArchived(listOf(entry)) },
+                                    onDelete = null,
+                                )
+                            }
+                        }
+                        trashMatches.forEach { entry ->
+                            key("trash-" + entry.folder.absolutePath) {
+                                SearchResultRow(
+                                    name = entry.name,
+                                    pages = entry.pages,
+                                    indicator = "Recycle bin",
+                                    onRestore = { vm.restoreTrash(entry) },
+                                    onDelete = { pendingForgetTrash = entry },
+                                )
                             }
                         }
                     }
@@ -784,8 +853,8 @@ fun StartScreen(
         )
     }
 
-    if (confirmingDeleteSelected) {
-        val chosen = projects.filter { it.id in selected }
+    confirmingDeleteIds?.let { ids ->
+        val chosen = projects.filter { it.id in ids }
         DeleteSelectedDialog(
             title = "Move ${pluralize(chosen.size, "project", "projects")} to the recycle bin?",
             note = "These folders and their pages move to the **Recycle bin**, so a mistaken delete " +
@@ -793,16 +862,16 @@ fun StartScreen(
             confirmLabel = "Move to recycle bin",
             items = chosen.map { it.name },
             onConfirm = {
-                confirmingDeleteSelected = false
-                onDeleteProjects(selected)
+                confirmingDeleteIds = null
+                onDeleteProjects(ids)
                 selectedProjects = emptySet()
             },
-            onDismiss = { confirmingDeleteSelected = false },
+            onDismiss = { confirmingDeleteIds = null },
         )
     }
 
-    if (confirmingArchiveSelected) {
-        val chosen = projects.filter { it.id in selected }
+    confirmingArchiveIds?.let { ids ->
+        val chosen = projects.filter { it.id in ids }
         DeleteSelectedDialog(
             title = "Archive ${pluralize(chosen.size, "project", "projects")}?",
             note = "Their folders move to **Lemon MTL/Archived** and leave this list. " +
@@ -811,11 +880,76 @@ fun StartScreen(
             destructive = false,
             items = chosen.map { it.name },
             onConfirm = {
-                confirmingArchiveSelected = false
-                vm.archiveProjects(selected)
+                confirmingArchiveIds = null
+                vm.archiveProjects(ids)
                 selectedProjects = emptySet()
             },
-            onDismiss = { confirmingArchiveSelected = false },
+            onDismiss = { confirmingArchiveIds = null },
+        )
+    }
+
+    findReplaceIds?.let { ids ->
+        val names = projects.filter { it.id in ids }.map { it.name }
+        FindReplaceDialog(
+            projectNames = names,
+            onDismiss = { findReplaceIds = null },
+            onContinue = { find, replace, caseSensitive ->
+                findReplaceIds = null
+                confirmingFindReplace = FindReplaceRequest(ids, find, replace, caseSensitive)
+            },
+        )
+    }
+
+    confirmingFindReplace?.let { request ->
+        val names = projects.filter { it.id in request.ids }.map { it.name }
+        DeleteSelectedDialog(
+            title = "Find & replace in ${pluralize(names.size, "project", "projects")}?",
+            note = "Replaces **${literalText(request.find)}** with **${literalText(request.replace)}** " +
+                "in both source and translation text. This cannot be undone.",
+            confirmLabel = "Replace",
+            destructive = true,
+            items = names,
+            onConfirm = {
+                confirmingFindReplace = null
+                vm.findReplaceProjects(
+                    ids = request.ids,
+                    find = request.find,
+                    replace = request.replace,
+                    caseSensitive = request.caseSensitive,
+                ) { replaced, failed ->
+                    val message = when {
+                        failed > 0 -> "$replaced replaced, $failed failed"
+                        replaced == 0 -> "No matches found"
+                        else -> "$replaced replaced"
+                    }
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { confirmingFindReplace = null },
+        )
+    }
+
+    pendingForgetTrash?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { pendingForgetTrash = null },
+            title = { Text("Delete forever?", style = LemonType.heading) },
+            text = {
+                Text(
+                    "Deleting removes **${literalText(entry.name)}** and all of its pages from this " +
+                        "device. This cannot be undone.",
+                    style = LemonType.body,
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    vm.forgetTrash(entry)
+                    pendingForgetTrash = null
+                }) { Text("Delete forever", color = colors.destructive) }
+            },
+            confirmButton = {
+                TextButton(onClick = { pendingForgetTrash = null }) { Text("Cancel") }
+            },
+            containerColor = colors.popover,
         )
     }
 
@@ -903,6 +1037,120 @@ private val openStamp =
     java.text.SimpleDateFormat("dd-MM-yyyy, HH:mm", java.util.Locale.getDefault())
 
 private fun openLabel(at: Long): String = openStamp.format(java.util.Date(at))
+
+private data class FindReplaceRequest(
+    val ids: Set<String>,
+    val find: String,
+    val replace: String,
+    val caseSensitive: Boolean,
+)
+
+/**
+ * One archived or recycled project in the search results: its name, page
+ * count, a category indicator and a three-dot menu with Restore (and Delete
+ * forever for the recycle bin).
+ */
+@Composable
+private fun SearchResultRow(
+    name: String,
+    pages: Int,
+    indicator: String,
+    onRestore: () -> Unit,
+    onDelete: (() -> Unit)?,
+) {
+    val colors = LocalLemon.current
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(30.dp))
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.accent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.Folder,
+                contentDescription = null,
+                tint = colors.accentForeground,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                literalText(name),
+                style = LemonType.label,
+                color = colors.foreground,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
+            )
+            Text(
+                buildAnnotatedString {
+                    append(pluralize(pages, "page"))
+                    append(" \u00B7 ")
+                    withStyle(SpanStyle(color = colors.primary)) { append(indicator) }
+                },
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+            )
+        }
+        Box {
+            GhostIconButton(
+                Icons.Filled.MoreVert,
+                "Project actions",
+                size = 32,
+                tint = colors.mutedForeground,
+            ) { menuOpen = true }
+            if (menuOpen) {
+                Popup(
+                    popupPositionProvider = DropUpOrDownPosition,
+                    onDismissRequest = { menuOpen = false },
+                    properties = PopupProperties(focusable = true),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.popover,
+                        shadowElevation = 8.dp,
+                        modifier = Modifier
+                            .width(176.dp)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
+                    ) {
+                        Column {
+                            DropdownMenuItem(
+                                text = { Text("Restore", style = LemonType.body, color = colors.foreground) },
+                                onClick = {
+                                    menuOpen = false
+                                    onRestore()
+                                },
+                            )
+                            if (onDelete != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "Delete forever",
+                                            style = LemonType.body,
+                                            color = colors.destructive,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onDelete()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * The model notice at the top of the project page: what is missing, what it
@@ -1011,9 +1259,11 @@ private fun ProjectRow(
     /** The last row carries the card's extra 2 dp bottom air in its own wash (1.387). */
     isLast: Boolean = false,
     dragModifier: Modifier = Modifier,
-    /** Ticked projects; 0 makes the row's menu act on this row alone. */
-    selectionCount: Int = 0,
-    /** Every ticked project already carries the translated mark. */
+    /** True when this row is ticked, so its menu acts on the ticks. */
+    selectionMode: Boolean = false,
+    /** How many projects the menu acts on (the ticks or this row alone). */
+    selectionCount: Int = 1,
+    /** Every target project already carries the translated mark. */
     selectionTranslated: Boolean = false,
     /** A slide-select just ended; its release must not open the row menu. */
     clickMuted: Boolean = false,
@@ -1023,6 +1273,8 @@ private fun ProjectRow(
     onRename: () -> Unit,
     onToggleTranslated: () -> Unit,
     onArchive: () -> Unit,
+    onFindReplace: () -> Unit = {},
+    onDuplicate: () -> Unit = {},
     readOnly: Boolean,
 ) {
     val colors = LocalLemon.current
@@ -1147,7 +1399,7 @@ private fun ProjectRow(
             // button alone and opens upward from it - emitted beside the row, a
             // DropdownMenu took the row's start edge and appeared at the far
             // left of the screen.
-            val several = selectionCount > 0
+            val several = selectionMode
             val many = pluralize(selectionCount, "project", "projects")
             Box {
                 GhostIconButton(
@@ -1219,6 +1471,26 @@ private fun ProjectRow(
                                     onClick = {
                                         menuOpen = false
                                         onToggleTranslated()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (several) "Find & replace $many" else "Find & replace",
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onFindReplace()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Duplicate", style = LemonType.body, color = colors.foreground) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onDuplicate()
                                     },
                                 )
                                 DropdownMenuItem(

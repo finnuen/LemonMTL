@@ -23,12 +23,12 @@ import lemon.mtl.domain.plainCopy
  * the process during a two-minute OCR pass, and the partial wake lock keeps the
  * CPU up when the screen turns off. The service is started when work begins,
  * updated from the view model's progress callbacks, and stopped when the work
- * ends — it never lingers on its own.
+ * ends - it never lingers on its own.
  *
  * `stopWithTask=false` in the manifest keeps a run alive when the app goes Home;
- * swiping the task away calls `onTaskRemoved`, which stops this service (the
- * view model, and with it the run, dies with the task). Closing a project does
- * not cancel a run: only Stop does.
+ * swiping the task away calls `onTaskRemoved`, which keeps the service while a
+ * run is still executing and stops it otherwise. Closing a project does not
+ * cancel a run: only Stop does.
  */
 class ProcessingService : Service() {
 
@@ -41,6 +41,13 @@ class ProcessingService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     /** The service has called startForeground and has not stopped yet. */
     private var foreground = false
+
+    private var title = "Lemon MTL"
+    private var text = ""
+    private var progress = -1
+    private var pausable = false
+    private var paused = false
+    private var stoppable = true
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -60,13 +67,41 @@ class ProcessingService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                startForeground(NOTIFICATION_ID, buildNotification(intent))
+                readContent(intent)
+                startForeground(NOTIFICATION_ID, buildNotification())
+            }
+
+            ACTION_SET_PAUSED -> {
+                if (!foreground) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                paused = intent.getBooleanExtra(EXTRA_PAUSED, paused)
+                startForeground(NOTIFICATION_ID, buildNotification())
+            }
+
+            ACTION_NOTIFICATION_PAUSE -> {
+                ProcessingControls.pause()
+                if (foreground) startForeground(NOTIFICATION_ID, buildNotification())
+            }
+
+            ACTION_NOTIFICATION_RESUME -> {
+                ProcessingControls.resume()
+                if (foreground) startForeground(NOTIFICATION_ID, buildNotification())
+            }
+
+            ACTION_NOTIFICATION_STOP -> {
+                if (!ProcessingControls.stop()) stopEverything()
             }
 
             else -> {
                 // Every entry point (start or update) must reach startForeground
                 // within five seconds of startForegroundService.
-                startForeground(NOTIFICATION_ID, buildNotification(intent))
+                if (intent != null) readContent(intent)
+                pausable = intent?.getBooleanExtra(EXTRA_PAUSABLE, false) == true
+                paused = intent?.getBooleanExtra(EXTRA_PAUSED, false) == true
+                stoppable = intent?.getBooleanExtra(EXTRA_STOPPABLE, true) == true
+                startForeground(NOTIFICATION_ID, buildNotification())
                 foreground = true
                 alive = true
                 acquireWakeLock()
@@ -76,12 +111,16 @@ class ProcessingService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun buildNotification(intent: Intent?): Notification {
-        ensureChannel()
-        val title = plainCopy(intent?.getStringExtra(EXTRA_TITLE) ?: "Lemon MTL")
-        val text = plainCopy(intent?.getStringExtra(EXTRA_TEXT).orEmpty())
-        val progress = intent?.getIntExtra(EXTRA_PROGRESS, -1) ?: -1
+    private fun readContent(intent: Intent) {
+        intent.getStringExtra(EXTRA_TITLE)?.let { title = it }
+        intent.getStringExtra(EXTRA_TEXT)?.let { text = it }
+        if (intent.hasExtra(EXTRA_PROGRESS)) {
+            progress = intent.getIntExtra(EXTRA_PROGRESS, -1)
+        }
+    }
 
+    private fun buildNotification(): Notification {
+        ensureChannel()
         val open = PendingIntent.getActivity(
             this,
             0,
@@ -89,17 +128,57 @@ class ProcessingService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-
+        fun action(code: Int, action: String, icon: Int, label: String): Notification.Action {
+            val intent = Intent(this, ProcessingService::class.java).setAction(action)
+            val pending = PendingIntent.getService(
+                this,
+                code,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            return Notification.Action.Builder(icon, label, pending).build()
+        }
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_lemon)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(plainCopy(title))
+            .setContentText(plainCopy(text))
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .apply {
                 if (progress in 0..100) setProgress(100, progress, false)
+                if (pausable) {
+                    if (paused) {
+                        addAction(
+                            action(
+                                2,
+                                ACTION_NOTIFICATION_RESUME,
+                                android.R.drawable.ic_media_play,
+                                "Resume",
+                            ),
+                        )
+                    } else {
+                        addAction(
+                            action(
+                                1,
+                                ACTION_NOTIFICATION_PAUSE,
+                                android.R.drawable.ic_media_pause,
+                                "Pause",
+                            ),
+                        )
+                    }
+                }
+                if (stoppable) {
+                    addAction(
+                        action(
+                            3,
+                            ACTION_NOTIFICATION_STOP,
+                            android.R.drawable.ic_menu_close_clear_cancel,
+                            "Stop",
+                        ),
+                    )
+                }
                 // Without this the system may hold a foreground-service
                 // notification back for several seconds; the user pressed Run
                 // and saw nothing until the first page had already started.
@@ -193,9 +272,16 @@ class ProcessingService : Service() {
         private const val ACTION_START = "lemon.mtl.action.PROCESSING_START"
         private const val ACTION_UPDATE = "lemon.mtl.action.PROCESSING_UPDATE"
         private const val ACTION_STOP = "lemon.mtl.action.PROCESSING_STOP"
+        private const val ACTION_SET_PAUSED = "lemon.mtl.action.PROCESSING_SET_PAUSED"
+        private const val ACTION_NOTIFICATION_PAUSE = "lemon.mtl.action.PROCESSING_NOTIFICATION_PAUSE"
+        private const val ACTION_NOTIFICATION_RESUME = "lemon.mtl.action.PROCESSING_NOTIFICATION_RESUME"
+        private const val ACTION_NOTIFICATION_STOP = "lemon.mtl.action.PROCESSING_NOTIFICATION_STOP"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_TEXT = "text"
         private const val EXTRA_PROGRESS = "progress"
+        private const val EXTRA_PAUSABLE = "pausable"
+        private const val EXTRA_PAUSED = "paused"
+        private const val EXTRA_STOPPABLE = "stoppable"
 
         private fun ensureChannel(context: Context, manager: NotificationManager) {
             if (manager.getNotificationChannel(CHANNEL_ID) != null) return
@@ -234,13 +320,22 @@ class ProcessingService : Service() {
                 .onFailure { PipelineLog.line("finished notification failed: ${it.message}") }
         }
 
-        fun start(context: Context, title: String, text: String) {
+        fun start(
+            context: Context,
+            title: String,
+            text: String,
+            pausable: Boolean = false,
+            stoppable: Boolean = true,
+        ) {
             alive = true
             val intent = Intent(context, ProcessingService::class.java)
                 .setAction(ACTION_START)
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_TEXT, text)
                 .putExtra(EXTRA_PROGRESS, 0)
+                .putExtra(EXTRA_PAUSABLE, pausable)
+                .putExtra(EXTRA_PAUSED, false)
+                .putExtra(EXTRA_STOPPABLE, stoppable)
             // A start from the background is refused on Android 12+; that must
             // not crash a run the user started.
             runCatching { context.startForegroundService(intent) }.onFailure {
@@ -258,6 +353,15 @@ class ProcessingService : Service() {
                 .putExtra(EXTRA_PROGRESS, progress.coerceIn(0, 100))
             // Allowed while our own foreground service runs; if it has already
             // gone away the update is simply not needed.
+            runCatching { context.startService(intent) }
+        }
+
+        /** Reflects a run paused or resumed in the notification's action button. */
+        fun setPaused(context: Context, paused: Boolean) {
+            if (!alive) return
+            val intent = Intent(context, ProcessingService::class.java)
+                .setAction(ACTION_SET_PAUSED)
+                .putExtra(EXTRA_PAUSED, paused)
             runCatching { context.startService(intent) }
         }
 

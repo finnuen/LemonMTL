@@ -35,6 +35,7 @@ class SettingsDefaultsTest {
         assertEquals(3, settings.exportNameDigits)
         assertEquals(5, settings.arrowStep)
         assertEquals(5, settings.rotateStep)
+        assertEquals(listOf("gemini"), settings.providerOrder)
         assertEquals(0, settings.maskDilation)
         // A failed page is skipped by default; the run does not stop.
         assertEquals(true, settings.skipFailedPages)

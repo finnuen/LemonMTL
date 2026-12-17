@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.contextmenu.data.TextContextMenuKeys
 import androidx.compose.foundation.text.contextmenu.modifier.filterTextContextMenuComponents
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,13 +37,17 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import lemon.mtl.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -78,7 +84,11 @@ import lemon.mtl.domain.BubbleFit
 import lemon.mtl.domain.MAX_UNION_COVERAGE
 import lemon.mtl.domain.MIN_UNION_COVERAGE
 import lemon.mtl.domain.Untitled
+import lemon.mtl.domain.formatDuration
+import lemon.mtl.domain.formatHms
 import lemon.mtl.domain.literalText
+import lemon.mtl.domain.pluralize
+import lemon.mtl.model.RunSummary
 import lemon.mtl.export.MAX_EXPORT_DIGITS
 import lemon.mtl.export.MIN_EXPORT_DIGITS
 import lemon.mtl.model.Fonts
@@ -166,6 +176,7 @@ fun SettingsScreen(
     }
     fun leave() {
         saveKey()
+        vm.focusPrimaryProvider()
         onBack()
     }
     BackHandler { leave() }
@@ -223,6 +234,9 @@ fun SettingsScreen(
                         .clickable {
                             // The key saves itself when the provider tab is left.
                             saveKey()
+                            if (tab == SettingsTab.PROVIDERS && item != SettingsTab.PROVIDERS) {
+                                vm.focusPrimaryProvider()
+                            }
                             tab = item
                         },
                     contentAlignment = Alignment.Center,
@@ -273,7 +287,14 @@ fun SettingsScreen(
 
                 SettingsTab.PROVIDERS -> {
                     val provider = Provider.from(settings.provider)
-                    val providerName = Providers.labelOf(settings.provider, settings.customEndpoints)
+                    val order = settings.providerOrder
+                    val providerName = if (order.isEmpty()) {
+                        "Translator is not selected"
+                    } else {
+                        order.mapIndexed { index, id ->
+                            "${index + 1}. ${Providers.labelOf(id, settings.customEndpoints)}"
+                        }.joinToString(", ")
+                    }
                     val isLocal = settings.customEndpoints
                         .firstOrNull { it.id == settings.provider }?.local == true
                     var showProviders by remember { mutableStateOf(false) }
@@ -281,8 +302,8 @@ fun SettingsScreen(
                         Text("Translation provider", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "Translation uses the provider selected below. Each provider keeps its own " +
-                                "API key, model and favourites on this device.",
+                            "Translation tries the selected providers in order; if one fails, the next takes over. " +
+                                "Each provider keeps its own API key, model and favourites on this device.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -313,7 +334,42 @@ fun SettingsScreen(
                             )
                             Text("▾", style = LemonType.small, color = colors.mutedForeground)
                         }
+                        if (order.size > 1) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("Configure", style = LemonType.tiny, color = colors.mutedForeground)
+                                order.forEachIndexed { index, id ->
+                                    val editing = settings.provider == id
+                                    Text(
+                                        "${index + 1}. ${Providers.labelOf(id, settings.customEndpoints)}",
+                                        style = LemonType.tiny,
+                                        color = if (editing) colors.accentForeground else colors.foreground,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (editing) colors.accent else colors.muted)
+                                            .clickable {
+                                                saveKey()
+                                                vm.editProvider(id)
+                                            }
+                                            .padding(horizontal = 7.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(10.dp))
+                        if (settings.provider.isBlank()) {
+                            Text(
+                                "Translator is not selected. Pick a provider above; add more to set the failover order.",
+                                style = LemonType.small,
+                                color = colors.mutedForeground,
+                            )
+                        } else {
                         FieldLabel(if (isLocal) "API key (optional)" else "API key")
                         Spacer(Modifier.height(5.dp))
                         val keyHint = when {
@@ -551,17 +607,22 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                        }
                     }
 
                     if (showProviders) {
                         ProviderPickerDialog(
-                            providerId = settings.provider,
+                            selectedIds = settings.providerOrder,
                             customEndpoints = settings.customEndpoints,
                             favoriteProviders = settings.favoriteProviders,
                             baseUrlOf = vm::providerBaseUrl,
-                            onSelect = { id ->
+                            onToggle = { id ->
                                 saveKey()
-                                vm.setProvider(id)
+                                vm.toggleProviderOrder(id)
+                            },
+                            onClear = {
+                                saveKey()
+                                vm.clearProviderOrder()
                             },
                             onCreate = {
                                 saveKey()
@@ -614,7 +675,7 @@ fun SettingsScreen(
                         // look missing as soon as the provider was not Gemini.
                         // Where the client does not send the image the row is
                         // dimmed and reads off, and the description says why.
-                        val imageCapable = Providers.canSendImage(settings.provider)
+                        val imageCapable = settings.providerOrder.any { Providers.canSendImage(it) }
                         ToggleRow(
                             title = "Send the page image",
                             description = if (imageCapable) {
@@ -628,7 +689,9 @@ fun SettingsScreen(
                                 if (imageCapable) vm.updateSettings { it.copy(sendPageImage = checked) }
                             },
                         )
-                        if (Providers.kindOf(settings.provider) != Provider.Kind.DEEPL) {
+                        if (settings.provider.isNotBlank() &&
+                            Providers.kindOf(settings.provider) != Provider.Kind.DEEPL
+                        ) {
                             Spacer(Modifier.height(10.dp))
                             FieldLabel("Reasoning")
                             Spacer(Modifier.height(5.dp))
@@ -931,11 +994,12 @@ fun SettingsScreen(
                     Card {
                         Text("This install", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(2.dp))
-                        val selectedProvider = Provider.from(settings.provider)
-                        val selectedModel = if (selectedProvider.needsModel) {
-                            settings.geminiModel.ifBlank { "No model selected" }
+                        val translatingWith = if (settings.providerOrder.isEmpty()) {
+                            "Translator is not selected"
                         } else {
-                            "Not used"
+                            settings.providerOrder.mapIndexed { index, id ->
+                                "${index + 1}. ${Providers.labelOf(id, settings.customEndpoints)}"
+                            }.joinToString(", ")
                         }
                         val free = runCatching { vm.freeSpaceBytes() }.getOrDefault(0L)
                         AboutLine("Version", "$version · build ${BuildConfig.VERSION_CODE} (${BuildConfig.BUILD_TYPE})")
@@ -954,7 +1018,7 @@ fun SettingsScreen(
                         )
                         AboutLine(
                             "Translating with",
-                            "${Providers.labelOf(settings.provider, settings.customEndpoints)} · $selectedModel",
+                            translatingWith,
                         )
                         val storagePath = runCatching { vm.storagePath() }.getOrDefault("")
                         if (storagePath.isNotBlank()) {
@@ -1028,6 +1092,8 @@ fun SettingsScreen(
                         Spacer(Modifier.height(10.dp))
                         BackgroundPerformanceRow()
                     }
+                    Spacer(Modifier.height(12.dp))
+                    RunTimingSummaryCard(settings.runSummaries)
                     Spacer(Modifier.height(12.dp))
                     Card {
                         Text("Translation service", style = LemonType.label, color = colors.foreground)
@@ -1420,6 +1486,98 @@ private fun BackgroundPerformanceRow() {
 }
 
 /**
+ * About → Performance: one collapsible row per finished run, newest first.
+ * Closed by default so twenty runs do not turn the About tab into a wall of
+ * timings.
+ */
+@Composable
+private fun RunTimingSummaryCard(summaries: List<RunSummary>) {
+    val colors = LocalLemon.current
+    val stamp = remember {
+        java.text.SimpleDateFormat("dd-MM-yyyy, HH:mm", java.util.Locale.getDefault())
+    }
+    Card {
+        Text("Performance", style = LemonType.label, color = colors.foreground)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Run timing summary",
+            style = LemonType.body,
+            color = colors.foreground,
+        )
+        Spacer(Modifier.height(2.dp))
+        if (summaries.isEmpty()) {
+            Text(
+                "No finished runs yet. A completed run records its stage times here.",
+                style = LemonType.small,
+                color = colors.mutedForeground,
+            )
+            return@Card
+        }
+        Text(
+            "Tap a run to see its project, text box count and stage times.",
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+        )
+        Spacer(Modifier.height(6.dp))
+        summaries.forEachIndexed { index, summary ->
+            var expanded by remember(summary.at, summary.durationMs) {
+                mutableStateOf(false)
+            }
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { expanded = !expanded }
+                        .padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = if (expanded) "Collapse run" else "Expand run",
+                        tint = colors.mutedForeground,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "run ${stamp.format(java.util.Date(summary.at))}",
+                        style = LemonType.small,
+                        color = colors.foreground,
+                    )
+                }
+                if (expanded) {
+                    Column(Modifier.padding(start = 22.dp, bottom = 8.dp)) {
+                        val lines = buildList {
+                            add("Finished in ${formatDuration(summary.durationMs, comma = true)}")
+                            addAll(summary.projects)
+                            add(pluralize(summary.textBoxes, "text box", "text boxes"))
+                            add("detector: ${summary.detectorCount}, ${formatHms(summary.detectorMs)}")
+                            add("bubble: ${summary.bubbleCount}, ${formatHms(summary.bubbleMs)}")
+                            add("masking: ${summary.maskingCount}, ${formatHms(summary.maskingMs)}")
+                            add("inpaint: ${summary.inpaintCount}, ${formatHms(summary.inpaintMs)}")
+                            add("OCR: ${summary.ocrCount}, ${formatHms(summary.ocrMs)}")
+                            add("translator: ${summary.translatorCount}, ${formatHms(summary.translatorMs)}")
+                        }
+                        lines.forEach { line ->
+                            Text(
+                                literalText(line),
+                                style = LemonType.tiny,
+                                color = if (line.startsWith("Finished")) {
+                                    colors.foreground
+                                } else {
+                                    colors.mutedForeground
+                                },
+                            )
+                        }
+                    }
+                }
+                if (index != summaries.lastIndex) Divider()
+            }
+        }
+    }
+}
+
+/**
  * One label/value line in the About tab: the label in the muted colour and the
  * value allowed to wrap, so a long pipeline list or path reads in place.
  */
@@ -1591,6 +1749,8 @@ private fun PipelineSection(
 ) {
     val colors = LocalLemon.current
     var confirmClearHistory by remember { mutableStateOf(false) }
+    val modelRevision by ModelLibrary.revision.collectAsState()
+    val downloadedModelBytes = remember(modelRevision) { ModelLibrary.downloadedBytes() }
     Card {
         ToggleRow(
             title = "Keep undo history",
@@ -1897,6 +2057,12 @@ private fun PipelineSection(
             Text(
                 "**Download all models** fetches every detection, bubble, masking, OCR and " +
                     "inpainting model in the catalogue.",
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Total downloaded model: ${ModelLibrary.sizeLabel(downloadedModelBytes)}",
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
             )

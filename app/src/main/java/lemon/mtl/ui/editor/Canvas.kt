@@ -278,6 +278,14 @@ fun EditorCanvas(
 
         LaunchedEffect(viewWidth, viewHeight, page.id) {
             if (viewWidth > 0f && viewHeight > 0f && page.width > 0) {
+                val pageChanged = lastFittedPage != null && lastFittedPage != page.id
+                val keepRatio = if (
+                    pageChanged && viewport.lockAcrossPages && !viewport.fitRequested
+                ) {
+                    viewport.relativeToFit()
+                } else {
+                    null
+                }
                 viewport.attachView(Size(viewWidth, viewHeight), page.width, page.height)
                 // Every page switch fits the new page to the screen: the next
                 // page need not share the previous page's dimensions, and a
@@ -285,9 +293,15 @@ fun EditorCanvas(
                 // immediate; later ones wait for the canvas to settle (the
                 // inline editor's keyboard, a go-to dialog), because a fit
                 // measured against a short canvas lands at the wrong zoom.
+                // With zoom locked across pages, keep the fit ratio instead of
+                // fitting 100 %, so the same share of each page is on screen.
                 if (lastFittedPage != page.id || viewport.fitRequested) {
                     if (lastFittedPage != null || viewport.fitRequested) delay(350)
-                    viewport.fit()
+                    if (keepRatio != null && viewport.lockAcrossPages) {
+                        viewport.applyRelativeZoom(keepRatio)
+                    } else {
+                        viewport.fit()
+                    }
                     viewport.hasFitted = true
                     viewport.fitRequested = false
                     lastFittedPage = page.id

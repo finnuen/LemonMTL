@@ -1,6 +1,7 @@
 package lemon.mtl.vm
 
 import kotlinx.coroutines.Job
+import lemon.mtl.ai.RunTiming
 import lemon.mtl.model.EffectiveRun
 import lemon.mtl.model.Stage
 
@@ -45,6 +46,8 @@ internal class RunSession(
     val maskDilation: Int,
     /** True when that value came from the run sheet's one-run draft. */
     val oneRunDilation: Boolean = false,
+    /** Active work counts and stage times for About → Performance. */
+    val timing: RunTiming = RunTiming(),
 ) {
     val total: Int get() = plans.sumOf { it.pageIds.size }
 

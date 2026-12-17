@@ -92,6 +92,29 @@ class Pipeline(
         run = effective
     }
 
+    /**
+     * The provider that answered last in the current run. A failed provider
+     * moves to the next one in the failover order and stays there for the rest
+     * of the run; [resetProviderFailover] gives the next run the first again.
+     */
+    private var preferredProviderId: String? = null
+
+    fun resetProviderFailover() {
+        preferredProviderId = null
+    }
+
+    /** Providers in the saved order that have what they need to translate now. */
+    private fun providerCandidates(): List<String> =
+        settings.providerOrder().filter { id ->
+            val hasAccess = if (Providers.isCustom(id)) {
+                settings.key(id).isNotBlank() || settings.base(id).isNotBlank()
+            } else {
+                settings.key(id).isNotBlank()
+            }
+            val needsModel = Providers.kindOf(id) != Provider.Kind.DEEPL
+            hasAccess && (!needsModel || settings.model(id).isNotBlank())
+        }
+
     private fun detectorModel(): String = run?.detectorModel ?: settings.detectorModel
     private fun ocrModel(): String = run?.ocrModel ?: settings.ocrModel
     private fun inpaintModel(): String = run?.inpaintModel ?: settings.inpaintModel
@@ -386,6 +409,8 @@ class Pipeline(
          * paused; the native engines are never held across it.
          */
         onPausePoint: suspend () -> Unit = {},
+        /** Per-run stage timings for About → Performance; null for jobs that do not report. */
+        timing: RunTiming? = null,
     ): Project = withContext(Threading.cpu) {
         applyThreading()
         var current = project
@@ -488,6 +513,7 @@ class Pipeline(
                     report(index, Stage.DETECTION, message, fraction)
                 },
                 name = pageName(working),
+                timing = timing,
             )
             if (isCancelled()) return
             current = replace(current, working)
@@ -499,6 +525,7 @@ class Pipeline(
             if (Stage.MASKING !in stagesForPage(working) || isCancelled()) return
             report(index, Stage.MASKING, "Masking ${pageName(working)}", 0f)
             val before = working
+            val started = System.nanoTime()
             working = if (textIds != null) {
                 maskBoxes(project.id, working, textIds, isCancelled) { fraction, message ->
                     report(index, Stage.MASKING, message, fraction)
@@ -514,6 +541,7 @@ class Pipeline(
                     name = pageName(working),
                 )
             }
+            timing?.addMasking((System.nanoTime() - started) / 1_000_000)
             if (isCancelled()) return
             current = replace(current, working)
             // A "From the detector" run keeps the mask detection wrote;
@@ -530,6 +558,7 @@ class Pipeline(
             // translation only when it has the new source, so a failed read
             // leaves the previous text in place instead of erasing it on disk.
             val before = working
+            val started = System.nanoTime()
             working = recognize(
                 project.id,
                 working,
@@ -539,6 +568,7 @@ class Pipeline(
                 },
                 name = pageName(working),
             )
+            timing?.addOcr((System.nanoTime() - started) / 1_000_000)
             if (isCancelled()) return
             current = replace(current, working)
             onPageUpdated(working, Stage.OCR, before)
@@ -548,7 +578,9 @@ class Pipeline(
             val working = current.pages.firstOrNull { it.id == page.id } ?: return
             if (Stage.INPAINTING !in stagesForPage(working) || isCancelled()) return
             val before = working
+            val started = System.nanoTime()
             val filled = inpaintOne(index, working)
+            timing?.addInpaint((System.nanoTime() - started) / 1_000_000)
             // The engine stops between tiles; a result that arrived after Stop
             // must not be committed as finished.
             if (isCancelled()) return
@@ -577,6 +609,7 @@ class Pipeline(
             // while the request was in flight is the user's, and the commit
             // must leave it alone.
             val before = working
+            val started = System.nanoTime()
             val batch = translatePages(
                 project.id,
                 current,
@@ -586,6 +619,7 @@ class Pipeline(
             ) { message, fraction ->
                 report(index, Stage.TRANSLATION, message, fraction)
             }
+            timing?.addTranslator((System.nanoTime() - started) / 1_000_000)
             current = batch.project
             if (page.id in batch.translated) {
                 // Only a page whose translation really arrived is committed for
@@ -661,11 +695,13 @@ class Pipeline(
         onProgress: (Float, String) -> Unit = { _, _ -> },
         /** What the progress messages call the page: `page 4` or `page 1 of 3`. */
         name: String = page.label,
+        timing: RunTiming? = null,
     ): Page {
         if (isCancelled()) throw kotlinx.coroutines.CancellationException("Detection stopped")
         val source = projects.pageBitmap(projectId, page) ?: return page
         // Detection places the boxes; the mask is its own stage, so a page
         // can be masked again without finding them a second time.
+        val detectorStarted = System.nanoTime()
         val result = detector().detect(source, isCancelled, onProgress = { phase, done, total ->
             val over = total.coerceAtLeast(1)
             when (phase) {
@@ -681,6 +717,7 @@ class Pipeline(
                     )
             }
         })
+        timing?.addDetector((System.nanoTime() - detectorStarted) / 1_000_000)
         var regions = result.regions
         var texts = result.texts
         // The balloon model is attached to detection, not a stage of its own:
@@ -690,9 +727,17 @@ class Pipeline(
         // bubbles and lets detection finish.
         if (settings.autoFitToBubble) {
             onProgress(1f, "Detecting bubbles on $name")
+            val bubbleStarted = System.nanoTime()
+            var bubbleRan = false
             val bubbles = try {
-                bubbleDetector()?.detect(source, isCancelled) { done, total ->
-                    onProgress(1f, "Detecting bubbles on $name ($done/$total)")
+                val model = bubbleDetector()
+                if (model == null) {
+                    null
+                } else {
+                    bubbleRan = true
+                    model.detect(source, isCancelled) { done, total ->
+                        onProgress(1f, "Detecting bubbles on $name ($done/$total)")
+                    }
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -700,6 +745,7 @@ class Pipeline(
                 PipelineLog.line("bubble detection failed: ${error.message}")
                 null
             }
+            if (bubbleRan) timing?.addBubble((System.nanoTime() - bubbleStarted) / 1_000_000)
             if (!bubbles.isNullOrEmpty()) {
                 regions = regions.filterNot { it.kind == RegionKind.BUBBLE } + bubbles
                 texts = linkBubbles(texts, regions)
@@ -1135,19 +1181,34 @@ class Pipeline(
         tight: (Page) -> Boolean = { true },
         onProgress: (String, Float) -> Unit = { _, _ -> },
     ): TranslationResult {
-        // One translator for the app (1.192): the project's own is not a thing.
-        val provider = settings.providerId
-        val providerName = Providers.labelOf(provider, settings.customEndpoints())
-        val local = settings.customEndpoints().firstOrNull { it.id == provider }?.local == true
-        val translator = Translation.create(
-            provider,
-            settings.key(provider),
-            settings.model(provider),
-            settings.base(provider),
-            session = settings.opencodeSession(),
-            local = local,
-            insecureSsl = local && settings.insecureSsl(provider),
-        )
+        // Failover order: the first usable provider answers; a failure moves
+        // to the next and keeps it for the rest of this run.
+        val candidates = providerCandidates()
+        if (candidates.isEmpty()) {
+            val reason = if (settings.providerOrder().isEmpty()) {
+                "Translator is not selected. Choose one in Settings → Provider."
+            } else {
+                "No usable translation provider is configured. Set one up in Settings → Provider."
+            }
+            return TranslationResult(project, failure = reason)
+        }
+        var activeIndex = candidates.indexOf(preferredProviderId).takeIf { it >= 0 } ?: 0
+        preferredProviderId = candidates[activeIndex]
+        val translators = HashMap<String, Translator>()
+        fun translatorFor(id: String): Translator = translators.getOrPut(id) {
+            val local = settings.customEndpoints().firstOrNull { it.id == id }?.local == true
+            Translation.create(
+                id,
+                settings.key(id),
+                settings.model(id),
+                settings.base(id),
+                session = settings.opencodeSession(),
+                local = local,
+                insecureSsl = local && settings.insecureSsl(id),
+            )
+        }
+        fun providerNameOf(id: String): String =
+            Providers.labelOf(id, settings.customEndpoints())
         val ordered = pages.sortedBy { candidate ->
             project.pages.indexOfFirst { page -> page.id == candidate.id }
         }
@@ -1171,8 +1232,6 @@ class Pipeline(
         // Only the Gemini client takes an image, and every request is one page
         // now, so each page carries its own instead of one standing in for a
         // batch.
-        val withImage = Providers.kindOf(provider) == Provider.Kind.GEMINI &&
-            settings.sendPageImage
         var updated = project
         var applied = 0
         val translated = HashSet<String>()
@@ -1184,15 +1243,16 @@ class Pipeline(
             // one page in the run keeps its project number, several read `n of m`.
             val name = pageProgressName(project, page, index + 1, batches.size)
             val share = 0.05f + 0.75f * index / batches.size
+            var providerIndex = activeIndex
+            val firstProviderName = providerNameOf(candidates[providerIndex])
             onProgress(
                 if (batches.size == 1) {
-                    "Sending to $providerName"
+                    "Sending to $firstProviderName"
                 } else {
-                    "Sending to $providerName (${index + 1}/${batches.size})"
+                    "Sending to $firstProviderName (${index + 1}/${batches.size})"
                 },
                 share,
             )
-            val pageImage = if (withImage) projects.pageBitmap(projectId, page) else null
             // A page dying to a dropped connection must cost that page, not the
             // chapter: the 1.72 log ends with 'Software caused connection abort'
             // seven minutes in, with ten requests already paid for.
@@ -1200,9 +1260,15 @@ class Pipeline(
             var answer: List<String>? = null
             var lastError: Exception? = null
             while (answer == null) {
+                val provider = candidates[providerIndex]
+                val providerName = providerNameOf(provider)
+                val local = settings.customEndpoints().firstOrNull { it.id == provider }?.local == true
+                val withImage = Providers.kindOf(provider) == Provider.Kind.GEMINI &&
+                    settings.sendPageImage
+                val pageImage = if (withImage) projects.pageBitmap(projectId, page) else null
                 attempt++
                 try {
-                    answer = translator.translate(
+                    answer = translatorFor(provider).translate(
                         texts = chunk.map { it.third },
                         // The chapter's own pair, falling back to Settings for a
                         // source it never set (1.193).
@@ -1223,6 +1289,8 @@ class Pipeline(
                             )
                         },
                     )
+                    activeIndex = providerIndex
+                    preferredProviderId = provider
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -1231,16 +1299,38 @@ class Pipeline(
                     // server is slow or gone, and waiting another ten minutes
                     // on the same page is not a fix.
                     val attempts = if (local) 1 else TRANSLATE_ATTEMPTS
-                    if (!isTransientTranslationFailure(error) || attempt >= attempts) break
-                    PipelineLog.line(
-                        "translate: ${page.label} failed " +
-                            "(${error.message?.take(160)}); retrying",
-                    )
-                    onProgress(
-                        "Retrying $providerName (${index + 1}/${batches.size})",
-                        share,
-                    )
-                    delay(TRANSLATE_RETRY_MS * attempt)
+                    if (isTransientTranslationFailure(error) && attempt < attempts) {
+                        PipelineLog.line(
+                            "translate: ${page.label} failed " +
+                                "(${error.message?.take(160)}); retrying",
+                        )
+                        onProgress(
+                            "Retrying $providerName (${index + 1}/${batches.size})",
+                            share,
+                        )
+                        delay(TRANSLATE_RETRY_MS * attempt)
+                        continue
+                    }
+                    // This provider gave up: fail over to the next usable one
+                    // when there is one, for this page and the rest of the run.
+                    if (providerIndex + 1 < candidates.size) {
+                        val nextId = candidates[providerIndex + 1]
+                        val nextName = providerNameOf(nextId)
+                        PipelineLog.line(
+                            "translate: ${page.label} failed on $providerName " +
+                                "(${error.message?.take(160)}); trying $nextName",
+                        )
+                        providerIndex++
+                        activeIndex = providerIndex
+                        preferredProviderId = nextId
+                        attempt = 0
+                        onProgress(
+                            "Trying $nextName" + if (batches.size == 1) "" else " (${index + 1}/${batches.size})",
+                            share,
+                        )
+                        continue
+                    }
+                    break
                 }
             }
             val translations = answer

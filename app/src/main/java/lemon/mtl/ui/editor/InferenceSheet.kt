@@ -70,6 +70,7 @@ import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.settings.InstructionProfilesDialog
 import lemon.mtl.ui.settings.InstructionsEditor
+import lemon.mtl.ui.settings.ProviderPickerDialog
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
@@ -439,6 +440,8 @@ fun InferenceSheet(
                         style = LemonType.small,
                         color = colors.mutedForeground,
                     )
+                    Spacer(Modifier.height(10.dp))
+                    ProviderAndModelFields(vm, settings)
                 } else {
                 // The pair belongs to the chapter (1.193): the source follows
                 // Settings until this sheet names one, the target is its own.
@@ -462,50 +465,7 @@ fun InferenceSheet(
                 )
 
                 Spacer(Modifier.height(10.dp))
-                // Only a service with a key is offered: a provider listed here
-                // is one the run can actually reach.
-                FieldLabel("Provider")
-                Spacer(Modifier.height(5.dp))
-                val translators = vm.providersWithKey()
-                if (translators.isEmpty()) {
-                    Text(
-                        "No API key yet. Add one in **Settings → Provider**.",
-                        style = LemonType.tiny,
-                        color = colors.mutedForeground,
-                    )
-                } else {
-                    DropdownField(
-                        value = literalText(Providers.labelOf(settings.provider, settings.customEndpoints)),
-                        options = translators.map {
-                            it to literalText(Providers.labelOf(it, settings.customEndpoints))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        // One provider for the whole app (1.192): switching it
-                        // here changes it for every chapter and for Settings.
-                        onSelect = { id -> if (id != settings.provider) vm.setProvider(id) },
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-                FieldLabel("Provider model")
-                Spacer(Modifier.height(5.dp))
-                ModelPicker(
-                    value = settings.geminiModel,
-                    models = settings.geminiModels,
-                    favorites = settings.favoriteModels,
-                    modifier = Modifier.fillMaxWidth(),
-                    onSelect = { model -> vm.updateSettings { s -> s.copy(geminiModel = model) } },
-                    onToggleFavorite = vm::toggleFavoriteModel,
-                    onRefresh = { vm.listModels { _, _ -> } },
-                )
-                Text(
-                    "The list comes from the provider selected above.",
-                    style = LemonType.tiny,
-                    color = colors.mutedForeground,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-
-                Spacer(Modifier.height(10.dp))
+                ProviderAndModelFields(vm, settings)
                 FieldLabel("Instructions")
                 Spacer(Modifier.height(5.dp))
                 // The same editor as Settings → Translation: profile button,
@@ -634,6 +594,96 @@ fun InferenceSheet(
             onForgetTrash = vm::forgetInstructionProfile,
             onEmptyTrash = vm::emptyInstructionTrash,
             onDismiss = { showInstructionProfiles = false },
+        )
+    }
+}
+
+/**
+ * The shared Provider + Provider model controls used by both the project's
+ * run sheet and the project-list batch sheet. The provider field opens the
+ * ordered multi-select picker; the model picker edits the primary provider's
+ * model, while fallback providers keep their own models from Settings.
+ */
+@Composable
+private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) {
+    val colors = LocalLemon.current
+    val order = settings.providerOrder
+    var showProviders by remember { mutableStateOf(false) }
+    val label = if (order.isEmpty()) {
+        "Translator is not selected"
+    } else {
+        order.mapIndexed { index, id ->
+            "${index + 1}. ${Providers.labelOf(id, settings.customEndpoints)}"
+        }.joinToString(", ")
+    }
+    FieldLabel("Provider")
+    Spacer(Modifier.height(5.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(colors.background)
+            .border(1.dp, colors.input, RoundedCornerShape(8.dp))
+            .clickable { showProviders = true }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            literalText(label),
+            style = LemonType.body,
+            color = if (order.isEmpty()) colors.mutedForeground else colors.foreground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text("\u25BE", style = LemonType.small, color = colors.mutedForeground)
+    }
+    Spacer(Modifier.height(10.dp))
+    FieldLabel("Provider model")
+    Spacer(Modifier.height(5.dp))
+    if (order.isEmpty()) {
+        Text(
+            "Select a provider first.",
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+        )
+    } else {
+        ModelPicker(
+            value = settings.geminiModel,
+            models = settings.geminiModels,
+            favorites = settings.favoriteModels,
+            modifier = Modifier.fillMaxWidth(),
+            onSelect = { model -> vm.updateSettings { s -> s.copy(geminiModel = model) } },
+            onToggleFavorite = vm::toggleFavoriteModel,
+            onRefresh = { vm.listModels { _, _ -> } },
+        )
+        Text(
+            if (order.size > 1) {
+                "The list comes from the first provider in the order; other providers keep their own models in Settings."
+            } else {
+                "The list comes from the provider selected above."
+            },
+            style = LemonType.tiny,
+            color = colors.mutedForeground,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    if (showProviders) {
+        ProviderPickerDialog(
+            selectedIds = settings.providerOrder,
+            customEndpoints = settings.customEndpoints,
+            favoriteProviders = settings.favoriteProviders,
+            baseUrlOf = vm::providerBaseUrl,
+            onToggle = { id -> vm.toggleProviderOrder(id) },
+            onClear = { vm.clearProviderOrder() },
+            onCreate = { vm.createCustomEndpoint() },
+            onCreateLocal = { vm.createCustomEndpoint(local = true) },
+            onRename = vm::renameCustomEndpoint,
+            onDelete = vm::deleteCustomEndpoint,
+            onToggleFavorite = vm::toggleFavoriteProvider,
+            onDismiss = { showProviders = false },
         )
     }
 }

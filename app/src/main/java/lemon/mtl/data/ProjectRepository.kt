@@ -936,6 +936,71 @@ class ProjectRepository(private val context: Context) {
         return project
     }
 
+    /**
+     * A full copy of [project] under `<name>-2`, `<name>-3`, … in Projects.
+     * The copy gets a fresh project id and timestamp so it is a separate row
+     * and its history belongs to it; page, cleanup and mask files keep their
+     * names inside the copied folder.
+     */
+    fun duplicate(project: Project): Project? = synchronized(this) {
+        val sourceDir = directory(project.id)
+        if (!sourceDir.isDirectory) return@synchronized null
+        val source = read(sourceDir) ?: project
+        val base = safeName(source.name)
+        var index = 2
+        fun candidateName(n: Int): String {
+            val suffix = "-$n"
+            return base.take((60 - suffix.length).coerceAtLeast(1)) + suffix
+        }
+        var targetName = candidateName(index)
+        while (File(root(), targetName).exists()) {
+            index++
+            targetName = candidateName(index)
+        }
+        val targetDir = File(root(), targetName)
+        val copied = runCatching {
+            sourceDir.copyRecursively(targetDir, overwrite = false)
+        }.getOrDefault(false)
+        if (!copied) {
+            targetDir.deleteRecursively()
+            return@synchronized null
+        }
+        // Read the source history before the copy's folder is replaced; the
+        // copied history folder is rebuilt below with the new project id.
+        val history = runCatching { HistoryStore(this).read(source) }.getOrNull()
+        File(targetDir, HistoryStore.FOLDER).deleteRecursively()
+        val now = System.currentTimeMillis()
+        val newId = newId("p")
+        val duplicate = source.copy(
+            id = newId,
+            name = targetName,
+            createdAt = now,
+            lastUsedAt = now,
+        )
+        folders[newId] = targetDir
+        val saved = runCatching { save(duplicate) }.isSuccess
+        if (!saved) {
+            folders.remove(newId)
+            targetDir.deleteRecursively()
+            return@synchronized null
+        }
+        history?.snapshot?.let { snapshot ->
+            if (!snapshot.isEmpty) {
+                val rewritten = lemon.mtl.domain.HistorySnapshot(
+                    undo = snapshot.undo.map {
+                        it.copy(project = it.project.copy(id = newId, name = targetName))
+                    },
+                    redo = snapshot.redo.map {
+                        it.copy(project = it.project.copy(id = newId, name = targetName))
+                    },
+                )
+                runCatching { HistoryStore(this).write(duplicate, rewritten) }
+            }
+        }
+        imageCache.evictAll()
+        read(targetDir) ?: duplicate
+    }
+
     /** An empty folder for a project imported from an archive. */
     fun newFolder(name: String): File = uniqueFolder(root(), safeName(name))
 

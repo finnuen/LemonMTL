@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -39,6 +40,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import lemon.mtl.domain.estimateRemainingMs
+import lemon.mtl.domain.formatDuration
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.ActivityState
 import lemon.mtl.ui.components.GhostIconButton
@@ -86,17 +89,72 @@ fun ProcessingPanel(
     modifier: Modifier = Modifier,
 ) {
     if (entries.isEmpty()) return
-    Column(
+    Column(modifier.fillMaxWidth()) {
+        RunProgressHeader(entries)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                // About three rows; a row is a line or a line plus its detail, so
+                // the cap is three tall rows rather than three fixed heights.
+                .heightIn(max = (PANEL_ROWS * 50).dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            entries.forEach { entry ->
+                ProcessingRow(entry, onStop, onPause, onResume, onDismiss, PANEL_ROW_HEIGHT, showDetail = true)
+            }
+        }
+    }
+}
+
+/**
+ * One thin line above the project list's entries: the estimated time left of
+ * the running run, or the finished duration while its result row is still up.
+ * It stays out of the way until progress makes an estimate meaningful.
+ */
+@Composable
+private fun RunProgressHeader(entries: List<ActivityEntry>) {
+    val active = entries.firstOrNull { it.pausable && it.state == ActivityState.RUNNING }
+    val finished = if (active == null) {
+        entries.filter {
+            it.pausable && it.finishedAt > 0L &&
+                (it.state == ActivityState.DONE ||
+                    it.state == ActivityState.FAILED ||
+                    it.state == ActivityState.STOPPED)
+        }.maxByOrNull { it.finishedAt }
+    } else {
+        null
+    }
+    if (active == null && finished == null) return
+    val colors = LocalLemon.current
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(active?.id, active?.state) {
+        while (active != null) {
+            delay(1000)
+            now = System.currentTimeMillis()
+        }
+    }
+    val line = if (active != null) {
+        val remaining = estimateRemainingMs(
+            active.activeElapsed(now),
+            active.progress,
+        ) ?: return
+        "ETA: ${formatDuration(remaining, roundUpSeconds = true)}"
+    } else {
+        "Finished in ${formatDuration(finished!!.durationMs)}"
+    }
+    Row(
         Modifier
             .fillMaxWidth()
-            // About three rows; a row is a line or a line plus its detail, so
-            // the cap is three tall rows rather than three fixed heights.
-            .heightIn(max = (PANEL_ROWS * 50).dp)
-            .verticalScroll(rememberScrollState()),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        entries.forEach { entry ->
-            ProcessingRow(entry, onStop, onPause, onResume, onDismiss, PANEL_ROW_HEIGHT, showDetail = true)
-        }
+        Text(
+            line,
+            style = LemonType.tiny,
+            color = colors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

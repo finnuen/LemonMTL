@@ -63,6 +63,7 @@ import lemon.mtl.domain.PageSort
 import lemon.mtl.domain.RunScope
 import lemon.mtl.domain.Untitled
 import lemon.mtl.domain.pluralize
+import lemon.mtl.domain.replaceOccurrences
 import lemon.mtl.domain.wordCount
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportScope
@@ -251,6 +252,50 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 backgroundRun = true,
                 backgroundRunLabel = BackgroundRuns.label,
                 readOnlyProjects = BackgroundRuns.projectIds(),
+            )
+        } else {
+            lemon.mtl.service.ProcessingControls.register(
+                this,
+                object : lemon.mtl.service.ProcessingControls.Handler {
+                    override fun pauseRun(): Boolean {
+                        val entry = _state.value.activity.firstOrNull {
+                            it.pausable && it.state == ActivityState.RUNNING
+                        } ?: return false
+                        this@LemonViewModel.pauseRun(entry.id)
+                        return true
+                    }
+
+                    override fun resumeRun(): Boolean {
+                        val entry = _state.value.activity.firstOrNull {
+                            it.pausable && it.state == ActivityState.PAUSED
+                        } ?: return false
+                        this@LemonViewModel.resumeRun(entry.id)
+                        return true
+                    }
+
+                    override fun stopWork(): Boolean {
+                        if (BackgroundRuns.keepAlive) {
+                            if (!BackgroundRuns.stopAll()) {
+                                _state.update {
+                                    it.copy(backgroundRun = false, backgroundRunLabel = "")
+                                }
+                                ProcessingService.stop(getApplication())
+                            }
+                            return true
+                        }
+                        val entry = _state.value.activity.firstOrNull {
+                            it.state == ActivityState.RUNNING ||
+                                it.state == ActivityState.PAUSED ||
+                                it.state == ActivityState.QUEUED
+                        } ?: return false
+                        if (entry.pausable) {
+                            this@LemonViewModel.stopRun(entry.id)
+                        } else {
+                            this@LemonViewModel.stopActivity(entry.id)
+                        }
+                        return true
+                    }
+                },
             )
         }
         BackgroundRuns.watch(runWatch) {
@@ -507,7 +552,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (result == InstructionWrite.MISSING) reportProfileMissing() else reportProfileSaveFailure()
     }
 
-    private fun readSettings(): SettingsState {        val provider = settings.providerId
+    private fun readSettings(editProvider: String? = null): SettingsState {
+        val order = settings.providerOrder()
+        val primary = order.firstOrNull().orEmpty()
+        val provider = editProvider?.takeIf { it.isNotBlank() && it in order } ?: primary
+        val hasProvider = provider.isNotBlank()
         return SettingsState(
             theme = settings.theme,
             palette = settings.palette,
@@ -520,17 +569,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             instructions = settings.instructions,
             instructionProfile = settings.instructionProfile,
             untitledProfileCounter = settings.untitledProfileCounter,
-            geminiKey = settings.key(provider),
-            geminiModel = settings.model(provider),
-            geminiModels = settings.models(provider),
-            reasoning = settings.reasoning(provider),
+            geminiKey = if (hasProvider) settings.key(provider) else "",
+            geminiModel = if (hasProvider) settings.model(provider) else "",
+            geminiModels = if (hasProvider) settings.models(provider) else emptyList(),
+            reasoning = if (hasProvider) settings.reasoning(provider) else "off",
             provider = provider,
+            providerOrder = order,
             customEndpoints = settings.customEndpoints(),
             favoriteProviders = settings.favoriteProviders
                 .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
-            providerBaseUrl = settings.base(provider),
-            allowInsecureSsl = settings.insecureSsl(provider),
-            favoriteModels = settings.favoriteModels(provider),
+            providerBaseUrl = if (hasProvider) settings.base(provider) else "",
+            allowInsecureSsl = if (hasProvider) settings.insecureSsl(provider) else false,
+            favoriteModels = if (hasProvider) settings.favoriteModels(provider) else emptySet(),
             notificationSound = settings.notificationSound,
             notificationVolume = settings.notificationVolume,
             sendPageImage = settings.sendPageImage,
@@ -584,6 +634,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             exportHistory = settings.exportHistory,
             favoriteFonts = settings.favoriteFontList(),
             localFonts = settings.localFontList(),
+            runSummaries = settings.runSummaries(),
         )
     }
 
@@ -1592,6 +1643,94 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Copies a project as `<name>-2`, `<name>-3`, … immediately. */
+    fun duplicateProject(project: Project) {
+        if (blockReadOnly(project.id)) return
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { projects.duplicate(project) }
+            }
+            val copy = result.getOrNull()
+            if (copy == null) {
+                _state.value = _state.value.copy(
+                    error = "Could not duplicate **${literalText(project.name)}**. Check free space and try again.",
+                )
+                return@launch
+            }
+            refreshProjects()
+            addNote("Duplicated ${quoted(project.name)} as ${quoted(copy.name)}")
+        }
+    }
+
+    /**
+     * Literal find-and-replace over the source and translation text of every
+     * layer in [ids]. Each project is re-read and saved under the repository
+     * lock, so a closed project's current scene is what changes; [onResult]
+     * gets the number of occurrences replaced and projects that could not be
+     * written.
+     */
+    fun findReplaceProjects(
+        ids: Set<String>,
+        find: String,
+        replace: String,
+        caseSensitive: Boolean,
+        onResult: (replaced: Int, failed: Int) -> Unit = { _, _ -> },
+    ) {
+        if (ids.isEmpty() || find.isEmpty()) {
+            onResult(0, 0)
+            return
+        }
+        if (blockReadOnly(*ids.toTypedArray())) return
+        viewModelScope.launch {
+            var total = 0
+            var failed = 0
+            withContext(Dispatchers.IO) {
+                for (id in ids) {
+                    var replacedHere = 0
+                    val updated = runCatching {
+                        projects.updateScene(id) { project ->
+                            var count = 0
+                            val pages = project.pages.map { page ->
+                                var pageChanged = false
+                                val text = page.text.map { layer ->
+                                    val source = replaceOccurrences(
+                                        layer.source, find, replace, ignoreCase = !caseSensitive,
+                                    )
+                                    val translation = replaceOccurrences(
+                                        layer.translation, find, replace, ignoreCase = !caseSensitive,
+                                    )
+                                    if (source.count == 0 && translation.count == 0) {
+                                        layer
+                                    } else {
+                                        count += source.count + translation.count
+                                        pageChanged = true
+                                        layer.copy(
+                                            source = source.text,
+                                            translation = translation.text,
+                                            breakText = if (translation.count > 0) "" else layer.breakText,
+                                            breakLines = if (translation.count > 0) emptyList() else layer.breakLines,
+                                            breakSize = if (translation.count > 0) 0f else layer.breakSize,
+                                        )
+                                    }
+                                }
+                                if (pageChanged) page.copy(text = text) else page
+                            }
+                            replacedHere = count
+                            if (count == 0) project else project.copy(pages = pages)
+                        }
+                    }.getOrNull()
+                    if (updated == null) {
+                        failed++
+                    } else if (replacedHere > 0) {
+                        total += replacedHere
+                    }
+                }
+            }
+            if (total > 0) refreshProjects()
+            onResult(total, failed)
+        }
+    }
+
     /**
      * Marks every project in [ids] translated, or not, in one pass. Only the
      * list's mark changes - no page is written - so this needs no confirmation.
@@ -2121,7 +2260,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val name = if (local) "Local endpoint $number" else "Custom endpoint $number"
         val endpoint = CustomEndpoint(id, name, local)
         updateSettings { state -> state.copy(customEndpoints = state.customEndpoints + endpoint) }
-        setProvider(id)
+        val order = _settings.value.providerOrder
+        setProviderOrder(order + id, editProvider = id)
     }
 
     fun renameCustomEndpoint(id: String, name: String) {
@@ -2139,10 +2279,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteCustomEndpoint(id: String) {
         val state = _settings.value
         val endpoint = state.customEndpoints.firstOrNull { it.id == id } ?: return
-        // Leave the selection before the id disappears under it.
-        if (state.provider == id) {
-            val fallback = state.customEndpoints.firstOrNull { it.id != id }?.id ?: Provider.GEMINI.id
-            setProvider(fallback)
+        val oldOrder = state.providerOrder
+        val newOrder = oldOrder.filterNot { it == id }
+        val editing = when {
+            newOrder.isEmpty() -> ""
+            state.provider == id -> newOrder.first()
+            state.provider in newOrder -> state.provider
+            else -> newOrder.first()
         }
         updateSettings { current ->
             current.copy(
@@ -2150,6 +2293,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 favoriteProviders = current.favoriteProviders - id,
             )
         }
+        if (newOrder != oldOrder) setProviderOrder(newOrder, editProvider = editing)
         settings.forgetProvider(endpoint.id)
     }
 
@@ -2188,6 +2332,41 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** The name the UI and the run messages use for a provider id. */
     private fun providerLabel(id: String): String =
         Providers.labelOf(id, _settings.value.customEndpoints)
+
+    /** True when [id] has the key/base and model a translation request needs. */
+    private fun providerCanTranslate(id: String): Boolean {
+        val hasAccess = if (Providers.isCustom(id)) {
+            settings.key(id).isNotBlank() || settings.base(id).isNotBlank()
+        } else {
+            settings.key(id).isNotBlank()
+        }
+        val needsModel = Providers.kindOf(id) != Provider.Kind.DEEPL
+        return hasAccess && (!needsModel || settings.model(id).isNotBlank())
+    }
+
+    private data class TranslatorReadiness(val usable: List<String>, val problem: String?)
+
+    private fun translatorReadiness(): TranslatorReadiness {
+        val order = _settings.value.providerOrder
+        if (order.isEmpty()) {
+            return TranslatorReadiness(emptyList(), "Translator is not selected")
+        }
+        val usable = order.filter(::providerCanTranslate)
+        if (usable.isNotEmpty()) return TranslatorReadiness(usable, null)
+        val first = order.first()
+        val hasAccess = if (Providers.isCustom(first)) {
+            settings.key(first).isNotBlank() || settings.base(first).isNotBlank()
+        } else {
+            settings.key(first).isNotBlank()
+        }
+        val problem = when {
+            !hasAccess -> "No usable API key for **${literalText(providerLabel(first))}**"
+            settings.model(first).isBlank() && Providers.kindOf(first) != Provider.Kind.DEEPL ->
+                "No translator model is selected for **${literalText(providerLabel(first))}**"
+            else -> "Translator is not selected"
+        }
+        return TranslatorReadiness(emptyList(), problem)
+    }
 
     fun selectInstructionProfile(name: String) {
         val current = _settings.value
@@ -2611,6 +2790,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val updated = mutateProject { it.copy(pages = sorted) } ?: return
         addNote("Sorted ${pluralize(updated.pages.size, "page", "pages")} by name")
+    }
+
+    /** Marks [ids] reviewed or not, in one undo step. */
+    fun setPagesReviewed(ids: Set<String>, reviewed: Boolean) {
+        if (ids.isEmpty()) return
+        val project = _state.value.project ?: return
+        if (project.pages.none { it.id in ids && it.reviewed != reviewed }) return
+        mutateProject { current ->
+            current.copy(
+                pages = current.pages.map { page ->
+                    if (page.id in ids) page.copy(reviewed = reviewed) else page
+                },
+            )
+        }
     }
 
     /**
@@ -5175,22 +5368,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A missing key is not a reason to refuse the run: do everything else
         // and say what was skipped.
         var note: String? = null
-        // One translator for the app: a chapter does not pick its own (1.192),
-        // so the key and the model checked here are the ones the run will use.
-        val provider = _settings.value.provider
-        // A custom OpenAI-compatible server (Ollama, LM Studio) usually needs
-        // no key at all, so only the hosted services are refused.
-        val lacking = when {
-            !Providers.isCustom(provider) && settings.key(provider).isBlank() ->
-                "No usable API key for **${literalText(providerLabel(provider))}**"
-            // A preset falls back to its own default model, so a blank model
-            // here is a custom or local endpoint with none chosen, and the
-            // request would be refused on every page (1.193).
-            settings.model(provider).isBlank() ->
-                "No translator model is selected for **${literalText(providerLabel(provider))}**"
-            else -> null
-        }
-        if (Stage.TRANSLATION in stages && lacking != null) {
+        // The failover order is shared by the app; the run uses every provider
+        // in it that is ready, in that order.
+        val readiness = translatorReadiness()
+        val lacking = readiness.problem
+        if (Stage.TRANSLATION in stages && readiness.usable.isEmpty()) {
             stages = stages - Stage.TRANSLATION
             note = "$lacking; **Translation** is skipped."
         }
@@ -5281,21 +5463,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "Select at least one stage first.")
             return null
         }
-        // One translator for the app: a chapter does not pick its own (1.192),
-        // so the key and the model checked here are the ones the run will use.
-        val provider = _settings.value.provider
+        // The failover order is shared by the app; every ready provider in it
+        // takes a turn when the earlier one fails.
+        val readiness = translatorReadiness()
+        val lacking = readiness.problem
         var stages = requested
-        // A preset falls back to its own default model, so a blank model here is
-        // a custom or local endpoint with none chosen, and every page would be
-        // refused (1.193).
-        val lacking = when {
-            !Providers.isCustom(provider) && settings.key(provider).isBlank() ->
-                "No usable API key for **${literalText(providerLabel(provider))}**"
-            settings.model(provider).isBlank() ->
-                "No translator model is selected for **${literalText(providerLabel(provider))}**"
-            else -> null
-        }
-        if (Stage.TRANSLATION in stages && lacking != null) {
+        if (Stage.TRANSLATION in stages && readiness.usable.isEmpty()) {
             stages = stages - Stage.TRANSLATION
             if (stages.isEmpty()) {
                 _state.value = _state.value.copy(
@@ -5453,7 +5626,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A run paused while it queued must not start its model download or its
         // first page: wait here, where the engines are untouched.
         if (session.paused) pausePoint(session)
-        ProcessingService.start(app, "Lemon MTL · Processing", titleFor(session))
+        ProcessingService.start(
+            app,
+            "Lemon MTL · Processing",
+            titleFor(session),
+            pausable = true,
+            stoppable = true,
+        )
+        pipeline.resetProviderFailover()
         val total = session.total.coerceAtLeast(1)
         // Count only pages this run planned: a run over the current page must not
         // be credited with the rest of the project's pages.
@@ -5492,7 +5672,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             val pages = remaining
             if (pages.isEmpty()) continue
-            pipeline.run(
+            val runResult = pipeline.run(
                 project = project,
                 pages = pages,
                 stages = stages,
@@ -5583,7 +5763,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 },
                 onPausePoint = { pausePoint(session) },
+                timing = session.timing,
             )
+            session.timing.textBoxes += runResult.pages
+                .filter { it.id in plan.pageIds }
+                .sumOf { it.text.size }
             done += pages.size
             // The pages were written one by one above; flush any edit the user
             // has pending rather than replacing the state with the run's copy.
@@ -5639,6 +5823,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         consumeOneRunDilation()
                     }
                     finishActivity(session.id, ActivityState.DONE, "")
+                    _state.value.activity.firstOrNull { it.id == session.id }?.let { finished ->
+                        recordRunSummary(session, finished.finishedAt, finished.durationMs)
+                    }
                     playCompletion("Processing finished", startedAt)
                 }
             }
@@ -5688,6 +5875,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    /** Saves one finished run's timings for Settings → About → Performance. */
+    private fun recordRunSummary(session: RunSession, finishedAt: Long, durationMs: Long) {
+        val timing = session.timing
+        val summary = lemon.mtl.model.RunSummary(
+            at = finishedAt,
+            durationMs = durationMs,
+            projects = session.plans.map { it.projectName },
+            textBoxes = timing.textBoxes,
+            detectorCount = timing.detectorCount,
+            detectorMs = timing.detectorMs,
+            bubbleCount = timing.bubbleCount,
+            bubbleMs = timing.bubbleMs,
+            maskingCount = timing.maskingCount,
+            maskingMs = timing.maskingMs,
+            inpaintCount = timing.inpaintCount,
+            inpaintMs = timing.inpaintMs,
+            ocrCount = timing.ocrCount,
+            ocrMs = timing.ocrMs,
+            translatorCount = timing.translatorCount,
+            translatorMs = timing.translatorMs,
+        )
+        settings.addRunSummary(summary)
+        _settings.update { it.copy(runSummaries = settings.runSummaries()) }
     }
 
     /** The strip's Pause. The page in flight finishes first. */
@@ -5892,7 +6104,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             pageJob?.isActive == true || exportJob?.isActive == true
 
     private fun updateEntryState(entryId: String, state: ActivityState) {
-        updateActivity(entryId) { it.copy(state = state) }
+        val now = System.currentTimeMillis()
+        updateActivity(entryId) { entry ->
+            if (entry.state == state) return@updateActivity entry
+            var activeMs = entry.activeMs
+            var activeSince = entry.activeSince
+            if (entry.state == ActivityState.RUNNING && activeSince > 0L) {
+                activeMs += (now - activeSince).coerceAtLeast(0L)
+                activeSince = 0L
+            }
+            if (state == ActivityState.RUNNING && activeSince == 0L) activeSince = now
+            entry.copy(state = state, activeMs = activeMs, activeSince = activeSince)
+        }
+        when (state) {
+            ActivityState.PAUSED -> ProcessingService.setPaused(getApplication(), true)
+            ActivityState.RUNNING -> ProcessingService.setPaused(getApplication(), false)
+            else -> Unit
+        }
     }
 
     /** Recomputes the run indicators and the open project's bar. */
@@ -6514,7 +6742,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             ApkInstaller.openInstallPermission(app)
             return
         }
-        ProcessingService.start(app, "Lemon MTL · Update", "Downloading **${available.latest}**")
+        ProcessingService.start(app, "Lemon MTL · Update", "Downloading **${available.latest}**", stoppable = false)
         val startedAt = System.currentTimeMillis()
         updateInstallJob = viewModelScope.launch {
             try {
@@ -6638,7 +6866,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.untitledProfileCounter != previous.untitledProfileCounter) {
             settings.untitledProfileCounter = next.untitledProfileCounter
         }
-        if (next.provider != previous.provider) settings.providerId = next.provider
+        if (next.providerOrder != previous.providerOrder) {
+            settings.setProviderOrder(next.providerOrder)
+        }
         if (next.customEndpoints != previous.customEndpoints) {
             settings.setCustomEndpoints(next.customEndpoints)
         }
@@ -6869,14 +7099,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    /** Switches provider and loads that provider's key, model and favourites. */
-    fun setProvider(id: String) {
-        settings.providerId = id
-        // readSettings builds a fresh state from preferences; the instruction
-        // profile list, its trash and the pending copy are runtime state read
-        // from the files, not preferences, so carry them over (1.234).
+    /**
+     * Reloads the provider fields for [id] without changing the failover order.
+     * Settings uses this to configure each selected provider in turn; leaving
+     * Settings puts the primary back in front.
+     */
+    fun editProvider(id: String) {
+        val order = _settings.value.providerOrder
+        if (id.isNotBlank() && id !in order) return
         val previous = _settings.value
-        _settings.value = readSettings().copy(
+        _settings.value = readSettings(editProvider = id).copy(
             instructionProfiles = previous.instructionProfiles,
             instructionProfilesLoaded = previous.instructionProfilesLoaded,
             instructionTrash = previous.instructionTrash,
@@ -6885,11 +7117,58 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             instructionRevision = previous.instructionRevision,
             instructionCreated = previous.instructionCreated,
         )
-        // The fresh state carries the stored preference text; the folder is the
-        // source, so read it again (1.235). A provider switch happens with the
-        // run sheet open, and its guidance field must not fall back to an older
-        // preference while the user is looking at it.
         reloadInstructions()
+    }
+
+    /** Loads the primary provider's fields again (leaving Settings, run sheet). */
+    fun focusPrimaryProvider() {
+        val primary = _settings.value.providerOrder.firstOrNull().orEmpty()
+        if (_settings.value.provider != primary) editProvider(primary)
+    }
+
+    /**
+     * Saves the failover order and reloads the provider fields. [editProvider]
+     * picks which selected provider Settings shows; it must be in [ids], or the
+     * primary is used instead. An empty list is the explicit "None" state.
+     */
+    fun setProviderOrder(ids: List<String>, editProvider: String? = null) {
+        val clean = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val primary = clean.firstOrNull().orEmpty()
+        val editing = editProvider?.takeIf { it.isNotBlank() && it in clean } ?: primary
+        settings.setProviderOrder(clean)
+        val previous = _settings.value
+        _settings.value = readSettings(editProvider = editing).copy(
+            instructionProfiles = previous.instructionProfiles,
+            instructionProfilesLoaded = previous.instructionProfilesLoaded,
+            instructionTrash = previous.instructionTrash,
+            instructionImportPending = previous.instructionImportPending,
+            instructionImportDismissed = previous.instructionImportDismissed,
+            instructionRevision = previous.instructionRevision,
+            instructionCreated = previous.instructionCreated,
+        )
+        reloadInstructions()
+    }
+
+    /** Adds a provider to the end of the failover order, or takes it out. */
+    fun toggleProviderOrder(id: String) {
+        val state = _settings.value
+        val order = state.providerOrder
+        val next = if (id in order) order - id else order + id
+        val editing = when {
+            next.isEmpty() -> ""
+            id in next && state.providerOrder.isEmpty() -> id
+            state.provider in next -> state.provider
+            else -> next.first()
+        }
+        setProviderOrder(next, editProvider = editing)
+    }
+
+    /** Clears every provider: the explicit None state. */
+    fun clearProviderOrder() = setProviderOrder(emptyList(), editProvider = "")
+
+    /** Kept for callers that just mean "select this service as the primary". */
+    fun setProvider(id: String) {
+        setProviderOrder(if (id.isBlank()) emptyList() else listOf(id), editProvider = id)
     }
 
     fun toggleFavoriteModel(model: String) {
@@ -7063,7 +7342,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // Progress callbacks arrive from the pipeline's threads: a read-copy-
         // write could lose a page update made on the main thread at the same
         // moment, so every activity edit is an atomic CAS.
-        _state.update { state -> state.copy(activity = state.activity + entry) }
+        val now = System.currentTimeMillis()
+        val started = if (entry.state == ActivityState.RUNNING && entry.activeSince == 0L) {
+            entry.copy(activeSince = now)
+        } else {
+            entry
+        }
+        _state.update { state -> state.copy(activity = state.activity + started) }
     }
 
     private var lastNotificationAt = 0L
@@ -7137,20 +7422,32 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         activityDismissals.remove(id)?.cancel()
         val now = System.currentTimeMillis()
         updateActivity(id) { entry ->
-            if (entry.state == ActivityState.FAILED ||
+            val terminal = entry.state == ActivityState.FAILED ||
                 entry.state == ActivityState.DONE ||
                 entry.state == ActivityState.STOPPED
-            ) {
+            val base = if (terminal) {
                 entry.copy(
                     state = state,
                     detail = "",
                     progress = 0f,
                     startedAt = now,
                     durationMs = 0L,
+                    activeMs = 0L,
+                    activeSince = 0L,
+                    finishedAt = 0L,
                 )
             } else {
                 entry.copy(state = state, detail = "")
             }
+            base.copy(
+                activeSince = if (state == ActivityState.RUNNING) now else base.activeSince,
+                activeMs = base.activeMs,
+            )
+        }
+        when (state) {
+            ActivityState.RUNNING -> ProcessingService.setPaused(getApplication(), false)
+            ActivityState.PAUSED -> ProcessingService.setPaused(getApplication(), true)
+            else -> Unit
         }
     }
 
@@ -7165,12 +7462,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         detail: String,
         title: String? = null,
     ) {
-        updateActivity(id) {
-            it.copy(
+        val now = System.currentTimeMillis()
+        updateActivity(id) { entry ->
+            val current = if (entry.state == ActivityState.RUNNING && entry.activeSince > 0L) {
+                (now - entry.activeSince).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            val activeMs = entry.activeMs + current
+            entry.copy(
                 state = state,
                 detail = detail,
-                title = title ?: it.title,
-                durationMs = System.currentTimeMillis() - it.startedAt,
+                title = title ?: entry.title,
+                durationMs = activeMs,
+                activeMs = activeMs,
+                activeSince = 0L,
+                finishedAt = now,
                 progress = 1f,
             )
         }
@@ -7455,6 +7762,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         pageJob?.cancel()
         exportJob?.cancel()
         BackgroundRuns.unwatch(runWatch)
+        if (!keep) lemon.mtl.service.ProcessingControls.unregister(this)
         if (!keep) ProcessingService.stop(getApplication())
         settings.close()
         // A read-only project belongs to the background run; this view model's

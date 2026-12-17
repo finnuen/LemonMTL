@@ -201,8 +201,10 @@ internal fun ArchivedDialog(
                                         )
                                     }
                                 }
+                                val rowSelected = path in selected
+                                val targets = if (rowSelected) selectedEntries else listOf(entry)
                                 Text(
-                                    if (selectedEntries.isEmpty()) "Restore" else "Restore ${selectedEntries.size}",
+                                    if (rowSelected && targets.size > 1) "Restore ${targets.size}" else "Restore",
                                     style = LemonType.body,
                                     color = colors.primary,
                                     maxLines = 1,
@@ -210,7 +212,6 @@ internal fun ArchivedDialog(
                                         .clip(RoundedCornerShape(6.dp))
                                         .clickable {
                                             if (!drag.clickMuted) {
-                                                val targets = selectedEntries.ifEmpty { listOf(entry) }
                                                 onRestore(targets) { restored ->
                                                     selected = selected - restored
                                                 }

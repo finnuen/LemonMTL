@@ -65,11 +65,13 @@ import lemon.mtl.ui.theme.LocalLemon
  */
 @Composable
 internal fun ProviderPickerDialog(
-    providerId: String,
+    /** Selected provider ids in failover order; empty means None. */
+    selectedIds: List<String>,
     customEndpoints: List<CustomEndpoint>,
     favoriteProviders: Set<String>,
     baseUrlOf: (String) -> String,
-    onSelect: (String) -> Unit,
+    onToggle: (String) -> Unit,
+    onClear: () -> Unit,
     onCreate: () -> Unit,
     onCreateLocal: () -> Unit,
     onRename: (String, String) -> Unit,
@@ -103,7 +105,15 @@ internal fun ProviderPickerDialog(
                         onDismiss()
                     }
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Tap providers to add them in failover order; tap again to remove. " +
+                        "The numbers are the order they are tried.",
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                    modifier = Modifier.padding(start = 14.dp),
+                )
+                Spacer(Modifier.height(6.dp))
                 Column(
                     Modifier
                         .weight(1f, fill = false)
@@ -111,14 +121,39 @@ internal fun ProviderPickerDialog(
                         .padding(start = 14.dp)
                         .verticalScroll(scroll),
                 ) {
-                    Group("Favourites", groups.favorites, providerId, favoriteProviders, baseUrlOf,
-                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
-                    Group("Custom endpoints", groups.customs, providerId, favoriteProviders, baseUrlOf,
-                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
-                    Group("Local endpoints", groups.locals, providerId, favoriteProviders, baseUrlOf,
-                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
-                    Group("Presets", groups.presets, providerId, favoriteProviders, baseUrlOf,
-                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onClear() }
+                            .padding(vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                            if (selectedIds.isEmpty()) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "None",
+                            style = LemonType.body,
+                            color = if (selectedIds.isEmpty()) colors.primary else colors.foreground,
+                        )
+                    }
+                    Group("Favourites", groups.favorites, selectedIds, favoriteProviders, baseUrlOf,
+                        onToggle, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Group("Custom endpoints", groups.customs, selectedIds, favoriteProviders, baseUrlOf,
+                        onToggle, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Group("Local endpoints", groups.locals, selectedIds, favoriteProviders, baseUrlOf,
+                        onToggle, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Group("Presets", groups.presets, selectedIds, favoriteProviders, baseUrlOf,
+                        onToggle, onToggleFavorite, { renaming = it }, { deleting = it })
 
                     if (groups.isEmpty) {
                         Text(
@@ -204,11 +239,10 @@ internal fun ProviderPickerDialog(
 private fun Group(
     title: String,
     rows: List<ProviderChoice>,
-    selectedId: String,
+    selectedIds: List<String>,
     favorites: Set<String>,
     baseUrlOf: (String) -> String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
+    onToggle: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
     rename: (CustomEndpoint) -> Unit,
     delete: (CustomEndpoint) -> Unit,
@@ -220,24 +254,23 @@ private fun Group(
     Spacer(Modifier.height(2.dp))
     rows.forEach { choice ->
         val custom = if (choice.custom) CustomEndpoint(choice.id, choice.label) else null
+        val order = selectedIds.indexOf(choice.id)
+        val selected = order >= 0
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .clickable {
-                    onSelect(choice.id)
-                    onDismiss()
-                }
+                .clickable { onToggle(choice.id) }
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(16.dp)) {
-                if (choice.id == selectedId) {
-                    Icon(
-                        Icons.Filled.Check,
-                        contentDescription = null,
-                        tint = colors.primary,
-                        modifier = Modifier.size(14.dp),
+            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                if (selected) {
+                    Text(
+                        "${order + 1}",
+                        style = LemonType.tiny,
+                        color = colors.primary,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
             }
@@ -246,7 +279,7 @@ private fun Group(
                 Text(
                     literalText(choice.label),
                     style = LemonType.body,
-                    color = if (choice.id == selectedId) colors.primary else colors.foreground,
+                    color = if (selected) colors.primary else colors.foreground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

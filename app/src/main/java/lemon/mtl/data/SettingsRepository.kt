@@ -152,10 +152,55 @@ class SettingsRepository(context: Context) {
     fun fontSort(): FontSort =
         runCatching { FontSort.valueOf(fontSortName) }.getOrDefault(FontSort.FAVOURITES)
 
-    /** The AI service selected for translation. */
+    /**
+     * The translation services in failover order. Older installs stored one
+     * `provider` id; that still reads as a one-entry order until the user saves
+     * an order of their own. An empty list is a real state ("None"), so the
+     * app can say a translator is not selected instead of quietly using Gemini.
+     */
+    fun providerOrder(): List<String> {
+        val raw = prefs.getString("provider_order", null)
+        if (raw != null) {
+            return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        }
+        val legacy = prefs.getString("provider", "gemini") ?: "gemini"
+        return if (legacy.isBlank()) emptyList() else listOf(legacy)
+    }
+
+    fun setProviderOrder(ids: List<String>) {
+        val clean = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        prefs.edit()
+            .putString("provider_order", clean.joinToString(","))
+            .putString("provider", clean.firstOrNull().orEmpty())
+            .apply()
+    }
+
+    /** The primary provider: the first entry of [providerOrder]. */
     var providerId: String
-        get() = prefs.getString("provider", "gemini") ?: "gemini"
-        set(value) = prefs.edit().putString("provider", value).apply()
+        get() = providerOrder().firstOrNull().orEmpty()
+        set(value) = setProviderOrder(if (value.isBlank()) emptyList() else listOf(value))
+
+    /** Completed runs, newest first, for About → Performance. */
+    fun runSummaries(): List<lemon.mtl.model.RunSummary> {
+        val raw = prefs.getString("run_summaries", "") ?: ""
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            endpointJson.decodeFromString(
+                ListSerializer(lemon.mtl.model.RunSummary.serializer()),
+                raw,
+            )
+        }.getOrDefault(emptyList())
+    }
+
+    fun addRunSummary(summary: lemon.mtl.model.RunSummary) {
+        val next = (listOf(summary) + runSummaries()).take(MAX_RUN_SUMMARIES)
+        prefs.edit()
+            .putString(
+                "run_summaries",
+                endpointJson.encodeToString(ListSerializer(lemon.mtl.model.RunSummary.serializer()), next),
+            )
+            .apply()
+    }
 
     /**
      * Per-provider credentials and choices. Gemini keeps the original prefs
@@ -780,4 +825,9 @@ class SettingsRepository(context: Context) {
         borderWidth = defaultBorderWidth,
         minFontSize = minFontSize,
     )
+
+    private companion object {
+        /** How many finished runs About → Performance keeps. */
+        const val MAX_RUN_SUMMARIES = 20
+    }
 }

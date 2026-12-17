@@ -305,24 +305,21 @@ internal fun InstructionProfilesDialog(
                                     nameDraft = name
                                     renaming = name
                                 }
+                                val rowSelected = name in ticked
+                                val deleteTargets = if (rowSelected) ticked else setOf(name)
                                 GhostIconButton(
                                     Icons.Filled.Delete,
-                                    if (ticked.isEmpty()) "Delete profile" else "Delete ticked profiles",
+                                    if (deleteTargets.size > 1) "Delete ${deleteTargets.size} selected profiles" else "Delete profile",
                                     size = 32,
-                                    // One profile, or the ticks: the same button,
-                                    // and the ticks win when there are any. The
-                                    // last profile can go too; the VM makes a
-                                    // blank untitled replacement (1.372).
                                     enabled = profiles.isNotEmpty(),
                                 ) {
                                     if (drag.clickMuted) return@GhostIconButton
-                                    // With no ticks the row deletes its own profile; with
-                                    // any tick, even one, the button acts on the ticks
-                                    // and asks first (1.190).
-                                    if (ticked.isEmpty()) {
-                                        deleting = name
+                                    // A ticked row acts on the ticks; an
+                                    // unticked row deletes its own profile.
+                                    if (rowSelected && deleteTargets.size > 1) {
+                                        confirming = deleteTargets
                                     } else {
-                                        confirming = ticked
+                                        deleting = name
                                     }
                                 }
                             }
