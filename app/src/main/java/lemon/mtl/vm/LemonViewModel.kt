@@ -254,49 +254,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 readOnlyProjects = BackgroundRuns.projectIds(),
             )
         } else {
-            lemon.mtl.service.ProcessingControls.register(
-                this,
-                object : lemon.mtl.service.ProcessingControls.Handler {
-                    override fun pauseRun(): Boolean {
-                        val entry = _state.value.activity.firstOrNull {
-                            it.pausable && it.state == ActivityState.RUNNING
-                        } ?: return false
-                        this@LemonViewModel.pauseRun(entry.id)
-                        return true
-                    }
-
-                    override fun resumeRun(): Boolean {
-                        val entry = _state.value.activity.firstOrNull {
-                            it.pausable && it.state == ActivityState.PAUSED
-                        } ?: return false
-                        this@LemonViewModel.resumeRun(entry.id)
-                        return true
-                    }
-
-                    override fun stopWork(): Boolean {
-                        if (BackgroundRuns.keepAlive) {
-                            if (!BackgroundRuns.stopAll()) {
-                                _state.update {
-                                    it.copy(backgroundRun = false, backgroundRunLabel = "")
-                                }
-                                ProcessingService.stop(getApplication())
-                            }
-                            return true
-                        }
-                        val entry = _state.value.activity.firstOrNull {
-                            it.state == ActivityState.RUNNING ||
-                                it.state == ActivityState.PAUSED ||
-                                it.state == ActivityState.QUEUED
-                        } ?: return false
-                        if (entry.pausable) {
-                            this@LemonViewModel.stopRun(entry.id)
-                        } else {
-                            this@LemonViewModel.stopActivity(entry.id)
-                        }
-                        return true
-                    }
-                },
-            )
+            registerProcessingControls()
         }
         BackgroundRuns.watch(runWatch) {
             viewModelScope.launch {
@@ -309,6 +267,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         readOnlyPrompt = false,
                     )
                 }
+                if (!BackgroundRuns.keepAlive) registerProcessingControls()
                 reloadFinishedReadOnly(finishedReadOnly)
                 // The pre-run undo stack is not the run's history: restoring
                 // it after the run would let Undo overwrite the pages the run
@@ -550,6 +509,58 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun reportProfileWriteFailure(result: InstructionWrite) {
         if (result == InstructionWrite.MISSING) reportProfileMissing() else reportProfileSaveFailure()
+    }
+
+    /**
+     * Gives this view model the foreground notification's Pause / Resume /
+     * Stop actions. A reopened app does not own a run it is only watching; it
+     * takes the controls back when that detached run finishes (or before it
+     * starts any work of its own).
+     */
+    private fun registerProcessingControls() {
+        lemon.mtl.service.ProcessingControls.register(
+            this,
+            object : lemon.mtl.service.ProcessingControls.Handler {
+                override fun pauseRun(): Boolean {
+                    val entry = _state.value.activity.firstOrNull {
+                        it.pausable && it.state == ActivityState.RUNNING
+                    } ?: return false
+                    this@LemonViewModel.pauseRun(entry.id)
+                    return true
+                }
+
+                override fun resumeRun(): Boolean {
+                    val entry = _state.value.activity.firstOrNull {
+                        it.pausable && it.state == ActivityState.PAUSED
+                    } ?: return false
+                    this@LemonViewModel.resumeRun(entry.id)
+                    return true
+                }
+
+                override fun stopWork(): Boolean {
+                    if (BackgroundRuns.keepAlive) {
+                        if (!BackgroundRuns.stopAll()) {
+                            _state.update {
+                                it.copy(backgroundRun = false, backgroundRunLabel = "")
+                            }
+                            ProcessingService.stop(getApplication())
+                        }
+                        return true
+                    }
+                    val entry = _state.value.activity.firstOrNull {
+                        it.state == ActivityState.RUNNING ||
+                            it.state == ActivityState.PAUSED ||
+                            it.state == ActivityState.QUEUED
+                    } ?: return false
+                    if (entry.pausable) {
+                        this@LemonViewModel.stopRun(entry.id)
+                    } else {
+                        this@LemonViewModel.stopActivity(entry.id)
+                    }
+                    return true
+                }
+            },
+        )
     }
 
     private fun readSettings(editProvider: String? = null): SettingsState {
@@ -1723,6 +1734,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         failed++
                     } else if (replacedHere > 0) {
                         total += replacedHere
+                        // The confirmation says this cannot be undone, so old
+                        // snapshots must not let Undo bring the replaced text
+                        // back after reopening.
+                        sessionHistory.remove(id)
+                        runCatching { historyStore.clear(id) }.onFailure { error ->
+                            PipelineLog.line("history: could not clear ${updated.name}: ${error.message}")
+                        }
                     }
                 }
             }
@@ -2280,7 +2298,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val state = _settings.value
         val endpoint = state.customEndpoints.firstOrNull { it.id == id } ?: return
         val oldOrder = state.providerOrder
-        val newOrder = oldOrder.filterNot { it == id }
+        val remaining = oldOrder.filterNot { it == id }
+        // Removing the last selected provider falls back to Gemini. An empty
+        // order is kept only when the user explicitly deselected everything
+        // and is deleting some other, unselected endpoint.
+        val newOrder = if (remaining.isEmpty() && id in oldOrder) {
+            listOf(Provider.GEMINI.id)
+        } else {
+            remaining
+        }
         val editing = when {
             newOrder.isEmpty() -> ""
             state.provider == id -> newOrder.first()
@@ -5765,9 +5791,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 onPausePoint = { pausePoint(session) },
                 timing = session.timing,
             )
-            session.timing.textBoxes += runResult.pages
-                .filter { it.id in plan.pageIds }
-                .sumOf { it.text.size }
+            for (page in runResult.pages) {
+                if (page.id in plan.pageIds) {
+                    session.textBoxCounts["${plan.projectId}/${page.id}"] = page.text.size
+                }
+            }
             done += pages.size
             // The pages were written one by one above; flush any edit the user
             // has pending rather than replacing the state with the run's copy.
@@ -5884,7 +5912,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             at = finishedAt,
             durationMs = durationMs,
             projects = session.plans.map { it.projectName },
-            textBoxes = timing.textBoxes,
+            textBoxes = session.textBoxCounts.values.sum(),
             detectorCount = timing.detectorCount,
             detectorMs = timing.detectorMs,
             bubbleCount = timing.bubbleCount,
@@ -7345,6 +7373,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // Progress callbacks arrive from the pipeline's threads: a read-copy-
         // write could lose a page update made on the main thread at the same
         // moment, so every activity edit is an atomic CAS.
+        if (!BackgroundRuns.keepAlive) registerProcessingControls()
         val now = System.currentTimeMillis()
         val started = if (entry.state == ActivityState.RUNNING && entry.activeSince == 0L) {
             entry.copy(activeSince = now)

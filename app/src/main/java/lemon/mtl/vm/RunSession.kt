@@ -48,6 +48,8 @@ internal class RunSession(
     val oneRunDilation: Boolean = false,
     /** Active work counts and stage times for About → Run timing summary. */
     val timing: RunTiming = RunTiming(),
+    /** Final text-box count per planned page, keyed project/page, across resumes. */
+    val textBoxCounts: MutableMap<String, Int> = HashMap(),
 ) {
     val total: Int get() = plans.sumOf { it.pageIds.size }
 

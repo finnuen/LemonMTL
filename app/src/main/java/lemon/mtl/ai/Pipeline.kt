@@ -1268,7 +1268,7 @@ class Pipeline(
                 val pageImage = if (withImage) projects.pageBitmap(projectId, page) else null
                 attempt++
                 try {
-                    answer = translatorFor(provider).translate(
+                    val reply = translatorFor(provider).translate(
                         texts = chunk.map { it.third },
                         // The chapter's own pair, falling back to Settings for a
                         // source it never set (1.193).
@@ -1289,6 +1289,13 @@ class Pipeline(
                             )
                         },
                     )
+                    if (reply.size != chunk.size) {
+                        throw IllegalStateException(
+                            "the translator returned ${pluralize(reply.size, "segment")} for " +
+                                pluralize(chunk.size, "segment"),
+                        )
+                    }
+                    answer = reply
                     activeIndex = providerIndex
                     preferredProviderId = provider
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -1358,30 +1365,9 @@ class Pipeline(
                 PipelineLog.line("translate: ${page.label} gave up: ${literalText(reason)}")
                 break
             }
-            // One answer per segment, or nothing: a short array used to put the
-            // source text into the translation, which looked translated but was
-            // not; an extra one would shift every following line.
-            if (translations.size != chunk.size) {
-                if (settings.skipFailedPages) {
-                    val message = "Translation failed on **${literalText(page.label)}**: the translator " +
-                        "returned ${pluralize(translations.size, "segment")} for " +
-                        "${pluralize(chunk.size, "segment")}. Resume the run to retry this page."
-                    PipelineLog.line("translate: $message")
-                    onProgress(
-                        "Translation failed on $name",
-                        0.05f + 0.75f * (index + 1) / batches.size,
-                    )
-                    failures += TranslationFailure(page, message)
-                    continue
-                }
-                val saved = translatedBefore + translated.size
-                val savedText = if (saved == 1) "1 earlier page is saved" else "$saved earlier pages are saved"
-                failure = "The translator returned ${pluralize(translations.size, "segment")} for " +
-                    "${pluralize(chunk.size, "segment")} on **$name**; that page was not applied. " +
-                    "The $savedText."
-                PipelineLog.line("translate: ${page.label} answered ${translations.size}/${chunk.size}")
-                break
-            }
+            // One answer per segment is checked above, before the provider is
+            // recorded as the winner: a wrong count is a provider failure and
+            // moves on to the next candidate like any other failed request.
             for ((slot, target) in chunk.withIndex()) {
                 val (pageId, layerId, _) = target
                 updated = applyTranslation(updated, pageId, layerId, translations[slot])

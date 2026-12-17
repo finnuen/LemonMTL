@@ -7,7 +7,6 @@ package lemon.mtl.ai
  * run finishes.
  */
 class RunTiming {
-    var textBoxes: Int = 0
     var detectorMs: Long = 0L
     var detectorCount: Int = 0
     var bubbleMs: Long = 0L

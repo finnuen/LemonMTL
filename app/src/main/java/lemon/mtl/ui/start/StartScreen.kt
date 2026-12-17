@@ -178,8 +178,6 @@ fun StartScreen(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri -> if (uri != null) onExportFolderChosen(uri) }
 
-    // A selection cannot outlive its project: drop ids the list no longer has.
-    val selected = selectedProjects intersect projects.map { it.id }.toSet()
     val searchQuery = name.trim()
     val activeProjects = if (searchActive) {
         projects.filter { it.name.contains(searchQuery, ignoreCase = true) }
@@ -195,6 +193,15 @@ fun StartScreen(
         state.trash.filter { it.name.contains(searchQuery, ignoreCase = true) }
     } else {
         emptyList()
+    }
+    // A selection cannot outlive its project or be hidden by a search query:
+    // actions must never touch a project that is not in the visible list.
+    val visibleIds = activeProjects.mapTo(HashSet()) { it.id }
+    val selected = selectedProjects intersect visibleIds
+    LaunchedEffect(searchActive, searchQuery, projects) {
+        if (selectedProjects.any { it !in visibleIds }) {
+            selectedProjects = selectedProjects intersect visibleIds
+        }
     }
     LaunchedEffect(searchActive) {
         if (searchActive) {
@@ -419,7 +426,7 @@ fun StartScreen(
                         PrimaryButton(
                             text = "Create",
                             icon = Icons.Filled.Add,
-                            enabled = name.isNotBlank(),
+                            enabled = name.isNotBlank() && !searchActive,
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 onCreate(name.trim())
@@ -1048,9 +1055,9 @@ private data class FindReplaceRequest(
 
 /**
  * One archived or recycled project in the search results: its name, page
- * count, a category indicator and its actions. A recycled entry shows the
- * recycle bin's own Restore and red trash buttons; an archived entry keeps its
- * three-dot Restore menu.
+ * count, a category indicator and its actions. Both categories show the
+ * window's own Restore text button; a recycled entry also shows the red trash
+ * button for Delete forever.
  */
 @Composable
 private fun SearchResultRow(
@@ -1061,7 +1068,6 @@ private fun SearchResultRow(
     onDelete: (() -> Unit)?,
 ) {
     val colors = LocalLemon.current
-    var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1102,17 +1108,17 @@ private fun SearchResultRow(
                 color = colors.mutedForeground,
             )
         }
+        Text(
+            "Restore",
+            style = LemonType.body,
+            color = colors.primary,
+            maxLines = 1,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { onRestore() }
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+        )
         if (onDelete != null) {
-            Text(
-                "Restore",
-                style = LemonType.body,
-                color = colors.primary,
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { onRestore() }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-            )
             GhostIconButton(
                 Icons.Filled.Delete,
                 "Delete forever",
@@ -1120,41 +1126,6 @@ private fun SearchResultRow(
                 tint = colors.destructive,
                 onClick = onDelete,
             )
-        } else {
-            Box {
-                GhostIconButton(
-                    Icons.Filled.MoreVert,
-                    "Project actions",
-                    size = 32,
-                    tint = colors.mutedForeground,
-                ) { menuOpen = true }
-                if (menuOpen) {
-                    Popup(
-                        popupPositionProvider = DropUpOrDownPosition,
-                        onDismissRequest = { menuOpen = false },
-                        properties = PopupProperties(focusable = true),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = colors.popover,
-                            shadowElevation = 8.dp,
-                            modifier = Modifier
-                                .width(176.dp)
-                                .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
-                        ) {
-                            Column {
-                                DropdownMenuItem(
-                                    text = { Text("Restore", style = LemonType.body, color = colors.foreground) },
-                                    onClick = {
-                                        menuOpen = false
-                                        onRestore()
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
         }
     }
 }
