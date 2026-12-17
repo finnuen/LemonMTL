@@ -2224,11 +2224,12 @@ on the release page and are not part of the changelog section.
   **its own values** (`cleanupOpacityView` and `maskOpacityView`), not the
   filling tools' levels, in the same sliding `DragPercent` row as the strip
   (1.348, 1.349): *Opacity* with *Cleanup* and *Mask*, full width in the card,
-  each filled to its value. Since 1.431 the card does not preview or unhide the
-  mask: `state.showMask` is controlled only by the Properties mask eye, and
-  the card's Mask box only stores `maskOpacityView` for when that eye is on.
-  While the row is open the canvas still draws the cleanup at the view's
-  opacity for *every* tool.
+  each filled to its value. The card previews the mask while it is open
+  (`maskPreview` is computed in `EditorScreen` as `cleanupRowOpen || fillingTool`,
+  1.432) without changing `state.showMask`, the persistent Properties eye;
+  closing the card returns the mask to that eye's state. While the row is open
+  the canvas draws the cleanup and the mask at these view values, for *every*
+  tool - a number that changes nothing on screen is a slider that looks broken.
   **It is hidden while the eraser or the inpaint brush is in hand** (1.173):
   those two carry the same controls beside the brush size, and two sliders for
   one overlay is one too many. `EditorScreen` decides with `fillingTool` -
@@ -2266,8 +2267,10 @@ on the release page and are not part of the changelog section.
   background fills to the level, so the value reads
   without the number (1.348). The cleanup box writes `cleanupOpacityEraser`/
   `cleanupOpacityRemove`; the mask box writes `maskOpacityEraser`/
-  `maskOpacityRemove` only and never turns the mask eye on (1.431; the automatic
-  unhide from 1.239 was removed). Both are 0-1; the mask levels are seeded from the single
+  `maskOpacityRemove` only and never changes the persistent Properties mask eye
+  (1.431, 1.432; the automatic eye flip from 1.239 was removed). The mask is
+  visible under those tools because `maskPreview` includes `fillingTool`. Both
+  are 0-1; the mask levels are seeded from the single
   `mask_opacity` an earlier build stored, the cleanup levels from
   `cleanup_opacity`, so an install keeps its levels. `CanvasComposite.render`
   applies the tool's mask level as the wash's paint alpha, so the box does not
@@ -2607,14 +2610,16 @@ on the release page and are not part of the changelog section.
   blank page. The Properties **Mask** row's eye is `UiState.showMask`, also
   view-only: `maskOverlay` turns the white-on-black mask into a tinted wash
   that the renderer draws under the text (1.351), and an export never includes
-  it. **Only that Properties eye controls the wash** (1.431): `setMaskVisible`
-  is the sole place that turns `showMask` on, the wash is built only while it
-  is true, and `closeProject` resets it. Selecting Eraser or Remove no longer
-  sets or clears `showMask` (`setTool` changes only the tool), the page-bar
-  eye's opacity card no longer previews the mask, and the brush strip's
+  it. **Only that Properties eye changes the persistent mask state** (1.431,
+  1.432): `setMaskVisible` is the sole place that turns `showMask` on, and
+  `closeProject` resets it. Selecting Eraser or Remove no longer sets or
+  clears `showMask` (`setTool` changes only the tool), and the brush strip's
   **Mask** opacity box only stores `maskOpacityEraser`/`maskOpacityRemove`
-  (`ensureMaskVisible` and `maskPreview` are gone). The mask wash follows the
-  Properties eye regardless of the active tool.
+  (`ensureMaskVisible` is gone). Temporary visibility is computed without
+  changing the eye: `maskPreview = cleanupRowOpen || fillingTool`, so the
+  eraser/remove tools show the mask while in hand and the page-bar eye card
+  previews it while open; closing either returns the mask to the Properties
+  eye's state. The wash is built while `showMask || maskPreview`.
   **The eraser clears the mask under its stroke too** (1.296):
   `paintStroke(boxes, erase = true)` also calls `MaskPainter.erase`, which
   paints the stroke's boxes black in a copy of the page's mask and writes it

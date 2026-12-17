@@ -2687,8 +2687,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * The mask layer's eye in Properties: a view aid for this page, not an
-     * export change, and the only path that turns the mask wash on (1.431).
+     * The Properties mask layer's persistent eye: a view aid for this page,
+     * not an export change, and the only path that turns `showMask` on. Filling
+     * tools and the page-bar eye card preview the mask without changing it
+     * (1.432).
      */
     fun setMaskVisible(visible: Boolean) {
         _state.update { it.copy(showMask = visible) }
