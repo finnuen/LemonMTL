@@ -1212,7 +1212,8 @@ on the release page and are not part of the changelog section.
   chosen there fits to the screen (that is the one page change that does not
   keep the zoom). **Holding the inner next/previous arrows for 400 ms marks the
   current page `Reviewed` and turns the page** (1.441): a tap still turns on
-  release, the hold draws no progress ring, and a reviewed current page shows a
+  release, the hold keeps the buttons' normal press ripple (emitted through a
+  `MutableInteractionSource` while it runs) but draws no hold progress ring, and a reviewed current page shows a
   short theme-primary bar above the counter (`PageNavBar(reviewed = ..., onMarkReviewed = ...)`).
   **With a text box selected the same strip moves and turns it.** `PageNavBar`
   takes `selectionCount`; above zero it draws four arrows (`← ↑ ↓ →`) in place

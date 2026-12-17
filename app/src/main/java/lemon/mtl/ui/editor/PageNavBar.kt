@@ -1,11 +1,15 @@
 package lemon.mtl.ui.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -447,12 +451,14 @@ private fun PageButton(
     val colors = LocalLemon.current
     val newestTap by rememberUpdatedState(onClick)
     val newestHold by rememberUpdatedState(onHold)
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         Modifier
             .width(width)
             .height(40.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(colors.foreground.copy(alpha = 0.06f))
+            .indication(interactionSource, LocalIndication.current)
             .semantics {
                 contentDescription = description
                 role = Role.Button
@@ -466,17 +472,30 @@ private fun PageButton(
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput
                 detectTapGestures(
-                    onPress = {
+                    onPress = { pressOffset ->
+                        val press = PressInteraction.Press(pressOffset)
+                        interactionSource.tryEmit(press)
                         var fired = false
-                        coroutineScope {
-                            val hold = launch {
-                                delay(PAGE_REVIEW_HOLD_MS)
-                                fired = true
-                                newestHold()
+                        var released = false
+                        try {
+                            coroutineScope {
+                                val hold = launch {
+                                    delay(PAGE_REVIEW_HOLD_MS)
+                                    fired = true
+                                    newestHold()
+                                }
+                                released = tryAwaitRelease()
+                                hold.cancel()
+                                if (released && !fired) newestTap()
                             }
-                            val released = tryAwaitRelease()
-                            hold.cancel()
-                            if (released && !fired) newestTap()
+                        } finally {
+                            interactionSource.tryEmit(
+                                if (released) {
+                                    PressInteraction.Release(press)
+                                } else {
+                                    PressInteraction.Cancel(press)
+                                },
+                            )
                         }
                     },
                 )

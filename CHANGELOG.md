@@ -2,7 +2,7 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.441
+## Lemon MTL v1.442
 
 - **Find & replace across projects**
   The project three-dot menu now has `Find & replace`, with a case-sensitive switch and a confirmation before replacing. It searches both source and translation text and reports how many replacements were made in a toast.
@@ -23,7 +23,7 @@ Newest first, one section per release.
   A row's menu or action now acts on the ticked items only when that row is itself ticked; opening it on an unticked row acts on that row alone. This applies to projects, pages, archived projects, profiles, custom fonts and text layers.
 
 - **Reviewed page mark**
-  The page three-dot menu can mark a page `Reviewed` or clear it, and a reviewed page shows a `Reviewed` line in the pages drawer. Hold the next or previous page button for 400 ms to mark the current page `Reviewed` and turn the page in one gesture; no progress ring is drawn for this hold. The current reviewed page also shows a short theme-coloured bar above the page counter. The shortcut is listed in `Settings → About` → `Gestures`.
+  The page three-dot menu can mark a page `Reviewed` or clear it, and a reviewed page shows a `Reviewed` line in the pages drawer. Hold the next or previous page button for 400 ms to mark the current page `Reviewed` and turn the page in one gesture; no progress ring is drawn for this hold, and the buttons keep their normal press ripple. The current reviewed page also shows a short theme-coloured bar above the page counter. The shortcut is listed in `Settings → About` → `Gestures`.
 
 - **ETA and finished time on the project list**
   While a run is progressing, a thin line above the project list's process rows shows `ETA: ...`; after it finishes, it shows `Finished in ...` while the finished row is still visible.
