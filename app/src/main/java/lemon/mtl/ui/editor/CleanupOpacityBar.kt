@@ -27,7 +27,8 @@ import lemon.mtl.ui.theme.LocalLemon
  * It is the same Opacity row as the brush strip (1.347): two sliding boxes,
  * *Cleanup* and *Mask*, writing the eye's own `cleanupOpacityView` and
  * `maskOpacityView`, so inspecting the page does not move a tool's levels
- * (1.349).
+ * (1.349). The Mask box only stores its view opacity; the mask wash is still
+ * shown only while the Properties mask eye is on (1.431).
  */
 @Composable
 fun CleanupOpacityBar(

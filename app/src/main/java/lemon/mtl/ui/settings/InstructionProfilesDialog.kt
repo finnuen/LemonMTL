@@ -400,6 +400,7 @@ internal fun InstructionProfilesDialog(
                     placeholder = "Profile name",
                     modifier = Modifier.fillMaxWidth(),
                     focusRequester = nameFocus,
+                    selectAll = true,
                 )
             },
             dismissButton = {

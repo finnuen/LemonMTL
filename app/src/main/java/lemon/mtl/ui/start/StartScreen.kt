@@ -844,6 +844,7 @@ fun StartScreen(
                         placeholder = "Project name",
                         modifier = Modifier.fillMaxWidth(),
                         focusRequester = renameFocus,
+                        selectAll = true,
                     )
                 }
             },

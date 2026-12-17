@@ -65,7 +65,7 @@ data class UiState(
     val sizeEditing: Boolean = false,
     /** Peek at the artwork: text and cleanup overlays are not drawn. */
     val hideAllLayers: Boolean = false,
-    /** The mask layer's eye in Properties: a view aid, never an export. */
+    /** The mask layer's eye in Properties: a view aid, never an export; only setMaskVisible changes it. */
     val showMask: Boolean = false,
     val tool: Tool = Tool.SELECT,
     /** The open chapter's scope; saved with it (1.218). Current page otherwise. */

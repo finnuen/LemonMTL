@@ -1294,7 +1294,13 @@ on the release page and are not part of the changelog section.
   `source`/`translation`, so those rows are skipped; keep that rule when
   changing the format. Those `#` rows are context for the chatbot only: they
   are ignored on import (see above), so an old sheet cannot overwrite a
-  profile.
+  profile. **A returned sheet auto-trims only the boxes it fills** (1.431):
+  `TranslationCsv.apply` reports the affected page/layer IDs in
+  `ApplyResult.affected`; `ImportRepository.importCsv` calls `TextFit.tighten`
+  on them with the current font stack and `TextDefaults` before saving, and an
+  in-project import trims the live boxes after `mergeImport` fills blank
+  translations, so translations typed while the sheet was read keep their
+  frame. Blank/skipped rows change nothing.
 - **Project archive import.** A ZIP carrying `project.json` becomes a project:
   page order and layers come from the scene file, and only the files it
   references are extracted. An image ZIP/CBZ still imports as pages. Never
@@ -1581,8 +1587,11 @@ on the release page and are not part of the changelog section.
   the project by id,
   saves the new name and lets `ProjectRepository.save()` move the folder (a
   project's folder *is* its name, deduped with " (2)" on a clash), then
-  refreshes the list. It must not need the project open — the list is where a
-  mis-named import gets fixed.
+  refreshes the list. It must not need the project open - the list is where a
+  mis-named import gets fixed. **Every rename dialog opens with the whole name
+  selected** (1.431): project, page, instruction profile and custom endpoint
+  use `LemonTextField(selectAll = true)`, so one Backspace clears the name; the
+  endpoint rename also requests focus with the same 150 ms wait as the others.
 - **Running is per stage.** `vm.run()` runs the selected stages; `vm.runStage()`
   runs one. The selected set may be empty: the Run controls then dim and
   `runWith`/`validatedStages` refuse with "Select at least one stage first." Do not
@@ -2215,11 +2224,11 @@ on the release page and are not part of the changelog section.
   **its own values** (`cleanupOpacityView` and `maskOpacityView`), not the
   filling tools' levels, in the same sliding `DragPercent` row as the strip
   (1.348, 1.349): *Opacity* with *Cleanup* and *Mask*, full width in the card,
-  each filled to its value. The card previews the mask while it is open
-  (`maskPreview`, set with the card), without switching the Properties eye on;
-  closing the card puts the mask back where it was. While the row is open the
-  canvas draws the cleanup and the mask at these view values, for *every* tool -
-  a number that changes nothing on screen is a slider that looks broken.
+  each filled to its value. Since 1.431 the card does not preview or unhide the
+  mask: `state.showMask` is controlled only by the Properties mask eye, and
+  the card's Mask box only stores `maskOpacityView` for when that eye is on.
+  While the row is open the canvas still draws the cleanup at the view's
+  opacity for *every* tool.
   **It is hidden while the eraser or the inpaint brush is in hand** (1.173):
   those two carry the same controls beside the brush size, and two sliders for
   one overlay is one too many. `EditorScreen` decides with `fillingTool` -
@@ -2257,8 +2266,8 @@ on the release page and are not part of the changelog section.
   background fills to the level, so the value reads
   without the number (1.348). The cleanup box writes `cleanupOpacityEraser`/
   `cleanupOpacityRemove`; the mask box writes `maskOpacityEraser`/
-  `maskOpacityRemove` and also turns the mask eye on, so a drag is never a
-  no-op (1.239). Both are 0-1; the mask levels are seeded from the single
+  `maskOpacityRemove` only and never turns the mask eye on (1.431; the automatic
+  unhide from 1.239 was removed). Both are 0-1; the mask levels are seeded from the single
   `mask_opacity` an earlier build stored, the cleanup levels from
   `cleanup_opacity`, so an install keeps its levels. `CanvasComposite.render`
   applies the tool's mask level as the wash's paint alpha, so the box does not
@@ -2598,16 +2607,14 @@ on the release page and are not part of the changelog section.
   blank page. The Properties **Mask** row's eye is `UiState.showMask`, also
   view-only: `maskOverlay` turns the white-on-black mask into a tinted wash
   that the renderer draws under the text (1.351), and an export never includes
-  it. The wash is built while that eye is on, or while the eye card is open
-  (1.353).
-  **The eraser and the remove brush bring the mask up with them** (1.239):
-  `vm.setTool` sets `showMask` true for those tools, so the hole is visible
-  without opening Properties; the brush strip's **Mask** slider is
-  `maskOpacity`, applied when the composite draws the wash, and moving it also
-  turns the eye on. **Leaving the tools takes the mask down again** (1.240):
-  `setTool` hides it on the way out of the eraser/remove, and `closeProject`
-  drops it with the tool, whichever way it was turned on; the mask is the
-  tool's view for as long as the tool is in hand.
+  it. **Only that Properties eye controls the wash** (1.431): `setMaskVisible`
+  is the sole place that turns `showMask` on, the wash is built only while it
+  is true, and `closeProject` resets it. Selecting Eraser or Remove no longer
+  sets or clears `showMask` (`setTool` changes only the tool), the page-bar
+  eye's opacity card no longer previews the mask, and the brush strip's
+  **Mask** opacity box only stores `maskOpacityEraser`/`maskOpacityRemove`
+  (`ensureMaskVisible` and `maskPreview` are gone). The mask wash follows the
+  Properties eye regardless of the active tool.
   **The eraser clears the mask under its stroke too** (1.296):
   `paintStroke(boxes, erase = true)` also calls `MaskPainter.erase`, which
   paints the stroke's boxes black in a copy of the page's mask and writes it
@@ -2723,7 +2730,9 @@ on the release page and are not part of the changelog section.
   outside value moves it to the end. A selection-only change does not call
   `onValueChange`, so moving the caret is not an edit. The instructions fields
   opt into `startCaret`: a tall textarea starts with the caret at the beginning,
-  and focusing it no longer scrolls the whole text to the bottom.
+  and focusing it no longer scrolls the whole text to the bottom. Rename dialogs
+  opt into `selectAll`: the field starts with `TextRange(0, value.length)`, so
+  the whole name is already selected and one Backspace clears it (1.431).
   **A double tap selects a word** (1.314, tightened in 1.315). The core text
   field only places the caret on the second tap, so `LemonTextField` watches
   pointer ups on the `Final` pass — after the field has handled the tap — and

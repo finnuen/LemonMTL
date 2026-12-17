@@ -2,6 +2,17 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.431
+
+- **CSV imports auto-trim the boxes they fill**
+  Applying a translated `.csv` now trims each box whose translation came from that sheet to its text, using the current font stack and text defaults. Only rows that actually filled a box are trimmed, and an in-project import trims the live boxes after merging so edits made while the sheet was read keep their frame.
+
+- **Rename dialogs start with the whole name selected**
+  Project, page, instruction profile and custom endpoint rename dialogs focus the name field with all text selected, so one Backspace clears it before typing the new name. The custom endpoint rename now also focuses its field on open like the others.
+
+- **The mask wash turns on only from the Properties mask eye**
+  The eraser and `Remove` tools, the brush strip's `Mask` opacity box, and the page-bar eye's opacity card no longer unhide the mask layer. The mask wash now appears only while the Mask layer eye in the `Properties` sheet is on; the sliders still store their opacity values.
+
 ## Lemon MTL v1.430
 
 - **Apply to this project trims the re-fitted bubble boxes immediately**

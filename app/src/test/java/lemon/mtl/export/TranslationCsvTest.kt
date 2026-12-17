@@ -91,6 +91,10 @@ class TranslationCsvTest {
         assertEquals(2, result.applied)
         assertEquals("Hello", result.project.pages[0].text[1].translation)
         assertEquals("Thanks", result.project.pages[1].text[0].translation)
+        assertEquals(
+            mapOf("pg1" to setOf("t2"), "pg2" to setOf("t3")),
+            result.affected,
+        )
     }
 
     @Test

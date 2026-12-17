@@ -11,7 +11,9 @@ import lemon.mtl.export.TranslationCsv
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
 import lemon.mtl.model.Scope
+import lemon.mtl.model.TextDefaults
 import lemon.mtl.model.newId
+import lemon.mtl.render.TextFit
 import java.io.BufferedInputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -60,8 +62,19 @@ class ImportRepository(
 
     // ---- translations ------------------------------------------------------
 
-    /** Applies a chatbot's CSV to the project; null when it held no usable rows. */
-    fun importCsv(project: Project, uri: Uri): TranslationCsv.ApplyResult? {
+    /**
+     * Applies a chatbot's CSV to the project; null when it held no usable rows.
+     *
+     * Only boxes that received a non-blank translation are auto-trimmed to
+     * their text (1.431), with the same fonts and text defaults the editor
+     * uses; untouched boxes keep whatever frame they had.
+     */
+    fun importCsv(
+        project: Project,
+        uri: Uri,
+        fontStack: List<String>,
+        defaults: TextDefaults,
+    ): TranslationCsv.ApplyResult? {
         val text = runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 readLimited(input, MAX_CSV_BYTES)?.toString(Charsets.UTF_8)
@@ -70,8 +83,15 @@ class ImportRepository(
         val rows = TranslationCsv.parse(text)
         if (rows.isEmpty()) return null
         val result = TranslationCsv.apply(project, rows)
-        projects.save(result.project)
-        return result
+        val trimmed = result.project.copy(
+            pages = result.project.pages.map { page ->
+                val ids = result.affected[page.id] ?: return@map page
+                TextFit.tighten(context, page, ids, fontStack, defaults)
+            },
+        )
+        val finalResult = result.copy(project = trimmed)
+        projects.save(finalResult.project)
+        return finalResult
     }
 
     // ---- project archive ---------------------------------------------------

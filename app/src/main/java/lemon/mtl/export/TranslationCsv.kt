@@ -36,6 +36,8 @@ object TranslationCsv {
         val project: Project,
         val applied: Int,
         val skipped: Int,
+        /** Page id -> layer ids that received a non-blank translation from this sheet. */
+        val affected: Map<String, Set<String>> = emptyMap(),
     )
 
     fun write(
@@ -118,7 +120,10 @@ object TranslationCsv {
                 },
             )
         }
-        return ApplyResult(project.copy(pages = pages), translations.size, skipped)
+        val affected = translations.keys
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, ids) -> ids.toSet() }
+        return ApplyResult(project.copy(pages = pages), translations.size, skipped, affected)
     }
 
     private fun labelKey(label: String, index: Int): String = "${label.trim().lowercase()}\u0000$index"

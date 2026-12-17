@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import lemon.mtl.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,8 +36,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.Provider
 import lemon.mtl.ai.ProviderChoice
@@ -135,6 +138,13 @@ internal fun ProviderPickerDialog(
 
     renaming?.let { endpoint ->
         var name by remember(endpoint.id) { mutableStateOf(endpoint.name) }
+        val nameFocus = remember(endpoint.id) { FocusRequester() }
+        LaunchedEffect(endpoint.id) {
+            // The dialog's window is not focus-ready in the first composition;
+            // waiting one frame gives the field focus and selects its name.
+            delay(150)
+            nameFocus.requestFocus()
+        }
         AlertDialog(
             onDismissRequest = { renaming = null },
             title = { Text("Rename endpoint", style = LemonType.heading) },
@@ -144,6 +154,8 @@ internal fun ProviderPickerDialog(
                     onValueChange = { name = it },
                     placeholder = "Endpoint name",
                     modifier = Modifier.fillMaxWidth(),
+                    focusRequester = nameFocus,
+                    selectAll = true,
                 )
             },
             dismissButton = {

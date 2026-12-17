@@ -701,6 +701,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     val images = ArrayList<Uri>()
                     var skipped = 0
                     var sheetSkipped = 0
+                    val fontStack = settings.fonts()
+                    val textDefaults = settings.textDefaults()
                     for ((index, uri) in uris.withIndex()) {
                         updateActivity(entry.id) {
                             it.copy(progress = index.toFloat() / uris.size.coerceAtLeast(1))
@@ -726,7 +728,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 sheetSkipped++
                                 continue
                             }
-                            val outcome = imports.importCsv(target, uri)
+                            val outcome = imports.importCsv(target, uri, fontStack, textDefaults)
                             if (outcome == null) {
                                 skipped++
                             } else {
@@ -1186,7 +1188,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             scope = Scope.PAGE,
             // A tool is chosen for the page in hand, not for the app: coming
             // back to a project should not hand you a brush you last picked in
-            // another one. The tool's mask comes down with it (1.240).
+            // another one. The Properties mask eye resets with the page too.
             tool = Tool.SELECT,
             showMask = false,
         )
@@ -1660,11 +1662,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     var translated = 0
                     var opened: Project? = null
                     var sheetSkipped = 0
+                    var affected = emptyMap<String, Set<String>>()
+                    val fontStack = settings.fonts()
+                    val textDefaults = settings.textDefaults()
                     for ((index, uri) in uris.withIndex()) {
                         when {
                             // A chatbot's translation sheet.
                             imports.isCsv(uri) -> {
-                                val applied = imports.importCsv(current, uri)
+                                val applied = imports.importCsv(current, uri, fontStack, textDefaults)
                                 if (applied == null) {
                                     skipped++
                                 } else {
@@ -1672,6 +1677,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                     translated += applied.applied
                                     skipped += applied.skipped
                                     sheetSkipped += applied.skipped
+                                    if (applied.affected.isNotEmpty()) {
+                                        val next = LinkedHashMap<String, Set<String>>(affected)
+                                        for ((pageId, ids) in applied.affected) {
+                                            next[pageId] = next[pageId].orEmpty() + ids
+                                        }
+                                        affected = next
+                                    }
                                 }
                             }
 
@@ -1711,7 +1723,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             it.copy(progress = 0.9f * (index + 1) / uris.size.coerceAtLeast(1))
                         }
                     }
-                    ImportOutcome(current, added, skipped, translated, opened, sheetSkipped)
+                    ImportOutcome(current, added, skipped, translated, opened, sheetSkipped, affected)
                 }
             }
             result.onSuccess { outcome ->
@@ -1728,10 +1740,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     // Keep the live pages and take only the sheet's answers on
                     // boxes the user left blank, plus the new pages.
                     val live = _state.value.project
-                    val merged = if (live != null && live.id == imported.id) {
+                    val trimIds = if (live != null && live.id == imported.id) {
+                        affectedTrimIds(live, outcome.affected)
+                    } else {
+                        emptyMap()
+                    }
+                    val mergedBase = if (live != null && live.id == imported.id) {
                         mergeImport(live, imported)
                     } else {
                         imported
+                    }
+                    val merged = if (trimIds.isEmpty()) {
+                        mergedBase
+                    } else {
+                        mergedBase.copy(
+                            pages = mergedBase.pages.map { page ->
+                                val ids = trimIds[page.id] ?: return@map page
+                                TextFit.tighten(
+                                    getApplication(),
+                                    page,
+                                    ids,
+                                    settings.fonts(),
+                                    settings.textDefaults(),
+                                )
+                            },
+                        )
                     }
                     val active = _state.value.activePageId
                         ?.takeIf { id -> merged.pages.any { it.id == id } }
@@ -1812,7 +1845,30 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val opened: Project?,
         /** Part of [skipped] that is sheet rows, not files (1.270). */
         val sheetSkipped: Int = 0,
+        /** Page id -> layer ids that received a CSV translation in this import. */
+        val affected: Map<String, Set<String>> = emptyMap(),
     )
+
+    /**
+     * Layers a CSV can still fill in the live scene: only boxes whose live
+     * translation is blank, because [mergeImport] keeps any translation typed
+     * while the sheet was being read.
+     */
+    private fun affectedTrimIds(
+        live: Project,
+        affected: Map<String, Set<String>>,
+    ): Map<String, Set<String>> {
+        if (affected.isEmpty()) return emptyMap()
+        val pages = live.pages.associateBy { it.id }
+        return affected.mapNotNull { (pageId, ids) ->
+            val page = pages[pageId] ?: return@mapNotNull null
+            val layers = page.text.associateBy { it.id }
+            val kept = ids.filterTo(HashSet()) { id ->
+                layers[id]?.translation?.isBlank() == true
+            }
+            if (kept.isEmpty()) null else pageId to kept
+        }.toMap()
+    }
 
     /**
      * Merges an import into the open scene without discarding edits made while
@@ -2593,18 +2649,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val next = if (tool == current && tool != Tool.SELECT) Tool.SELECT else tool
         if (next == current) return
         val state = _state.value
-        val filling = next == Tool.ERASER || next == Tool.REMOVE
-        val wasFilling = current == Tool.ERASER || current == Tool.REMOVE
         _state.value = when {
             // Broom mode deletes boxes instead of select-add; entering it leaves
             // no selection behind (1.390).
             next == Tool.BROOM -> state.copy(tool = next, selectedTexts = emptySet())
-            // The eraser and the inpaint brush work on the hole, so the red
-            // mask comes up with them (1.239).
-            filling && !state.showMask -> state.copy(tool = next, showMask = true)
-            // The mask belongs to the tool: unequipping it puts the eye back
-            // down, whichever way it was turned on (1.240).
-            !filling && wasFilling -> state.copy(tool = next, showMask = false)
+            // Selecting a tool never changes the mask eye (1.431): only the
+            // Properties mask row's eye controls showMask.
             else -> state.copy(tool = next)
         }
     }
@@ -2636,14 +2686,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         mutatePage(pageId) { it.copy(cleanupVisible = visible) }
     }
 
-    /** The mask layer's eye: a view aid for this page, not an export change. */
+    /**
+     * The mask layer's eye in Properties: a view aid for this page, not an
+     * export change, and the only path that turns the mask wash on (1.431).
+     */
     fun setMaskVisible(visible: Boolean) {
         _state.update { it.copy(showMask = visible) }
-    }
-
-    /** The mask slider's own unhide; the tool still takes the mask down on the way out (1.240). */
-    fun ensureMaskVisible() {
-        _state.update { if (it.showMask) it else it.copy(showMask = true) }
     }
 
     /** The run sheet's "one run" checkbox. Unchecking drops the armed value. */

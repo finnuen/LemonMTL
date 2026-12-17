@@ -442,6 +442,7 @@ fun PageRailContent(
                     value = renameValue,
                     onValueChange = { renameValue = it },
                     focusRequester = renameFocus,
+                    selectAll = true,
                 )
             },
             dismissButton = {

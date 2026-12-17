@@ -71,21 +71,33 @@ fun LemonTextField(
      * the end, and the focus scrolls the whole field to the bottom.
      */
     startCaret: Boolean = false,
+    /**
+     * Start with the whole value selected, so one Backspace clears a rename's
+     * prefilled name (1.431). Focusing the field still leaves every character
+     * selected until the user types or taps to place the caret.
+     */
+    selectAll: Boolean = false,
 ) {
     val colors = LocalLemon.current
     val textColor = if (enabled) colors.foreground else colors.foreground.copy(alpha = 0.45f)
     // A String-valued BasicTextField starts with the caret before the first
     // character when something focuses it - a rename dialog or the inline
     // editor - so typing prepends instead of appends. Hold the text as a
-    // TextFieldValue instead and start the selection after the last character.
-    // A tap or a drag still places the caret where the user aims, and an edit
-    // in the middle keeps its place: only a new outside value moves it.
-    var field by remember(enabled) {
-        mutableStateOf(TextFieldValue(value, TextRange(if (startCaret) 0 else value.length)))
+    // TextFieldValue instead and start the selection after the last character,
+    // or over the whole value for a rename dialog (1.431). A tap or a drag
+    // still places the caret where the user aims, and an edit in the middle
+    // keeps its place: only a new outside value moves it.
+    fun initialRange(text: String): TextRange = when {
+        selectAll -> TextRange(0, text.length)
+        startCaret -> TextRange(0)
+        else -> TextRange(text.length)
+    }
+    var field by remember(enabled, selectAll) {
+        mutableStateOf(TextFieldValue(value, initialRange(value)))
     }
     LaunchedEffect(value) {
         if (field.text != value) {
-            field = TextFieldValue(value, TextRange(if (startCaret) 0 else value.length))
+            field = TextFieldValue(value, initialRange(value))
         }
     }
     // Double tapping a word selects it, as a chat app does (1.314). The core
