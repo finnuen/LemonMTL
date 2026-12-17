@@ -2151,10 +2151,11 @@ private fun AutoFitBubbleCard(
         Spacer(Modifier.height(2.dp))
         Text(
             "During Detection, the bubble detector sizes each text box inside a balloon to the " +
-                "percentage below, so translated text auto-fits inside that box. The tight detector " +
-                "box stays hidden for masking, inpainting and OCR. This does not fit every balloon " +
-                "perfectly — a curved outline, a long word or two merged balloons can still leave " +
-                "gaps — but it works for most.",
+                "percentage below and saves that bubble frame hidden, so translated text auto-fits " +
+                "inside it. A box trims to its text when it leaves focus; the hidden frame stays for " +
+                "**Apply to this project**. The tight detector box stays hidden for masking, " +
+                "inpainting and OCR. This does not fit every balloon perfectly — a curved outline, " +
+                "a long word or two merged balloons can still leave gaps — but it works for most.",
             style = LemonType.small,
             color = colors.mutedForeground,
         )
@@ -2162,9 +2163,9 @@ private fun AutoFitBubbleCard(
         ToggleRow(
             title = "Auto-fit to bubble",
             description = "After the bubble detector runs in Detection, size each lone dialogue " +
-                "box to the percentage below and keep that frame. Moving the slider does not change " +
-                "existing boxes; press **Apply to this project** to re-fit the open project with " +
-                "the new size.",
+                "box to the percentage below. A box trims to its text when it leaves focus; " +
+                "**Apply to this project** re-fits the open project from the saved bubble frame " +
+                "to the current size.",
             checked = settings.autoFitToBubble,
             onCheckedChange = { checked -> onUpdate { it.copy(autoFitToBubble = checked) } },
         )
@@ -2219,8 +2220,9 @@ private fun AutoFitBubbleCard(
                 projectName == null ->
                     "Open a project to apply the fit to every balloon in it."
                 else ->
-                    "Re-sizes every text box inside a balloon in **${literalText(projectName)}** to the current " +
-                        "percentage without re-running Detection; this is one undo step."
+                    "Re-sizes every text box inside a balloon in **${literalText(projectName)}** from its " +
+                        "saved hidden bubble frame to the current percentage without re-running Detection; " +
+                        "this is one undo step."
             },
             style = LemonType.tiny,
             color = colors.mutedForeground,
@@ -2232,10 +2234,10 @@ private fun AutoFitBubbleCard(
             title = { Text("Apply bubble size?", style = LemonType.heading) },
             text = {
                 Text(
-                    "Every bubble text box in **${literalText(projectName)}** will be re-sized to " +
-                        "${settings.bubbleFitPercent.toInt()}% of its balloon. Masking, OCR and " +
-                        "inpainting keep using the hidden detector box. One undo restores the " +
-                        "previous boxes.",
+                    "Every bubble text box in **${literalText(projectName)}** will be re-sized from " +
+                        "its saved bubble frame to ${settings.bubbleFitPercent.toInt()}% of its balloon. " +
+                        "Masking, OCR and inpainting keep using the hidden detector box. One undo " +
+                        "restores the previous boxes.",
                     style = LemonType.body,
                 )
             },

@@ -1328,14 +1328,16 @@ class Pipeline(
                         settings.textDefaults(),
                         ids,
                     )
-                    // The bubble box was already sized by the slider right after
-                    // the bubble detector in Detection. The translation is what
-                    // the page will show, so an ordinary detection box now takes
-                    // its size; a bubble-sized box (`bubbleApplied`) is skipped by
-                    // TextFit.tighten and stays at the slider's geometry. The
-                    // crop pins the drawn size, so the text does not move or
-                    // re-wrap. A fill that follows still needs the original frame
-                    // for its mask, so it is cropped after the fill instead.
+                    // The bubble box was sized by the slider right after the
+                    // bubble detector in Detection and saved hidden in
+                    // `bubbleBox`. The translation is what the page will show,
+                    // so every box now crops to its text, including a
+                    // bubble-sized one; TextFit.tighten keeps `bubbleBox`, so
+                    // Apply to this project can re-fit from the hidden frame.
+                    // The crop pins the drawn size, so the text does not move
+                    // or re-wrap. A fill that follows still needs the original
+                    // frame for its mask, so it is cropped after the fill
+                    // instead.
                     if (!tight(page)) {
                         fitted.copy(status = PageStatus.TRANSLATED)
                     } else {

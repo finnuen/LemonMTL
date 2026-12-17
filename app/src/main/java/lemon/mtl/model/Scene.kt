@@ -86,10 +86,9 @@ data class Typography(
      */
     val minApplied: Boolean = false,
     /**
-     * This box is sized to its balloon and stays at the slider's geometry:
-     * Detection sets it right after the bubble detector runs, and the Settings
-     * action re-fits it on request. `TextFit.tighten` skips the box so a crop
-     * cannot replace the geometry the slider controls.
+     * This box was sized from its balloon (Detection or *Apply to this
+     * project*). The crop no longer skips it; the saved hidden
+     * [TextLayer.bubbleBox] is what lets Apply restore the slider geometry.
      */
     val bubbleApplied: Boolean = false,
     val color: Long = 0xFF000000,
@@ -131,11 +130,19 @@ data class TextLayer(
      * translated text, and a page-level fill trims the stored mask to the
      * boxes, which would drop the source ink outside the crop. The trim keeps
      * this frame as well, so the fill still erases the lettering the mask was
-     * made for. A bubble-sized box is not cropped, but keeps the same tight
-     * hidden box. Null for a hand-drawn box or a scene written before 1.226;
+     * made for. Null for a hand-drawn box or a scene written before 1.226;
      * the stages then fall back to [box].
      */
     val maskBox: Box? = null,
+    /**
+     * The 100 % bubble inner frame saved when Detection sized this lone
+     * dialogue box to its balloon (1.429). It is not drawn or edited: after
+     * the visible [box] is auto-trimmed or moved, *Apply to this project*
+     * scales this hidden frame by the slider percentage to restore the bubble
+     * box. Null when the layer has no saved bubble frame or comes from an older
+     * scene; Apply then falls back to `Frames.bubbleFrame`.
+     */
+    val bubbleBox: Box? = null,
     val angle: Float = 0f,
     val typography: Typography = Typography(),
     val visible: Boolean = true,

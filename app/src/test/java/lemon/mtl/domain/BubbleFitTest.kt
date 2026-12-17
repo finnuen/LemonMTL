@@ -63,6 +63,25 @@ class BubbleFitTest {
         assertTrue(fitted.typography.bubbleApplied)
         assertEquals(tight, fitted.maskBox)
         assertEquals(tight, fitted.detectionBox)
+        // The 100 % bubble frame is saved hidden for later Apply after a trim.
+        assertEquals(99.2f, fitted.bubbleBox?.left ?: 0f, 0.01f)
+        assertEquals(300.8f, fitted.bubbleBox?.right ?: 0f, 0.01f)
+    }
+
+    @Test
+    fun `apply reads the saved hidden bubble frame after the visible box is trimmed and moved`() {
+        val fitted = BubbleFit.fitDetected(page(layer()), 100f).text.single()
+        val trimmed = fitted.copy(
+            box = Box(10f, 10f, 40f, 35f),
+            bubbleId = null,
+        )
+        // No BUBBLE region is left: only the saved hidden bubble box can place it.
+        val orphan = page(trimmed).copy(regions = emptyList())
+        val refit = BubbleFit.frame(trimmed, orphan, 90f)
+        assertEquals(200f, refit?.centerX ?: 0f, 0.01f)
+        assertEquals(200f, refit?.centerY ?: 0f, 0.01f)
+        assertEquals(fitted.bubbleBox!!.width * 0.9f, refit?.width ?: 0f, 0.01f)
+        assertEquals(fitted.bubbleBox!!.height * 0.9f, refit?.height ?: 0f, 0.01f)
     }
 
     @Test

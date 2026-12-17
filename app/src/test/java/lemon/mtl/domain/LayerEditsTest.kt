@@ -140,6 +140,7 @@ class LayerEditsTest {
             direction = WritingMode.VERTICAL,
             typography = Typography(font = "Font", size = 20f, strokeWidth = 4f),
             maskBox = Box(90f, 90f, 310f, 310f),
+            bubbleBox = Box(80f, 80f, 320f, 320f),
             cleanupBoxes = listOf(Box(95f, 95f, 305f, 305f)),
             breakText = "translated",
             breakLines = listOf("trans", "lated"),
@@ -164,6 +165,7 @@ class LayerEditsTest {
         assertEquals(null, copy.regionId)
         assertEquals(null, copy.bubbleId)
         assertEquals(null, copy.maskBox)
+        assertEquals(null, copy.bubbleBox)
         assertTrue(copy.cleanupBoxes.isEmpty())
         assertEquals(listOf("trans", "lated"), copy.breakLines)
         assertEquals(12f, copy.breakSize, 0.01f)

@@ -225,11 +225,13 @@ class TightFrameTest {
     }
 
     @Test
-    fun aBubbleControlledBoxKeepsItsSliderGeometry() {
+    fun aBubbleControlledBoxCropsAndKeepsItsHiddenBubbleFrame() {
+        val bubbleBox = Box(300f, 100f, 700f, 900f)
         val layer = TextLayer(
             id = "t1",
             translation = "short",
-            box = Box(300f, 100f, 700f, 900f),
+            box = bubbleBox,
+            bubbleBox = bubbleBox,
             typography = Typography(
                 font = Fonts.SYSTEM,
                 autoFit = true,
@@ -239,10 +241,13 @@ class TightFrameTest {
             autoFrame = false,
         )
         val page = page(layer)
-        assertEquals(
-            page,
-            TextFit.tighten(context, page, setOf("t1"), emptyList(), TextDefaults()),
-        )
+        val cropped = TextFit.tighten(context, page, setOf("t1"), emptyList(), TextDefaults())
+        assertNotEquals(page, cropped)
+        val after = cropped.text.single()
+        assertTrue(after.box.width < bubbleBox.width - 1f)
+        assertTrue(after.box.height < bubbleBox.height - 1f)
+        assertEquals(bubbleBox, after.bubbleBox)
+        assertTrue(after.typography.bubbleApplied)
     }
 
     @Test

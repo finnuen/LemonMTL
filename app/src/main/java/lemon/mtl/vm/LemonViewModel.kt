@@ -4314,8 +4314,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         val percent = settings.bubbleFitPercent
         val pages = project.pages
-        val bubbles = pages.count { page -> page.regions.any { it.kind == RegionKind.BUBBLE } }
-        if (bubbles == 0) {
+        val hasBubbles = pages.any { page ->
+            page.regions.any { it.kind == RegionKind.BUBBLE } || page.text.any { it.bubbleBox != null }
+        }
+        if (!hasBubbles) {
             _state.value = _state.value.copy(
                 message = "No bubbles in this project yet. Select a bubble detector in **Settings → Pipeline** and run **Detection** first.",
             )

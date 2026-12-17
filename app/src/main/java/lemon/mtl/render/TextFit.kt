@@ -15,9 +15,9 @@ import lemon.mtl.model.TextRole
  * rectangle. [boxForSize] finds the smallest frame whose natural auto-fit
  * reaches the target; [ensureExactBoxes] uses it to grow only the boxes whose
  * exact size no longer fits after the text or the font changed. [applyBubbleFit]
- * re-fits a project to the bubble-size slider, and [tighten] crops ordinary
- * boxes while leaving bubble-sized (`bubbleApplied`) boxes at that geometry.
- * Nothing here shrinks a box the user made larger.
+ * re-fits a project to the bubble-size slider from the saved hidden bubble
+ * frame, and [tighten] crops every box including bubble-sized ones. Nothing
+ * here shrinks a box the user made larger.
  */
 object TextFit {
 
@@ -171,19 +171,21 @@ object TextFit {
      *
      * Detection already applies the slider after the bubble detector links the
      * boxes; this is the Settings action that re-fits existing boxes with the
-     * current percentage without a new Detection run. The balloon's inner
-     * rectangle is the 100 % frame ([BubbleFit.frame]) and every other
-     * percentage is that rectangle scaled about its centre. The text is then
-     * the input: the frame is made small enough for the text to be drawn at the
-     * size that fills it, and auto-fit does the rest. [minimum] wins when it is
-     * set: if the bubble frame would draw the text below it, the frame grows
-     * past the requested percentage until the text reaches the minimum. A
-     * minimum of 0 (Auto) leaves the fit alone. A box with no text yet just
-     * takes the scaled frame.
+     * current percentage without a new Detection run. It reads the hidden
+     * 100 % bubble frame ([BubbleFit.baseFrame], saved in `TextLayer.bubbleBox`,
+     * falling back to `Frames.bubbleFrame` on older scenes), stamps it back into
+     * `bubbleBox`, and scales it about its centre. The visible box may have been
+     * auto-trimmed or moved since Detection; that does not affect the result.
+     * The text is then the input: the frame is made small enough for the text to
+     * be drawn at the size that fills it, and auto-fit does the rest.
+     * [minimum] wins when it is set: if the bubble frame would draw the text
+     * below it, the frame grows past the requested percentage until the text
+     * reaches the minimum. A minimum of 0 (Auto) leaves the fit alone. A box
+     * with no text yet just takes the scaled frame.
      *
-     * A fitted box is pinned (`autoFrame = false`) and marked `bubbleApplied`,
-     * which also tells [tighten] to keep its geometry. A layer that is not on
-     * auto-fit, is not alone in its balloon, or has no balloon is left alone.
+     * A fitted box is pinned (`autoFrame = false`) and marked `bubbleApplied`.
+     * A layer that is not on auto-fit, is not alone in its balloon, or has no
+     * bubble frame is left alone.
      */
     fun applyBubbleFit(
         context: Context,
@@ -198,11 +200,13 @@ object TextFit {
         val layers = page.text.map { layer ->
             if (layer.role != TextRole.DIALOGUE) return@map layer
             if (!layer.typography.autoFit) return@map layer
-            val frame = BubbleFit.frame(layer, page, percent) ?: return@map layer
+            val bubble = BubbleFit.baseFrame(layer, page) ?: return@map layer
+            val frame = BubbleFit.scaled(bubble, percent)
             val content = layer.translation.ifBlank { layer.source }
             val updated = if (content.isBlank()) {
                 layer.copy(
                     box = frame,
+                    bubbleBox = bubble,
                     autoFrame = false,
                     breakText = "",
                     breakLines = emptyList(),
@@ -237,6 +241,7 @@ object TextFit {
                 }
                 layer.copy(
                     box = box,
+                    bubbleBox = bubble,
                     autoFrame = false,
                     // A balloon fit is a fresh fit; the old lines do not carry over.
                     breakText = "",
@@ -271,9 +276,9 @@ object TextFit {
      * set vertically is left alone, so [page] is returned unchanged when there
      * is nothing to cut. A fixed-size layer
      * (an imported koharu block with `fit = none`) keeps its size and only
-     * loses the frame. A bubble-sized box (`bubbleApplied`) is left at its
-     * slider geometry: cropping it would replace the size the slider controls,
-     * so the user can still change it from Settings → Fonts.
+     * loses the frame. Bubble-sized boxes crop too (1.429): their hidden
+     * `bubbleBox` is kept, so *Apply to this project* can restore the slider
+     * geometry later from the saved 100 % bubble frame.
      */
     fun tighten(
         context: Context,
@@ -286,7 +291,6 @@ object TextFit {
         var changed = false
         val layers = page.text.map { layer ->
             if (layer.id !in ids) return@map layer
-            if (layer.typography.bubbleApplied) return@map layer
             val box = PageRenderer.tightFrame(context, page, layer, fontStack, defaults)
                 ?: return@map layer
             val current = PageRenderer.frameFor(layer, page)

@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.429
+
+- **Bubble boxes auto-trim on unfocus and restore from a hidden bubble frame**
+  Detection now saves each bubble box's 100 % balloon frame as a hidden `bubbleBox`. The visible box still starts at the `Text box size` percentage, but when it leaves focus — deselecting, closing the inline editor, a drag release or translation — it trims to its text like any other box. Pressing `Apply to this project` scales the saved hidden bubble frame to the current percentage and restores the box, even after it was trimmed, moved or lost its balloon link. Older scenes fall back to their saved bubble region until their next Apply.
+
 ## Lemon MTL v1.428
 
 - **Long-press menu returns while inline editing, with a 500 ms hold**

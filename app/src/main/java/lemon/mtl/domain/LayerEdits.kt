@@ -104,10 +104,10 @@ object LayerEdits {
      * frame first so the new box sitting beside it does not make the original
      * jump to its detected box. Copies keep the source, translation, style,
      * rotation, visibility, opacity, role and pinned lines; detector, mask,
-     * balloon and cleanup links stay with the original, and a copy's
-     * `bubbleApplied` is cleared so it is an ordinary auto-fit box again.
-     * Copies are appended in page order and returned as ids for the new
-     * selection.
+     * balloon and hidden bubble-box links stay with the original, and a copy's
+     * `bubbleApplied` and `bubbleBox` are cleared so it is an ordinary auto-fit
+     * box again. Copies are appended in page order and returned as ids for the
+     * new selection.
      */
     fun duplicate(page: Page, ids: Set<String>, dx: Float, dy: Float): Pair<Page, List<String>> {
         if (ids.isEmpty()) return page to emptyList()
@@ -127,6 +127,7 @@ object LayerEdits {
                 box = BoxMath.translate(frame, dx, dy),
                 autoFrame = false,
                 maskBox = null,
+                bubbleBox = null,
                 cleanupBoxes = emptyList(),
                 // A copy is not tied to the original's balloon, so it is an
                 // ordinary auto-fit box that may be cropped again.
