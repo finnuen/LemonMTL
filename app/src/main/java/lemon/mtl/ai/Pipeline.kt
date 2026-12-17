@@ -409,7 +409,7 @@ class Pipeline(
          * paused; the native engines are never held across it.
          */
         onPausePoint: suspend () -> Unit = {},
-        /** Per-run stage timings for About → Performance; null for jobs that do not report. */
+        /** Per-run stage timings for About → Run timing summary; null for jobs that do not report. */
         timing: RunTiming? = null,
     ): Project = withContext(Threading.cpu) {
         applyThreading()

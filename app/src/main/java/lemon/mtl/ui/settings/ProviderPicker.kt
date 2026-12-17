@@ -65,13 +65,12 @@ import lemon.mtl.ui.theme.LocalLemon
  */
 @Composable
 internal fun ProviderPickerDialog(
-    /** Selected provider ids in failover order; empty means None. */
+    /** Selected provider ids in failover order; empty means no provider is selected. */
     selectedIds: List<String>,
     customEndpoints: List<CustomEndpoint>,
     favoriteProviders: Set<String>,
     baseUrlOf: (String) -> String,
     onToggle: (String) -> Unit,
-    onClear: () -> Unit,
     onCreate: () -> Unit,
     onCreateLocal: () -> Unit,
     onRename: (String, String) -> Unit,
@@ -108,7 +107,7 @@ internal fun ProviderPickerDialog(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Tap providers to add them in failover order; tap again to remove. " +
-                        "The numbers are the order they are tried.",
+                        "The numbers are the order they are tried; deselect every provider to leave the translator unselected.",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(start = 14.dp),
@@ -121,31 +120,6 @@ internal fun ProviderPickerDialog(
                         .padding(start = 14.dp)
                         .verticalScroll(scroll),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onClear() }
-                            .padding(vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                            if (selectedIds.isEmpty()) {
-                                Icon(
-                                    Icons.Filled.Check,
-                                    contentDescription = null,
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "None",
-                            style = LemonType.body,
-                            color = if (selectedIds.isEmpty()) colors.primary else colors.foreground,
-                        )
-                    }
                     Group("Favourites", groups.favorites, selectedIds, favoriteProviders, baseUrlOf,
                         onToggle, onToggleFavorite, { renaming = it }, { deleting = it })
                     Group("Custom endpoints", groups.customs, selectedIds, favoriteProviders, baseUrlOf,

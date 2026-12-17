@@ -59,6 +59,7 @@ import lemon.mtl.model.Stage
 import lemon.mtl.ui.components.NoOverscroll
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.Divider
+import lemon.mtl.ui.components.DropUpOrDownPosition
 import lemon.mtl.ui.components.DropUpPosition
 import lemon.mtl.ui.components.DropdownField
 import lemon.mtl.ui.components.FieldLabel
@@ -70,7 +71,6 @@ import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.settings.InstructionProfilesDialog
 import lemon.mtl.ui.settings.InstructionsEditor
-import lemon.mtl.ui.settings.ProviderPickerDialog
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
@@ -91,7 +91,10 @@ fun InferenceSheet(
     settings: SettingsState,
     onRunStage: (Stage) -> Unit,
     onDismiss: () -> Unit,
-    /** The project page's Run: no scope, no per-stage Run, a project-wide label. */
+    /**
+     * The project list's batch sheet: no scope, a project-wide label, and each
+     * stage's Run acts on the ticked projects.
+     */
     forProjects: Boolean = false,
     projectCount: Int = 0,
     onRun: (() -> Unit)? = null,
@@ -203,6 +206,7 @@ fun InferenceSheet(
     // A run from the project list is the one action here that cannot be undone;
     // the button asks before it starts (1.333).
     var confirmingBatchRun by remember { mutableStateOf(false) }
+    var confirmingBatchStage by remember { mutableStateOf<Stage?>(null) }
     // Which button opened the profiles window: 0 is the chapter's primary, 1
     // its second (1.329). The window returns the pick to that slot.
     var pickingSlot by remember { mutableStateOf(0) }
@@ -357,7 +361,10 @@ fun InferenceSheet(
                             null
                         },
                         onRun = if (forProjects) {
-                            null
+                            ({
+                                confirmingBatchStage = stage
+                                confirmingBatchRun = true
+                            })
                         } else {
                             ({
                                 // The run reads `settings.instructions`; a draft
@@ -394,6 +401,7 @@ fun InferenceSheet(
                             // The list's run touches every ticked project and
                             // cannot be undone, so the tap opens a confirmation
                             // instead of starting it (1.333).
+                            confirmingBatchStage = null
                             confirmingBatchRun = true
                         } else {
                             // The translation request reads `settings.instructions`;
@@ -505,19 +513,33 @@ fun InferenceSheet(
     }
 
     if (confirmingBatchRun) {
+        val batchStage = confirmingBatchStage
         AlertDialog(
-            onDismissRequest = { confirmingBatchRun = false },
+            onDismissRequest = {
+                confirmingBatchRun = false
+                confirmingBatchStage = null
+            },
             title = {
                 Text(
-                    "Run on ${pluralize(projectCount, "project")}?",
+                    if (batchStage != null) {
+                        "Run ${batchStage.label} on ${pluralize(projectCount, "project")}?"
+                    } else {
+                        "Run on ${pluralize(projectCount, "project")}?"
+                    },
                     style = LemonType.heading,
                 )
             },
             text = {
                 Text(
-                    "The selected stages run on every ticked project, in order. " +
-                        "A run started from this list cannot be undone, so create a backup " +
-                        "first if you are unsure.",
+                    if (batchStage != null) {
+                        "**${batchStage.label}** runs on every ticked project, in order. " +
+                            "A run started from this list cannot be undone, so create a backup " +
+                            "first if you are unsure."
+                    } else {
+                        "The selected stages run on every ticked project, in order. " +
+                            "A run started from this list cannot be undone, so create a backup " +
+                            "first if you are unsure."
+                    },
                     style = LemonType.small,
                     color = colors.mutedForeground,
                 )
@@ -526,17 +548,21 @@ fun InferenceSheet(
                 TextButton(
                     onClick = {
                         confirmingBatchRun = false
+                        confirmingBatchStage = null
                         // The batch sheet has no editor, but a run still reads
                         // Settings' guidance; the flush keeps this path the same
                         // as the single-project sheet (1.333).
                         flushInstructions()
                         onDismiss()
-                        onRun?.invoke()
+                        if (batchStage != null) onRunStage(batchStage) else onRun?.invoke()
                     },
                 ) { Text("Run", color = colors.primary) }
             },
             confirmButton = {
-                TextButton(onClick = { confirmingBatchRun = false }) { Text("Cancel") }
+                TextButton(onClick = {
+                    confirmingBatchRun = false
+                    confirmingBatchStage = null
+                }) { Text("Cancel") }
             },
             containerColor = colors.popover,
         )
@@ -600,15 +626,17 @@ fun InferenceSheet(
 
 /**
  * The shared Provider + Provider model controls used by both the project's
- * run sheet and the project-list batch sheet. The provider field opens the
- * ordered multi-select picker; the model picker edits the primary provider's
- * model, while fallback providers keep their own models from Settings.
+ * run sheet and the project-list batch sheet. The provider field is the same
+ * dropdown as before, made multi-select: rows in the order get a number and
+ * tapping toggles them; no row is selected when the order is empty. The model
+ * picker edits the first provider's model.
  */
 @Composable
 private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) {
     val colors = LocalLemon.current
     val order = settings.providerOrder
-    var showProviders by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
     val label = if (order.isEmpty()) {
         "Translator is not selected"
     } else {
@@ -616,28 +644,92 @@ private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) 
             "${index + 1}. ${Providers.labelOf(id, settings.customEndpoints)}"
         }.joinToString(", ")
     }
+    val translators = vm.providersWithKey()
     FieldLabel("Provider")
     Spacer(Modifier.height(5.dp))
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(34.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(colors.background)
-            .border(1.dp, colors.input, RoundedCornerShape(8.dp))
-            .clickable { showProviders = true }
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            literalText(label),
-            style = LemonType.body,
-            color = if (order.isEmpty()) colors.mutedForeground else colors.foreground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text("\u25BE", style = LemonType.small, color = colors.mutedForeground)
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(colors.background)
+                .border(1.dp, colors.input, RoundedCornerShape(8.dp))
+                .clickable { open = true }
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                literalText(label),
+                style = LemonType.body,
+                color = if (order.isEmpty()) colors.mutedForeground else colors.foreground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text("\u25BE", style = LemonType.small, color = colors.mutedForeground)
+        }
+        if (open) {
+            Popup(
+                popupPositionProvider = DropUpOrDownPosition,
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = colors.background,
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .width(240.dp)
+                        .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
+                ) {
+                    Column(
+                        Modifier
+                            .heightIn(max = 360.dp)
+                            .scrollIndicator(scroll)
+                            .verticalScroll(scroll),
+                    ) {
+                        if (translators.isEmpty()) {
+                            Text(
+                                "No API key yet. Add one in Settings \u2192 Provider.",
+                                style = LemonType.tiny,
+                                color = colors.mutedForeground,
+                                modifier = Modifier.padding(12.dp),
+                            )
+                        } else {
+                            translators.forEach { id ->
+                                val position = order.indexOf(id)
+                                val selected = position >= 0
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            literalText(Providers.labelOf(id, settings.customEndpoints)),
+                                            style = LemonType.body,
+                                            color = if (selected) colors.primary else colors.foreground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Box(Modifier.width(22.dp)) {
+                                            if (selected) {
+                                                Text(
+                                                    "${position + 1}",
+                                                    style = LemonType.tiny,
+                                                    color = colors.primary,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = { vm.toggleProviderOrder(id) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     Spacer(Modifier.height(10.dp))
     FieldLabel("Provider model")
@@ -670,22 +762,6 @@ private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) 
         )
     }
     Spacer(Modifier.height(10.dp))
-    if (showProviders) {
-        ProviderPickerDialog(
-            selectedIds = settings.providerOrder,
-            customEndpoints = settings.customEndpoints,
-            favoriteProviders = settings.favoriteProviders,
-            baseUrlOf = vm::providerBaseUrl,
-            onToggle = { id -> vm.toggleProviderOrder(id) },
-            onClear = { vm.clearProviderOrder() },
-            onCreate = { vm.createCustomEndpoint() },
-            onCreateLocal = { vm.createCustomEndpoint(local = true) },
-            onRename = vm::renameCustomEndpoint,
-            onDelete = vm::deleteCustomEndpoint,
-            onToggleFavorite = vm::toggleFavoriteProvider,
-            onDismiss = { showProviders = false },
-        )
-    }
 }
 
 /**
@@ -842,8 +918,8 @@ private fun StageOption(
             Icon(Icons.Filled.Check, contentDescription = null, tint = colors.primary, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(4.dp))
         }
-        // The project page runs everything at once, so its stage rows carry no
-        // Run of their own.
+        // Both sheets carry per-stage Run controls; only the project list's
+        // wraps them in a confirmation before running the ticked projects.
         if (onRun != null) {
             if (models.isEmpty()) {
                 OutlineButton("Run", enabled = runEnabled, onClick = { onRun() })

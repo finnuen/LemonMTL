@@ -155,8 +155,9 @@ class SettingsRepository(context: Context) {
     /**
      * The translation services in failover order. Older installs stored one
      * `provider` id; that still reads as a one-entry order until the user saves
-     * an order of their own. An empty list is a real state ("None"), so the
-     * app can say a translator is not selected instead of quietly using Gemini.
+     * an order of their own. An empty list is a real state (no provider
+     * selected), so the app reports "Translator is not selected" instead of
+     * quietly using Gemini.
      */
     fun providerOrder(): List<String> {
         val raw = prefs.getString("provider_order", null)
@@ -180,7 +181,7 @@ class SettingsRepository(context: Context) {
         get() = providerOrder().firstOrNull().orEmpty()
         set(value) = setProviderOrder(if (value.isBlank()) emptyList() else listOf(value))
 
-    /** Completed runs, newest first, for About → Performance. */
+    /** Completed runs, newest first, for About → Run timing summary. */
     fun runSummaries(): List<lemon.mtl.model.RunSummary> {
         val raw = prefs.getString("run_summaries", "") ?: ""
         if (raw.isBlank()) return emptyList()
@@ -827,7 +828,7 @@ class SettingsRepository(context: Context) {
     )
 
     private companion object {
-        /** How many finished runs About → Performance keeps. */
+        /** How many finished runs About → Run timing summary keeps. */
         const val MAX_RUN_SUMMARIES = 20
     }
 }

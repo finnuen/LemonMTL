@@ -2,7 +2,7 @@ package lemon.mtl.model
 
 import kotlinx.serialization.Serializable
 
-/** One finished run's work counts and elapsed times, for About → Performance. */
+/** One finished run's work counts and elapsed times, for About → Run timing summary. */
 @Serializable
 data class RunSummary(
     val at: Long,

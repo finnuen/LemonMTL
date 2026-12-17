@@ -184,7 +184,7 @@ data class SettingsState(
      * provider (the first entry of [providerOrder]).
      */
     val provider: String = "gemini",
-    /** All translation providers in failover order; empty means None. */
+    /** All translation providers in failover order; empty means none is selected. */
     val providerOrder: List<String> = listOf("gemini"),
     /** Endpoints the user made, in creation order: each is a full provider. */
     val customEndpoints: List<CustomEndpoint> = emptyList(),
@@ -302,7 +302,7 @@ data class SettingsState(
     val favoriteFonts: Set<String> = emptySet(),
     /** Font files the user imported. */
     val localFonts: List<lemon.mtl.model.LocalFont> = emptyList(),
-    /** Completed runs, newest first, for About → Performance. */
+    /** Completed runs, newest first, for About → Run timing summary. */
     val runSummaries: List<lemon.mtl.model.RunSummary> = emptyList(),
 ) {
     /** What the renderer is told to force, if anything. */

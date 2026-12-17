@@ -1018,11 +1018,11 @@ fun StartScreen(
             vm = vm,
             state = state,
             settings = settings,
-            onRunStage = {},
             onDismiss = { showRunSheet = false },
             forProjects = true,
             projectCount = selected.size,
             onRun = { vm.runProjects(selected) },
+            onRunStage = { stage -> vm.runProjects(selected, stagesOverride = setOf(stage)) },
         )
     }
 }

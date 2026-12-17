@@ -620,10 +620,6 @@ fun SettingsScreen(
                                 saveKey()
                                 vm.toggleProviderOrder(id)
                             },
-                            onClear = {
-                                saveKey()
-                                vm.clearProviderOrder()
-                            },
                             onCreate = {
                                 saveKey()
                                 vm.createCustomEndpoint()
@@ -1160,6 +1156,8 @@ fun SettingsScreen(
                                 "tick every row between the start and the finger",
                             "Tap and hold the page bar's eye" to
                                 "show the cleanup and mask opacity sliders",
+                            "Tap and hold the zoom percentage" to
+                                "fit the page on tap; hold 400 ms to lock the zoom ratio across pages, and hold again to unlock",
                             "Hold « or » for one second" to "jump to the first or last page",
                             "Tap and hold a move or rotate key" to
                                 "repeat the move or rotation; one undo per hold",
@@ -1486,7 +1484,7 @@ private fun BackgroundPerformanceRow() {
 }
 
 /**
- * About → Performance: one collapsible row per finished run, newest first.
+ * About → Run timing summary: one collapsible row per finished run, newest first.
  * Closed by default so twenty runs do not turn the About tab into a wall of
  * timings.
  */
@@ -1497,14 +1495,8 @@ private fun RunTimingSummaryCard(summaries: List<RunSummary>) {
         java.text.SimpleDateFormat("dd-MM-yyyy, HH:mm", java.util.Locale.getDefault())
     }
     Card {
-        Text("Performance", style = LemonType.label, color = colors.foreground)
+        Text("Run timing summary", style = LemonType.label, color = colors.foreground)
         Spacer(Modifier.height(4.dp))
-        Text(
-            "Run timing summary",
-            style = LemonType.body,
-            color = colors.foreground,
-        )
-        Spacer(Modifier.height(2.dp))
         if (summaries.isEmpty()) {
             Text(
                 "No finished runs yet. A completed run records its stage times here.",

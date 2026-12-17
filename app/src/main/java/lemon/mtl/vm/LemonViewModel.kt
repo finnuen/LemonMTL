@@ -5413,15 +5413,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             "Processing ${session.plans.size} projects"
         }
 
-    /** The project page's Run: every ticked project, one after another. */
-    fun runProjects(projectIds: Set<String>) {
+    /** The project list's Run: every ticked project, one after another. */
+    fun runProjects(projectIds: Set<String>, stagesOverride: Set<Stage>? = null) {
         viewModelScope.launch {
             refreshGuidanceForRun()
-            runProjectsLoaded(projectIds)
+            runProjectsLoaded(projectIds, stagesOverride)
         }
     }
 
-    private fun runProjectsLoaded(projectIds: Set<String>) {
+    private fun runProjectsLoaded(projectIds: Set<String>, stagesOverride: Set<Stage>? = null) {
         if (projectIds.isEmpty()) {
             _state.value = _state.value.copy(error = "Tick at least one project first.")
             return
@@ -5435,7 +5435,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
             return
         }
-        val stages = validatedStages(_state.value.stages) ?: return
+        val stages = validatedStages(stagesOverride ?: _state.value.stages) ?: return
         val plans = projects.list()
             .filter { it.id in projectIds }
             .map {
@@ -5877,7 +5877,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Saves one finished run's timings for Settings → About → Performance. */
+    /** Saves one finished run's timings for Settings → About → Run timing summary. */
     private fun recordRunSummary(session: RunSession, finishedAt: Long, durationMs: Long) {
         val timing = session.timing
         val summary = lemon.mtl.model.RunSummary(
@@ -7129,7 +7129,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Saves the failover order and reloads the provider fields. [editProvider]
      * picks which selected provider Settings shows; it must be in [ids], or the
-     * primary is used instead. An empty list is the explicit "None" state.
+     * primary is used instead. An empty list means no provider is selected.
      */
     fun setProviderOrder(ids: List<String>, editProvider: String? = null) {
         val clean = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -7162,9 +7162,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         setProviderOrder(next, editProvider = editing)
     }
-
-    /** Clears every provider: the explicit None state. */
-    fun clearProviderOrder() = setProviderOrder(emptyList(), editProvider = "")
 
     /** Kept for callers that just mean "select this service as the primary". */
     fun setProvider(id: String) {
