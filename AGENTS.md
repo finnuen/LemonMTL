@@ -109,9 +109,11 @@ the current one and its folder (`data/LogFiles.kt`).
 
 `RELEASENOTE.md` at the project root is the body of the next release. It is local
 only — never commit it. The body is a bullet list, one bullet per change: a bold
-headline on its own line, the explanation on the next line at the left margin
-(not indented under the bullet), and a blank line between bullets. Lines are
-never wrapped mid-sentence.
+headline on its own line, a blank line, then the explanation at the left margin
+(not indented under the bullet), and a blank line between bullets. The blank
+line after the bullet is what makes Markdown render the explanation below the
+bullet instead of merging it into the bullet's paragraph. Lines are never
+wrapped mid-sentence.
 
 Write it against the last published release (the `1.365` tag for the 1.366-1.415 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
