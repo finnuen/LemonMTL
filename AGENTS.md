@@ -1849,9 +1849,12 @@ on the release page and are not part of the changelog section.
 - **The edited box can be adjusted while its editor is open.** The gesture host
   carries `editingId`, not a boolean. A canvas press that lands on the edited
   box keeps the card open and runs its gesture: drag to move, a corner grip to
-  resize, the rotate grip to turn, a tap to reselect; the long-press menu is
-  disabled for every box while any inline editor is open (1.410, 1.417), so
-  typing, tapping or holding text cannot accidentally raise it. A tap on
+  resize, the rotate grip to turn, a tap to reselect. The long-press menu is
+  available again while an inline editor is open, but its hold is **500 ms**
+  then (1.428; disabled in 1.410 and 1.417), so typing, tapping or a quick
+  hold does not raise it by accident; a full 500 ms hold opens the menu on the
+  edited box or another box, and the release after it does not hand the editor
+  over. Outside editing the 200 ms hold is unchanged. A tap on
   **another box** hands the editor over to it in one tap: `onHandOffEdit` commits the draft and clears the card without
   restoring the view, the release selects the new box and calls `onEditText`,
   and the original viewport snapshot survives so leaving the second editor still
@@ -2090,10 +2093,11 @@ on the release page and are not part of the changelog section.
   `Dialogue` was on nearly every row and the role cannot be edited there.
 - **Long press, double tap, edges.** A **200 ms** hold on a box (1.407) runs
   `host.onLongPress` and opens `LayerMenuOverlay` at the press point; the
-  gesture then skips its release action. The hold is disabled on every box
-  while any inline editor is open (1.410, 1.417), so holding a box - the edited
-  one or another - does not raise the menu; a release on another box hands the
-  editor over. The menu has **Select/Deselect**, **Process**, **Copy**, **Hide**
+  gesture then skips its release action. While any inline editor is open the
+  hold is **500 ms** (1.428; disabled in 1.410 and 1.417), so a quick hold does
+  not raise the menu on the edited box or another box, while a full 500 ms
+  hold does and its release does not hand the editor over; outside editing the
+  200 ms hold is unchanged. The menu has **Select/Deselect**, **Process**, **Copy**, **Hide**
   and **Delete** (restored in 1.406, Copy in 1.421): if the held box was
   already selected, the selection is kept, the menu reads **Deselect**, and
   Deselect removes only that held box from `selectionAtDown` while other
@@ -3831,10 +3835,10 @@ Accepted trade-offs from the 1.405-1.415 changes; do not "fix" them without a
 new request:
 
 - **The 200 ms text-box long press overlaps the 320 ms double-tap window.**
-  Holding a tap slightly too long opens the layer menu instead of releasing as
-  a tap, and the second tap of a double-tap edit can become a long press. The
-  200 ms delay was chosen for feel; tap or double-tap instead of tap-and-hold
-  when editing.
+  Outside inline editing, holding a tap slightly too long opens the layer menu
+  instead of releasing as a tap, and the second tap of a double-tap edit can
+  become a long press. The 200 ms delay was chosen for feel; while an inline
+  editor is open the hold waits 500 ms (1.428), which clears that window.
 - **A failed trash copy during a `This project` switch asks twice.** The
   profiles window's `Switch profile?` guard appears first, then the view model's
   `switchProfilePrompt` appears if its own `Trash/Instructions/` copy also

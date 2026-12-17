@@ -102,6 +102,11 @@ private const val TEXT_HIT_SLOP_DP = 6f
 private const val DOUBLE_TAP_MS = 320L
 /** How long a finger must rest on a box before its menu appears (1.407). */
 private const val LONG_PRESS_MS = 200L
+/**
+ * While an inline editor is open, the hold waits longer (1.428) so typing,
+ * tapping or a quick hold does not raise the layer menu by accident.
+ */
+private const val LONG_PRESS_EDIT_MS = 500L
 /** Broom mode: how long a finger rests on a box before cleanup goes too (1.390, 200 ms restored in 1.415). */
 private const val BROOM_HOLD_MS = 200L
 /** Any travel past this cancels the long press, so a drag never opens it. */
@@ -310,20 +315,23 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
             val leavingEdit = editedId != null && !onEditedBox
 
             // A press that rests on a box opens its menu, 200 ms after it lands
-            // (1.407). While any inline editor is open (1.410, 1.417) the hold
-            // does nothing on every box, so typing, tapping or holding another
-            // box hands the editor over on release instead of raising the menu.
-            // The job is a child of this pointer scope, so a pinch or the end of
-            // the gesture cancels it with the gesture; any real travel cancels
-            // it first, so a drag never opens the menu. The budget is the small
-            // wobble of a resting thumb, not the 10 dp a tap allows.
+            // (1.407). While any inline editor is open the hold waits 500 ms
+            // instead (1.428), so typing, tapping or a quick hold does not
+            // raise the menu by accident; a full 500 ms hold still opens it on
+            // whichever box was pressed. Outside editing the 200 ms hold is
+            // unchanged. The job is a child of this pointer scope, so a pinch
+            // or the end of the gesture cancels it with the gesture; any real
+            // travel cancels it first, so a drag never opens the menu. The
+            // budget is the small wobble of a resting thumb, not the 10 dp a
+            // tap allows.
             var longPress: Job? = null
             var longPressed = false
-            if (mode == Mode.DRAG && layerId != null && host.editingId == null) {
+            if (mode == Mode.DRAG && layerId != null) {
                 val id = layerId!!
+                val holdMs = if (host.editingId != null) LONG_PRESS_EDIT_MS else LONG_PRESS_MS
                 longPress = launch {
-                    delay(LONG_PRESS_MS)
-                    if (!transformed && moved < LONG_PRESS_SLOP_DP.dp.toPx() && host.editingId == null) {
+                    delay(holdMs)
+                    if (!transformed && moved < LONG_PRESS_SLOP_DP.dp.toPx()) {
                         longPressed = true
                         // The hold selected the box, so a drag that follows can
                         // move it: the press itself may have landed before the
@@ -671,7 +679,7 @@ fun Modifier.canvasGestures(host: CanvasGestureHost): Modifier =
                 }
             }
 
-            if (leavingEdit) {
+            if (leavingEdit && !longPressed) {
                 val id = host.editingId
                 if (id != null) {
                     // The finger may have landed beside the box it aimed at; the

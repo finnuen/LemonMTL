@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.428
+
+- **Long-press menu returns while inline editing, with a 500 ms hold**
+  With the inline text editor open, holding a text box for 500 ms opens its layer menu again; a shorter hold or tap keeps editing or hands the editor over normally. Outside inline editing the hold stays at 200 ms. The Gestures card now documents both timings.
+
 ## Lemon MTL v1.427
 
 - **Bubble size controls dim when Auto-fit to bubble is off**
