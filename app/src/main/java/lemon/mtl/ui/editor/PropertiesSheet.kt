@@ -34,6 +34,7 @@ import androidx.compose.material3.ModalBottomSheet
 import lemon.mtl.ui.components.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,10 +44,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.pluralize
 import lemon.mtl.domain.textBoxLabel
@@ -77,7 +81,9 @@ import lemon.mtl.vm.UiState
  *
  * The sheet is sized by its content, like any other bottom sheet; the type
  * block is deliberately compact ([TextProperties]) so it rarely has to scroll
- * far to reach the layer list.
+ * far to reach the layer list. Opening with a text box selected starts at the
+ * type controls; opening with nothing selected scrolls straight to the Layers
+ * section (1.433).
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -108,6 +114,21 @@ fun PropertiesSheet(
     // the sheet's own scroll, and moving that under the finger read as the
     // sheet jumping (1.371).
     val sheetScroll = rememberScrollState()
+    // Remember the selection at open: a selection change while the sheet is
+    // open must not jump the scroll position under the user's finger (1.433).
+    val startWithType = remember { state.selectedTexts.isNotEmpty() }
+    var layersTop by remember { mutableStateOf<Int?>(null) }
+    var scrolledToLayers by remember { mutableStateOf(false) }
+    LaunchedEffect(layersTop, sheetScroll.maxValue) {
+        if (startWithType || scrolledToLayers) return@LaunchedEffect
+        val top = layersTop ?: return@LaunchedEffect
+        val max = sheetScroll.maxValue
+        // max == 0 means the whole sheet already fits; wait for a later
+        // layout if the height cap has not settled yet.
+        if (max <= 0) return@LaunchedEffect
+        sheetScroll.animateScrollTo(top.coerceIn(0, max))
+        scrolledToLayers = true
+    }
     // The type block reads the layer held at the press while the drag runs. A
     // selection that changed mid-gesture would insert the type controls above
     // the list and shift every row out from under the finger.
@@ -267,7 +288,14 @@ fun PropertiesSheet(
                 }
 
                 // ---- layers ---------------------------------------------------
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coordinates ->
+                            layersTop = coordinates.positionInParent().y.roundToInt()
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text("Layers", style = LemonType.label, color = colors.foreground)
                     Spacer(Modifier.weight(1f))
                     if (state.selectedTexts.isNotEmpty()) {

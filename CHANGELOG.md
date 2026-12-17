@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.433
+
+- **Properties opens at Layers when no text box is selected**
+  Opening the Properties sheet with nothing selected now scrolls straight to the Layers section, so the layer list is reachable without dragging past the dimmed type controls. With a text box selected it still opens at the Type section.
+
 ## Lemon MTL v1.432
 
 - **Fixed a bug where the mask layer could unhide itself**

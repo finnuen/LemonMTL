@@ -2331,7 +2331,11 @@ on the release page and are not part of the changelog section.
   type controls above, layer list below, capped with the **same 72 % of the
   window** as the Processing sheet (`heightIn(max = 0.72 * container height)` in
   `PropertiesSheet`, the same in `InferenceSheet`), so both sheets behave
-  identically. Use a `Column` with
+  identically. **Opening starts where the user needs it** (1.433): with a text
+  box selected the sheet stays at the Type section on top; with nothing
+  selected it measures the Layers header (`onGloballyPositioned` /
+  `positionInParent`) and animates `sheetScroll` to it once (`scrolledToLayers`),
+  without reacting to later selection changes while the sheet stays open. Use a `Column` with
   `verticalScroll`, not a `LazyColumn` inside the sheet: the two nested scrolls
   fought and the sheet bounced; at 80 % the Properties content often fit and an
   up-swipe dragged the sheet itself. The 72 % cap keeps it scrollable, so an up
