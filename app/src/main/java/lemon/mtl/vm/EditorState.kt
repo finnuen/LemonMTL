@@ -2,6 +2,7 @@ package lemon.mtl.vm
 
 import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.GeminiTranslator
+import lemon.mtl.ai.Providers
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.data.ArchiveSort
 import lemon.mtl.data.InstructionTrashSort
@@ -185,13 +186,13 @@ data class SettingsState(
     /** Off, low, medium, high or max; Off sends no reasoning setting. */
     val reasoning: String = "off",
     /**
-     * The provider whose key, model and base URL the fields above hold. In
-     * Settings this follows the "Configure" choice; otherwise it is the primary
-     * provider (the first entry of [providerOrder]).
+     * The primary provider whose key, model and base URL the fields above hold.
      */
     val provider: String = "gemini",
-    /** All translation providers in failover order; empty means none is selected. */
-    val providerOrder: List<String> = listOf("gemini"),
+    /** Fallbacks tried after the primary while fallback is enabled. */
+    val fallbackProviders: List<String> = emptyList(),
+    /** Whether the saved fallback list is active; saved entries stay when off. */
+    val fallbackEnabled: Boolean = false,
     /** Endpoints the user made, in creation order: each is a full provider. */
     val customEndpoints: List<CustomEndpoint> = emptyList(),
     /** Starred provider ids, custom ones included; the picker lists them first. */
@@ -311,6 +312,10 @@ data class SettingsState(
     /** Completed runs, newest first, for About → Run timing summary. */
     val runSummaries: List<lemon.mtl.model.RunSummary> = emptyList(),
 ) {
+    /** The active provider chain: primary, then fallbacks only while enabled. */
+    val providerOrder: List<String>
+        get() = Providers.effectiveOrder(provider, fallbackProviders, fallbackEnabled)
+
     /** What the renderer is told to force, if anything. */
     val textDefaults: TextDefaults
         get() = TextDefaults(

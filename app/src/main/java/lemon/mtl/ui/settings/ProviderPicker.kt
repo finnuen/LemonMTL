@@ -4,6 +4,7 @@ import lemon.mtl.domain.literalText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,23 +55,22 @@ import lemon.mtl.ui.theme.LocalLemon
 /**
  * The translation service, picked in a window rather than a dropdown.
  *
- * The list has three groups, in the order they are read: what the user starred,
- * the shipped services, then the endpoints they made themselves. A custom
- * endpoint can be renamed, deleted and starred; a preset only starred, since
- * the app cannot rename Gemini.
+ * Single select: tapping a provider uses it and turns the fallback sequence
+ * off. The top row opens the separate fallback window; below it sit the two
+ * creation buttons, then the groups as before.
  *
- * The window's top row is the add button where a search field would be: the
- * list is short, and the thing a user comes here to do besides picking is
- * creating one.
+ * A custom endpoint can be renamed, deleted and starred; a preset only starred,
+ * since the app cannot rename Gemini.
  */
 @Composable
 internal fun ProviderPickerDialog(
-    /** Selected provider ids in failover order; empty means no provider is selected. */
-    selectedIds: List<String>,
+    /** The primary provider id; blank means none is selected. */
+    providerId: String,
     customEndpoints: List<CustomEndpoint>,
     favoriteProviders: Set<String>,
     baseUrlOf: (String) -> String,
-    onToggle: (String) -> Unit,
+    onSelect: (String) -> Unit,
+    onOpenFallback: () -> Unit,
     onCreate: () -> Unit,
     onCreateLocal: () -> Unit,
     onRename: (String, String) -> Unit,
@@ -90,24 +90,39 @@ internal fun ProviderPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text("Translation provider", style = LemonType.heading) },
         text = {
-            // The two creation buttons stay; the services scroll under them
-            // (1.247).
+            // The fallback button and the two creation buttons stay; the
+            // services scroll under them (1.247).
             Column(Modifier.heightIn(max = 460.dp)) {
                 Column(Modifier.padding(start = 14.dp)) {
-                    OutlineButton("+ Custom endpoint", Modifier.fillMaxWidth()) {
-                        onCreate()
-                        onDismiss()
+                    OutlineButton("Provider fallback", Modifier.fillMaxWidth()) {
+                        onOpenFallback()
                     }
                     Spacer(Modifier.height(6.dp))
-                    OutlineButton("+ Local endpoint", Modifier.fillMaxWidth()) {
-                        onCreateLocal()
-                        onDismiss()
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlineButton(
+                            "+ Custom endpoint",
+                            Modifier.weight(1f),
+                            compact = true,
+                        ) {
+                            onCreate()
+                            onDismiss()
+                        }
+                        OutlineButton(
+                            "+ Local endpoint",
+                            Modifier.weight(1f),
+                            compact = true,
+                        ) {
+                            onCreateLocal()
+                            onDismiss()
+                        }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Tap providers to add them in failover order; tap again to remove. " +
-                        "The numbers are the order they are tried; deselect every provider to leave the translator unselected.",
+                    "Tap a provider to use it; picking one turns the fallback sequence off.",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(start = 14.dp),
@@ -120,14 +135,14 @@ internal fun ProviderPickerDialog(
                         .padding(start = 14.dp)
                         .verticalScroll(scroll),
                 ) {
-                    Group("Favourites", groups.favorites, selectedIds, favoriteProviders, baseUrlOf,
-                        onToggle, onToggleFavorite, { renaming = it }, { deleting = it })
-                    Group("Custom endpoints", groups.customs, selectedIds, favoriteProviders, baseUrlOf,
-                        onToggle, onToggleFavorite, { renaming = it }, { deleting = it })
-                    Group("Local endpoints", groups.locals, selectedIds, favoriteProviders, baseUrlOf,
-                        onToggle, onToggleFavorite, { renaming = it }, { deleting = it })
-                    Group("Presets", groups.presets, selectedIds, favoriteProviders, baseUrlOf,
-                        onToggle, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Group("Favourites", groups.favorites, providerId, favoriteProviders, baseUrlOf,
+                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Group("Custom endpoints", groups.customs, providerId, favoriteProviders, baseUrlOf,
+                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Group("Local endpoints", groups.locals, providerId, favoriteProviders, baseUrlOf,
+                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
+                    Group("Presets", groups.presets, providerId, favoriteProviders, baseUrlOf,
+                        onSelect, onDismiss, onToggleFavorite, { renaming = it }, { deleting = it })
 
                     if (groups.isEmpty) {
                         Text(
@@ -213,10 +228,11 @@ internal fun ProviderPickerDialog(
 private fun Group(
     title: String,
     rows: List<ProviderChoice>,
-    selectedIds: List<String>,
+    selectedId: String,
     favorites: Set<String>,
     baseUrlOf: (String) -> String,
-    onToggle: (String) -> Unit,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
     onToggleFavorite: (String) -> Unit,
     rename: (CustomEndpoint) -> Unit,
     delete: (CustomEndpoint) -> Unit,
@@ -228,23 +244,25 @@ private fun Group(
     Spacer(Modifier.height(2.dp))
     rows.forEach { choice ->
         val custom = if (choice.custom) CustomEndpoint(choice.id, choice.label) else null
-        val order = selectedIds.indexOf(choice.id)
-        val selected = order >= 0
+        val selected = choice.id == selectedId
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
-                .clickable { onToggle(choice.id) }
+                .clickable {
+                    onSelect(choice.id)
+                    onDismiss()
+                }
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
                 if (selected) {
-                    Text(
-                        "${order + 1}",
-                        style = LemonType.tiny,
-                        color = colors.primary,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }

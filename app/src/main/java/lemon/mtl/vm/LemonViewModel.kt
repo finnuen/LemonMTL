@@ -24,6 +24,7 @@ import java.io.File
 import lemon.mtl.BuildConfig
 import lemon.mtl.ai.Pipeline
 import lemon.mtl.ai.Provider
+import lemon.mtl.ai.ProviderSetup
 import lemon.mtl.ai.Providers
 import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.ModelChoice
@@ -555,10 +556,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    private fun readSettings(editProvider: String? = null): SettingsState {
-        val order = settings.providerOrder()
-        val primary = order.firstOrNull().orEmpty()
-        val provider = editProvider?.takeIf { it.isNotBlank() && it in order } ?: primary
+    private fun readSettings(): SettingsState {
+        val provider = settings.primaryProvider()
         val hasProvider = provider.isNotBlank()
         return SettingsState(
             theme = settings.theme,
@@ -579,7 +578,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             geminiModels = if (hasProvider) settings.models(provider) else emptyList(),
             reasoning = if (hasProvider) settings.reasoning(provider) else "off",
             provider = provider,
-            providerOrder = order,
+            fallbackProviders = settings.fallbackProviders(),
+            fallbackEnabled = settings.fallbackEnabled,
             customEndpoints = settings.customEndpoints(),
             favoriteProviders = settings.favoriteProviders
                 .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
@@ -2411,9 +2411,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * A new custom endpoint, named after its number and selected at once so its
-     * base URL is the next thing on screen. A [local] endpoint is the same thing
-     * with the local rules: it streams, has no total timeout and is not retried.
+     * A new custom endpoint, named after its number and selected as the primary
+     * at once so its base URL is the next thing on screen. Fallback turns off,
+     * as when any provider is picked from the main window. A [local] endpoint
+     * is the same thing with the local rules: it streams, has no total timeout
+     * and is not retried.
      */
     fun createCustomEndpoint(local: Boolean = false) {
         val id = settings.newCustomEndpointId()
@@ -2421,8 +2423,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val name = if (local) "Local endpoint $number" else "Custom endpoint $number"
         val endpoint = CustomEndpoint(id, name, local)
         updateSettings { state -> state.copy(customEndpoints = state.customEndpoints + endpoint) }
-        val order = _settings.value.providerOrder
-        setProviderOrder(order + id, editProvider = id)
+        selectProvider(id)
     }
 
     fun renameCustomEndpoint(id: String, name: String) {
@@ -2440,30 +2441,27 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteCustomEndpoint(id: String) {
         val state = _settings.value
         val endpoint = state.customEndpoints.firstOrNull { it.id == id } ?: return
-        val oldOrder = state.providerOrder
-        val remaining = oldOrder.filterNot { it == id }
-        // Removing the last selected provider falls back to Gemini. An empty
-        // order is kept only when the user explicitly deselected everything
-        // and is deleting some other, unselected endpoint.
-        val newOrder = if (remaining.isEmpty() && id in oldOrder) {
-            listOf(Provider.GEMINI.id)
-        } else {
-            remaining
+        var primary = state.provider
+        var fallbacks = state.fallbackProviders.filterNot { it == id }
+        if (primary == id) {
+            val promoted = fallbacks.firstOrNull()
+            if (promoted != null) {
+                primary = promoted
+                fallbacks = fallbacks.drop(1)
+            } else {
+                primary = Provider.GEMINI.id
+            }
         }
-        val editing = when {
-            newOrder.isEmpty() -> ""
-            state.provider == id -> newOrder.first()
-            state.provider in newOrder -> state.provider
-            else -> newOrder.first()
-        }
+        val fallbackEnabled = state.fallbackEnabled && (primary != Provider.GEMINI.id || fallbacks.isNotEmpty())
         updateSettings { current ->
             current.copy(
                 customEndpoints = current.customEndpoints.filterNot { it.id == id },
                 favoriteProviders = current.favoriteProviders - id,
             )
         }
-        if (newOrder != oldOrder) setProviderOrder(newOrder, editProvider = editing)
         settings.forgetProvider(endpoint.id)
+        settings.setProviderSelection(primary, fallbacks, fallbackEnabled)
+        applyProviderState()
     }
 
     fun toggleFavoriteProvider(id: String) {
@@ -7106,8 +7104,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.untitledProfileCounter != previous.untitledProfileCounter) {
             settings.untitledProfileCounter = next.untitledProfileCounter
         }
-        if (next.providerOrder != previous.providerOrder) {
-            settings.setProviderOrder(next.providerOrder)
+        if (next.provider != previous.provider ||
+            next.fallbackProviders != previous.fallbackProviders ||
+            next.fallbackEnabled != previous.fallbackEnabled
+        ) {
+            settings.setProviderSelection(
+                next.provider,
+                next.fallbackProviders,
+                next.fallbackEnabled,
+            )
         }
         if (next.customEndpoints != previous.customEndpoints) {
             settings.setCustomEndpoints(next.customEndpoints)
@@ -7339,16 +7344,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    /**
-     * Reloads the provider fields for [id] without changing the failover order.
-     * Settings uses this to configure each selected provider in turn; leaving
-     * Settings puts the primary back in front.
-     */
-    fun editProvider(id: String) {
-        val order = _settings.value.providerOrder
-        if (id.isNotBlank() && id !in order) return
+    /** Reloads SettingsState from preferences, keeping runtime instruction state. */
+    private fun applyProviderState() {
         val previous = _settings.value
-        _settings.value = readSettings(editProvider = id).copy(
+        _settings.value = readSettings().copy(
             instructionProfiles = previous.instructionProfiles,
             instructionProfilesLoaded = previous.instructionProfilesLoaded,
             instructionTrash = previous.instructionTrash,
@@ -7360,53 +7359,108 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         reloadInstructions()
     }
 
-    /** Loads the primary provider's fields again (leaving Settings, run sheet). */
-    fun focusPrimaryProvider() {
-        val primary = _settings.value.providerOrder.firstOrNull().orEmpty()
-        if (_settings.value.provider != primary) editProvider(primary)
-    }
-
     /**
-     * Saves the failover order and reloads the provider fields. [editProvider]
-     * picks which selected provider Settings shows; it must be in [ids], or the
-     * primary is used instead. An empty list means no provider is selected.
+     * Picks the primary provider from the main window. As the dialog says, a
+     * picked provider is used directly and switches the fallback sequence off;
+     * the saved fallback rows stay for later.
      */
-    fun setProviderOrder(ids: List<String>, editProvider: String? = null) {
-        val clean = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        val primary = clean.firstOrNull().orEmpty()
-        val editing = editProvider?.takeIf { it.isNotBlank() && it in clean } ?: primary
-        settings.setProviderOrder(clean)
-        val previous = _settings.value
-        _settings.value = readSettings(editProvider = editing).copy(
-            instructionProfiles = previous.instructionProfiles,
-            instructionProfilesLoaded = previous.instructionProfilesLoaded,
-            instructionTrash = previous.instructionTrash,
-            instructionImportPending = previous.instructionImportPending,
-            instructionImportDismissed = previous.instructionImportDismissed,
-            instructionRevision = previous.instructionRevision,
-            instructionCreated = previous.instructionCreated,
-        )
-        reloadInstructions()
-    }
-
-    /** Adds a provider to the end of the failover order, or takes it out. */
-    fun toggleProviderOrder(id: String) {
+    fun selectProvider(id: String) {
+        val clean = id.trim()
+        if (clean.isEmpty()) return
         val state = _settings.value
-        val order = state.providerOrder
-        val next = if (id in order) order - id else order + id
-        val editing = when {
-            next.isEmpty() -> ""
-            id in next && state.providerOrder.isEmpty() -> id
-            state.provider in next -> state.provider
-            else -> next.first()
-        }
-        setProviderOrder(next, editProvider = editing)
+        settings.setProviderSelection(clean, state.fallbackProviders, false)
+        applyProviderState()
     }
 
-    /** Kept for callers that just mean "select this service as the primary". */
-    fun setProvider(id: String) {
-        setProviderOrder(if (id.isBlank()) emptyList() else listOf(id), editProvider = id)
+    /** Toggles fallback. Off resets the primary to Gemini with its default model. */
+    fun setFallbackEnabled(enabled: Boolean) {
+        val state = _settings.value
+        if (enabled) {
+            val primary = state.provider.ifBlank { Provider.GEMINI.id }
+            settings.setProviderSelection(primary, state.fallbackProviders, true)
+        } else {
+            settings.setModel(Provider.GEMINI.id, Provider.GEMINI.defaultModel)
+            settings.setProviderSelection(Provider.GEMINI.id, state.fallbackProviders, false)
+        }
+        applyProviderState()
     }
+
+    fun addFallbackProvider(id: String) {
+        val state = _settings.value
+        if (id.isBlank() || id == state.provider || id in state.fallbackProviders) return
+        settings.setProviderSelection(state.provider, state.fallbackProviders + id, state.fallbackEnabled)
+        applyProviderState()
+    }
+
+    fun removeFallbackProvider(id: String) {
+        val state = _settings.value
+        if (id !in state.fallbackProviders) return
+        settings.setProviderSelection(
+            state.provider,
+            state.fallbackProviders.filterNot { it == id },
+            state.fallbackEnabled,
+        )
+        applyProviderState()
+    }
+
+    fun reorderFallbackProviders(ids: List<String>) {
+        val state = _settings.value
+        val current = state.fallbackProviders
+        val ordered = ids.filter { it in current }.distinct()
+        val next = ordered + current.filterNot { it in ordered }
+        if (next == current) return
+        settings.setProviderSelection(state.provider, next, state.fallbackEnabled)
+        applyProviderState()
+    }
+
+    /** The stored configuration for one provider, read when its config modal opens. */
+    fun providerSetup(id: String): ProviderSetup = ProviderSetup(
+        key = settings.key(id),
+        model = settings.model(id),
+        baseUrl = settings.base(id),
+        models = settings.models(id),
+    )
+
+    /** Saves the key, model and (for a custom endpoint) base URL selected in the config modal. */
+    fun saveProviderConfiguration(
+        id: String,
+        key: String,
+        model: String,
+        baseUrl: String,
+        models: List<String>,
+    ) {
+        val cleanKey = key.cleanCredential()
+        val cleanModel = model.trim()
+        val cleanBase = baseUrl.cleanCredential()
+        settings.setKey(id, cleanKey)
+        settings.setModel(id, cleanModel)
+        settings.setModels(id, models)
+        if (Providers.needsBaseUrl(id)) settings.setBase(id, cleanBase)
+        val state = _settings.value
+        if (state.provider == id) {
+            _settings.value = state.copy(
+                geminiKey = cleanKey,
+                geminiModel = cleanModel,
+                geminiModels = models,
+                providerBaseUrl = if (Providers.needsBaseUrl(id)) cleanBase else state.providerBaseUrl,
+            )
+        }
+    }
+
+    /** Fetches a provider's live model list with the key/base typed in its config modal. */
+    suspend fun fetchProviderModels(id: String, key: String, baseUrl: String): Result<List<String>> =
+        runCatching {
+            val local = _settings.value.customEndpoints.firstOrNull { it.id == id }?.local == true
+            Translation.create(
+                id,
+                key.cleanCredential(),
+                settings.model(id),
+                baseUrl.cleanCredential(),
+                session = settings.opencodeSession(),
+                local = local,
+                insecureSsl = local && settings.insecureSsl(id),
+            ).listModels()
+        }
 
     fun toggleFavoriteModel(model: String) {
         val favorites = _settings.value.favoriteModels

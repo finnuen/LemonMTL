@@ -625,23 +625,20 @@ fun InferenceSheet(
 
 /**
  * The shared Provider + Provider model controls used by both the project's
- * run sheet and the project-list batch sheet. The provider field is the same
- * dropdown as before, made multi-select: rows in the order get a number and
- * tapping toggles them; no row is selected when the order is empty. The model
- * picker edits the first provider's model.
+ * run sheet and the project-list batch sheet. Provider is single-select: the
+ * chosen primary is checked and picking another switches fallback off. The
+ * model picker edits that primary provider's model.
  */
 @Composable
 private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) {
     val colors = LocalLemon.current
-    val order = settings.providerOrder
+    val primary = settings.provider
     var open by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
-    val label = if (order.isEmpty()) {
+    val label = if (primary.isBlank()) {
         "Translator is not selected"
     } else {
-        order.mapIndexed { index, id ->
-            "${index + 1}. ${Providers.labelOf(id, settings.customEndpoints)}"
-        }.joinToString(", ")
+        Providers.labelOf(primary, settings.customEndpoints)
     }
     val translators = vm.providersWithKey()
     val labels = translators.map { Providers.labelOf(it, settings.customEndpoints) }
@@ -681,7 +678,7 @@ private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) 
             Text(
                 literalText(label),
                 style = LemonType.body,
-                color = if (order.isEmpty()) colors.mutedForeground else colors.foreground,
+                color = if (primary.isBlank()) colors.mutedForeground else colors.foreground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -717,23 +714,25 @@ private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) 
                             )
                         } else {
                             translators.forEach { id ->
-                                val position = order.indexOf(id)
-                                val selected = position >= 0
+                                val selected = id == primary
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(48.dp)
-                                        .clickable { vm.toggleProviderOrder(id) }
+                                        .clickable {
+                                            vm.selectProvider(id)
+                                            open = false
+                                        }
                                         .padding(horizontal = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Box(Modifier.width(22.dp)) {
+                                    Box(Modifier.size(16.dp)) {
                                         if (selected) {
-                                            Text(
-                                                "${position + 1}",
-                                                style = LemonType.tiny,
-                                                color = colors.primary,
-                                                maxLines = 1,
+                                            Icon(
+                                                Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = colors.primary,
+                                                modifier = Modifier.size(14.dp),
                                             )
                                         }
                                     }
@@ -757,7 +756,7 @@ private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) 
     Spacer(Modifier.height(10.dp))
     FieldLabel("Provider model")
     Spacer(Modifier.height(5.dp))
-    if (order.isEmpty()) {
+    if (primary.isBlank()) {
         Text(
             "Select a provider first.",
             style = LemonType.tiny,
@@ -774,11 +773,7 @@ private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) 
             onRefresh = { vm.listModels { _, _ -> } },
         )
         Text(
-            if (order.size > 1) {
-                "The list comes from the first provider in the order; other providers keep their own models in Settings."
-            } else {
-                "The list comes from the provider selected above."
-            },
+            "The list comes from the provider selected above.",
             style = LemonType.tiny,
             color = colors.mutedForeground,
             modifier = Modifier.padding(top = 6.dp),

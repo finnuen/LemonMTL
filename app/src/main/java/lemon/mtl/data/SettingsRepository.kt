@@ -45,6 +45,7 @@ class SettingsRepository(context: Context) {
 
     init {
         migrateCustomEndpoint()
+        migrateProviderSelection()
         seedBrushSizes()
     }
 
@@ -173,17 +174,14 @@ class SettingsRepository(context: Context) {
     fun fontSort(): FontSort =
         runCatching { FontSort.valueOf(fontSortName) }.getOrDefault(FontSort.FAVOURITES)
 
-    /**
-     * The translation services in failover order. Older installs stored one
-     * `provider` id; that still reads as a one-entry order until the user saves
-     * an order of their own. Gemini is the default whenever no order has been
-     * chosen; a deliberately emptied order is remembered by the
-     * `provider_order_chosen` marker so it stays unselected.
-     */
-    fun providerOrder(): List<String> {
+    private fun parseProviderIds(raw: String): List<String> =
+        raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    /** The old single failover list, read for installs that predate fallback settings. */
+    private fun legacyProviderIds(): List<String> {
         val raw = prefs.getString("provider_order", null)
         if (raw != null) {
-            val ids = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            val ids = parseProviderIds(raw)
             if (ids.isNotEmpty()) return ids
             if (prefs.getBoolean("provider_order_chosen", false)) return emptyList()
             return listOf(Provider.GEMINI.id)
@@ -192,19 +190,74 @@ class SettingsRepository(context: Context) {
         return listOf(legacy.ifBlank { Provider.GEMINI.id })
     }
 
-    fun setProviderOrder(ids: List<String>) {
-        val clean = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    /**
+     * 1.454 split the single failover order into one primary provider and a
+     * separate fallback list with its own enable switch. An existing multi-entry
+     * order keeps working as primary plus enabled fallbacks; a single provider
+     * starts with fallback off. The split is written once, and the old
+     * `provider_order` stays in sync as the effective chain for older builds.
+     */
+    private fun migrateProviderSelection() {
+        if (prefs.contains("provider_primary")) return
+        val ids = legacyProviderIds()
+        val primary = ids.firstOrNull().orEmpty()
+        val fallbacks = ids.drop(1)
+        setProviderSelection(primary, fallbacks, fallbacks.isNotEmpty())
+    }
+
+    /** The selected primary provider, or empty when translator selection was cleared. */
+    fun primaryProvider(): String =
+        if (prefs.contains("provider_primary")) {
+            prefs.getString("provider_primary", "") ?: ""
+        } else {
+            legacyProviderIds().firstOrNull().orEmpty()
+        }
+
+    /** Fallback providers tried after the primary, in order; saved even while fallback is off. */
+    fun fallbackProviders(): List<String> =
+        if (prefs.contains("provider_fallbacks")) {
+            parseProviderIds(prefs.getString("provider_fallbacks", "") ?: "")
+        } else {
+            legacyProviderIds().drop(1)
+        }
+
+    /** Whether the saved fallback list is part of the active provider chain. */
+    var fallbackEnabled: Boolean
+        get() = if (prefs.contains("provider_fallback_enabled")) {
+            prefs.getBoolean("provider_fallback_enabled", false)
+        } else {
+            legacyProviderIds().size > 1
+        }
+        set(value) = prefs.edit().putBoolean("provider_fallback_enabled", value).apply()
+
+    /**
+     * The provider chain a run uses: the primary, then the saved fallbacks only
+     * while fallback is enabled. Empty means no provider is selected.
+     */
+    fun providerOrder(): List<String> =
+        Providers.effectiveOrder(primaryProvider(), fallbackProviders(), fallbackEnabled)
+
+    fun setProviderSelection(primary: String, fallbacks: List<String>, enabled: Boolean) {
+        val cleanPrimary = primary.trim()
+        val cleanFallbacks = fallbacks
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != cleanPrimary }
+            .distinct()
+        val effective = Providers.effectiveOrder(cleanPrimary, cleanFallbacks, enabled)
         prefs.edit()
-            .putString("provider_order", clean.joinToString(","))
+            .putString("provider_primary", cleanPrimary)
+            .putString("provider_fallbacks", cleanFallbacks.joinToString(","))
+            .putBoolean("provider_fallback_enabled", enabled)
+            .putString("provider", cleanPrimary)
+            .putString("provider_order", effective.joinToString(","))
             .putBoolean("provider_order_chosen", true)
-            .putString("provider", clean.firstOrNull().orEmpty())
             .apply()
     }
 
-    /** The primary provider: the first entry of [providerOrder]. */
+    /** The primary provider, kept for callers that just mean "the selected service". */
     var providerId: String
-        get() = providerOrder().firstOrNull().orEmpty()
-        set(value) = setProviderOrder(if (value.isBlank()) emptyList() else listOf(value))
+        get() = primaryProvider()
+        set(value) = setProviderSelection(value, fallbackProviders(), fallbackEnabled)
 
     /** Completed runs, newest first, for About → Run timing summary. */
     fun runSummaries(): List<lemon.mtl.model.RunSummary> {

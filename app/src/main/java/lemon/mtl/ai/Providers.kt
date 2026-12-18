@@ -19,6 +19,14 @@ data class CustomEndpoint(
     val local: Boolean = false,
 )
 
+/** One provider's editable configuration, loaded when its fallback window opens. */
+data class ProviderSetup(
+    val key: String = "",
+    val model: String = "",
+    val baseUrl: String = "",
+    val models: List<String> = emptyList(),
+)
+
 /** One row of the provider picker, resolved to what the UI has to show. */
 data class ProviderChoice(
     val id: String,
@@ -89,6 +97,25 @@ object Providers {
     /** What the user calls it: the custom name, or the shipped label. */
     fun labelOf(id: String, custom: List<CustomEndpoint>): String =
         custom.firstOrNull { it.id == id }?.name ?: Provider.from(id).label
+
+    /**
+     * The order a run uses: the primary provider, followed by the saved
+     * fallbacks only while fallback is enabled. The primary is never repeated
+     * in the tail, and a blank primary means no provider is selected.
+     */
+    fun effectiveOrder(
+        primary: String,
+        fallbacks: List<String>,
+        fallbackEnabled: Boolean,
+    ): List<String> {
+        val cleanPrimary = primary.trim()
+        if (cleanPrimary.isEmpty()) return emptyList()
+        val cleanFallbacks = fallbacks
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != cleanPrimary }
+            .distinct()
+        return if (fallbackEnabled) listOf(cleanPrimary) + cleanFallbacks else listOf(cleanPrimary)
+    }
 
     /**
      * The picker's rows: what is starred first, then the shipped services, then

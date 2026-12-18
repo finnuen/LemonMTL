@@ -176,7 +176,6 @@ fun SettingsScreen(
     }
     fun leave() {
         saveKey()
-        vm.focusPrimaryProvider()
         onBack()
     }
     BackHandler { leave() }
@@ -234,9 +233,6 @@ fun SettingsScreen(
                         .clickable {
                             // The key saves itself when the provider tab is left.
                             saveKey()
-                            if (tab == SettingsTab.PROVIDERS && item != SettingsTab.PROVIDERS) {
-                                vm.focusPrimaryProvider()
-                            }
                             tab = item
                         },
                     contentAlignment = Alignment.Center,
@@ -287,23 +283,25 @@ fun SettingsScreen(
 
                 SettingsTab.PROVIDERS -> {
                     val provider = Provider.from(settings.provider)
-                    val order = settings.providerOrder
-                    val providerName = if (order.isEmpty()) {
+                    val providerName = if (settings.provider.isBlank()) {
                         "Translator is not selected"
                     } else {
-                        order.mapIndexed { index, id ->
-                            "${index + 1}. ${Providers.labelOf(id, settings.customEndpoints)}"
-                        }.joinToString(", ")
+                        Providers.labelOf(settings.provider, settings.customEndpoints)
                     }
                     val isLocal = settings.customEndpoints
                         .firstOrNull { it.id == settings.provider }?.local == true
                     var showProviders by remember { mutableStateOf(false) }
+                    var showFallback by remember { mutableStateOf(false) }
+                    var showAddProvider by remember { mutableStateOf(false) }
+                    var configProvider by remember { mutableStateOf<String?>(null) }
+                    var configAdding by remember { mutableStateOf(false) }
                     Card {
                         Text("Translation provider", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            "Translation tries the selected providers in order; if one fails, the next takes over. " +
-                                "Each provider keeps its own API key, model and favourites on this device.",
+                            "The chosen provider translates; when fallback is on, the next providers " +
+                                "take over if it fails. Each provider keeps its own API key, model and " +
+                                "favourites on this device.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -334,38 +332,27 @@ fun SettingsScreen(
                             )
                             Text("▾", style = LemonType.small, color = colors.mutedForeground)
                         }
-                        if (order.size > 1) {
-                            Spacer(Modifier.height(6.dp))
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("Configure", style = LemonType.tiny, color = colors.mutedForeground)
-                                order.forEachIndexed { index, id ->
-                                    val editing = settings.provider == id
-                                    Text(
-                                        "${index + 1}. ${Providers.labelOf(id, settings.customEndpoints)}",
-                                        style = LemonType.tiny,
-                                        color = if (editing) colors.accentForeground else colors.foreground,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (editing) colors.accent else colors.muted)
-                                            .clickable {
-                                                saveKey()
-                                                vm.editProvider(id)
-                                            }
-                                            .padding(horizontal = 7.dp, vertical = 4.dp),
-                                    )
-                                }
+                        if (settings.fallbackProviders.isNotEmpty() || settings.fallbackEnabled) {
+                            Spacer(Modifier.height(5.dp))
+                            val names = settings.fallbackProviders
+                                .map { Providers.labelOf(it, settings.customEndpoints) }
+                                .joinToString(", ")
+                            val stateLabel = if (settings.fallbackEnabled) "on" else "off"
+                            val fallbackLine = if (names.isBlank()) {
+                                "Fallback: $stateLabel"
+                            } else {
+                                "Fallback: $stateLabel · $names"
                             }
+                            Text(
+                                literalText(fallbackLine),
+                                style = LemonType.tiny,
+                                color = colors.mutedForeground,
+                            )
                         }
                         Spacer(Modifier.height(10.dp))
                         if (settings.provider.isBlank()) {
                             Text(
-                                "Translator is not selected. Pick a provider above; add more to set the failover order.",
+                                "Translator is not selected. Pick a provider above.",
                                 style = LemonType.small,
                                 color = colors.mutedForeground,
                             )
@@ -612,13 +599,17 @@ fun SettingsScreen(
 
                     if (showProviders) {
                         ProviderPickerDialog(
-                            selectedIds = settings.providerOrder,
+                            providerId = settings.provider,
                             customEndpoints = settings.customEndpoints,
                             favoriteProviders = settings.favoriteProviders,
                             baseUrlOf = vm::providerBaseUrl,
-                            onToggle = { id ->
+                            onSelect = { id ->
                                 saveKey()
-                                vm.toggleProviderOrder(id)
+                                vm.selectProvider(id)
+                            },
+                            onOpenFallback = {
+                                showProviders = false
+                                showFallback = true
                             },
                             onCreate = {
                                 saveKey()
@@ -632,6 +623,78 @@ fun SettingsScreen(
                             onDelete = vm::deleteCustomEndpoint,
                             onToggleFavorite = vm::toggleFavoriteProvider,
                             onDismiss = { showProviders = false },
+                        )
+                    }
+
+                    if (showFallback) {
+                        ProviderFallbackDialog(
+                            fallbackIds = settings.fallbackProviders,
+                            fallbackEnabled = settings.fallbackEnabled,
+                            customEndpoints = settings.customEndpoints,
+                            onEdit = { id ->
+                                showFallback = false
+                                configAdding = false
+                                configProvider = id
+                            },
+                            onRemove = vm::removeFallbackProvider,
+                            onReorder = vm::reorderFallbackProviders,
+                            onAddProvider = {
+                                showFallback = false
+                                showAddProvider = true
+                            },
+                            onToggleEnabled = { enabled ->
+                                saveKey()
+                                vm.setFallbackEnabled(enabled)
+                            },
+                            onDismiss = { showFallback = false },
+                        )
+                    }
+
+                    if (showAddProvider) {
+                        ProviderAddDialog(
+                            primaryId = settings.provider,
+                            fallbackIds = settings.fallbackProviders,
+                            customEndpoints = settings.customEndpoints,
+                            favoriteProviders = settings.favoriteProviders,
+                            baseUrlOf = vm::providerBaseUrl,
+                            onPick = { id ->
+                                showAddProvider = false
+                                configAdding = true
+                                configProvider = id
+                            },
+                            onDismiss = {
+                                showAddProvider = false
+                                showFallback = true
+                            },
+                        )
+                    }
+
+                    configProvider?.let { id ->
+                        val setup = remember(id) { vm.providerSetup(id) }
+                        val label = Providers.labelOf(id, settings.customEndpoints)
+                        val local = settings.customEndpoints.firstOrNull { it.id == id }?.local == true
+                        ProviderConfigDialog(
+                            providerId = id,
+                            providerLabel = label,
+                            setup = setup,
+                            local = local,
+                            onFetchModels = { key, baseUrl ->
+                                vm.fetchProviderModels(id, key, baseUrl)
+                            },
+                            onSave = { key, model, baseUrl, models ->
+                                vm.saveProviderConfiguration(id, key, model, baseUrl, models)
+                                if (configAdding) vm.addFallbackProvider(id)
+                                configProvider = null
+                                showFallback = true
+                            },
+                            onDismiss = {
+                                configProvider = null
+                                if (configAdding) {
+                                    showAddProvider = true
+                                } else {
+                                    showFallback = true
+                                }
+                            },
                         )
                     }
                 }
@@ -993,9 +1056,10 @@ fun SettingsScreen(
                         val translatingWith = if (settings.providerOrder.isEmpty()) {
                             "Translator is not selected"
                         } else {
-                            settings.providerOrder.mapIndexed { index, id ->
-                                "${index + 1}. ${Providers.labelOf(id, settings.customEndpoints)}"
-                            }.joinToString(", ")
+                            settings.providerOrder
+                                .joinToString(" \u2192 ") {
+                                    Providers.labelOf(it, settings.customEndpoints)
+                                }
                         }
                         val free = runCatching { vm.freeSpaceBytes() }.getOrDefault(0L)
                         AboutLine("Version", "$version · build ${BuildConfig.VERSION_CODE} (${BuildConfig.BUILD_TYPE})")
@@ -1342,7 +1406,7 @@ private fun keyIndicator(key: String): String {
  * header, and the field would then look filled but never work.
  */
 @Composable
-private fun PasteClearActions(
+internal fun PasteClearActions(
     pasteLabel: String,
     clearLabel: String,
     clearEnabled: Boolean = true,

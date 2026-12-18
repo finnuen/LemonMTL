@@ -64,6 +64,26 @@ class ProvidersTest {
     }
 
     @Test
+    fun `the active provider chain keeps fallbacks only while enabled`() {
+        val fallbacks = listOf("openai", "deepseek", "openai")
+        assertEquals(
+            listOf("gemini"),
+            Providers.effectiveOrder("gemini", fallbacks, fallbackEnabled = false),
+        )
+        assertEquals(
+            listOf("gemini", "openai", "deepseek"),
+            Providers.effectiveOrder("gemini", fallbacks, fallbackEnabled = true),
+        )
+        // The primary is never repeated in the fallback tail.
+        assertEquals(
+            listOf("openai", "gemini"),
+            Providers.effectiveOrder("openai", listOf("openai", "gemini"), fallbackEnabled = true),
+        )
+        // A blank primary means the translator is not selected, even with fallbacks saved.
+        assertEquals(emptyList<String>(), Providers.effectiveOrder("", fallbacks, fallbackEnabled = true))
+    }
+
+    @Test
     fun `the id counter cannot hand out one a restored list already holds`() {
         assertEquals(
             7,
