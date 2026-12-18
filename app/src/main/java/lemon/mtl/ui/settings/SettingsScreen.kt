@@ -652,7 +652,6 @@ fun SettingsScreen(
 
                     if (showAddProvider) {
                         ProviderAddDialog(
-                            primaryId = settings.provider,
                             fallbackIds = settings.fallbackProviders,
                             customEndpoints = settings.customEndpoints,
                             favoriteProviders = settings.favoriteProviders,

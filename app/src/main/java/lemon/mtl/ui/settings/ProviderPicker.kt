@@ -129,7 +129,7 @@ internal fun ProviderPickerDialog(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "The fallback sequence for the second, third, and so on stays as it is.",
+                    "Fallback sequence for the second, third, and so on stays as it is.",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(start = 14.dp),

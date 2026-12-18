@@ -39,7 +39,6 @@ import lemon.mtl.ui.theme.LocalLemon
  */
 @Composable
 internal fun ProviderAddDialog(
-    primaryId: String,
     fallbackIds: List<String>,
     customEndpoints: List<CustomEndpoint>,
     favoriteProviders: Set<String>,
@@ -49,14 +48,16 @@ internal fun ProviderAddDialog(
 ) {
     val colors = LocalLemon.current
     val scroll = rememberScrollState()
-    val groups = remember(primaryId, fallbackIds, customEndpoints, favoriteProviders) {
+    val groups = remember(fallbackIds, customEndpoints, favoriteProviders) {
         val localIds = customEndpoints.filter { it.local }.map { it.id }.toSet()
         val all = Provider.entries.filter { it != Provider.CUSTOM }.map {
             ProviderChoice(id = it.id, label = it.label, preset = it)
         } + customEndpoints.map {
             ProviderChoice(id = it.id, label = it.name, custom = true)
         }
-        val available = all.filter { it.id != primaryId && it.id !in fallbackIds }
+        // The main provider stays listed too: opening its config modal is how
+        // its model can be changed from here; adding it as a fallback is a no-op.
+        val available = all.filter { it.id !in fallbackIds }
         listOf(
             "Favourites" to available.filter { it.id in favoriteProviders },
             "Custom endpoints" to available.filter {
