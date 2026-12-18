@@ -3908,6 +3908,20 @@ new request:
   session resumed from such a log defaults to not recording undo for its
   remaining projects. (1.448 was local-only, not published.)
 
+### Caveats from the 1.450-1.451 audit (recorded 1.451)
+
+- **The shared import name checks only active folders.** `newFolder(...,
+  reserveProfile = true)` unions active `Projects/` entries with active
+  `Instructions/` profiles; archived projects and trashed profiles are not
+  counted. Importing `Project A` while an archived copy or trashed profile of
+  that name exists still creates active `Project A` (and its `Project A`
+  profile), and restoring the archived/trashed copy later numbers it instead.
+- **Only archives that will file a profile reserve the shared name.** The check
+  runs when `parsed.run.instructionsChosen && parsed.instructions.isNotBlank()`;
+  `.khr`, plain-image and no-guidance imports keep project-only naming, so a
+  project created that way can still share a name with an existing profile
+  without pointing at it.
+
 ### Accepted for now (reviewed 1.225)
 
 Real debts, kept on purpose and not scheduled. Their detail is in *Known
