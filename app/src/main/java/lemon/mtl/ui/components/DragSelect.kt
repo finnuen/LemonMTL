@@ -144,12 +144,7 @@ fun rememberDragSelect(
     val edgePx = with(density) { 56.dp.toPx() }
     val maxScrollPx = with(density) { 18.dp.toPx() }
     LaunchedEffect(state.active) {
-        if (!state.active) {
-            // The release that ends a drag must not also open the row.
-            delay(180)
-            state.clickMuted = false
-            return@LaunchedEffect
-        }
+        if (!state.active) return@LaunchedEffect
         while (state.active) {
             if (state.moved) {
                 val top = state.origin.y
@@ -169,6 +164,15 @@ fun rememberDragSelect(
             }
             withFrameNanos { }
         }
+    }
+    // The release that ends a drag must not also open the row. Keying on
+    // clickMuted as well clears it even when active goes true -> false before
+    // composition observes true, which otherwise left every list tap muted
+    // until the screen was recreated (1.452).
+    LaunchedEffect(state.active, state.clickMuted) {
+        if (state.active || !state.clickMuted) return@LaunchedEffect
+        delay(180)
+        if (!state.active) state.clickMuted = false
     }
     return state
 }

@@ -2412,7 +2412,11 @@ on the release page and are not part of the changelog section.
   moment after it a row click is ignored (`state.clickMuted`) so the release
   cannot also open or toggle the row. Every nested control in a selectable row -
   project/page ticks and menus, profile edit/delete, layer eye/delete, font star
-  and delete - checks `clickMuted` too (1.416). A layer drag records one undo entry at the
+  and delete - checks `clickMuted` too (1.416).
+  **A quick drag that starts and ends between frames still clears the mute**
+  (1.452): `rememberDragSelect` keys the 180 ms mute cleanup on both
+  `active` and `clickMuted`, so a true -> false `active` coalesced before
+  composition cannot leave every list tick, row tap and menu ignored. A layer drag records one undo entry at the
   press and updates `selectedTexts` live (`setTextSelection`), cropping the
   boxes it left once at the end (`endTextSelectionDrag`); the type block is
   frozen to the pre-drag layer during the gesture, because inserting it
@@ -3639,6 +3643,10 @@ on the release page and are not part of the changelog section.
 - **Lock zoom across pages** - `CanvasViewport` stores `lockAcrossPages`, `relativeToFit()` and `applyRelativeZoom()`; `ZoomControl`'s percentage button uses a 400 ms hold with the same filling-ring indicator as `HoldPageButton`, tapping still fits, and the primary tint marks the locked state.
 - **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
+
+### 1.452 additions
+
+- **Drag-select click mute reset:** `DragSelect.kt` separates auto-scroll (`LaunchedEffect(state.active)`) from the 180 ms mute cleanup (`LaunchedEffect(state.active, state.clickMuted)`); a quick long-press drag whose `active` flips true to false before recomposition no longer leaves `clickMuted` stuck true across all drag-select lists.
 
 ### 1.451 additions
 

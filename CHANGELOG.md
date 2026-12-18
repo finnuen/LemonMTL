@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.452
+
+- **List taps recover after a quick drag selection**
+A long-press drag selection that started and ended before Compose drew a frame could leave the 180 ms click mute stuck on, so checkboxes, row taps and row menus stopped responding until the app was restarted. The mute now clears from either state change even when the active gesture was never observed in a frame; this applies to every drag-select list.
+
 ## Lemon MTL v1.451
 
 - **Imported projects and guidance profiles share one name**
