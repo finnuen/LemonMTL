@@ -27,6 +27,7 @@ import lemon.mtl.ai.Provider
 import lemon.mtl.ai.ProviderChoice
 import lemon.mtl.domain.literalText
 import lemon.mtl.ui.components.AlertDialog
+import lemon.mtl.ui.components.DialogContentMaxHeight
 import lemon.mtl.ui.components.Text
 import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.theme.LemonType
@@ -76,7 +77,7 @@ internal fun ProviderAddDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add provider", style = LemonType.heading) },
         text = {
-            Column(Modifier.heightIn(max = 460.dp)) {
+            Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 Text(
                     "Choose a provider to set its API key and model.",
                     style = LemonType.tiny,

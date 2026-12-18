@@ -103,7 +103,7 @@ fun ModelPicker(
         },
         title = { Text("Model", style = LemonType.heading) },
         text = {
-            androidx.compose.foundation.layout.Column {
+            androidx.compose.foundation.layout.Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 LemonTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -153,7 +153,7 @@ fun ModelPicker(
                     )
                 } else {
                     LazyColumn(
-                        Modifier.heightIn(max = 420.dp).scrollIndicator(listState),
+                        Modifier.weight(1f, fill = false).scrollIndicator(listState),
                         state = listState,
                         contentPadding = PaddingValues(start = 14.dp),
                     ) {

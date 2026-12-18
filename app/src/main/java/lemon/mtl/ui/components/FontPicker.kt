@@ -149,7 +149,7 @@ fun FontPicker(
         onDismissRequest = { open = false },
         title = { Text("Font", style = LemonType.heading) },
         text = {
-            Column {
+            Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 LemonTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -158,7 +158,7 @@ fun FontPicker(
                 )
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(
-                    Modifier.heightIn(max = 440.dp).scrollIndicator(listState),
+                    Modifier.weight(1f, fill = false).scrollIndicator(listState),
                     state = listState,
                     contentPadding = PaddingValues(start = 14.dp),
                 ) {

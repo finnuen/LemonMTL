@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import lemon.mtl.ui.components.AlertDialog
+import lemon.mtl.ui.components.DialogContentMaxHeight
 import androidx.compose.material3.Icon
 import lemon.mtl.ui.components.Text
 import androidx.compose.material3.TextButton
@@ -92,7 +93,7 @@ internal fun ProviderPickerDialog(
         text = {
             // The fallback button and the two creation buttons stay; the
             // services scroll under them (1.247).
-            Column(Modifier.heightIn(max = 460.dp)) {
+            Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 Column(Modifier.padding(start = 14.dp)) {
                     OutlineButton("Provider fallback", Modifier.fillMaxWidth()) {
                         onOpenFallback()

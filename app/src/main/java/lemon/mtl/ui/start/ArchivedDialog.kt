@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import lemon.mtl.ui.components.AlertDialog
+import lemon.mtl.ui.components.DialogContentMaxHeight
 import lemon.mtl.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,7 +94,7 @@ internal fun ArchivedDialog(
         title = { Text("Archived", style = LemonType.heading) },
         text = {
             // The explanation stays; only the archived projects scroll (1.247).
-            Column(Modifier.heightIn(max = 360.dp)) {
+            Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 Text(
                     "Finished projects in this list are hidden from the project list. " +
                         "Restore a project to keep working on the project.",

@@ -598,6 +598,8 @@ fun SettingsScreen(
                             providerLabel = label,
                             setup = setup,
                             local = local,
+                            favorites = remember(id) { vm.providerFavorites(id) },
+                            onToggleFavorite = { model -> vm.toggleFavoriteModelFor(id, model) },
                             onFetchModels = { key, baseUrl ->
                                 vm.fetchProviderModels(id, key, baseUrl)
                             },

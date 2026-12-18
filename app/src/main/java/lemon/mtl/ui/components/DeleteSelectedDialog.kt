@@ -47,14 +47,14 @@ fun DeleteSelectedDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = LemonType.heading) },
         text = {
-            Column {
+            Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 Text(note, style = LemonType.body, color = colors.foreground)
                 if (items.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     LazyColumn(
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 260.dp)
+                            .weight(1f, fill = false)
                             .clip(RoundedCornerShape(8.dp))
                             .scrollIndicator(listState)
                             .background(colors.muted)

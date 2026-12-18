@@ -93,7 +93,7 @@ fun StageModelPicker(
             title = { Text("Model", style = LemonType.heading) },
             text = {
                 LazyColumn(
-                    Modifier.heightIn(max = 420.dp).scrollIndicator(listState),
+                    Modifier.heightIn(max = DialogContentMaxHeight).scrollIndicator(listState),
                     state = listState,
                     contentPadding = PaddingValues(start = 14.dp),
                 ) {

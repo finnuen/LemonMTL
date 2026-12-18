@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -19,6 +20,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import lemon.mtl.ui.theme.LocalLemon
+
+/**
+ * Shared maximum height of a modal window's content column. The model picker's
+ * search field plus scrolling list fills this, and every list-bearing modal
+ * uses the same cap so the tallest windows match (1.458).
+ */
+internal val DialogContentMaxHeight = 460.dp
 
 /**
  * The app's AlertDialog with a compact action row (1.443). Material3's default

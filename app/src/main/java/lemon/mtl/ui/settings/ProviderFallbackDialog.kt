@@ -47,6 +47,7 @@ import lemon.mtl.ai.ProviderFallback
 import lemon.mtl.ai.Providers
 import lemon.mtl.domain.literalText
 import lemon.mtl.ui.components.AlertDialog
+import lemon.mtl.ui.components.DialogContentMaxHeight
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.Text
@@ -94,7 +95,7 @@ internal fun ProviderFallbackDialog(
         onDismissRequest = onDismiss,
         title = { Text("Provider fallback", style = LemonType.heading) },
         text = {
-            Column(Modifier.heightIn(max = 460.dp)) {
+            Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 Text(
                     "Tried in order after the chosen provider. Tap to edit; hold and drag to reorder.",
                     style = LemonType.tiny,
@@ -105,7 +106,6 @@ internal fun ProviderFallbackDialog(
                 Column(
                     Modifier
                         .weight(1f, fill = false)
-                        .heightIn(max = 280.dp)
                         .scrollIndicator(scroll)
                         .padding(start = 14.dp)
                         .verticalScroll(scroll),

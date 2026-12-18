@@ -16,7 +16,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,7 +40,9 @@ import lemon.mtl.ai.Providers
 import lemon.mtl.ai.cleanCredential
 import lemon.mtl.domain.literalText
 import lemon.mtl.ui.components.AlertDialog
+import lemon.mtl.ui.components.DialogContentMaxHeight
 import lemon.mtl.ui.components.FieldLabel
+import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.Text
 import lemon.mtl.ui.components.scrollIndicator
@@ -57,6 +62,8 @@ internal fun ProviderConfigDialog(
     providerLabel: String,
     setup: ProviderSetup,
     local: Boolean,
+    favorites: Set<String>,
+    onToggleFavorite: (String) -> Unit,
     onFetchModels: suspend (key: String, baseUrl: String) -> Result<List<String>>,
     onSave: (key: String, model: String, baseUrl: String, models: List<String>) -> Unit,
     onDismiss: () -> Unit,
@@ -74,6 +81,8 @@ internal fun ProviderConfigDialog(
     var baseDraft by remember(providerId) { mutableStateOf(setup.baseUrl) }
     var modelDraft by remember(providerId) { mutableStateOf(setup.model) }
     var modelsDraft by remember(providerId) { mutableStateOf(setup.models) }
+    var query by remember(providerId) { mutableStateOf("") }
+    var favoritesDraft by remember(providerId) { mutableStateOf(favorites) }
     var loading by remember(providerId) { mutableStateOf(false) }
     var error by remember(providerId) { mutableStateOf<String?>(null) }
     var refresh by remember(providerId) { mutableIntStateOf(0) }
@@ -108,13 +117,19 @@ internal fun ProviderConfigDialog(
             modelsDraft
         }
     }
+    val orderedChoices = remember(choices, favoritesDraft, query) {
+        val needle = query.trim().lowercase()
+        choices
+            .filter { needle.isEmpty() || it.lowercase().contains(needle) }
+            .sortedWith(compareBy({ if (it in favoritesDraft) 0 else 1 }, { it.lowercase() }))
+    }
     val canSelect = !needsModel || modelDraft.isNotBlank()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(literalText(providerLabel), style = LemonType.heading) },
         text = {
-            Column(Modifier.heightIn(max = 460.dp)) {
+            Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 FieldLabel(if (local) "API key (optional)" else "API key")
                 Spacer(Modifier.height(5.dp))
                 ApiKeyField(
@@ -145,6 +160,13 @@ internal fun ProviderConfigDialog(
                     )
                 }
                 if (needsModel) {
+                    Spacer(Modifier.height(8.dp))
+                    LemonTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = "Search models",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Spacer(Modifier.height(8.dp))
                     Row(
                         Modifier.fillMaxWidth(),
@@ -195,17 +217,46 @@ internal fun ProviderConfigDialog(
                             color = colors.mutedForeground,
                         )
                     }
-                    if (choices.isNotEmpty()) {
+                    val typed = query.trim()
+                    if (typed.isNotEmpty() && choices.none { it.equals(typed, ignoreCase = true) }) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    modelDraft = typed
+                                    query = ""
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "Use **${literalText(typed)}**",
+                                style = LemonType.body,
+                                color = colors.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                    if (orderedChoices.isNotEmpty()) {
                         Spacer(Modifier.height(2.dp))
                         LazyColumn(
                             Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 220.dp)
+                                .weight(1f, fill = false)
                                 .scrollIndicator(listState),
                             state = listState,
                             contentPadding = PaddingValues(start = 14.dp),
                         ) {
-                            items(choices, key = { it }) { model ->
+                            items(orderedChoices, key = { it }) { model ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -235,6 +286,25 @@ internal fun ProviderConfigDialog(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
+                                    )
+                                    val starred = model in favoritesDraft
+                                    GhostIconButton(
+                                        icon = if (starred) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                        contentDescription = if (starred) {
+                                            "Remove $model from favourites"
+                                        } else {
+                                            "Add $model to favourites"
+                                        },
+                                        size = 30,
+                                        tint = if (starred) colors.primary else colors.mutedForeground,
+                                        onClick = {
+                                            favoritesDraft = if (starred) {
+                                                favoritesDraft - model
+                                            } else {
+                                                favoritesDraft + model
+                                            }
+                                            onToggleFavorite(model)
+                                        },
                                     )
                                 }
                             }

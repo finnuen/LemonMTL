@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import lemon.mtl.ui.components.AlertDialog
+import lemon.mtl.ui.components.DialogContentMaxHeight
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -96,7 +97,7 @@ internal fun InstructionTrashDialog(
         onDismissRequest = onDismiss,
         title = { Text("Recycle bin", style = LemonType.heading) },
         text = {
-            Column(Modifier.heightIn(max = 360.dp)) {
+            Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 Text(
                     "Deleted instruction profiles wait here so a wrong delete can be undone.",
                     style = LemonType.small,

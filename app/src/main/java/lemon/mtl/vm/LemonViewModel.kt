@@ -7494,11 +7494,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             ).listModels()
         }
 
-    fun toggleFavoriteModel(model: String) {
-        val favorites = _settings.value.favoriteModels
-        updateSettings {
-            it.copy(favoriteModels = if (model in favorites) favorites - model else favorites + model)
+    /** Starred models for any provider id, for the provider config window. */
+    fun providerFavorites(id: String): Set<String> = settings.favoriteModels(id)
+
+    /** Toggles a model favourite for [id] and refreshes it when [id] is the main provider. */
+    fun toggleFavoriteModelFor(id: String, model: String) {
+        val favorites = settings.favoriteModels(id)
+        val next = if (model in favorites) favorites - model else favorites + model
+        settings.setFavoriteModels(id, next)
+        if (_settings.value.provider == id) {
+            _settings.value = _settings.value.copy(favoriteModels = next)
         }
+    }
+
+    fun toggleFavoriteModel(model: String) {
+        toggleFavoriteModelFor(_settings.value.provider, model)
     }
 
     fun testProvider(onResult: (String) -> Unit) {

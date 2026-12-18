@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import lemon.mtl.ui.components.AlertDialog
+import lemon.mtl.ui.components.DialogContentMaxHeight
 import lemon.mtl.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -174,7 +175,7 @@ internal fun InstructionProfilesDialog(
         text = {
             // The buttons and the description stay; only the profiles scroll
             // under them (1.247).
-            Column(Modifier.heightIn(max = 360.dp)) {
+            Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 Column(Modifier.padding(start = 14.dp)) {
                     LemonTextField(
                         value = searchInput,
