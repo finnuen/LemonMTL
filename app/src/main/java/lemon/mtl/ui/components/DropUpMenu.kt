@@ -35,6 +35,37 @@ object DropUpPosition : PopupPositionProvider {
 }
 
 /**
+ * Like [DropUpOrDownPosition], but lines the popup's start edge up with the
+ * anchor's start edge instead of its right edge. A full-width field's drop-up
+ * uses this so the list opens under the field's left side, where the current
+ * value is read, rather than hanging off the field's right edge (1.446).
+ */
+object DropUpStartOrDownPosition : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val maxX = (windowSize.width - popupContentSize.width).coerceAtLeast(0)
+        val desiredX = when (layoutDirection) {
+            LayoutDirection.Ltr -> anchorBounds.left
+            LayoutDirection.Rtl -> anchorBounds.right - popupContentSize.width
+        }
+        val x = desiredX.coerceIn(0, maxX)
+        val maxY = (windowSize.height - popupContentSize.height).coerceAtLeast(0)
+        val above = anchorBounds.top - popupContentSize.height
+        val below = anchorBounds.bottom
+        val y = when {
+            above >= 0 -> above
+            below + popupContentSize.height <= windowSize.height -> below
+            else -> above.coerceIn(0, maxY)
+        }
+        return IntOffset(x, y)
+    }
+}
+
+/**
  * [DropUpPosition], with one fallback: a menu taller than the space above its
  * anchor opens below it instead, because clamping it would leave the menu
  * covering the very row the user just pressed. A list that scrolls to the top

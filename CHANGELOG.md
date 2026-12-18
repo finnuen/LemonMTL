@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.446
+
+- **The Provider drop-down opens from the left side of its field**
+The run sheet's `Provider` menu now lines its left edge up with the field above it instead of hanging from the field's right edge, so the list starts where the selected provider is read.
+
 ## Lemon MTL v1.445
 
 - **Find & replace verifies that undo history is gone**

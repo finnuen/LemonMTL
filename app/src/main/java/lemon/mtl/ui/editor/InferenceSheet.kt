@@ -59,7 +59,7 @@ import lemon.mtl.model.Stage
 import lemon.mtl.ui.components.NoOverscroll
 import lemon.mtl.ui.components.OutlineButton
 import lemon.mtl.ui.components.Divider
-import lemon.mtl.ui.components.DropUpOrDownPosition
+import lemon.mtl.ui.components.DropUpStartOrDownPosition
 import lemon.mtl.ui.components.DropUpPosition
 import lemon.mtl.ui.components.DropdownField
 import lemon.mtl.ui.components.FieldLabel
@@ -652,8 +652,9 @@ private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) 
     val density = LocalDensity.current
     val windowWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     // Each row starts with 16 dp padding, a 22 dp number column and a 12 dp
-    // gap; the menu's right side keeps the same 50 dp clear of the longest
-    // name, so the drop-down fits its labels instead of keeping a fixed width.
+    // gap; the menu keeps the same 50 dp clear on the right so it fits its
+    // labels instead of keeping a fixed width. It opens from the field's left
+    // edge (1.446).
     val menuWidth = remember(labels, measurer, density, windowWidth) {
         if (labels.isEmpty()) {
             220.dp
@@ -692,7 +693,7 @@ private fun ProviderAndModelFields(vm: LemonViewModel, settings: SettingsState) 
         }
         if (open) {
             Popup(
-                popupPositionProvider = DropUpOrDownPosition,
+                popupPositionProvider = DropUpStartOrDownPosition,
                 onDismissRequest = { open = false },
                 properties = PopupProperties(focusable = true),
             ) {
