@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.444
+
+- **Archived and recycle rows show their language and category colour**
+  In project search, `Archived` reads blue and `Recycle bin` reads red, and both show the chapter's target language beside the page count. The Archived and project Recycle bin windows show the same language under each project name.
+
 ## Lemon MTL v1.443
 
 - **Recycle bins and Archived share one list layout**

@@ -156,6 +156,18 @@ class RunChoicesTest {
     }
 
     @Test
+    fun `archived and trashed entries resolve language like a project`() {
+        assertEquals(
+            "French",
+            resolveLanguages(true, "Japanese", "French", "Korean", "German").second,
+        )
+        assertEquals(
+            "German",
+            resolveLanguages(false, "Japanese", "English", "Korean", "German").second,
+        )
+    }
+
+    @Test
     fun `stage models come from Settings`() {
         val run = resolve(project(language = "French"))
         assertEquals("yolo12n", run.detectorModel)

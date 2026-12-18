@@ -18,6 +18,7 @@ import lemon.mtl.domain.uniqueName
 import lemon.mtl.domain.wordCount
 import lemon.mtl.model.Project
 import lemon.mtl.model.RunChoices
+import lemon.mtl.model.resolveLanguages
 import lemon.mtl.model.Stage
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.newId
@@ -1056,7 +1057,20 @@ class ProjectRepository(private val context: Context) {
         val deletedAt: Long,
         val pages: Int,
         val translated: Boolean = false,
-    )
+        /** The chapter's own language fields, resolved against Settings at display time. */
+        val sourceLanguage: String = "",
+        val targetLanguage: String = "English",
+        val languagesChosen: Boolean = false,
+    ) {
+        fun language(defaultSource: String, defaultTarget: String): String =
+            resolveLanguages(
+                languagesChosen,
+                sourceLanguage,
+                targetLanguage,
+                defaultSource,
+                defaultTarget,
+            ).second
+    }
 
     /**
      * Where deleted projects wait: `Trash/Projects` under the app's tree.
@@ -1154,7 +1168,16 @@ class ProjectRepository(private val context: Context) {
         ?.filter { it.isDirectory }
         ?.mapNotNull { dir ->
             val project = read(dir) ?: return@mapNotNull null
-            Trashed(dir, project.name, deletedAtOf(dir), project.pages.size, project.translated)
+            Trashed(
+                folder = dir,
+                name = project.name,
+                deletedAt = deletedAtOf(dir),
+                pages = project.pages.size,
+                translated = project.translated,
+                sourceLanguage = project.sourceLanguage,
+                targetLanguage = project.targetLanguage,
+                languagesChosen = project.run.languagesChosen,
+            )
         }
         ?.sortedByDescending { it.deletedAt }
         ?: emptyList()
@@ -1224,7 +1247,20 @@ class ProjectRepository(private val context: Context) {
         val translated: Boolean = false,
         /** When the project was created, so "Newest first" means here what it means in the list (1.368). */
         val createdAt: Long = 0L,
-    )
+        /** The chapter's own language fields, resolved against Settings at display time. */
+        val sourceLanguage: String = "",
+        val targetLanguage: String = "English",
+        val languagesChosen: Boolean = false,
+    ) {
+        fun language(defaultSource: String, defaultTarget: String): String =
+            resolveLanguages(
+                languagesChosen,
+                sourceLanguage,
+                targetLanguage,
+                defaultSource,
+                defaultTarget,
+            ).second
+    }
 
     /** Where finished projects wait, beside Projects in the app's tree. */
     fun archivedRoot(): File = File(storageRoot(), ARCHIVED).apply { mkdirs() }
@@ -1271,12 +1307,15 @@ class ProjectRepository(private val context: Context) {
         ?.mapNotNull { dir ->
             val project = read(dir) ?: return@mapNotNull null
             Archived(
-                dir,
-                project.name,
-                deletedAtOf(dir),
-                project.pages.size,
-                project.translated,
-                project.createdAt,
+                folder = dir,
+                name = project.name,
+                archivedAt = deletedAtOf(dir),
+                pages = project.pages.size,
+                translated = project.translated,
+                createdAt = project.createdAt,
+                sourceLanguage = project.sourceLanguage,
+                targetLanguage = project.targetLanguage,
+                languagesChosen = project.run.languagesChosen,
             )
         }
         ?.sortedByDescending { it.archivedAt }

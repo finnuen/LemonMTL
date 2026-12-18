@@ -61,6 +61,9 @@ import lemon.mtl.ui.theme.LocalLemon
 @Composable
 internal fun TrashDialog(
     entries: List<ProjectRepository.Trashed>,
+    /** App language defaults for a chapter that follows Settings. */
+    defaultSource: String,
+    defaultTarget: String,
     sort: TrashSort,
     onSort: (TrashSort) -> Unit,
     /** Restores the targets; the callback gets the folder paths that succeeded. */
@@ -198,6 +201,7 @@ internal fun TrashDialog(
                                         )
                                         ProjectMeta(
                                             pages = entry.pages,
+                                            language = entry.language(defaultSource, defaultTarget),
                                             verb = "deleted",
                                             at = entry.deletedAt,
                                             translated = entry.translated,

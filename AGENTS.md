@@ -3640,6 +3640,11 @@ on the release page and are not part of the changelog section.
 - **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
 
+### 1.444 additions
+
+- **Archived/trash language and search colours:** `ProjectRepository.Archived` and `Trashed` carry `sourceLanguage`/`targetLanguage`/`languagesChosen` and `language(defaultSource, defaultTarget)`, sharing `model/resolveLanguages` with `Project.languages`. `ProjectMeta` takes the resolved `language`; `ArchivedDialog` and `TrashDialog` take `defaultSource`/`defaultTarget`; `SearchResultRow` shows the language and uses `colors.info` for `Archived` and `colors.destructive` for `Recycle bin`.
+- **Theme `info` colour:** `LemonColors.info` is the fixed blue used for Archived labels (`#1F6FEB` light, `#6EA8FE` dark) across every palette.
+
 ### 1.443 additions
 
 - **Recycle bin windows match Archived:** `TrashDialog` and `InstructionTrashDialog` now use `TrashSort` / `InstructionTrashSort`, numbered `RowTickAndNumber` ticks, drag selection, `SelectRangeDialog`, batch Restore via `vm.restoreTrash(entries, onRestored)` / `vm.restoreInstructionProfiles(entries, onRestored)`, per-row red trash with batch `vm.forgetTrash` / `vm.forgetInstructionProfiles`, and the footer Empty bin. Sort choices persist as `trash_sort` and `instruction_trash_sort`.

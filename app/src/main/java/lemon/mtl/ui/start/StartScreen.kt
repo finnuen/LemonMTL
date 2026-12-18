@@ -701,6 +701,7 @@ fun StartScreen(
                                 SearchResultRow(
                                     name = entry.name,
                                     pages = entry.pages,
+                                    language = entry.language(settings.sourceLanguage, settings.targetLanguage),
                                     indicator = "Archived",
                                     translated = entry.translated,
                                     ticked = ticked,
@@ -729,6 +730,7 @@ fun StartScreen(
                                 SearchResultRow(
                                     name = entry.name,
                                     pages = entry.pages,
+                                    language = entry.language(settings.sourceLanguage, settings.targetLanguage),
                                     indicator = "Recycle bin",
                                     translated = entry.translated,
                                     ticked = ticked,
@@ -887,6 +889,8 @@ fun StartScreen(
     if (showTrash) {
         TrashDialog(
             entries = state.trash,
+            defaultSource = settings.sourceLanguage,
+            defaultTarget = settings.targetLanguage,
             sort = settings.trashSort,
             onSort = { sort -> vm.updateSettings { it.copy(trashSort = sort) } },
             onRestore = { entries, onRestored -> vm.restoreTrash(entries, onRestored) },
@@ -902,6 +906,8 @@ fun StartScreen(
     if (showArchived) {
         ArchivedDialog(
             entries = state.archived,
+            defaultSource = settings.sourceLanguage,
+            defaultTarget = settings.targetLanguage,
             sort = settings.archiveSort,
             onSort = { sort -> vm.updateSettings { it.copy(archiveSort = sort) } },
             onRestore = { entries, onRestored -> vm.restoreArchived(entries, onRestored) },
@@ -1134,6 +1140,7 @@ private data class FindReplaceRequest(
 private fun SearchResultRow(
     name: String,
     pages: Int,
+    language: String,
     indicator: String,
     translated: Boolean,
     ticked: Boolean,
@@ -1146,6 +1153,9 @@ private fun SearchResultRow(
     var menuOpen by remember { mutableStateOf(false) }
     val several = ticked && selectionCount > 1
     val many = pluralize(selectionCount, "project", "projects")
+    // Archived reads blue and Recycle bin red, so the category is visible at a
+    // glance even beside the Translated mark (1.444).
+    val indicatorColor = if (indicator == "Archived") colors.info else colors.destructive
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1179,8 +1189,12 @@ private fun SearchResultRow(
             Text(
                 buildAnnotatedString {
                     append(pluralize(pages, "page"))
+                    if (language.isNotBlank()) {
+                        append(" · ")
+                        append(language)
+                    }
                     append(" \u00B7 ")
-                    withStyle(SpanStyle(color = colors.primary)) { append(indicator) }
+                    withStyle(SpanStyle(color = indicatorColor)) { append(indicator) }
                     if (translated) {
                         append(" \u00B7 ")
                         withStyle(SpanStyle(color = colors.primary)) { append("Translated") }

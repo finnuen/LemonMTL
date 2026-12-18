@@ -142,8 +142,13 @@ const val LEGACY_TARGET_LANGUAGE = "English"
  * kept even without the marker: this is the migration, and it needs no write
  * (1.199).
  */
-fun Project.languages(defaultSource: String, defaultTarget: String): Pair<String, String> {
-    val chosen = run.languagesChosen
+fun resolveLanguages(
+    chosen: Boolean,
+    sourceLanguage: String,
+    targetLanguage: String,
+    defaultSource: String,
+    defaultTarget: String,
+): Pair<String, String> {
     val source = when {
         chosen -> sourceLanguage.ifBlank { defaultSource }
         sourceLanguage.isNotBlank() && sourceLanguage != LEGACY_SOURCE_LANGUAGE -> sourceLanguage
@@ -156,6 +161,9 @@ fun Project.languages(defaultSource: String, defaultTarget: String): Pair<String
     }
     return source to target
 }
+
+fun Project.languages(defaultSource: String, defaultTarget: String): Pair<String, String> =
+    resolveLanguages(run.languagesChosen, sourceLanguage, targetLanguage, defaultSource, defaultTarget)
 
 /**
  * What a run will actually use: the project's choices with the app defaults

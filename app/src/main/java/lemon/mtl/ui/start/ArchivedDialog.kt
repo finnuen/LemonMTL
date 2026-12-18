@@ -58,6 +58,9 @@ import lemon.mtl.ui.theme.LocalLemon
 @Composable
 internal fun ArchivedDialog(
     entries: List<ProjectRepository.Archived>,
+    /** App language defaults for a chapter that follows Settings. */
+    defaultSource: String,
+    defaultTarget: String,
     sort: ArchiveSort,
     onSort: (ArchiveSort) -> Unit,
     /** Restores the targets; the callback gets the folder paths that succeeded (1.389). */
@@ -194,6 +197,7 @@ internal fun ArchivedDialog(
                                         )
                                         ProjectMeta(
                                             pages = entry.pages,
+                                            language = entry.language(defaultSource, defaultTarget),
                                             verb = "archived",
                                             at = entry.archivedAt,
                                             translated = entry.translated,

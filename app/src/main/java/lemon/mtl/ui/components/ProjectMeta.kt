@@ -15,9 +15,9 @@ import java.util.Locale
 
 /**
  * The two lines under a project's name in the Archived and Recycle bin windows:
- * its page count and the *Translated* mark, then when it got there.
+ * its page count, language and *Translated* mark, then when it got there.
  *
- *    15 pages · Translated
+ *    15 pages · English · Translated
  *    archived 2026-12-05 23:00
  *
  * The count and the mark share one annotated string so the mark keeps the
@@ -28,6 +28,7 @@ import java.util.Locale
 @Composable
 fun ProjectMeta(
     pages: Int,
+    language: String,
     verb: String,
     at: Long,
     translated: Boolean,
@@ -40,6 +41,10 @@ fun ProjectMeta(
         Text(
             buildAnnotatedString {
                 append(pluralize(pages, "page"))
+                if (language.isNotBlank()) {
+                    append(" · ")
+                    append(language)
+                }
                 if (translated) {
                     withStyle(SpanStyle(color = colors.primary)) { append(" · Translated") }
                 }
