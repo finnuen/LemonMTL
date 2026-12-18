@@ -39,6 +39,14 @@ class RunLogTest {
     }
 
     @Test
+    fun `a batch run keeps its history-clearing flag`() {
+        val root = temp.root
+        val batch = run("run-1").copy(clearHistory = true)
+        RunLog.write(root, listOf(batch))
+        assertTrue(RunLog.read(root)[0].clearHistory)
+    }
+
+    @Test
     fun `a missing file reads as no runs`() {
         val root = temp.root
         assertEquals(emptyList<SavedRun>(), RunLog.read(root))

@@ -3642,6 +3642,10 @@ on the release page and are not part of the changelog section.
 - **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
 
+### 1.448 additions
+
+- **Project-list runs clear stale undo:** `RunSession.clearHistoryOnRun` and `SavedRun.clearHistory` mark batch runs started from the project list. On each plan's first page write (after `ensureModelsFor`, before `pipeline.run`), `execute` calls `clearRunHistory`: removes `sessionHistory[id]`, clears the live stack if that project is open, joins pending `historyWriteJob`, and clears `<project>/history` on IO, logging failure. Open-project runs keep `recordUndo`'s pre-run step; restored run-log sessions carry the flag.
+
 ### 1.447 additions
 
 - **Find & replace is undoable per project:** `HistorySnapshot.withUndo` appends a `HistoryEntry` holding the pre-replacement scene (keeping older undo steps and clearing redo, capped at `PERSISTED_STEPS`). `findReplaceProjects` merges the closed project's in-memory `sessionHistory` or disk history, writes the new snapshot with `HistoryStore.write` (now returning `Boolean`), drops `sessionHistory` for that id, and rolls the scene back/counts the project failed if the history write fails. `StartScreen`'s confirmation says each project keeps its own Undo step.

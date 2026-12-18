@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.448
+
+- **Project-list runs drop old undo history**
+Each project in a batch run started from the project list clears its saved and in-memory undo history just before its first page is written, after the model checks pass. Reopening it can no longer Undo over the run's output, including after a resumed run; a run started from inside a project keeps its pre-run Undo step.
+
 ## Lemon MTL v1.447
 
 - **Find & replace is undoable per project**

@@ -31,6 +31,8 @@ internal class RunSession(
     val id: String,
     val plans: List<RunPlan>,
     val stages: Set<Stage>,
+    /** True for a project-list batch run: drop each project's pre-run undo before running it. */
+    val clearHistoryOnRun: Boolean = false,
     @Volatile var paused: Boolean = false,
     @Volatile var stopped: Boolean = false,
     @Volatile var atGate: Boolean = false,

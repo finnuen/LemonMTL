@@ -5619,7 +5619,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "The ticked projects have no pages. Import pages before running them.")
             return
         }
-        launchRun(plans, stages)
+        launchRun(plans, stages, clearHistoryOnRun = true)
     }
 
     /**
@@ -5660,7 +5660,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         applyIfChanged(withContext(Dispatchers.IO) { loadInstructions() })
     }
 
-    private fun launchRun(plans: List<RunPlan>, stages: Set<Stage>) {
+    private fun launchRun(
+        plans: List<RunPlan>,
+        stages: Set<Stage>,
+        /** A project-list batch run: each project drops its pre-run undo as it starts. */
+        clearHistoryOnRun: Boolean = false,
+    ) {
         if (BackgroundRuns.keepAlive) {
             _state.value = _state.value.copy(
                 error = "A background run is still finishing; wait for it to stop.",
@@ -5676,6 +5681,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             id = newId("run"),
             plans = plans,
             stages = stages,
+            clearHistoryOnRun = clearHistoryOnRun,
             maskDilation = pending ?: _settings.value.maskDilation,
             oneRunDilation = oneRun,
         )
@@ -5783,6 +5789,29 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Drops a project's undo history before a project-list batch run writes
+     * its pages. The session snapshot is removed, any pending history write is
+     * joined first so it cannot recreate the folder, and the disk history is
+     * cleared; an open project would also lose its live stack (1.448).
+     */
+    private suspend fun clearRunHistory(projectId: String, projectName: String) {
+        sessionHistory.remove(projectId)
+        if (_state.value.project?.id == projectId) {
+            history.clear()
+            historyDirty = false
+            syncHistory()
+        }
+        val pending = historyWriteJob
+        withContext(Dispatchers.IO) {
+            pending?.join()
+            val cleared = runCatching { historyStore.clear(projectId) }.getOrDefault(false)
+            if (!cleared) {
+                PipelineLog.line("run: could not clear undo history for $projectName")
+            }
+        }
+    }
+
     private fun loadProject(projectId: String): Project? {
         val open = _state.value.project
         if (open?.id == projectId) return open
@@ -5840,6 +5869,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             val pages = remaining
             if (pages.isEmpty()) continue
+            // A project-list batch run cannot be undone, so drop the stale
+            // pre-run undo history before this project's first page write; an
+            // open-project run keeps its recorded pre-run undo step (1.448).
+            if (session.clearHistoryOnRun) {
+                clearRunHistory(plan.projectId, plan.projectName)
+            }
             val runResult = pipeline.run(
                 project = project,
                 pages = pages,
@@ -6343,6 +6378,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 stages = session.stages.map { it.name },
                 finished = synchronized(session.finished) { session.finished.toList() },
+                clearHistory = session.clearHistoryOnRun,
                 updatedAt = System.currentTimeMillis(),
             )
         }
@@ -6405,6 +6441,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     id = run.id,
                     plans = plans,
                     stages = stages,
+                    clearHistoryOnRun = run.clearHistory,
                     paused = true,
                     maskDilation = pending ?: _settings.value.maskDilation,
                     oneRunDilation = oneRun,

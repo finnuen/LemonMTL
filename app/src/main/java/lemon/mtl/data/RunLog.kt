@@ -32,6 +32,8 @@ data class SavedRun(
     val plans: List<SavedPlan>,
     val stages: List<String>,
     val finished: List<String> = emptyList(),
+    /** True for a project-list run, whose projects drop pre-run undo as they start. */
+    val clearHistory: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis(),
 )
 
