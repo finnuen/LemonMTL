@@ -1761,8 +1761,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.IO) {
                 for (id in ids) {
                     var replacedHere = 0
+                    var originalScene: Project? = null
                     val updated = runCatching {
                         projects.updateScene(id) { project ->
+                            originalScene = project
                             var count = 0
                             val pages = project.pages.map { page ->
                                 var pageChanged = false
@@ -1796,13 +1798,34 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (updated == null) {
                         failed++
                     } else if (replacedHere > 0) {
-                        total += replacedHere
-                        // The confirmation says this cannot be undone, so old
-                        // snapshots must not let Undo bring the replaced text
-                        // back after reopening.
-                        sessionHistory.remove(id)
-                        runCatching { historyStore.clear(id) }.onFailure { error ->
-                            PipelineLog.line("history: could not clear ${updated.name}: ${error.message}")
+                        // The confirmation says the replacement cannot be undone,
+                        // so a surviving history is worse than no replacement: if
+                        // the clear fails, restore the original scene and report
+                        // this project as failed instead (1.445).
+                        val cleared = runCatching { historyStore.clear(id) }.getOrDefault(false)
+                        if (cleared) {
+                            sessionHistory.remove(id)
+                            total += replacedHere
+                        } else {
+                            val original = originalScene
+                            val rolledBack = original != null &&
+                                runCatching { projects.save(original) }.isSuccess
+                            failed++
+                            if (rolledBack) {
+                                PipelineLog.line(
+                                    "find/replace: could not clear undo history for " +
+                                        "${updated.name}; replacement rolled back",
+                                )
+                            } else {
+                                // Even a rollback failed: keep the replacement counted
+                                // so the list refreshes to what is on disk, and log it.
+                                total += replacedHere
+                                sessionHistory.remove(id)
+                                PipelineLog.line(
+                                    "find/replace: could not clear undo history for " +
+                                        "${updated.name}; replacement kept, history may remain",
+                                )
+                            }
                         }
                     }
                 }

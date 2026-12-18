@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.445
+
+- **Find & replace verifies that undo history is gone**
+`Find & replace` now checks that each project's saved undo history was actually removed. If it cannot be cleared, the replacement in that project is rolled back and reported as failed instead of leaving replaced text with an old undo stack behind.
+
 ## Lemon MTL v1.444
 
 - **Archived and recycle rows show their language and category colour**
@@ -10,7 +15,7 @@ In project search, `Archived` reads blue and `Recycle bin` reads red, and both s
 ## Lemon MTL v1.443
 
 - **Recycle bins and Archived share one list layout**
-The project and instruction-profile Recycle bins now have the Archived window's sort menu, numbered ticks, drag selection, `Select…` range dialog and batch Restore. Recycle bin rows also keep a red trash button for Delete forever, and the footer keeps Empty bin.
+The project and instruction-profile Recycle bins now have the Archived window's sort menu, numbered ticks, drag selection, `Select…` range dialog and row three-dot actions. Archived rows offer Restore, the two Recycle bin rows also offer Delete forever, and a ticked row's menu acts on every ticked entry. The footer keeps Empty bin.
 
 - **Project search results can be ticked**
 Archived and Recycle bin results in the project-name search now carry a tick. A ticked row's three-dot menu acts on every ticked result: Archived offers Restore only, while Recycle bin offers Restore and Delete forever. Search results also show the Translated mark when the project carries it.

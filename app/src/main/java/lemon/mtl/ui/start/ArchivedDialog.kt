@@ -30,8 +30,11 @@ import lemon.mtl.data.ArchiveSort
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.literalText
+import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.components.ProjectMeta
 import lemon.mtl.ui.components.ReservedHeightBox
+import lemon.mtl.ui.components.RowActionMenu
+import lemon.mtl.ui.components.RowMenuItem
 import lemon.mtl.ui.components.RowTickAndNumber
 import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.ui.components.SortMenu
@@ -52,8 +55,8 @@ import lemon.mtl.ui.theme.LocalLemon
  * (1.241).
  *
  * Each row is numbered and ticked like a text layer (1.368), with the shared
- * `Select…` dialog; a ticked row's Restore button restores every ticked entry,
- * while an unticked row's Restore restores its own entry alone (1.435).
+ * `Select…` dialog; the row's three-dot menu restores every ticked entry when
+ * that row is ticked, or its own entry alone otherwise (1.435, 1.445).
  */
 @Composable
 internal fun ArchivedDialog(
@@ -207,21 +210,22 @@ internal fun ArchivedDialog(
                                 }
                                 val rowSelected = path in selected
                                 val targets = if (rowSelected) selectedEntries else listOf(entry)
-                                Text(
-                                    if (rowSelected && targets.size > 1) "Restore ${targets.size}" else "Restore",
-                                    style = LemonType.body,
-                                    color = colors.primary,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable {
-                                            if (!drag.clickMuted) {
-                                                onRestore(targets) { restored ->
-                                                    selected = selected - restored
-                                                }
+                                RowActionMenu(
+                                    contentDescription = "Project actions",
+                                    enabled = !drag.clickMuted,
+                                    actions = listOf(
+                                        RowMenuItem(
+                                            label = if (rowSelected && targets.size > 1) {
+                                                "Restore ${pluralize(targets.size, "project", "projects")}"
+                                            } else {
+                                                "Restore"
+                                            },
+                                        ) {
+                                            onRestore(targets) { restored ->
+                                                selected = selected - restored
                                             }
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        },
+                                    ),
                                 )
                             }
                         }

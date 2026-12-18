@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import lemon.mtl.ui.components.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,9 +32,10 @@ import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.components.DeleteSelectedDialog
-import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.ProjectMeta
 import lemon.mtl.ui.components.ReservedHeightBox
+import lemon.mtl.ui.components.RowActionMenu
+import lemon.mtl.ui.components.RowMenuItem
 import lemon.mtl.ui.components.RowTickAndNumber
 import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.ui.components.SortMenu
@@ -55,8 +54,8 @@ import lemon.mtl.ui.theme.LocalLemon
  * folder of JSON, images, overlays and masks, which no public API can move to
  * that bin. The app keeps its own next to the projects instead, and this window
  * is the restore path. Its rows, ticks, drag selection, sorting and batch
- * Restore match [ArchivedDialog]; additionally a row's red trash button deletes
- * forever (asking first), and the footer can empty the bin.
+ * Restore match [ArchivedDialog]; its three-dot row menu offers Restore and
+ * Delete forever (asking first), and the footer can empty the bin (1.445).
  */
 @Composable
 internal fun TrashDialog(
@@ -212,34 +211,33 @@ internal fun TrashDialog(
                                 }
                                 val rowSelected = path in selected
                                 val targets = if (rowSelected) selectedEntries else listOf(entry)
-                                Text(
-                                    if (rowSelected && targets.size > 1) "Restore ${targets.size}" else "Restore",
-                                    style = LemonType.body,
-                                    color = colors.primary,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable {
-                                            if (!drag.clickMuted) {
-                                                onRestore(targets) { restored ->
-                                                    selected = selected - restored
-                                                }
+                                RowActionMenu(
+                                    contentDescription = "Project actions",
+                                    enabled = !drag.clickMuted,
+                                    actions = listOf(
+                                        RowMenuItem(
+                                            label = if (rowSelected && targets.size > 1) {
+                                                "Restore ${pluralize(targets.size, "project", "projects")}"
+                                            } else {
+                                                "Restore"
+                                            },
+                                        ) {
+                                            onRestore(targets) { restored ->
+                                                selected = selected - restored
                                             }
-                                        }
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        },
+                                        RowMenuItem(
+                                            label = if (rowSelected && targets.size > 1) {
+                                                "Delete ${pluralize(targets.size, "project", "projects")} forever"
+                                            } else {
+                                                "Delete forever"
+                                            },
+                                            destructive = true,
+                                        ) {
+                                            confirmForget = targets
+                                        },
+                                    ),
                                 )
-                                GhostIconButton(
-                                    Icons.Filled.Delete,
-                                    if (rowSelected && targets.size > 1) {
-                                        "Delete ${targets.size} projects forever"
-                                    } else {
-                                        "Delete forever"
-                                    },
-                                    size = 30,
-                                    tint = colors.destructive,
-                                ) {
-                                    if (!drag.clickMuted) confirmForget = targets
-                                }
                             }
                         }
                     }

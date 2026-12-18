@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
@@ -22,8 +23,9 @@ import java.util.Locale
  *
  * The count and the mark share one annotated string so the mark keeps the
  * primary colour it has in the project list; the date sits on its own line, so
- * a long date never pushes the mark under the Restore button. [verb] is
- * "archived" or "deleted".
+ * a long date never pushes the mark into the row menu. The first line stays on
+ * one line so a long language cannot outgrow the row height the parent
+ * reserves (1.445). [verb] is "archived" or "deleted".
  */
 @Composable
 fun ProjectMeta(
@@ -51,6 +53,8 @@ fun ProjectMeta(
             },
             style = LemonType.tiny,
             color = colors.mutedForeground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         // The parent reserves the date line's height when this is hidden, so the
         // visible lines can centre under the row number (1.393).

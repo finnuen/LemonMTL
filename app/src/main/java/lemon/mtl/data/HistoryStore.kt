@@ -40,7 +40,9 @@ class HistoryStore(private val projects: ProjectRepository) {
         // Projects; restore() clears the deleting flag before this can run.
         if (projects.isDeleting(project.id)) return
         if (snapshot.isEmpty) {
-            clear(project)
+            if (!clear(project)) {
+                PipelineLog.line("history: could not clear ${project.name}")
+            }
             return
         }
         val dir = folder(project).apply { mkdirs() }
@@ -135,22 +137,36 @@ class HistoryStore(private val projects: ProjectRepository) {
     }
 
     /** Deletes what this store wrote, and the folder when it is empty. */
-    fun clear(project: Project) = clear(project.id)
+    fun clear(project: Project): Boolean = clear(project.id)
 
-    /** The same, for a project that is no longer open (and has no object here). */
+    /**
+     * The same, for a project that is no longer open (and has no object here).
+     * Returns false when any history file or the index could not be removed, so
+     * callers that promise undo history is gone (find & replace) can react.
+     */
     @Synchronized
-    fun clear(projectId: String) {
+    fun clear(projectId: String): Boolean {
         // The folder lives in Trash now; leave it (and the history it carries)
         // for a restore, and do not create an empty folder in Projects.
-        if (projects.isDeleting(projectId)) return
+        if (projects.isDeleting(projectId)) return true
         val dir = folder(projectId)
-        if (!dir.isDirectory) return
-        dir.listFiles()?.forEach { file ->
+        if (!dir.exists()) return true
+        if (!dir.isDirectory) return false
+        val files = dir.listFiles() ?: return false
+        var removed = true
+        for (file in files) {
             if (file.isFile && (isEntryName(file.name) || file.name == HistoryCodec.INDEX)) {
-                file.delete()
+                if (!file.delete() && file.exists()) removed = false
             }
         }
-        dir.delete()
+        if (removed) dir.delete()
+        val indexGone = !File(dir, HistoryCodec.INDEX).exists()
+        val entriesGone = if (!dir.exists()) {
+            true
+        } else {
+            dir.listFiles()?.none { it.isFile && isEntryName(it.name) } == true
+        }
+        return removed && indexGone && entriesGone
     }
 
     private fun folder(project: Project) = folder(project.id)

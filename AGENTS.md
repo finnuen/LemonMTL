@@ -185,6 +185,7 @@ on the release page and are not part of the changelog section.
 | `ui/editor/PageRail.kt` | the pages drawer: numbers, thumbnails, ticks, page menu; its two summary lines come from `domain/PageSummary.kt` - `<w> × <h> · n text layers`, then `Translated/Partially translated · Cleanup layer` only when there is something to say - and a red `<stages> stage failed` line follows them when `Page.failedStages` is set; the menu's *Dismiss error* clears that mark |
 | `ui/start/StartScreen.kt` | the project list: create, batch import, ticks, export, sort |
 | `ui/start/ProjectExportSheet.kt` | the project-list export sheet: format, save location, image format |
+| `ui/components/RowActionMenu.kt` | the row-level three-dot menu (`Restore`, `Delete forever`, …) shared by Archived and both Recycle bin windows |
 | `ui/start/TrashDialog.kt` | the deleted projects: restore, delete forever, empty the bin |
 | `ui/settings/InstructionTrashDialog.kt` | the deleted guidance profiles, opened over the profiles window |
 | `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about; the scroll content keeps a fixed gap below the tabs and bottom padding, and Gestures puts each gesture above its indented explanation (1.402) |
@@ -740,14 +741,15 @@ on the release page and are not part of the changelog section.
   shown: `Last open: … · Running`, in the primary colour, one label only - a
   read-only project used to print *Running* twice. Both the
   Archived and Recycle bin
-  windows show the same mark through `ui/components/ProjectMeta.kt`, as two
-  lines: `<n> pages · Translated` and `archived <date>` - Trash says
-  `deleted` where Archived uses `archived`. Archived passes
+  windows show the same mark and language through `ui/components/ProjectMeta.kt`,
+  as two lines: `<n> pages · <language> · Translated` and `archived <date>` -
+  Trash says `deleted` where Archived uses `archived`. Archived passes
   `showDate = sort == LAST_ARCHIVED` (1.379), so the date line is drawn only
   there; `ReservedHeightBox` keeps the row height and centres the title plus
-  count line when it is hidden (1.389, 1.393). Trash always shows it. The count and the mark are one
-  annotated string so the mark keeps its colour; the date on its own line never
-  pushes the mark under the Restore button. The project name
+  count line when it is hidden (1.389, 1.393). Trash always shows it. The count, language and mark are one
+  annotated string so the mark keeps its colour; its first line is single-line
+  with ellipsis (1.445), and the date sits on its own line. Row actions live in
+  the row's three-dot `RowActionMenu` (1.445), never beside the text. The project name
   uses
   `TextOverflow.MiddleEllipsis` (Compose 1.9) so the end of a long title stays
   visible: `Backwater Du…Me chapter 10`.
@@ -2425,7 +2427,7 @@ on the release page and are not part of the changelog section.
   - a `DropdownMenu` beside the row anchors to the row's start
   edge and appeared at the far left of the screen, and a popup's constraints
   are the window's, so a minimum width alone let the menu stretch across it.
-  **The menu is the row's whole action set** (1.167): *Delete*, *Archive*, *Set as translated* / *Set as not translated*, *Find & replace*, *Duplicate* and *Rename*, in that order (1.435 added Find & replace and Duplicate) - the destructive one first, then the filing decisions, then the quiet actions. Three icon buttons beside the tick left no room for a long name, and the batch jobs had to live somewhere; the row keeps the tick and the three-dot alone. A row's menu acts on the ticked projects only when that row itself is ticked; otherwise it acts on that row alone. Rename and Duplicate stay the row's own; Delete, Archive, Set as translated and Find & replace follow the ticked-row rule. `selectionMode`, `selectionCount` and `selectionTranslated` are what the labels read. Find & replace searches source and translation text across its targets with a case-sensitive toggle and a confirmation, then toasts the number replaced. Duplicate copies the folder immediately as `<name>-2`, `<name>-3`, … with a fresh project id and rewritten history. The search icon inside the project name field filters the list case-insensitively and also shows matching `Archived` and `Recycle bin` projects with indicators. Both categories show a direct `Restore` text button like their own windows, and a recycled result also shows the red trash button directly (delete asks first). `Create` is disabled while search is active, and `selectedProjects` is pruned to the visible search results whenever the query changes so hidden projects cannot be batch-acted on.
+  **The menu is the row's whole action set** (1.167): *Delete*, *Archive*, *Set as translated* / *Set as not translated*, *Find & replace*, *Duplicate* and *Rename*, in that order (1.435 added Find & replace and Duplicate) - the destructive one first, then the filing decisions, then the quiet actions. Three icon buttons beside the tick left no room for a long name, and the batch jobs had to live somewhere; the row keeps the tick and the three-dot alone. A row's menu acts on the ticked projects only when that row itself is ticked; otherwise it acts on that row alone. Rename and Duplicate stay the row's own; Delete, Archive, Set as translated and Find & replace follow the ticked-row rule. `selectionMode`, `selectionCount` and `selectionTranslated` are what the labels read. Find & replace searches source and translation text across its targets with a case-sensitive toggle and a confirmation, then toasts the number replaced. Duplicate copies the folder immediately as `<name>-2`, `<name>-3`, … with a fresh project id and rewritten history. The search icon inside the project name field filters the list case-insensitively and also shows matching `Archived` and `Recycle bin` projects with indicators. Both categories use `SearchResultRow` with a `RowTick` and a three-dot menu: Archived offers Restore only; Recycle bin offers Restore and Delete forever. A ticked row's menu acts on all ticked entries of its category, and hidden ticks are pruned with the query. `Create` is disabled while search is active, and `selectedProjects` is pruned to the visible search results whenever the query changes so hidden projects cannot be batch-acted on.
 - **A second tap on a paint tool returns to Select.** `vm.setTool` switches to
   `Tool.SELECT` when the tapped tool is the one already active and is not
   Select itself; Select stays Select. **Leaving a project drops the tool**
@@ -3632,7 +3634,7 @@ on the release page and are not part of the changelog section.
 
 ### 1.435 additions
 
-- **Project search** - the search icon inside the project name `LemonTextField` filters `projects` by `name.contains(..., ignoreCase = true)`, also filtering `state.archived` and `state.trash` and rendering `SearchResultRow` rows with `Archived` / `Recycle bin` indicators. Both rows show a direct `Restore` text button; a trash row also shows the red `Delete` trash GhostIconButton directly like `TrashDialog` (delete goes through the existing confirm dialog). `Create` is disabled while searching and hidden selections are pruned when the query changes. Activation refreshes both lists; the icon becomes a close button that clears the query.
+- **Project search** - the search icon inside the project name `LemonTextField` filters `projects` by `name.contains(..., ignoreCase = true)`, also filtering `state.archived` and `state.trash` and rendering `SearchResultRow` rows with `Archived` / `Recycle bin` indicators. 1.443 replaced the direct Restore and red trash buttons with a `RowTick` and a three-dot menu (`Archived`: Restore; `Recycle bin`: Restore and Delete forever). `Create` is disabled while searching and hidden selections are pruned when the query changes. Activation refreshes both lists; the icon becomes a close button that clears the query.
 - **Find & replace** - project menu action target follows the row/ticks rule; `FindReplaceDialog` collects find, replace and case-sensitive, `DeleteSelectedDialog` confirms, and `vm.findReplaceProjects` re-reads/saves each project under `updateScene`, replacing both `TextLayer.source` and `TextLayer.translation` with `domain.replaceOccurrences`, clearing break lines when translation changes, clearing that project's saved and session undo history (so “cannot be undone” holds), and toasting `<n> replaced`.
 - **Duplicate project** - `ProjectRepository.duplicate` copies the folder as `<name>-2`, `<name>-3`, … (length capped) and saves a new scene with a fresh id, timestamps and rewritten `HistoryStore` entries; `vm.duplicateProject` refreshes immediately with an activity note.
 - **Provider failover** - `provider_order` in `SettingsRepository` stores the ordered id list (legacy `provider` reads as one entry; Gemini is the default until `provider_order_chosen` marks a deliberate save; then empty means no provider selected; deleting the last selected custom endpoint falls back to Gemini rather than writing an empty order); `Pipeline.providerCandidates()` and `vm.translatorReadiness()` filter ready providers. `Pipeline.translatePages` walks the candidates and advances `preferredProviderId` on failure, retrying transient errors per provider first; a wrong segment count is rejected inside the retry loop so it fails over too. `Settings → Provider` shows numbered picker rows (no literal None row; deselect all to clear) and `Configure` chips (`vm.editProvider`), while `focusPrimaryProvider()` runs when leaving Settings. `ProviderAndModelFields` is shared by the in-project and batch run sheets; its `Provider` field is a multi-select drop-down menu matching the stage model drop-ups, not the Settings modal window, sized to the longest provider label plus equal margins. The batch sheet's per-stage `Run` asks first and runs that one stage on every ticked project (`runProjects(..., stagesOverride = setOf(stage))`).
@@ -3640,14 +3642,19 @@ on the release page and are not part of the changelog section.
 - **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
 
+### 1.445 additions
+
+- **Archive and recycle row menus:** The Archived and both Recycle bin windows use the shared `RowActionMenu` three-dot menu for row actions (`Restore`, plus `Delete forever` in the bins); no inline Restore text or red trash buttons remain. `ProjectMeta`'s first line is single-line with ellipsis so a long language keeps the row height consistent.
+- **Find & replace checks history removal:** `HistoryStore.clear` returns whether every history file/index is gone; if clearing fails, `findReplaceProjects` saves the original scene back and counts that project as failed instead of leaving replaced text with surviving history, logging when even the rollback fails.
+
 ### 1.444 additions
 
-- **Archived/trash language and search colours:** `ProjectRepository.Archived` and `Trashed` carry `sourceLanguage`/`targetLanguage`/`languagesChosen` and `language(defaultSource, defaultTarget)`, sharing `model/resolveLanguages` with `Project.languages`. `ProjectMeta` takes the resolved `language`; `ArchivedDialog` and `TrashDialog` take `defaultSource`/`defaultTarget`; `SearchResultRow` shows the language and uses `colors.info` for `Archived` and `colors.destructive` for `Recycle bin`.
+- **Archived/trash language and search colours:** `ProjectRepository.Archived` and `Trashed` carry `sourceLanguage`/`targetLanguage`/`languagesChosen` and `language(defaultSource, defaultTarget)`, sharing `model/resolveLanguages` with `Project.languages`. `ProjectMeta` takes the resolved `language` and truncates its first line to one line; `ArchivedDialog` and `TrashDialog` take `defaultSource`/`defaultTarget`; `SearchResultRow` shows the language and uses `colors.info` for `Archived` and `colors.destructive` for `Recycle bin`.
 - **Theme `info` colour:** `LemonColors.info` is the fixed blue used for Archived labels (`#1F6FEB` light, `#6EA8FE` dark) across every palette.
 
 ### 1.443 additions
 
-- **Recycle bin windows match Archived:** `TrashDialog` and `InstructionTrashDialog` now use `TrashSort` / `InstructionTrashSort`, numbered `RowTickAndNumber` ticks, drag selection, `SelectRangeDialog`, batch Restore via `vm.restoreTrash(entries, onRestored)` / `vm.restoreInstructionProfiles(entries, onRestored)`, per-row red trash with batch `vm.forgetTrash` / `vm.forgetInstructionProfiles`, and the footer Empty bin. Sort choices persist as `trash_sort` and `instruction_trash_sort`.
+- **Recycle bin windows match Archived:** `TrashDialog` and `InstructionTrashDialog` now use `TrashSort` / `InstructionTrashSort`, numbered `RowTickAndNumber` ticks, drag selection, `SelectRangeDialog`, row three-dot menus via `ui/components/RowActionMenu.kt` (`Restore`, plus `Delete forever` for ticked entries) with batch `vm.restoreTrash(entries, onRestored)` / `vm.restoreInstructionProfiles(entries, onRestored)` and `vm.forgetTrash` / `vm.forgetInstructionProfiles`, and the footer Empty bin. Sort choices persist as `trash_sort` and `instruction_trash_sort`.
 - **Project search archived/recycle results:** `SearchResultRow` carries a `RowTick` and a three-dot menu instead of direct Restore/trash buttons. Archived has only Restore; Recycle bin has Restore and Delete forever. Ticks are category-specific (`selectedArchived`, `selectedTrash`) and a ticked row's menu acts on its ticked category entries; both show the `Translated` mark from the entry. Hidden selections are pruned with the query like active projects.
 - **Instructions profiles search:** `InstructionProfilesDialog` has a `Profile name or search` field above split `+ New profile` and `Search` buttons. Non-blank input + `+ New profile` creates directly (blank still opens the naming dialog); `Search` filters the list, and hidden ticks are pruned. `InstructionProfilesDialog` now takes `trashSort`/`onSortTrash`.
 - **Compact modal action row:** `ui/components/AlertDialog.kt` defines the app-wide `AlertDialog` wrapper with compact top/bottom padding and right-aligned action buttons; all modal call sites use it instead of Material3's taller default footer.
@@ -3827,21 +3834,12 @@ new request:
   automatically** when a project opens or its instructions reload; this is
   intentional so guidance is not stranded as scene-only text.
 
-### Caveats from the 1.442-1.444 audit (recorded 1.444)
+### Caveats from the 1.442-1.444 audit (updated 1.445)
 
-- **The compact `AlertDialog` action row cannot wrap.** `ui/components/AlertDialog.kt`
+- **Compact `AlertDialog` action row cannot wrap.** `ui/components/AlertDialog.kt`
   puts `dismissButton` and `confirmButton` in one `Row` with fixed padding and an
   8 dp gap, unlike Material3's flow row. Current labels fit, but two long labels
   or a large system font scale can overflow or clip instead of wrapping.
-- **Archived/Recycle bin metadata can exceed its reserved line count.** `ProjectMeta`'s
-  first line has no `maxLines`, while the dialogs reserve three lines (name plus
-  two tiny lines). A long target language beside Restore and Delete forever can
-  wrap and make that row taller than `ReservedHeightBox` expects; search result
-  rows have no fixed height, so only dialog alignment is affected.
-- **Find & replace history clearing is best-effort.** `HistoryStore.clear` ignores
-  failed file deletes and `findReplaceProjects` only logs a failure. If a history
-  file cannot be removed, reopening the project can still offer Undo of the
-  replaced text even though the confirmation says it cannot be undone.
 - **The search category colour is keyed off its display label.** `SearchResultRow`
   uses blue only when `indicator == "Archived"` and destructive otherwise, so
   renaming that label would silently colour Archived results red.
