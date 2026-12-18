@@ -3855,6 +3855,18 @@ new request:
   in the picker. The run sheet's provider list also covers only providers that
   currently have a key/base configured.
 
+### Caveats from the 1.445-1.446 audit (recorded 1.446)
+
+- **A partly failed history clear can cost that project's saved undo history.**
+  `HistoryStore.clear` deletes files one by one; when it returns false and Find &
+  replace rolls the scene back, any history files already deleted cannot be
+  restored, and `HistoryStore.read` discards a stack with a missing entry. The
+  replaced text is rolled back and the failure is reported; undo history for
+  that project may be gone.
+- **Long language names can ellipsize the Translated mark in Archived/Recycle
+  rows.** `ProjectMeta` stays single-line to keep uniform row heights, so a long
+  target language can push the trailing `Translated` text under the ellipsis.
+
 ### Accepted for now (reviewed 1.225)
 
 Real debts, kept on purpose and not scheduled. Their detail is in *Known
