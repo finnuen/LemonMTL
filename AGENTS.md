@@ -3864,6 +3864,26 @@ new request:
   rows.** `ProjectMeta` stays single-line to keep uniform row heights, so a long
   target language can push the trailing `Translated` text under the ellipsis.
 
+### Caveats from the 1.447 audit (recorded 1.447)
+
+- **Find & replace writes a history folder even with Keep undo history off.**
+  The per-project undo step must be written before the project is reopened, so
+  `findReplaceProjects` creates `<project>/history` regardless of
+  `persistHistory`. With the setting off, a full close still clears history
+  folders for projects visited that session; a project changed only by Find &
+  replace and never opened keeps its folder on disk until it is opened and the
+  app closes fully, or *Clear all undo history files* is used.
+- **A close-time history write can race Find & replace.** Closing a project (or
+  backgrounding with histories pending) starts an async `HistoryStore.write` of
+  the old snapshot; if a Find & replace on that just-closed project writes its
+  new snapshot first, the older write can acquire the `HistoryStore` lock second
+  and overwrite the index, dropping the new undo entry. `HistoryStore.write`
+  serializes the calls but does not order them by recency.
+- **Scene save and history write are separate files.** A process kill after
+  `project.json` receives the replaced text but before the history index write
+  finishes can leave the replacement without its pre-replace undo entry. The
+  window is milliseconds; normal edits share the same ordering.
+
 ### Accepted for now (reviewed 1.225)
 
 Real debts, kept on purpose and not scheduled. Their detail is in *Known
