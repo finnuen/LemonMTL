@@ -3870,13 +3870,14 @@ new request:
 
 ### Caveats from the 1.447 audit (recorded 1.447)
 
-- **Find & replace writes a history folder even with Keep undo history off.**
-  The per-project undo step must be written before the project is reopened, so
-  `findReplaceProjects` creates `<project>/history` regardless of
-  `persistHistory`. With the setting off, a full close still clears history
-  folders for projects visited that session; a project changed only by Find &
-  replace and never opened keeps its folder on disk until it is opened and the
-  app closes fully, or *Clear all undo history files* is used.
+- **Find & replace and project-list runs write a history folder even with Keep
+  undo history off.** Their per-project undo steps must be written before the
+  project is reopened, so `findReplaceProjects` and `recordRunUndo` create
+  `<project>/history` regardless of `persistHistory`. With the setting off, a
+  full close still clears history folders for projects visited that session; a
+  project changed only by Find & replace or a list run and never opened keeps
+  its folder on disk until it is opened and the app closes fully, or *Clear all
+  undo history files* is used.
 - **A close-time history write can race Find & replace.** Closing a project (or
   backgrounding with histories pending) starts an async `HistoryStore.write` of
   the old snapshot; if a Find & replace on that just-closed project writes its
@@ -3887,6 +3888,19 @@ new request:
   `project.json` receives the replaced text but before the history index write
   finishes can leave the replacement without its pre-replace undo entry. The
   window is milliseconds; normal edits share the same ordering.
+
+### Caveats from the 1.449 audit (recorded 1.449)
+
+- **A run's `undoRecorded` checkpoint can lag its history write.** `recordRunUndo`
+  writes the history folder first and queues `persistRuns()` on the conflated
+  run-log channel. If the process is killed after pages start changing but
+  before that checkpoint lands, Resume sees the project as not yet recorded and
+  appends a second undo entry for the mid-run scene; the first Undo then returns
+  to that partial state and a second Undo reaches the pre-run scene.
+- **A run log written by 1.448 restores without per-project undo.** That build
+  stored `clearHistory` instead of `recordUndoOnRun`/`undoRecorded`; a batch
+  session resumed from such a log defaults to not recording undo for its
+  remaining projects. (1.448 was local-only, not published.)
 
 ### Accepted for now (reviewed 1.225)
 
