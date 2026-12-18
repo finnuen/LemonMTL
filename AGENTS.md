@@ -3640,6 +3640,13 @@ on the release page and are not part of the changelog section.
 - **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
 
+### 1.443 additions
+
+- **Recycle bin windows match Archived:** `TrashDialog` and `InstructionTrashDialog` now use `TrashSort` / `InstructionTrashSort`, numbered `RowTickAndNumber` ticks, drag selection, `SelectRangeDialog`, batch Restore via `vm.restoreTrash(entries, onRestored)` / `vm.restoreInstructionProfiles(entries, onRestored)`, per-row red trash with batch `vm.forgetTrash` / `vm.forgetInstructionProfiles`, and the footer Empty bin. Sort choices persist as `trash_sort` and `instruction_trash_sort`.
+- **Project search archived/recycle results:** `SearchResultRow` carries a `RowTick` and a three-dot menu instead of direct Restore/trash buttons. Archived has only Restore; Recycle bin has Restore and Delete forever. Ticks are category-specific (`selectedArchived`, `selectedTrash`) and a ticked row's menu acts on its ticked category entries; both show the `Translated` mark from the entry. Hidden selections are pruned with the query like active projects.
+- **Instructions profiles search:** `InstructionProfilesDialog` has a `Profile name or search` field above split `+ New profile` and `Search` buttons. Non-blank input + `+ New profile` creates directly (blank still opens the naming dialog); `Search` filters the list, and hidden ticks are pruned. `InstructionProfilesDialog` now takes `trashSort`/`onSortTrash`.
+- **Compact modal action row:** `ui/components/AlertDialog.kt` defines the app-wide `AlertDialog` wrapper with compact top/bottom padding and right-aligned action buttons; all modal call sites use it instead of Material3's taller default footer.
+
 ## Recipes
 
 **A new setting** — `SettingsState` field (`vm/EditorState.kt`), getter/setter

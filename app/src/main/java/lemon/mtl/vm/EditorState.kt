@@ -4,7 +4,9 @@ import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.GeminiTranslator
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.data.ArchiveSort
+import lemon.mtl.data.InstructionTrashSort
 import lemon.mtl.data.ProjectRepository
+import lemon.mtl.data.TrashSort
 import lemon.mtl.domain.DEFAULT_UNION_COVERAGE
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.Fonts
@@ -138,6 +140,10 @@ data class SettingsState(
     val projectSort: ProjectSort = ProjectSort.NEWEST,
     /** How the Archived window is ordered; see [ArchiveSort]. */
     val archiveSort: ArchiveSort = ArchiveSort.LAST_ARCHIVED,
+    /** How the project Recycle bin is ordered; see [TrashSort]. */
+    val trashSort: TrashSort = TrashSort.NEWEST_DELETED,
+    /** How the instruction-profile Recycle bin is ordered; see [InstructionTrashSort]. */
+    val instructionTrashSort: InstructionTrashSort = InstructionTrashSort.NEWEST_DELETED,
     /** How the instructions-profile window is ordered; see [InstructionSort]. */
     val instructionSort: InstructionSort = InstructionSort.NAME_ASC,
     /** How the custom-font list is ordered; see [FontSort]. */

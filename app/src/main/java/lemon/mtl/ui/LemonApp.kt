@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import lemon.mtl.ui.components.AlertDialog
 import androidx.compose.material3.Surface
 import lemon.mtl.ui.components.Text
 import androidx.compose.material3.TextButton

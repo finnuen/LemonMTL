@@ -111,6 +111,27 @@ class SettingsRepository(context: Context) {
     fun archiveSort(): ArchiveSort =
         runCatching { ArchiveSort.valueOf(archiveSortName) }.getOrDefault(ArchiveSort.LAST_ARCHIVED)
 
+    /** How the project Recycle bin is ordered; falls back to newest deleted. */
+    var trashSortName: String
+        get() = prefs.getString("trash_sort", TrashSort.NEWEST_DELETED.name)
+            ?: TrashSort.NEWEST_DELETED.name
+        set(value) = prefs.edit().putString("trash_sort", value).apply()
+
+    fun trashSort(): TrashSort =
+        runCatching { TrashSort.valueOf(trashSortName) }.getOrDefault(TrashSort.NEWEST_DELETED)
+
+    /** How the instruction-profile Recycle bin is ordered. */
+    var instructionTrashSortName: String
+        get() = prefs.getString(
+            "instruction_trash_sort",
+            InstructionTrashSort.NEWEST_DELETED.name,
+        ) ?: InstructionTrashSort.NEWEST_DELETED.name
+        set(value) = prefs.edit().putString("instruction_trash_sort", value).apply()
+
+    fun instructionTrashSort(): InstructionTrashSort =
+        runCatching { InstructionTrashSort.valueOf(instructionTrashSortName) }
+            .getOrDefault(InstructionTrashSort.NEWEST_DELETED)
+
     /** How the instructions-profile window is ordered. */
     var instructionSortName: String
         get() = prefs.getString("instruction_sort", InstructionSort.NAME_ASC.name)

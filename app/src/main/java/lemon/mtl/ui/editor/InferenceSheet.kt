@@ -19,7 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
+import lemon.mtl.ui.components.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -572,6 +572,8 @@ fun InferenceSheet(
         InstructionProfilesDialog(
             profiles = settings.instructionProfiles,
             profilesLoaded = settings.instructionProfilesLoaded,
+            trashSort = settings.instructionTrashSort,
+            onSortTrash = { sort -> vm.updateSettings { it.copy(instructionTrashSort = sort) } },
             // The slot that opened the window is the one a row switches.
             active = if (pickingSlot == 1) secondProfile else projectProfile,
             // The heading names the slot, so the window cannot be mistaken for
@@ -616,8 +618,8 @@ fun InferenceSheet(
             onDismissImports = vm::dismissInstructionImports,
             trash = settings.instructionTrash,
             onRefreshTrash = vm::refreshInstructionTrash,
-            onRestoreTrash = vm::restoreInstructionProfile,
-            onForgetTrash = vm::forgetInstructionProfile,
+            onRestoreTrash = vm::restoreInstructionProfiles,
+            onForgetTrash = vm::forgetInstructionProfiles,
             onEmptyTrash = vm::emptyInstructionTrash,
             onDismiss = { showInstructionProfiles = false },
         )

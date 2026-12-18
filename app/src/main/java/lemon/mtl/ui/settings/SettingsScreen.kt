@@ -39,7 +39,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.AlertDialog
+import lemon.mtl.ui.components.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import lemon.mtl.ui.components.Text
@@ -1300,9 +1300,11 @@ fun SettingsScreen(
             onRetryImports = vm::retryInstructionImports,
             onDismissImports = vm::dismissInstructionImports,
             trash = settings.instructionTrash,
+            trashSort = settings.instructionTrashSort,
+            onSortTrash = { sort -> vm.updateSettings { it.copy(instructionTrashSort = sort) } },
             onRefreshTrash = vm::refreshInstructionTrash,
-            onRestoreTrash = vm::restoreInstructionProfile,
-            onForgetTrash = vm::forgetInstructionProfile,
+            onRestoreTrash = vm::restoreInstructionProfiles,
+            onForgetTrash = vm::forgetInstructionProfiles,
             onEmptyTrash = vm::emptyInstructionTrash,
             onDismiss = { showInstructionProfiles = false },
         )

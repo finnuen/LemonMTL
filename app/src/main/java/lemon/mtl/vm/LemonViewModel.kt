@@ -573,6 +573,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             palette = settings.palette,
             projectSort = settings.projectSort(),
             archiveSort = settings.archiveSort(),
+            trashSort = settings.trashSort(),
+            instructionTrashSort = settings.instructionTrashSort(),
             instructionSort = settings.instructionSort(),
             fontSort = settings.fontSort(),
             sourceLanguage = settings.sourceLanguage,
@@ -1399,29 +1401,90 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun restoreTrash(entry: ProjectRepository.Trashed) {
+    /**
+     * Restores [entries] from the project Recycle bin, one refresh for the lot.
+     * The callback receives the restored folder paths so a ticked selection
+     * can drop only what actually moved (1.389).
+     */
+    fun restoreTrash(
+        entries: List<ProjectRepository.Trashed>,
+        onRestored: (Set<String>) -> Unit = {},
+    ) {
+        if (entries.isEmpty()) return
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { projects.restore(entry) }
-            if (!ok) {
-                _state.value = _state.value.copy(
-                    error = "Could not restore **${literalText(entry.name)}** from the **Recycle bin**.",
-                )
-                return@launch
+            var restored = 0
+            var singleName: String? = null
+            val failed = ArrayList<String>()
+            val restoredPaths = HashSet<String>()
+            withContext(Dispatchers.IO) {
+                for (entry in entries) {
+                    if (projects.restore(entry)) {
+                        restored++
+                        restoredPaths += entry.folder.absolutePath
+                        if (entries.size == 1) singleName = entry.name
+                    } else {
+                        failed += entry.name
+                        PipelineLog.line("restore: ${entry.name} failed")
+                    }
+                }
             }
             refreshProjects()
             refreshTrash()
-            addNote("Restored ${quoted(entry.name)}")
+            if (restored == 1 && failed.isEmpty() && singleName != null) {
+                addNote("Restored ${quoted(singleName)}")
+            } else if (restored > 0) {
+                addNote("Restored ${pluralize(restored, "project", "projects")}")
+            }
+            if (failed.isNotEmpty()) {
+                _state.value = _state.value.copy(
+                    error = if (failed.size == 1) {
+                        "Could not restore **${literalText(failed[0])}** from the **Recycle bin**."
+                    } else {
+                        "Could not restore ${failed.size} projects from the **Recycle bin**: " +
+                            failed.joinToString(", ") { "**${literalText(it)}**" }
+                    },
+                )
+            }
+            onRestored(restoredPaths)
         }
     }
 
-    fun forgetTrash(entry: ProjectRepository.Trashed) {
+    /** Permanently deletes [entries] from the project Recycle bin, one refresh for the lot. */
+    fun forgetTrash(
+        entries: List<ProjectRepository.Trashed>,
+        onForgotten: (Set<String>) -> Unit = {},
+    ) {
+        if (entries.isEmpty()) return
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { projects.forget(entry) }
+            val forgotten = HashSet<String>()
+            val failed = ArrayList<String>()
+            withContext(Dispatchers.IO) {
+                for (entry in entries) {
+                    if (projects.forget(entry)) {
+                        forgotten += entry.folder.absolutePath
+                    } else {
+                        failed += entry.name
+                        PipelineLog.line("forget: ${entry.name} failed")
+                    }
+                }
+            }
             refreshTrash()
-            addNote(
-                if (ok) "${quoted(entry.name)} deleted" else "Could not delete ${quoted(entry.name)} permanently.",
-                failed = !ok,
-            )
+            if (failed.isNotEmpty()) {
+                addNote(
+                    if (failed.size == 1) {
+                        "Could not delete ${quoted(failed[0])} permanently."
+                    } else {
+                        "Could not delete ${pluralize(failed.size, "project", "projects")} permanently."
+                    },
+                    failed = true,
+                )
+            } else if (forgotten.size == 1) {
+                val name = entries.firstOrNull { it.folder.absolutePath in forgotten }?.name
+                if (name != null) addNote("${quoted(name)} deleted")
+            } else if (forgotten.isNotEmpty()) {
+                addNote("Deleted ${pluralize(forgotten.size, "project", "projects")} permanently")
+            }
+            onForgotten(forgotten)
         }
     }
 
@@ -2147,29 +2210,75 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Puts a deleted profile back and re-reads the folder. */
-    fun restoreInstructionProfile(entry: ProjectRepository.TrashedInstruction) {
+    /** Puts deleted profiles back and re-reads the folder once. */
+    fun restoreInstructionProfiles(
+        entries: List<ProjectRepository.TrashedInstruction>,
+        onRestored: (Set<String>) -> Unit = {},
+    ) {
+        if (entries.isEmpty()) return
         viewModelScope.launch {
+            val restored = HashSet<String>()
+            val failed = ArrayList<String>()
             val loaded = withContext(Dispatchers.IO) {
-                if (!projects.restoreInstructionProfile(entry)) return@withContext null
-                loadInstructions()
+                for (entry in entries) {
+                    if (projects.restoreInstructionProfile(entry)) {
+                        restored += entry.file.absolutePath
+                    } else {
+                        failed += entry.name
+                    }
+                }
+                if (restored.isNotEmpty()) loadInstructions() else null
             }
-            if (loaded == null) {
+            if (loaded != null) applyInstructions(loaded)
+            if (failed.isNotEmpty()) {
                 _state.value = _state.value.copy(
-                    error = "Could not restore **${literalText(entry.name)}** from the **Recycle bin** - the name may already be taken.",
+                    error = if (failed.size == 1) {
+                        "Could not restore **${literalText(failed[0])}** from the **Recycle bin** - the name may already be taken."
+                    } else {
+                        "Could not restore ${failed.size} guidance files from the **Recycle bin**."
+                    },
                 )
-            } else {
-                applyInstructions(loaded)
+            } else if (restored.size == 1) {
+                entries.firstOrNull { it.file.absolutePath in restored }?.let {
+                    addNote("Restored ${quoted(it.name)}")
+                }
+            } else if (restored.size > 1) {
+                addNote("Restored ${pluralize(restored.size, "guidance file")}")
             }
             refreshInstructionTrash()
+            onRestored(restored)
         }
     }
 
-    /** Deletes one trashed profile for good. */
-    fun forgetInstructionProfile(entry: ProjectRepository.TrashedInstruction) {
+    /** Deletes trashed profiles for good. */
+    fun forgetInstructionProfiles(
+        entries: List<ProjectRepository.TrashedInstruction>,
+        onForgotten: (Set<String>) -> Unit = {},
+    ) {
+        if (entries.isEmpty()) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { projects.forgetInstructionProfile(entry) }
+            val forgotten = HashSet<String>()
+            val failed = ArrayList<String>()
+            withContext(Dispatchers.IO) {
+                for (entry in entries) {
+                    if (projects.forgetInstructionProfile(entry)) {
+                        forgotten += entry.file.absolutePath
+                    } else {
+                        failed += entry.name
+                    }
+                }
+            }
+            if (failed.isNotEmpty()) {
+                _state.value = _state.value.copy(
+                    error = if (failed.size == 1) {
+                        "Could not permanently delete **${literalText(failed[0])}**."
+                    } else {
+                        "Could not permanently delete ${failed.size} guidance files."
+                    },
+                )
+            }
             refreshInstructionTrash()
+            onForgotten(forgotten)
         }
     }
 
@@ -6868,6 +6977,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(projects = next.projectSort.sorted(it.projects)) }
         }
         if (next.archiveSort != previous.archiveSort) settings.archiveSortName = next.archiveSort.name
+        if (next.trashSort != previous.trashSort) settings.trashSortName = next.trashSort.name
+        if (next.instructionTrashSort != previous.instructionTrashSort) {
+            settings.instructionTrashSortName = next.instructionTrashSort.name
+        }
         if (next.instructionSort != previous.instructionSort) {
             settings.instructionSortName = next.instructionSort.name
         }

@@ -35,7 +35,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FirstPage
 import androidx.compose.material.icons.filled.LastPage
-import androidx.compose.material3.AlertDialog
+import lemon.mtl.ui.components.AlertDialog
 import androidx.compose.material3.Icon
 import lemon.mtl.ui.components.Text
 import androidx.compose.material3.TextButton

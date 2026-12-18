@@ -38,7 +38,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
+import lemon.mtl.ui.components.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -143,6 +143,8 @@ fun StartScreen(
     var renameText by remember { mutableStateOf("") }
     var confirmingClose by remember { mutableStateOf(false) }
     var selectedProjects by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedArchived by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selectedTrash by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showExport by remember { mutableStateOf(false) }
     var showRunSheet by remember { mutableStateOf(false) }
     var confirmingDeleteIds by remember { mutableStateOf<Set<String>?>(null) }
@@ -154,8 +156,8 @@ fun StartScreen(
     var confirmingFindReplace by remember {
         mutableStateOf<FindReplaceRequest?>(null)
     }
-    var pendingForgetTrash by remember {
-        mutableStateOf<ProjectRepository.Trashed?>(null)
+    var confirmingForgetTrash by remember {
+        mutableStateOf<List<ProjectRepository.Trashed>?>(null)
     }
     val context = LocalContext.current
     // The pinned footer measures itself, so the list can always scroll clear of
@@ -198,9 +200,17 @@ fun StartScreen(
     // actions must never touch a project that is not in the visible list.
     val visibleIds = activeProjects.mapTo(HashSet()) { it.id }
     val selected = selectedProjects intersect visibleIds
-    LaunchedEffect(searchActive, searchQuery, projects) {
+    LaunchedEffect(searchActive, searchQuery, projects, state.archived, state.trash) {
         if (selectedProjects.any { it !in visibleIds }) {
             selectedProjects = selectedProjects intersect visibleIds
+        }
+        val archivedPaths = archivedMatches.mapTo(HashSet()) { it.folder.absolutePath }
+        if (selectedArchived.any { it !in archivedPaths }) {
+            selectedArchived = selectedArchived intersect archivedPaths
+        }
+        val trashPaths = trashMatches.mapTo(HashSet()) { it.folder.absolutePath }
+        if (selectedTrash.any { it !in trashPaths }) {
+            selectedTrash = selectedTrash intersect trashPaths
         }
     }
     LaunchedEffect(searchActive) {
@@ -412,9 +422,14 @@ fun StartScreen(
                                 if (searchActive) {
                                     searchActive = false
                                     name = ""
+                                    selectedProjects = emptySet()
+                                    selectedArchived = emptySet()
+                                    selectedTrash = emptySet()
                                 } else {
                                     searchActive = true
                                     selectedProjects = emptySet()
+                                    selectedArchived = emptySet()
+                                    selectedTrash = emptySet()
                                 }
                             }
                         },
@@ -675,24 +690,58 @@ fun StartScreen(
                             }
                         }
                         archivedMatches.forEach { entry ->
-                            key("archived-" + entry.folder.absolutePath) {
+                            val path = entry.folder.absolutePath
+                            key("archived-" + path) {
+                                val ticked = path in selectedArchived
+                                val targets = if (ticked) {
+                                    archivedMatches.filter { it.folder.absolutePath in selectedArchived }
+                                } else {
+                                    listOf(entry)
+                                }
                                 SearchResultRow(
                                     name = entry.name,
                                     pages = entry.pages,
                                     indicator = "Archived",
-                                    onRestore = { vm.restoreArchived(listOf(entry)) },
+                                    translated = entry.translated,
+                                    ticked = ticked,
+                                    onToggle = {
+                                        selectedArchived = if (ticked) selectedArchived - path else selectedArchived + path
+                                    },
+                                    selectionCount = targets.size,
+                                    onRestore = {
+                                        vm.restoreArchived(targets) { restored ->
+                                            selectedArchived = selectedArchived - restored
+                                        }
+                                    },
                                     onDelete = null,
                                 )
                             }
                         }
                         trashMatches.forEach { entry ->
-                            key("trash-" + entry.folder.absolutePath) {
+                            val path = entry.folder.absolutePath
+                            key("trash-" + path) {
+                                val ticked = path in selectedTrash
+                                val targets = if (ticked) {
+                                    trashMatches.filter { it.folder.absolutePath in selectedTrash }
+                                } else {
+                                    listOf(entry)
+                                }
                                 SearchResultRow(
                                     name = entry.name,
                                     pages = entry.pages,
                                     indicator = "Recycle bin",
-                                    onRestore = { vm.restoreTrash(entry) },
-                                    onDelete = { pendingForgetTrash = entry },
+                                    translated = entry.translated,
+                                    ticked = ticked,
+                                    onToggle = {
+                                        selectedTrash = if (ticked) selectedTrash - path else selectedTrash + path
+                                    },
+                                    selectionCount = targets.size,
+                                    onRestore = {
+                                        vm.restoreTrash(targets) { restored ->
+                                            selectedTrash = selectedTrash - restored
+                                        }
+                                    },
+                                    onDelete = { confirmingForgetTrash = targets },
                                 )
                             }
                         }
@@ -838,8 +887,10 @@ fun StartScreen(
     if (showTrash) {
         TrashDialog(
             entries = state.trash,
-            onRestore = vm::restoreTrash,
-            onForget = vm::forgetTrash,
+            sort = settings.trashSort,
+            onSort = { sort -> vm.updateSettings { it.copy(trashSort = sort) } },
+            onRestore = { entries, onRestored -> vm.restoreTrash(entries, onRestored) },
+            onForget = { entries, onForgotten -> vm.forgetTrash(entries, onForgotten) },
             onEmpty = vm::emptyTrash,
             onDismiss = {
                 showTrash = false
@@ -937,28 +988,48 @@ fun StartScreen(
         )
     }
 
-    pendingForgetTrash?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { pendingForgetTrash = null },
-            title = { Text("Delete forever?", style = LemonType.heading) },
-            text = {
-                Text(
-                    "Deleting removes **${literalText(entry.name)}** and all of its pages from this " +
-                        "device. This cannot be undone.",
-                    style = LemonType.body,
-                )
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    vm.forgetTrash(entry)
-                    pendingForgetTrash = null
-                }) { Text("Delete forever", color = colors.destructive) }
-            },
-            confirmButton = {
-                TextButton(onClick = { pendingForgetTrash = null }) { Text("Cancel") }
-            },
-            containerColor = colors.popover,
-        )
+    confirmingForgetTrash?.let { targets ->
+        val entry = targets.singleOrNull()
+        if (entry != null) {
+            AlertDialog(
+                onDismissRequest = { confirmingForgetTrash = null },
+                title = { Text("Delete forever?", style = LemonType.heading) },
+                text = {
+                    Text(
+                        "Deleting removes **${literalText(entry.name)}** and all of its pages from this " +
+                            "device. This cannot be undone.",
+                        style = LemonType.body,
+                    )
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        vm.forgetTrash(targets) { forgotten ->
+                            selectedTrash = selectedTrash - forgotten
+                        }
+                        confirmingForgetTrash = null
+                    }) { Text("Delete forever", color = colors.destructive) }
+                },
+                confirmButton = {
+                    TextButton(onClick = { confirmingForgetTrash = null }) { Text("Cancel") }
+                },
+                containerColor = colors.popover,
+            )
+        } else {
+            DeleteSelectedDialog(
+                title = "Delete ${pluralize(targets.size, "project", "projects")} forever?",
+                note = "These folders and all their pages are removed from this device. This cannot be undone.",
+                items = targets.map { it.name },
+                confirmLabel = "Delete forever",
+                destructive = true,
+                onConfirm = {
+                    vm.forgetTrash(targets) { forgotten ->
+                        selectedTrash = selectedTrash - forgotten
+                    }
+                    confirmingForgetTrash = null
+                },
+                onDismiss = { confirmingForgetTrash = null },
+            )
+        }
     }
 
     pendingRename?.let { project ->
@@ -1054,20 +1125,27 @@ private data class FindReplaceRequest(
 )
 
 /**
- * One archived or recycled project in the search results: its name, page
- * count, a category indicator and its actions. Both categories show the
- * window's own Restore text button; a recycled entry also shows the red trash
- * button for Delete forever.
+ * One archived or recycled project in the search results: tick, name, page
+ * count, category and Translated mark, then the three-dot menu. A ticked row's
+ * menu acts on every ticked entry of its category; an unticked row acts on
+ * itself. Archived offers Restore only; recycled adds Delete forever.
  */
 @Composable
 private fun SearchResultRow(
     name: String,
     pages: Int,
     indicator: String,
+    translated: Boolean,
+    ticked: Boolean,
+    onToggle: () -> Unit,
+    selectionCount: Int,
     onRestore: () -> Unit,
     onDelete: (() -> Unit)?,
 ) {
     val colors = LocalLemon.current
+    var menuOpen by remember { mutableStateOf(false) }
+    val several = ticked && selectionCount > 1
+    val many = pluralize(selectionCount, "project", "projects")
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1103,29 +1181,74 @@ private fun SearchResultRow(
                     append(pluralize(pages, "page"))
                     append(" \u00B7 ")
                     withStyle(SpanStyle(color = colors.primary)) { append(indicator) }
+                    if (translated) {
+                        append(" \u00B7 ")
+                        withStyle(SpanStyle(color = colors.primary)) { append("Translated") }
+                    }
                 },
                 style = LemonType.tiny,
                 color = colors.mutedForeground,
             )
         }
-        Text(
-            "Restore",
-            style = LemonType.body,
-            color = colors.primary,
-            maxLines = 1,
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { onRestore() }
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+        RowTick(
+            selected = ticked,
+            contentDescription = if (ticked) "Deselect $name" else "Select $name",
+            onToggle = onToggle,
         )
-        if (onDelete != null) {
+        Box {
             GhostIconButton(
-                Icons.Filled.Delete,
-                "Delete forever",
-                size = 30,
-                tint = colors.destructive,
-                onClick = onDelete,
-            )
+                Icons.Filled.MoreVert,
+                "Project actions",
+                size = 32,
+                tint = colors.mutedForeground,
+            ) { menuOpen = true }
+            if (menuOpen) {
+                Popup(
+                    popupPositionProvider = DropUpOrDownPosition,
+                    onDismissRequest = { menuOpen = false },
+                    properties = PopupProperties(focusable = true),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.popover,
+                        shadowElevation = 8.dp,
+                        modifier = Modifier
+                            .width(206.dp)
+                            .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
+                    ) {
+                        Column {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (several) "Restore $many" else "Restore",
+                                        style = LemonType.body,
+                                        color = colors.foreground,
+                                    )
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    onRestore()
+                                },
+                            )
+                            if (onDelete != null) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (several) "Delete $many forever" else "Delete forever",
+                                            style = LemonType.body,
+                                            color = colors.destructive,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onDelete()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -2,6 +2,20 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.443
+
+- **Recycle bins and Archived share one list layout**
+  The project and instruction-profile Recycle bins now have the Archived window's sort menu, numbered ticks, drag selection, `Select…` range dialog and batch Restore. Recycle bin rows also keep a red trash button for Delete forever, and the footer keeps Empty bin.
+
+- **Project search results can be ticked**
+  Archived and Recycle bin results in the project-name search now carry a tick. A ticked row's three-dot menu acts on every ticked result: Archived offers Restore only, while Recycle bin offers Restore and Delete forever. Search results also show the Translated mark when the project carries it.
+
+- **Search profiles in the instructions window**
+  The Instructions profiles window now has a text field above two split buttons, `+ New profile` and `Search`. Typing a name and tapping `+ New profile` creates it; typing and tapping `Search` filters the profile list. Leaving the field empty and tapping `+ New profile` still opens the old naming dialog.
+
+- **Dialogs use a more compact action row**
+  Every modal dialog now trims the blank vertical band around its Cancel/Close/action row, leaving more height for scrolling lists. This applies across project, profile, provider, font and editor dialogs.
+
 ## Lemon MTL v1.442
 
 - **Find & replace across projects**

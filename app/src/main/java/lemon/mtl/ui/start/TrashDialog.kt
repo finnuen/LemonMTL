@@ -1,6 +1,7 @@
 package lemon.mtl.ui.start
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,15 +9,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
-import lemon.mtl.ui.components.Text
+import lemon.mtl.ui.components.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,10 +29,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.ProjectRepository
+import lemon.mtl.data.TrashSort
+import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
+import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.ProjectMeta
+import lemon.mtl.ui.components.ReservedHeightBox
+import lemon.mtl.ui.components.RowTickAndNumber
+import lemon.mtl.ui.components.SelectRangeDialog
+import lemon.mtl.ui.components.SortMenu
+import lemon.mtl.ui.components.Text
+import lemon.mtl.ui.components.dragSelectItem
+import lemon.mtl.ui.components.dragSelectSurface
+import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
@@ -41,26 +54,46 @@ import lemon.mtl.ui.theme.LocalLemon
  * Android's own recycle bin covers media through MediaStore; a project is a
  * folder of JSON, images, overlays and masks, which no public API can move to
  * that bin. The app keeps its own next to the projects instead, and this window
- * is the restore path.
+ * is the restore path. Its rows, ticks, drag selection, sorting and batch
+ * Restore match [ArchivedDialog]; additionally a row's red trash button deletes
+ * forever (asking first), and the footer can empty the bin.
  */
 @Composable
 internal fun TrashDialog(
     entries: List<ProjectRepository.Trashed>,
-    onRestore: (ProjectRepository.Trashed) -> Unit,
-    onForget: (ProjectRepository.Trashed) -> Unit,
+    sort: TrashSort,
+    onSort: (TrashSort) -> Unit,
+    /** Restores the targets; the callback gets the folder paths that succeeded. */
+    onRestore: (List<ProjectRepository.Trashed>, (Set<String>) -> Unit) -> Unit,
+    /** Permanently deletes the targets; the callback gets the folder paths removed. */
+    onForget: (List<ProjectRepository.Trashed>, (Set<String>) -> Unit) -> Unit,
     onEmpty: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
     val scroll = rememberScrollState()
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var selecting by remember { mutableStateOf(false) }
     var confirmEmpty by remember { mutableStateOf(false) }
-    var confirmForget by remember { mutableStateOf<ProjectRepository.Trashed?>(null) }
+    var confirmForget by remember { mutableStateOf<List<ProjectRepository.Trashed>?>(null) }
+    val sorted = remember(entries, sort) { sort.sorted(entries) }
+    val selectedEntries = sorted.filter { it.folder.absolutePath in selected }
+    LaunchedEffect(entries) {
+        val paths = entries.mapTo(HashSet()) { it.folder.absolutePath }
+        selected = selected intersect paths
+    }
+    val drag = rememberDragSelect(
+        itemCount = sorted.size,
+        selectedIds = selected,
+        idAt = { index -> sorted.getOrNull(index)?.folder?.absolutePath },
+        onSelection = { selected = it },
+        scrollBy = { scroll.scrollBy(it) },
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Recycle bin", style = LemonType.heading) },
         text = {
-            // The explanation stays; only the deleted projects scroll (1.247).
             Column(Modifier.heightIn(max = 360.dp)) {
                 Text(
                     "A deleted project waits here instead of being removed, so a mistaken " +
@@ -69,58 +102,141 @@ internal fun TrashDialog(
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(start = 14.dp),
                 )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
+                    Spacer(Modifier.width(6.dp))
+                    val hasEntries = sorted.isNotEmpty()
+                    SortMenu(
+                        currentLabel = sort.label,
+                        choices = TrashSort.entries.map { it.label },
+                        enabled = hasEntries,
+                        onSelect = { index -> onSort(TrashSort.entries[index]) },
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (selectedEntries.isNotEmpty()) {
+                        Text(
+                            "${selectedEntries.size} selected",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        "Select.",
+                        style = LemonType.tiny,
+                        color = if (hasEntries) colors.primary else colors.mutedForeground.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = hasEntries) { selecting = true }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Column(
                     Modifier
                         .weight(1f, fill = false)
                         .scrollIndicator(scroll)
                         .padding(start = 14.dp)
-                        .verticalScroll(scroll),
+                        .dragSelectSurface(drag)
+                        .verticalScroll(scroll, enabled = !drag.active),
                 ) {
-                    if (entries.isEmpty()) {
-                        Text("Recycle bin is empty.", style = LemonType.body, color = colors.mutedForeground)
-                    }
-                    entries.forEach { entry ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    literalText(entry.name),
-                                    style = LemonType.body,
-                                    color = colors.foreground,
-                                    maxLines = 1,
-                                    // The dialog is narrower than the project list;
-                                    // keep the end of a long name visible rather
-                                    // than clipping it under the Restore button.
-                                    overflow = TextOverflow.MiddleEllipsis,
-                                )
-                                ProjectMeta(
-                                    pages = entry.pages,
-                                    verb = "deleted",
-                                    at = entry.deletedAt,
-                                    translated = entry.translated,
-                                )
-                            }
+                    Column(Modifier.fillMaxWidth()) {
+                        if (sorted.isEmpty()) {
                             Text(
-                                "Restore",
+                                "Recycle bin is empty.",
                                 style = LemonType.body,
-                                color = colors.primary,
-                                maxLines = 1,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { onRestore(entry) }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                color = colors.mutedForeground,
                             )
-                            GhostIconButton(
-                                Icons.Filled.Delete,
-                                "Delete forever",
-                                size = 30,
-                                tint = colors.destructive,
-                            ) { confirmForget = entry }
+                        }
+                        sorted.forEachIndexed { index, entry ->
+                            val path = entry.folder.absolutePath
+                            val ticked = path in selected
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .dragSelectItem(drag, index)
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RowTickAndNumber(
+                                    position = index + 1,
+                                    selected = ticked,
+                                    contentDescription = if (ticked) {
+                                        "Deselect ${entry.name}"
+                                    } else {
+                                        "Select ${entry.name}"
+                                    },
+                                    onToggle = {
+                                        if (!drag.clickMuted) {
+                                            selected = if (ticked) selected - path else selected + path
+                                        }
+                                    },
+                                )
+                                ReservedHeightBox(
+                                    modifier = Modifier.weight(1f),
+                                    reserve = {
+                                        Column {
+                                            Text("M", style = LemonType.body, maxLines = 1)
+                                            Text("M", style = LemonType.tiny, maxLines = 1)
+                                            Text("M", style = LemonType.tiny, maxLines = 1)
+                                        }
+                                    },
+                                ) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(
+                                            literalText(entry.name),
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.MiddleEllipsis,
+                                        )
+                                        ProjectMeta(
+                                            pages = entry.pages,
+                                            verb = "deleted",
+                                            at = entry.deletedAt,
+                                            translated = entry.translated,
+                                            showDate = sort == TrashSort.NEWEST_DELETED ||
+                                                sort == TrashSort.OLDEST_DELETED,
+                                        )
+                                    }
+                                }
+                                val rowSelected = path in selected
+                                val targets = if (rowSelected) selectedEntries else listOf(entry)
+                                Text(
+                                    if (rowSelected && targets.size > 1) "Restore ${targets.size}" else "Restore",
+                                    style = LemonType.body,
+                                    color = colors.primary,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable {
+                                            if (!drag.clickMuted) {
+                                                onRestore(targets) { restored ->
+                                                    selected = selected - restored
+                                                }
+                                            }
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                )
+                                GhostIconButton(
+                                    Icons.Filled.Delete,
+                                    if (rowSelected && targets.size > 1) {
+                                        "Delete ${targets.size} projects forever"
+                                    } else {
+                                        "Delete forever"
+                                    },
+                                    size = 30,
+                                    tint = colors.destructive,
+                                ) {
+                                    if (!drag.clickMuted) confirmForget = targets
+                                }
+                            }
                         }
                     }
                 }
@@ -142,6 +258,32 @@ internal fun TrashDialog(
         },
         containerColor = colors.popover,
     )
+
+    if (selecting) {
+        SelectRangeDialog(
+            title = "Select trashed projects",
+            unit = "project",
+            total = sorted.size,
+            selectedCount = selectedEntries.size,
+            onAll = { selected = sorted.mapTo(HashSet()) { it.folder.absolutePath } },
+            onNone = { selected = emptySet() },
+            onInvert = {
+                val all = sorted.mapTo(HashSet()) { it.folder.absolutePath }
+                selected = all - (selected intersect all)
+            },
+            onRange = { positions ->
+                val before = selectedEntries.mapTo(HashSet()) { it.folder.absolutePath }
+                val (next, added) = ListSelection.addRange(
+                    before,
+                    sorted.map { it.folder.absolutePath },
+                    positions,
+                )
+                selected = next
+                added
+            },
+            onDismiss = { selecting = false },
+        )
+    }
 
     if (confirmEmpty) {
         AlertDialog(
@@ -167,27 +309,43 @@ internal fun TrashDialog(
         )
     }
 
-    confirmForget?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { confirmForget = null },
-            title = { Text("Delete forever?", style = LemonType.heading) },
-            text = {
-                Text(
-                    "Deleting removes **${literalText(entry.name)}** and all of its pages from this " +
-                        "device. This cannot be undone.",
-                    style = LemonType.body,
-                )
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    onForget(entry)
+    confirmForget?.let { targets ->
+        if (targets.size == 1) {
+            val entry = targets.single()
+            AlertDialog(
+                onDismissRequest = { confirmForget = null },
+                title = { Text("Delete forever?", style = LemonType.heading) },
+                text = {
+                    Text(
+                        "Deleting removes **${literalText(entry.name)}** and all of its pages from this " +
+                            "device. This cannot be undone.",
+                        style = LemonType.body,
+                    )
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        onForget(targets) { forgotten -> selected = selected - forgotten }
+                        confirmForget = null
+                    }) { Text("Delete forever", color = colors.destructive) }
+                },
+                confirmButton = {
+                    TextButton(onClick = { confirmForget = null }) { Text("Cancel") }
+                },
+                containerColor = colors.popover,
+            )
+        } else {
+            DeleteSelectedDialog(
+                title = "Delete ${pluralize(targets.size, "project", "projects")} forever?",
+                note = "These folders and all their pages are removed from this device. This cannot be undone.",
+                items = targets.map { it.name },
+                confirmLabel = "Delete forever",
+                destructive = true,
+                onConfirm = {
+                    onForget(targets) { forgotten -> selected = selected - forgotten }
                     confirmForget = null
-                }) { Text("Delete forever", color = colors.destructive) }
-            },
-            confirmButton = {
-                TextButton(onClick = { confirmForget = null }) { Text("Cancel") }
-            },
-            containerColor = colors.popover,
-        )
+                },
+                onDismiss = { confirmForget = null },
+            )
+        }
     }
 }

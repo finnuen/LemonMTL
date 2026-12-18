@@ -3,6 +3,7 @@ package lemon.mtl.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.AlertDialog
+import lemon.mtl.ui.components.AlertDialog
 import lemon.mtl.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,6 +34,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import lemon.mtl.data.InstructionTrashSort
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.literalText
@@ -103,9 +105,13 @@ internal fun InstructionProfilesDialog(
     ownGuidance: Boolean = false,
     /** Deleted profiles in `Trash/Instructions`, and their actions (1.222). */
     trash: List<ProjectRepository.TrashedInstruction> = emptyList(),
+    trashSort: InstructionTrashSort = InstructionTrashSort.NEWEST_DELETED,
+    onSortTrash: (InstructionTrashSort) -> Unit = {},
     onRefreshTrash: () -> Unit = {},
-    onRestoreTrash: (ProjectRepository.TrashedInstruction) -> Unit = {},
-    onForgetTrash: (ProjectRepository.TrashedInstruction) -> Unit = {},
+    onRestoreTrash: (List<ProjectRepository.TrashedInstruction>, (Set<String>) -> Unit) -> Unit =
+        { _, _ -> },
+    onForgetTrash: (List<ProjectRepository.TrashedInstruction>, (Set<String>) -> Unit) -> Unit =
+        { _, _ -> },
     onEmptyTrash: () -> Unit = {},
     /** Guidance files the first-grant copy could not move (1.230). */
     pendingImports: List<String> = emptyList(),
@@ -132,17 +138,29 @@ internal fun InstructionProfilesDialog(
     var confirming by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showTrash by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
+    var searchInput by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
     val sorted = remember(profiles, wordCounts, created, sort) { sort.sorted(profiles, wordCounts, created) }
-    val ticked = remember(selected, profiles) { ListSelection.existing(selected, profiles) }
-    // Drop stale raw ticks when a rename or external delete changes the list,
-    // so restoring an older profile with the same name cannot revive a tick (1.400).
+    val visible = remember(sorted, searchQuery) {
+        if (searchQuery.isBlank()) {
+            sorted
+        } else {
+            sorted.filter { it.contains(searchQuery, ignoreCase = true) }
+        }
+    }
+    val ticked = remember(selected, visible) { ListSelection.existing(selected, visible) }
+    // Drop stale raw ticks when a rename, filter or external delete changes
+    // the visible list, so hidden rows cannot be acted on (1.400).
     LaunchedEffect(profiles) {
         selected = ListSelection.existing(selected, profiles)
     }
+    LaunchedEffect(visible) {
+        selected = ListSelection.existing(selected, visible)
+    }
     val drag = rememberDragSelect(
-        itemCount = sorted.size,
+        itemCount = visible.size,
         selectedIds = ticked,
-        idAt = { index -> sorted.getOrNull(index) },
+        idAt = { index -> visible.getOrNull(index) },
         onSelection = { selected = it },
         scrollBy = { scroll.scrollBy(it) },
     )
@@ -158,9 +176,29 @@ internal fun InstructionProfilesDialog(
             // under them (1.247).
             Column(Modifier.heightIn(max = 360.dp)) {
                 Column(Modifier.padding(start = 14.dp)) {
-                    OutlineButton("+ New profile", Modifier.fillMaxWidth()) {
-                        newName = newProfileName
-                        creating = true
+                    LemonTextField(
+                        value = searchInput,
+                        onValueChange = { searchInput = it },
+                        placeholder = "Profile name or search",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlineButton("+ New profile", Modifier.weight(1f)) {
+                            val typed = searchInput.trim()
+                            if (typed.isNotEmpty()) {
+                                onNew(typed)
+                                searchInput = ""
+                                searchQuery = ""
+                                onDismiss()
+                            } else {
+                                newName = newProfileName
+                                creating = true
+                            }
+                        }
+                        OutlineButton("Search", Modifier.weight(1f)) {
+                            searchQuery = searchInput.trim()
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     Text(
@@ -234,14 +272,18 @@ internal fun InstructionProfilesDialog(
                         .verticalScroll(scroll, enabled = !drag.active),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
-                        if (sorted.isEmpty()) {
+                        if (visible.isEmpty()) {
                             Text(
-                                if (profilesLoaded) "No profiles yet." else "Reading profiles…",
+                                when {
+                                    !profilesLoaded -> "Reading profiles…"
+                                    sorted.isEmpty() -> "No profiles yet."
+                                    else -> "No matching profiles."
+                                },
                                 style = LemonType.body,
                                 color = colors.mutedForeground,
                             )
                         }
-                        sorted.forEachIndexed { index, name ->
+                        visible.forEachIndexed { index, name ->
                             val current = name == active
                             Row(
                                 Modifier
@@ -349,17 +391,17 @@ internal fun InstructionProfilesDialog(
     )
 
     if (selecting) {
-        val all = sorted.toSet()
+        val all = visible.toSet()
         SelectRangeDialog(
             title = "Select profiles",
             unit = "profile",
-            total = sorted.size,
-            selectedCount = sorted.count { it in ticked },
+            total = visible.size,
+            selectedCount = visible.count { it in ticked },
             onAll = { selected = all },
             onNone = { selected = emptySet() },
             onInvert = { selected = all - (ticked intersect all) },
             onRange = { positions ->
-                val (next, added) = ListSelection.addRange(ticked, sorted, positions)
+                val (next, added) = ListSelection.addRange(ticked, visible, positions)
                 selected = next
                 added
             },
@@ -370,6 +412,8 @@ internal fun InstructionProfilesDialog(
     if (showTrash) {
         InstructionTrashDialog(
             entries = trash,
+            sort = trashSort,
+            onSort = onSortTrash,
             onRestore = onRestoreTrash,
             onForget = onForgetTrash,
             onEmpty = onEmptyTrash,
