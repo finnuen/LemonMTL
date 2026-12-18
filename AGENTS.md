@@ -3827,6 +3827,32 @@ new request:
   automatically** when a project opens or its instructions reload; this is
   intentional so guidance is not stranded as scene-only text.
 
+### Caveats from the 1.442-1.444 audit (recorded 1.444)
+
+- **The compact `AlertDialog` action row cannot wrap.** `ui/components/AlertDialog.kt`
+  puts `dismissButton` and `confirmButton` in one `Row` with fixed padding and an
+  8 dp gap, unlike Material3's flow row. Current labels fit, but two long labels
+  or a large system font scale can overflow or clip instead of wrapping.
+- **Archived/Recycle bin metadata can exceed its reserved line count.** `ProjectMeta`'s
+  first line has no `maxLines`, while the dialogs reserve three lines (name plus
+  two tiny lines). A long target language beside Restore and Delete forever can
+  wrap and make that row taller than `ReservedHeightBox` expects; search result
+  rows have no fixed height, so only dialog alignment is affected.
+- **Find & replace history clearing is best-effort.** `HistoryStore.clear` ignores
+  failed file deletes and `findReplaceProjects` only logs a failure. If a history
+  file cannot be removed, reopening the project can still offer Undo of the
+  replaced text even though the confirmation says it cannot be undone.
+- **The search category colour is keyed off its display label.** `SearchResultRow`
+  uses blue only when `indicator == "Archived"` and destructive otherwise, so
+  renaming that label would silently colour Archived results red.
+- **Lock zoom across pages preserves the zoom ratio, not the pan position.**
+  `CanvasViewport.applyRelativeZoom` centres each page after turning it when the
+  lock is on; an offset panned on the previous page is not carried over.
+- **Provider failover order has no direct reorder control.** The order is selection
+  order; moving one provider ahead of another means toggling it off and back on
+  in the picker. The run sheet's provider list also covers only providers that
+  currently have a key/base configured.
+
 ### Accepted for now (reviewed 1.225)
 
 Real debts, kept on purpose and not scheduled. Their detail is in *Known

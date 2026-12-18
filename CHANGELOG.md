@@ -5,21 +5,21 @@ Newest first, one section per release.
 ## Lemon MTL v1.444
 
 - **Archived and recycle rows show their language and category colour**
-  In project search, `Archived` reads blue and `Recycle bin` reads red, and both show the chapter's target language beside the page count. The Archived and project Recycle bin windows show the same language under each project name.
+In project search, `Archived` reads blue and `Recycle bin` reads red, and both show the chapter's target language beside the page count. The Archived and project Recycle bin windows show the same language under each project name.
 
 ## Lemon MTL v1.443
 
 - **Recycle bins and Archived share one list layout**
-  The project and instruction-profile Recycle bins now have the Archived window's sort menu, numbered ticks, drag selection, `Select…` range dialog and batch Restore. Recycle bin rows also keep a red trash button for Delete forever, and the footer keeps Empty bin.
+The project and instruction-profile Recycle bins now have the Archived window's sort menu, numbered ticks, drag selection, `Select…` range dialog and batch Restore. Recycle bin rows also keep a red trash button for Delete forever, and the footer keeps Empty bin.
 
 - **Project search results can be ticked**
-  Archived and Recycle bin results in the project-name search now carry a tick. A ticked row's three-dot menu acts on every ticked result: Archived offers Restore only, while Recycle bin offers Restore and Delete forever. Search results also show the Translated mark when the project carries it.
+Archived and Recycle bin results in the project-name search now carry a tick. A ticked row's three-dot menu acts on every ticked result: Archived offers Restore only, while Recycle bin offers Restore and Delete forever. Search results also show the Translated mark when the project carries it.
 
 - **Search profiles in the instructions window**
-  The Instructions profiles window now has a text field above two split buttons, `+ New profile` and `Search`. Typing a name and tapping `+ New profile` creates it; typing and tapping `Search` filters the profile list. Leaving the field empty and tapping `+ New profile` still opens the old naming dialog.
+The Instructions profiles window now has a text field above two split buttons, `+ New profile` and `Search`. Typing a name and tapping `+ New profile` creates it; typing and tapping `Search` filters the profile list. Leaving the field empty and tapping `+ New profile` still opens the old naming dialog.
 
 - **Dialogs use a more compact action row**
-  Every modal dialog now trims the blank vertical band around its Cancel/Close/action row, leaving more height for scrolling lists. This applies across project, profile, provider, font and editor dialogs.
+Every modal dialog now trims the blank vertical band around its Cancel/Close/action row, leaving more height for scrolling lists. This applies across project, profile, provider, font and editor dialogs.
 
 ## Lemon MTL v1.442
 
