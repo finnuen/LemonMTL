@@ -35,15 +35,16 @@ class HistoryStore(private val projects: ProjectRepository) {
      * history should not keep an empty directory behind.
      */
     @Synchronized
-    fun write(project: Project, snapshot: HistorySnapshot) {
+    fun write(project: Project, snapshot: HistorySnapshot): Boolean {
         // A project already in Trash must not get a new history folder in
         // Projects; restore() clears the deleting flag before this can run.
-        if (projects.isDeleting(project.id)) return
+        if (projects.isDeleting(project.id)) return false
         if (snapshot.isEmpty) {
-            if (!clear(project)) {
+            val cleared = clear(project)
+            if (!cleared) {
                 PipelineLog.line("history: could not clear ${project.name}")
             }
-            return
+            return cleared
         }
         val dir = folder(project).apply { mkdirs() }
         val keep = HashSet<String>()
@@ -68,6 +69,7 @@ class HistoryStore(private val projects: ProjectRepository) {
         dir.listFiles()?.forEach { file ->
             if (file.isFile && isEntryName(file.name) && file.name !in keep) file.delete()
         }
+        return true
     }
 
     /**
@@ -141,8 +143,7 @@ class HistoryStore(private val projects: ProjectRepository) {
 
     /**
      * The same, for a project that is no longer open (and has no object here).
-     * Returns false when any history file or the index could not be removed, so
-     * callers that promise undo history is gone (find & replace) can react.
+     * Returns false when any history file or the index could not be removed.
      */
     @Synchronized
     fun clear(projectId: String): Boolean {

@@ -970,7 +970,8 @@ fun StartScreen(
         DeleteSelectedDialog(
             title = "Find & replace in ${pluralize(names.size, "project", "projects")}?",
             note = "Replaces **${literalText(request.find)}** with **${literalText(request.replace)}** " +
-                "in both source and translation text. This cannot be undone.",
+                "in both source and translation text. Each changed project keeps its own " +
+                "Undo step for the replacement.",
             confirmLabel = "Replace",
             destructive = true,
             items = names,

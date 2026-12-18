@@ -2,15 +2,15 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.447
+
+- **Find & replace is undoable per project**
+Each changed project gets one new Undo step holding its scene before the replacement, while its older undo history stays. Open a project and press Undo to restore that project's text only; other projects keep their own history. If the undo step cannot be saved, the replacement in that project is rolled back and reported as failed.
+
 ## Lemon MTL v1.446
 
 - **The Provider drop-down opens from the left side of its field**
 The run sheet's `Provider` menu now lines its left edge up with the field above it instead of hanging from the field's right edge, so the list starts where the selected provider is read.
-
-## Lemon MTL v1.445
-
-- **Find & replace verifies that undo history is gone**
-`Find & replace` now checks that each project's saved undo history was actually removed. If it cannot be cleared, the replacement in that project is rolled back and reported as failed instead of leaving replaced text with an old undo stack behind.
 
 ## Lemon MTL v1.444
 

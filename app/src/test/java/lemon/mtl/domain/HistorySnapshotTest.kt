@@ -58,4 +58,22 @@ class HistorySnapshotTest {
         val snapshot = HistorySnapshot(undo = listOf(entry("t1"), noPages, entry("t1")))
         assertEquals(2, snapshot.within(setOf("p1")).undo.size)
     }
+
+    @Test
+    fun `a new edit appends its pre-edit scene and clears redo`() {
+        val old = entry("t1")
+        val added = entry("t2")
+        val snapshot = HistorySnapshot(undo = listOf(old), redo = listOf(entry("t1")))
+        val next = snapshot.withUndo(added, 20)
+        assertEquals(listOf(old, added), next.undo)
+        assertTrue(next.redo.isEmpty())
+    }
+
+    @Test
+    fun `a new edit keeps only the newest stored steps`() {
+        val snapshot = HistorySnapshot(undo = listOf(entry("t1"), entry("t2")))
+        val added = HistoryEntry(project.copy(name = "replaced"))
+        val next = snapshot.withUndo(added, 2)
+        assertEquals(listOf(snapshot.undo[1], added), next.undo)
+    }
 }

@@ -3635,12 +3635,16 @@ on the release page and are not part of the changelog section.
 ### 1.435 additions
 
 - **Project search** - the search icon inside the project name `LemonTextField` filters `projects` by `name.contains(..., ignoreCase = true)`, also filtering `state.archived` and `state.trash` and rendering `SearchResultRow` rows with `Archived` / `Recycle bin` indicators. 1.443 replaced the direct Restore and red trash buttons with a `RowTick` and a three-dot menu (`Archived`: Restore; `Recycle bin`: Restore and Delete forever). `Create` is disabled while searching and hidden selections are pruned when the query changes. Activation refreshes both lists; the icon becomes a close button that clears the query.
-- **Find & replace** - project menu action target follows the row/ticks rule; `FindReplaceDialog` collects find, replace and case-sensitive, `DeleteSelectedDialog` confirms, and `vm.findReplaceProjects` re-reads/saves each project under `updateScene`, replacing both `TextLayer.source` and `TextLayer.translation` with `domain.replaceOccurrences`, clearing break lines when translation changes, clearing that project's saved and session undo history (so “cannot be undone” holds), and toasting `<n> replaced`.
+- **Find & replace** - project menu action target follows the row/ticks rule; `FindReplaceDialog` collects find, replace and case-sensitive, `DeleteSelectedDialog` confirms, and `vm.findReplaceProjects` re-reads/saves each project under `updateScene`, replacing both `TextLayer.source` and `TextLayer.translation` with `domain.replaceOccurrences`, clearing break lines when translation changes, appending an undo entry holding the pre-replacement scene to that project's saved history (keeping older steps and dropping redo), and toasting `<n> replaced`.
 - **Duplicate project** - `ProjectRepository.duplicate` copies the folder as `<name>-2`, `<name>-3`, … (length capped) and saves a new scene with a fresh id, timestamps and rewritten `HistoryStore` entries; `vm.duplicateProject` refreshes immediately with an activity note.
 - **Provider failover** - `provider_order` in `SettingsRepository` stores the ordered id list (legacy `provider` reads as one entry; Gemini is the default until `provider_order_chosen` marks a deliberate save; then empty means no provider selected; deleting the last selected custom endpoint falls back to Gemini rather than writing an empty order); `Pipeline.providerCandidates()` and `vm.translatorReadiness()` filter ready providers. `Pipeline.translatePages` walks the candidates and advances `preferredProviderId` on failure, retrying transient errors per provider first; a wrong segment count is rejected inside the retry loop so it fails over too. `Settings → Provider` shows numbered picker rows (no literal None row; deselect all to clear) and `Configure` chips (`vm.editProvider`), while `focusPrimaryProvider()` runs when leaving Settings. `ProviderAndModelFields` is shared by the in-project and batch run sheets; its `Provider` field is a multi-select drop-down menu matching the stage model drop-ups, not the Settings modal window, sized to the longest provider label plus equal margins. The batch sheet's per-stage `Run` asks first and runs that one stage on every ticked project (`runProjects(..., stagesOverride = setOf(stage))`).
 - **Lock zoom across pages** - `CanvasViewport` stores `lockAcrossPages`, `relativeToFit()` and `applyRelativeZoom()`; `ZoomControl`'s percentage button uses a 400 ms hold with the same filling-ring indicator as `HoldPageButton`, tapping still fits, and the primary tint marks the locked state.
 - **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
+
+### 1.447 additions
+
+- **Find & replace is undoable per project:** `HistorySnapshot.withUndo` appends a `HistoryEntry` holding the pre-replacement scene (keeping older undo steps and clearing redo, capped at `PERSISTED_STEPS`). `findReplaceProjects` merges the closed project's in-memory `sessionHistory` or disk history, writes the new snapshot with `HistoryStore.write` (now returning `Boolean`), drops `sessionHistory` for that id, and rolls the scene back/counts the project failed if the history write fails. `StartScreen`'s confirmation says each project keeps its own Undo step.
 
 ### 1.446 additions
 
@@ -3649,7 +3653,6 @@ on the release page and are not part of the changelog section.
 ### 1.445 additions
 
 - **Archive and recycle row menus:** The Archived and both Recycle bin windows use the shared `RowActionMenu` three-dot menu for row actions (`Restore`, plus `Delete forever` in the bins); no inline Restore text or red trash buttons remain. `ProjectMeta`'s first line is single-line with ellipsis so a long language keeps the row height consistent.
-- **Find & replace checks history removal:** `HistoryStore.clear` returns whether every history file/index is gone; if clearing fails, `findReplaceProjects` saves the original scene back and counts that project as failed instead of leaving replaced text with surviving history, logging when even the rollback fails.
 
 ### 1.444 additions
 
@@ -3857,12 +3860,6 @@ new request:
 
 ### Caveats from the 1.445-1.446 audit (recorded 1.446)
 
-- **A partly failed history clear can cost that project's saved undo history.**
-  `HistoryStore.clear` deletes files one by one; when it returns false and Find &
-  replace rolls the scene back, any history files already deleted cannot be
-  restored, and `HistoryStore.read` discards a stack with a missing entry. The
-  replaced text is rolled back and the failure is reported; undo history for
-  that project may be gone.
 - **Long language names can ellipsize the Translated mark in Archived/Recycle
   rows.** `ProjectMeta` stays single-line to keep uniform row heights, so a long
   target language can push the trailing `Translated` text under the ellipsis.

@@ -29,6 +29,14 @@ data class HistorySnapshot(
      * of the project: a snapshot of a page the archive does not contain would
      * import as a page with no artwork. An entry left with no page is dropped.
      */
+    /**
+     * The steps after [entry] is appended as a new edit: the existing undo
+     * stack plus the pre-edit scene, capped to [limit], and the redo stack
+     * cleared because this is a new branch (1.447).
+     */
+    fun withUndo(entry: HistoryEntry, limit: Int): HistorySnapshot =
+        HistorySnapshot(undo = (undo + entry).takeLast(limit), redo = emptyList())
+
     fun within(pageIds: Set<String>): HistorySnapshot = HistorySnapshot(
         undo = undo.mapNotNull { it.within(pageIds) },
         redo = redo.mapNotNull { it.within(pageIds) },

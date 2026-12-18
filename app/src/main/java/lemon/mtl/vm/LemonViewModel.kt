@@ -1798,22 +1798,32 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (updated == null) {
                         failed++
                     } else if (replacedHere > 0) {
-                        // The confirmation says the replacement cannot be undone,
-                        // so a surviving history is worse than no replacement: if
-                        // the clear fails, restore the original scene and report
-                        // this project as failed instead (1.445).
-                        val cleared = runCatching { historyStore.clear(id) }.getOrDefault(false)
-                        if (cleared) {
+                        // Find & replace is an ordinary edit on each project:
+                        // append the pre-replace scene to that project's saved
+                        // undo stack (keeping the older steps) so opening the
+                        // project can Undo the replacement. If the undo step
+                        // cannot be saved, restore the original scene instead
+                        // of leaving an edit with no undo (1.447).
+                        val original = originalScene
+                        val existing = sessionHistory[id]?.snapshot
+                            ?: runCatching { historyStore.read(updated)?.snapshot }.getOrNull()
+                            ?: HistorySnapshot()
+                        val snapshot = original?.let {
+                            existing.withUndo(HistoryEntry(it), PERSISTED_STEPS)
+                        }
+                        val recorded = snapshot != null && runCatching {
+                            historyStore.write(updated, snapshot)
+                        }.getOrDefault(false)
+                        if (recorded) {
                             sessionHistory.remove(id)
                             total += replacedHere
                         } else {
-                            val original = originalScene
                             val rolledBack = original != null &&
                                 runCatching { projects.save(original) }.isSuccess
                             failed++
                             if (rolledBack) {
                                 PipelineLog.line(
-                                    "find/replace: could not clear undo history for " +
+                                    "find/replace: could not record undo for " +
                                         "${updated.name}; replacement rolled back",
                                 )
                             } else {
@@ -1822,8 +1832,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 total += replacedHere
                                 sessionHistory.remove(id)
                                 PipelineLog.line(
-                                    "find/replace: could not clear undo history for " +
-                                        "${updated.name}; replacement kept, history may remain",
+                                    "find/replace: could not record undo for " +
+                                        "${updated.name}; replacement kept, undo may be missing",
                                 )
                             }
                         }
