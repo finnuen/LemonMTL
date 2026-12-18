@@ -269,14 +269,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (!BackgroundRuns.keepAlive) registerProcessingControls()
                 reloadFinishedReadOnly(finishedReadOnly)
-                // The pre-run undo stack is not the run's history: restoring
-                // it after the run would let Undo overwrite the pages the run
-                // just wrote. Drop it for every project the run touched.
-                if (finishedReadOnly.isNotEmpty()) {
-                    withContext(Dispatchers.IO) {
-                        for (id in finishedReadOnly) runCatching { historyStore.clear(id) }
-                    }
-                }
                 withContext(Dispatchers.IO) {
                     // The last run-log write is queued behind the conflated
                     // channel; give it a moment, or a finished run comes back
@@ -993,6 +985,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         saveJob?.cancel()
         saveJob = null
         val current = withContext(Dispatchers.IO) { projects.read(open.id) } ?: return
+        // The batch run saved one undo step per project before writing it, so
+        // reload that saved history instead of dropping every step (1.449).
+        val clearGeneration = historyClearGeneration
+        val stored = withContext(Dispatchers.IO) {
+            if (clearingHistory) null
+            else runCatching { historyStore.read(current)?.snapshot }.getOrNull()
+        }
         history.clear()
         historyDirty = false
         sessionHistory.remove(open.id)
@@ -1008,6 +1007,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 selectedTexts = state.selectedTexts.filterTo(HashSet()) { it in textIds },
                 sizeEditing = false,
             )
+        }
+        if (
+            !clearingHistory &&
+            clearGeneration == historyClearGeneration &&
+            stored != null && !stored.isEmpty
+        ) {
+            history.restore(stored.undo, stored.redo)
         }
         syncHistory()
         ensurePageFonts(current)
@@ -1277,10 +1283,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // below would erase the pause record. Leave that log alone and let the
         // process kill end the run.
         val background = BackgroundRuns.keepAlive
-        // A deliberate close is a pause; the pre-run histories of the projects
-        // the detached run touched are stale, so drop them before the log is
-        // left for the next launch to resume.
-        val backgroundProjects = if (background) BackgroundRuns.projectIds() else emptySet()
         closing = true
         cancelled = true
         BackgroundRuns.abandon()
@@ -1355,7 +1357,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         }
                 }
                 for (id in historyToDrop) runCatching { historyStore.clear(id) }
-                for (id in backgroundProjects) runCatching { historyStore.clear(id) }
                 writeInstructionsNow()
                 // The writer coroutine dies with the scope: write the pause
                 // record here, so the next launch resumes from the last page
@@ -5619,7 +5620,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "The ticked projects have no pages. Import pages before running them.")
             return
         }
-        launchRun(plans, stages, clearHistoryOnRun = true)
+        launchRun(plans, stages, recordUndoOnRun = true)
     }
 
     /**
@@ -5663,8 +5664,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun launchRun(
         plans: List<RunPlan>,
         stages: Set<Stage>,
-        /** A project-list batch run: each project drops its pre-run undo as it starts. */
-        clearHistoryOnRun: Boolean = false,
+        /** A project-list batch run: each project records a pre-run undo entry as it starts. */
+        recordUndoOnRun: Boolean = false,
     ) {
         if (BackgroundRuns.keepAlive) {
             _state.value = _state.value.copy(
@@ -5681,7 +5682,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             id = newId("run"),
             plans = plans,
             stages = stages,
-            clearHistoryOnRun = clearHistoryOnRun,
+            recordUndoOnRun = recordUndoOnRun,
             maskDilation = pending ?: _settings.value.maskDilation,
             oneRunDilation = oneRun,
         )
@@ -5790,26 +5791,34 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Drops a project's undo history before a project-list batch run writes
-     * its pages. The session snapshot is removed, any pending history write is
-     * joined first so it cannot recreate the folder, and the disk history is
-     * cleared; an open project would also lose its live stack (1.448).
+     * Adds one undo entry holding [project]'s pre-run scene before a
+     * project-list run writes its first page. An open project uses its live
+     * stack; a closed project merges any session or disk history and writes
+     * the snapshot, joining a pending history write first (1.449).
      */
-    private suspend fun clearRunHistory(projectId: String, projectName: String) {
-        sessionHistory.remove(projectId)
-        if (_state.value.project?.id == projectId) {
-            history.clear()
-            historyDirty = false
+    private suspend fun recordRunUndo(project: Project): Boolean {
+        val id = project.id
+        if (_state.value.project?.id == id) {
+            history.record(HistoryEntry(project, _state.value.selectedTexts.toList()))
+            historyDirty = true
             syncHistory()
+            return true
         }
+        val existing = sessionHistory[id]?.snapshot
+            ?: runCatching { historyStore.read(project)?.snapshot }.getOrNull()
+            ?: HistorySnapshot()
+        val snapshot = existing.withUndo(HistoryEntry(project), PERSISTED_STEPS)
         val pending = historyWriteJob
-        withContext(Dispatchers.IO) {
+        val saved = withContext(Dispatchers.IO) {
             pending?.join()
-            val cleared = runCatching { historyStore.clear(projectId) }.getOrDefault(false)
-            if (!cleared) {
-                PipelineLog.line("run: could not clear undo history for $projectName")
-            }
+            runCatching { historyStore.write(project, snapshot) }.getOrDefault(false)
         }
+        if (saved) {
+            sessionHistory.remove(id)
+        } else {
+            PipelineLog.line("run: could not record undo history for ${project.name}")
+        }
+        return saved
     }
 
     private fun loadProject(projectId: String): Project? {
@@ -5869,11 +5878,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             val pages = remaining
             if (pages.isEmpty()) continue
-            // A project-list batch run cannot be undone, so drop the stale
-            // pre-run undo history before this project's first page write; an
-            // open-project run keeps its recorded pre-run undo step (1.448).
-            if (session.clearHistoryOnRun) {
-                clearRunHistory(plan.projectId, plan.projectName)
+            // A project-list batch run is undoable per project: record one
+            // undo entry holding this project's pre-run scene before its first
+            // page write. Already recorded plans are skipped on resume (1.449).
+            if (
+                session.recordUndoOnRun &&
+                synchronized(session.undoRecorded) { plan.projectId !in session.undoRecorded }
+            ) {
+                if (!recordRunUndo(project)) {
+                    throw IllegalStateException(
+                        "Could not record an undo step for **${literalText(project.name)}**; " +
+                            "the run stopped before changing its pages.",
+                    )
+                }
+                synchronized(session.undoRecorded) { session.undoRecorded += plan.projectId }
+                persistRuns()
             }
             val runResult = pipeline.run(
                 project = project,
@@ -6378,7 +6397,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 stages = session.stages.map { it.name },
                 finished = synchronized(session.finished) { session.finished.toList() },
-                clearHistory = session.clearHistoryOnRun,
+                recordUndoOnRun = session.recordUndoOnRun,
+                undoRecorded = synchronized(session.undoRecorded) { session.undoRecorded.toList() },
                 updatedAt = System.currentTimeMillis(),
             )
         }
@@ -6441,11 +6461,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     id = run.id,
                     plans = plans,
                     stages = stages,
-                    clearHistoryOnRun = run.clearHistory,
+                    recordUndoOnRun = run.recordUndoOnRun,
                     paused = true,
                     maskDilation = pending ?: _settings.value.maskDilation,
                     oneRunDilation = oneRun,
                 )
+                synchronized(session.undoRecorded) {
+                    session.undoRecorded += run.undoRecorded
+                }
                 for (entry in run.finished) {
                     val slashes = entry.count { it == '/' }
                     if (slashes >= 2) {

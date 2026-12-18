@@ -203,8 +203,8 @@ fun InferenceSheet(
     val runnableStages = if (forProjects) state.stages else RunScope.stages(state.scope, state.stages)
     val runActive = state.runStatus == RunStatus.RUNNING || state.runStatus == RunStatus.QUEUED
     var showInstructionProfiles by remember { mutableStateOf(false) }
-    // A run from the project list is the one action here that cannot be undone;
-    // the button asks before it starts (1.333).
+    // A run from the project list runs on several projects and records an undo
+    // entry per project; the button asks before it starts (1.333, 1.449).
     var confirmingBatchRun by remember { mutableStateOf(false) }
     var confirmingBatchStage by remember { mutableStateOf<Stage?>(null) }
     // Which button opened the profiles window: 0 is the chapter's primary, 1
@@ -379,10 +379,9 @@ fun InferenceSheet(
                 Spacer(Modifier.height(12.dp))
                 if (forProjects) {
                     Text(
-                        "A RUN STARTED FROM THIS LIST CANNOT BE UNDONE.\n" +
-                            "CREATE A BACKUP FIRST IF YOU ARE UNSURE.",
+                        "Run can be undone, but per project not all at once.",
                         style = LemonType.tiny,
-                        color = colors.destructive,
+                        color = colors.info,
                     )
                     Spacer(Modifier.height(6.dp))
                 }
@@ -399,8 +398,8 @@ fun InferenceSheet(
                     onClick = {
                         if (forProjects) {
                             // The list's run touches every ticked project and
-                            // cannot be undone, so the tap opens a confirmation
-                            // instead of starting it (1.333).
+                            // records one undo step per project, so the tap
+                            // opens a confirmation instead of starting it.
                             confirmingBatchStage = null
                             confirmingBatchRun = true
                         } else {
@@ -533,12 +532,10 @@ fun InferenceSheet(
                 Text(
                     if (batchStage != null) {
                         "**${batchStage.label}** runs on every ticked project, in order. " +
-                            "A run started from this list cannot be undone, so create a backup " +
-                            "first if you are unsure."
+                            "Each changed project keeps its own Undo step for the run."
                     } else {
                         "The selected stages run on every ticked project, in order. " +
-                            "A run started from this list cannot be undone, so create a backup " +
-                            "first if you are unsure."
+                            "Each changed project keeps its own Undo step for the run."
                     },
                     style = LemonType.small,
                     color = colors.mutedForeground,

@@ -2,10 +2,10 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.448
+## Lemon MTL v1.449
 
-- **Project-list runs drop old undo history**
-Each project in a batch run started from the project list clears its saved and in-memory undo history just before its first page is written, after the model checks pass. Reopening it can no longer Undo over the run's output, including after a resumed run; a run started from inside a project keeps its pre-run Undo step.
+- **Project-list runs are undoable per project**
+Each project in a batch run started from the project list gets one undo step holding its pre-run scene before its first page is written, while older undo history stays. Open a changed project and press Undo to revert only that project's run output; other projects keep their own stacks. If the undo step cannot be saved, the run stops before changing that project's pages.
 
 ## Lemon MTL v1.447
 

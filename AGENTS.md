@@ -246,7 +246,7 @@ on the release page and are not part of the changelog section.
   snapshot. `Stop run` cancels the detached run; *Close Lemon MTL* kills the
   process and leaves the log as a paused run (the next launch offers Resume).
   When the run finishes, `workFinished` reloads the open scene from disk and
-  clears the stale undo stack and its folder history. Only runs are kept: a
+  restores the saved per-project undo history. Only runs are kept: a
   paused/queued run, an export, a page job and an import still stop with the
   task. The service's `onTaskRemoved` keeps the service only while
   `BackgroundRuns.executing`, and `stopServiceIfIdle` ignores a paused session's
@@ -3526,8 +3526,8 @@ on the release page and are not part of the changelog section.
   model-name style, not padded `Text`, so every row has the same height. The
   bubble pass is part of detection, not a stage, which is why it lives there.
   Above the primary button the
-  project-list sheet warns in capitals, on two lines, that a run started from
-  the list cannot be undone; create a backup if unsure. **Pressing its primary
+  project-list sheet says in blue that the run can be undone, but per
+  project not all at once. **Pressing its primary
   button asks first** (1.333): *Run on N projects?* over the sheet, with *Run*
   and *Cancel*; Cancel leaves the sheet open, and only *Run* flushes, closes the
   sheet and calls `runProjects`. The single-project sheet has no such dialog —
@@ -3642,9 +3642,9 @@ on the release page and are not part of the changelog section.
 - **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
 
-### 1.448 additions
+### 1.449 additions
 
-- **Project-list runs clear stale undo:** `RunSession.clearHistoryOnRun` and `SavedRun.clearHistory` mark batch runs started from the project list. On each plan's first page write (after `ensureModelsFor`, before `pipeline.run`), `execute` calls `clearRunHistory`: removes `sessionHistory[id]`, clears the live stack if that project is open, joins pending `historyWriteJob`, and clears `<project>/history` on IO, logging failure. Open-project runs keep `recordUndo`'s pre-run step; restored run-log sessions carry the flag.
+- **Project-list runs record undo per project:** `RunSession.recordUndoOnRun`, `RunSession.undoRecorded` and `SavedRun.recordUndoOnRun`/`undoRecorded` mark batch runs started from the project list. Before each plan's first page write (after `ensureModelsFor`), `execute` calls `recordRunUndo`: `HistorySnapshot.withUndo` adds a pre-run `HistoryEntry` to the project's session or disk history (keeping older steps, clearing redo, capped at `PERSISTED_STEPS`), joins pending `historyWriteJob`, writes via `HistoryStore.write`, records `undoRecorded`, and calls `persistRuns()`. Failure throws before pages change; resumed runs skip recorded plans. Detached finish and `shutdown` no longer clear run-touched histories; `reloadFinishedReadOnly` restores saved history into the reopened project. `InferenceSheet`'s all-caps red warning is the blue sentence `Run can be undone, but per project not all at once.`, and its confirmation says each changed project keeps its own Undo step.
 
 ### 1.447 additions
 

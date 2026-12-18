@@ -32,8 +32,10 @@ data class SavedRun(
     val plans: List<SavedPlan>,
     val stages: List<String>,
     val finished: List<String> = emptyList(),
-    /** True for a project-list run, whose projects drop pre-run undo as they start. */
-    val clearHistory: Boolean = false,
+    /** True for a project-list run, which adds an undo entry per project as it starts. */
+    val recordUndoOnRun: Boolean = false,
+    /** Projects in this batch run whose pre-run undo entry is already saved. */
+    val undoRecorded: List<String> = emptyList(),
     val updatedAt: Long = System.currentTimeMillis(),
 )
 

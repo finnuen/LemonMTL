@@ -39,11 +39,16 @@ class RunLogTest {
     }
 
     @Test
-    fun `a batch run keeps its history-clearing flag`() {
+    fun `a batch run keeps its undo-recorded progress`() {
         val root = temp.root
-        val batch = run("run-1").copy(clearHistory = true)
+        val batch = run("run-1").copy(
+            recordUndoOnRun = true,
+            undoRecorded = listOf("p-1"),
+        )
         RunLog.write(root, listOf(batch))
-        assertTrue(RunLog.read(root)[0].clearHistory)
+        val read = RunLog.read(root)[0]
+        assertTrue(read.recordUndoOnRun)
+        assertEquals(listOf("p-1"), read.undoRecorded)
     }
 
     @Test

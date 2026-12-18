@@ -31,8 +31,10 @@ internal class RunSession(
     val id: String,
     val plans: List<RunPlan>,
     val stages: Set<Stage>,
-    /** True for a project-list batch run: drop each project's pre-run undo before running it. */
-    val clearHistoryOnRun: Boolean = false,
+    /** True for a project-list batch run: record one pre-run undo entry per project. */
+    val recordUndoOnRun: Boolean = false,
+    /** Projects in this session whose pre-run undo entry has been saved. */
+    val undoRecorded: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
     @Volatile var paused: Boolean = false,
     @Volatile var stopped: Boolean = false,
     @Volatile var atGate: Boolean = false,
