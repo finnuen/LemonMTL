@@ -122,7 +122,14 @@ internal fun ProviderPickerDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Tap a provider to use it; picking one turns the fallback sequence off.",
+                    "Tap a provider here to change the main provider.",
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                    modifier = Modifier.padding(start = 14.dp),
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "The fallback sequence for the second, third, and so on stays as it is.",
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(start = 14.dp),

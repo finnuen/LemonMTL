@@ -2411,9 +2411,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * A new custom endpoint, named after its number and selected as the primary
-     * at once so its base URL is the next thing on screen. Fallback turns off,
-     * as when any provider is picked from the main window. A [local] endpoint
+     * A new custom endpoint, named after its number and selected as the main
+     * provider at once so its base URL is the next thing on screen; saved
+     * fallback rows and their enabled state stay as they are. A [local] endpoint
      * is the same thing with the local rules: it streams, has no total timeout
      * and is not retried.
      */
@@ -7360,15 +7360,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Picks the primary provider from the main window. As the dialog says, a
-     * picked provider is used directly and switches the fallback sequence off;
-     * the saved fallback rows stay for later.
+     * Picks the main provider from the main window. The saved fallback rows
+     * and whether fallback is enabled stay as they are; re-selecting the
+     * current provider is a no-op and the window still closes.
      */
     fun selectProvider(id: String) {
         val clean = id.trim()
         if (clean.isEmpty()) return
         val state = _settings.value
-        settings.setProviderSelection(clean, state.fallbackProviders, false)
+        if (clean == state.provider) return
+        settings.setProviderSelection(clean, state.fallbackProviders, state.fallbackEnabled)
         applyProviderState()
     }
 
