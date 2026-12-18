@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.453
+
+- **Version headings no longer look like change bullets**
+When the update window covers more than one missed release, each version appears as a plain heading above its bullets instead of a bulleted line. Single-release updates are unchanged.
+
 ## Lemon MTL v1.452
 
 - **Fixed an instance where a checked box could not be unchecked**

@@ -28,6 +28,14 @@ class MarkdownBlocksTest {
     }
 
     @Test
+    fun `a version heading is separate from the bullets under it`() {
+        val blocks = markdownBlocks("# 1.451\n\n- **A change**\n  Detail.")
+        assertEquals(2, blocks.size)
+        assertEquals(MarkdownBlock.Heading("1.451"), blocks[0])
+        assertTrue(blocks[1] is MarkdownBlock.Bullet)
+    }
+
+    @Test
     fun `the checksum and footer are paragraphs, not changes`() {
         val blocks = markdownBlocks(
             "- **A change**\n  Detail.\n\nSHA256: `abc`\nSize: 1 byte\n\nA footer.",

@@ -91,7 +91,7 @@ fun UpdatePrompt(
                             color = colors.mutedForeground,
                         )
                     } else {
-                        MarkdownText(available.notes, bulletsOnly = true)
+                        MarkdownText(available.notes, skipParagraphs = true)
                     }
                     Spacer(Modifier.height(8.dp))
                 }

@@ -83,9 +83,9 @@ class UpdateCheckerTest {
         assertTrue(first in 0..second)
         assertTrue(second > first)
         assertEquals(-1, ancient)
-        // Each group starts with its version so the two lists cannot run together.
-        assertTrue(release.notes.startsWith("- **1.160**"))
-        assertTrue(release.notes.contains("- **1.157**"))
+        // Each group starts with its version heading so the lists cannot run together.
+        assertTrue(release.notes.startsWith("# 1.160\n\n"))
+        assertTrue(release.notes.contains("# 1.157\n\n"))
     }
 
     @Test
@@ -96,7 +96,7 @@ class UpdateCheckerTest {
             ]
         """.trimIndent()
         val release = UpdateChecker.parseReleases(json, current = "1.159", tag = "1.160")
-        assertEquals(-1, release.notes.indexOf("- **1.160**"))
+        assertEquals(-1, release.notes.indexOf("# 1.160"))
         assertTrue(release.notes.startsWith("- **Newest**"))
     }
 

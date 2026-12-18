@@ -3409,9 +3409,10 @@ on the release page and are not part of the changelog section.
   the tag from `Location` and compares the numbers. When a newer tag exists it
   makes one more request, to `releases?per_page=100`, and builds the window from
   every published release newer than the running build, newest first, capped at
-  ten: a build two versions behind sees both release notes, each under a bold
-  `- **<version>**` line (the window renders only bullets, so a heading or a
-  rule would not show), and a single missed release has no version line. More
+  ten: a build two versions behind sees both release notes, each under a plain
+  `# <version>` heading above its bullets (the window shows headings and bullets
+  and skips the checksum and footer paragraphs), and a single missed release has
+  no version heading. More
   than ten newer releases end with a bullet pointing at the release page. If the
   list request fails it falls back to `releases/latest` (one body); if that
   fails too, the update is still shown with the release page and the

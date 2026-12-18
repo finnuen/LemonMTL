@@ -144,10 +144,10 @@ object UpdateChecker {
      * The release list: every published release newer than [current], newest
      * first, joined for the update window.
      *
-     * Each release keeps its own bullets under a bold version line, because the
-     * window renders only bullets (`MarkdownText(bulletsOnly = true)`) - a
-     * heading or a horizontal rule would not show. A single missed release
-     * omits the line, so one update looks exactly as it did before.
+     * Each release keeps its own bullets under a `# <version>` heading; the
+     * update window shows headings and bullets and skips the checksum and footer
+     * paragraphs. A single missed release omits the heading, so one update looks
+     * exactly as it did before.
      */
     fun parseReleases(body: String, current: String, tag: String, limit: Int = NOTES_LIMIT): UpdateResult.Available {
         val releases = json.decodeFromString<List<ReleaseJson>>(body)
@@ -172,7 +172,7 @@ object UpdateChecker {
         val shown = newer.take(limit)
         val notes = buildString {
             shown.forEachIndexed { index, (version, release) ->
-                if (shown.size > 1) append("- **$version**\n\n")
+                if (shown.size > 1) append("# $version\n\n")
                 append(release.body.trim())
                 if (index != shown.lastIndex) append("\n\n")
             }
