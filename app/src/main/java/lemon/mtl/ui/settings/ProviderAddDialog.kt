@@ -37,7 +37,9 @@ import lemon.mtl.ui.theme.LocalLemon
  * The first step of Add provider from the fallback window: every provider can
  * be picked, including the main one and one already in the fallback list,
  * because the same provider may run with a different model (Gemini 3.5 main,
- * Gemini 3.1 fallback). The config window sets the model for the new entry.
+ * Gemini 3.1 fallback). The config window sets the model for the new entry;
+ * Cancel closes the whole provider flow to Settings, Back returns to the
+ * fallback window.
  */
 @Composable
 internal fun ProviderAddDialog(

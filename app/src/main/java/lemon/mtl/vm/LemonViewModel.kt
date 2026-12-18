@@ -5547,8 +5547,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A missing key is not a reason to refuse the run: do everything else
         // and say what was skipped.
         var note: String? = null
-        // The failover order is shared by the app; the run uses every provider
-        // in it that is ready, in that order.
+        // The provider chain is shared by the app; the run uses every ready step
+        // in it, in order (a fallback can repeat a provider with another model).
         val readiness = translatorReadiness()
         val lacking = readiness.problem
         if (Stage.TRANSLATION in stages && readiness.usable.isEmpty()) {
@@ -5642,8 +5642,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.value = _state.value.copy(error = "Select at least one stage first.")
             return null
         }
-        // The failover order is shared by the app; every ready provider in it
-        // takes a turn when the earlier one fails.
+        // The provider chain is shared by the app; every ready step in it takes
+        // a turn when the earlier one fails.
         val readiness = translatorReadiness()
         val lacking = readiness.problem
         var stages = requested

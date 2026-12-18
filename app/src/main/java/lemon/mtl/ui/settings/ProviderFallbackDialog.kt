@@ -56,12 +56,12 @@ import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
- * The fallback sequence: providers tried in order after the primary one.
- *
- * Tap a row to edit that provider's key/model, hold and drag to reorder, and
- * use the trash to remove it. The enable/disable action is on the left of
- * Close; disabling resets the primary to Gemini with gemini-3.5-flash-lite and
- * keeps these saved rows.
+ * The fallback chain: provider-plus-model entries tried in order after the
+ * main provider. Each row shows the provider label and its model; tap a row to
+ * edit that entry's key/model, hold and drag to reorder, and use the trash to
+ * remove it. Enable/Disable sits left of Close; Disable uses the destructive
+ * red and resets the primary to Gemini with gemini-3.5-flash-lite while
+ * keeping these saved rows.
  */
 @Composable
 internal fun ProviderFallbackDialog(

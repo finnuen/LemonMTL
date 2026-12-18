@@ -56,9 +56,11 @@ import lemon.mtl.ui.theme.LocalLemon
 /**
  * The translation service, picked in a window rather than a dropdown.
  *
- * Single select: tapping a provider uses it and turns the fallback sequence
- * off. The top row opens the separate fallback window; below it sit the two
- * creation buttons, then the groups as before.
+ * Single select: tapping a provider checks it, closes the window and uses it
+ * while keeping the saved fallback chain and its on/off state as they are;
+ * tapping the current provider just closes. The top row opens the separate
+ * fallback window; below it sit the two creation buttons, then the groups as
+ * before.
  *
  * A custom endpoint can be renamed, deleted and starred; a preset only starred,
  * since the app cannot rename Gemini.

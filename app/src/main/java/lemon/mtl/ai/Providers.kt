@@ -36,7 +36,7 @@ data class ProviderCandidate(
     val model: String? = null,
 )
 
-/** One provider's editable configuration, loaded when its fallback window opens. */
+/** One provider's editable configuration, loaded when its config window opens. */
 data class ProviderSetup(
     val key: String = "",
     val model: String = "",

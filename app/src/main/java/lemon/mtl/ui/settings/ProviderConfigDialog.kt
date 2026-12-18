@@ -53,8 +53,11 @@ import lemon.mtl.ui.theme.LocalLemon
  * API key and model selection for one provider, used both when adding a
  * fallback and when editing an existing fallback row. The models load live
  * from the provider once its key (and base URL for a custom endpoint) is set;
- * Select saves the chosen model and returns to the fallback window, Cancel
- * returns without changing anything.
+ * the search box filters them, favourites sort first with star toggles, and
+ * models already used as main/another fallback for this provider are delisted.
+ * Select saves key/model/base/models. In the Add provider flow Cancel closes
+ * every provider window back to Settings and Back/swipe returns one window;
+ * editing an existing fallback's Cancel/Back returns to the fallback window.
  */
 @Composable
 internal fun ProviderConfigDialog(
