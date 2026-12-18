@@ -3573,7 +3573,7 @@ on the release page and are not part of the changelog section.
   `stoppable = false`, so it shows no Stop it cannot honour. A run waiting for
   another's pause point has `ActivityState.QUEUED` and reads **Queued**, the
   same word as the project row.
-- **Every list-bearing modal shares one max content height.** `ui/components/AlertDialog.kt` defines `DialogContentMaxHeight` (460 dp); the provider picker/fallback/add/config windows, model/font/stage-model pickers, delete-selected list and both recycle bins/Archived/instruction windows cap their scrolling content there, with `weight(1f, fill = false)` on the scrolling list so a long list fills the same height as the model picker's search-plus-list window while short content still wraps. Provider config's model list uses the search field above the header and its list fills the remaining height; no separate 220 dp cap. (1.458)
+- **Every list-bearing `AlertDialog` shares one max content height.** `ui/components/AlertDialog.kt` defines `DialogContentMaxHeight` (460 dp); the provider picker/fallback/add/config windows, model/font/stage-model pickers, delete-selected list and both recycle bins/Archived/instruction windows cap their scrolling content there, with `weight(1f, fill = false)` on the scrolling list so a long list fills the same height as the model picker's search-plus-list window while short content still wraps. Provider config's model list uses the search field above the header and its list fills the remaining height; no separate 220 dp cap. (1.458) `UpdatePrompt` (its own `Dialog`, 88 % screen height) and the bottom sheets (72 % of window height) are outside this cap; the 460 dp is the content column, with title/actions padding above and below it.
 - **A window that scrolls shows a thin bar on its left** (1.241).
   `ui/components/ScrollIndicator.kt` adds `Modifier.scrollIndicator(state)` for
   a `ScrollState` or a `LazyListState`: a 3 dp rounded thumb in
@@ -3960,6 +3960,15 @@ new request:
   `.khr`, plain-image and no-guidance imports keep project-only naming, so a
   project created that way can still share a name with an existing profile
   without pointing at it.
+
+### Caveats from the 1.454-1.458 audit (recorded 1.458)
+
+- **Provider fallback entries share the provider's key/base/model cache.** Only `model` is per fallback row; two Gemini entries share Gemini's API key, base URL and cached model list. Different keys/base URLs need different custom endpoint ids.
+- **Exact fallback duplicates collapse silently.** `addFallbackProvider` returns without a notice when the same `providerId` + `model` is already saved, and `updateFallbackProvider`/`effectiveChain` `.distinct()` can drop a row when an edited model matches another row. The same provider + model as the main provider is still allowed as a redundant fallback step.
+- **Old-key synchronization cannot carry the new per-entry models.** `provider_fallbacks`/`provider_order` are kept as provider-id lists for older builds, so a downgrade to 1.455/1.456 (or restoring a backup into one) loses fallback model overrides and collapses repeated provider entries. `provider_fallback_entries` is JSON in preferences; malformed JSON silently reads as an empty fallback list.
+- **Provider config key field locks on blur.** Like the Settings card, an existing API key cannot be tapped to edit; paste/long-press or clear with X first. Favourite stars in the config modal persist immediately even if `Cancel` is pressed, matching the model window. Fetching `/models` uses the key/base currently typed; `ChatTranslator.listModels()` swallows failures and returns an empty list (logged only), so the modal shows the generic "No models returned" message while Gemini failures show the error; `Use "<typed>"` still selects a manual model, and fetched lists are cached only on `Select`.
+- **Model search filters only loaded models plus the current draft.** It is client-side over `modelsDraft` (and `modelDraft` prepended), so a provider with no fetched list shows only `Use "<typed>"`; query does not clear after picking a row.
+- **Modal height cap applies only to list-bearing `AlertDialog`s.** `UpdatePrompt` still grows to 88 % of screen height and bottom sheets to 72 % of window height; the shared 460 dp is the content cap, not the full window height (dialog chrome adds title/actions padding).
 
 ### Accepted for now (reviewed 1.225)
 
