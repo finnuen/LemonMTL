@@ -95,6 +95,7 @@ import lemon.mtl.model.Fonts
 import lemon.mtl.model.FontCatalog
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.Provider
+import lemon.mtl.ai.ProviderFallback
 import lemon.mtl.ai.Providers
 import lemon.mtl.ai.ModelChoice
 import lemon.mtl.ai.ModelKind
@@ -294,6 +295,7 @@ fun SettingsScreen(
                     var showFallback by remember { mutableStateOf(false) }
                     var showAddProvider by remember { mutableStateOf(false) }
                     var configProvider by remember { mutableStateOf<String?>(null) }
+                    var configEntry by remember { mutableStateOf<ProviderFallback?>(null) }
                     var configAdding by remember { mutableStateOf(false) }
                     Card {
                         Text("Translation provider", style = LemonType.label, color = colors.foreground)
@@ -332,11 +334,13 @@ fun SettingsScreen(
                             )
                             Text("▾", style = LemonType.small, color = colors.mutedForeground)
                         }
-                        if (settings.fallbackProviders.isNotEmpty() || settings.fallbackEnabled) {
+                        if (settings.fallbackEntries.isNotEmpty() || settings.fallbackEnabled) {
                             Spacer(Modifier.height(5.dp))
-                            val names = settings.fallbackProviders
-                                .map { Providers.labelOf(it, settings.customEndpoints) }
-                                .joinToString(", ")
+                            val names = settings.fallbackEntries
+                                .joinToString(", ") { entry ->
+                                    val label = Providers.labelOf(entry.providerId, settings.customEndpoints)
+                                    if (entry.model.isNotBlank()) "$label (${entry.model})" else label
+                                }
                             val stateLabel = if (settings.fallbackEnabled) "on" else "off"
                             val fallbackLine = if (names.isBlank()) {
                                 "Fallback: $stateLabel"
@@ -364,112 +368,25 @@ fun SettingsScreen(
                             Providers.isCustom(settings.provider) -> "API key"
                             else -> provider.keyHint.ifBlank { "API key" }
                         }
-                        // The key is a small vault, shaped exactly like the
-                        // Base URL field: paste and X sit inside its right edge.
-                        // While focused the whole key is visible and editable;
-                        // once it loses focus it locks to a first/last indicator,
-                        // dimmed and untappable. A new key comes in through the
-                        // paste button or a long press; X clears it.
+                        // The key is a small vault, shared with the provider
+                        // config window: visible while focused, locked to a
+                        // first/last indicator once it loses focus.
                         var keyFocused by remember(settings.provider) { mutableStateOf(false) }
-                        val keyFocus = remember { FocusRequester() }
-                        val keyContext = LocalContext.current
-                        val keyLocked = !keyFocused && keyDraft.isNotBlank()
-
-                        fun pastedKey(): String? = keyContext
-                            .getSystemService(ClipboardManager::class.java)
-                            ?.primaryClip
-                            ?.takeIf { it.itemCount > 0 }
-                            ?.getItemAt(0)
-                            ?.coerceToText(keyContext)
-                            ?.toString()
-                            ?.cleanCredential()
-
-                        fun pasteKey() {
-                            val pasted = pastedKey() ?: return
-                            keyDraft = pasted
-                            keyFocused = true
-                        }
-
-                        CompositionLocalProvider(
-                            LocalTextToolbar provides NoCopyToolbar(LocalTextToolbar.current),
-                        ) {
-                            Box(Modifier.fillMaxWidth()) {
-                                LemonTextField(
-                                    // A locked field shows the indicator instead of
-                                    // the key; making it the field's value keeps the
-                                    // same box and trailing buttons as every other
-                                    // text field, and the draft itself is untouched.
-                                    value = if (keyLocked) keyIndicator(keyDraft) else keyDraft,
-                                    onValueChange = { keyDraft = it },
-                                    placeholder = keyHint,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        // The new context menu is what Compose
-                                        // 1.9 actually shows; LocalTextToolbar
-                                        // (NoCopyToolbar) no longer reaches it.
-                                        // Filter out Copy and Cut so the key
-                                        // cannot leave the field; Paste and
-                                        // Select all stay.
-                                        .filterTextContextMenuComponents { component ->
-                                            component.key !== TextContextMenuKeys.CopyKey &&
-                                                component.key !== TextContextMenuKeys.CutKey
-                                        },
-                                    enabled = !keyLocked,
-                                    keyboardOptions = KeyboardOptions(
-                                        imeAction = ImeAction.Done,
-                                    ),
-                                    keyboardActions = KeyboardActions(
-                                        onDone = {
-                                            saveKey()
-                                            focusManager.clearFocus()
-                                        },
-                                    ),
-                                    focusRequester = keyFocus,
-                                    onFocusChanged = { focused ->
-                                        keyFocused = focused
-                                        if (!focused) saveKey()
-                                    },
-                                    trailing = {
-                                        PasteClearActions(
-                                            pasteLabel = "Paste API key",
-                                            clearLabel = "Clear API key",
-                                            clearEnabled = keyDraft.isNotBlank(),
-                                            onPaste = { pasted ->
-                                                keyDraft = pasted
-                                                keyFocused = true
-                                            },
-                                            onClear = {
-                                                keyDraft = ""
-                                                vm.updateSettings { it.copy(geminiKey = "") }
-                                            },
-                                        )
-                                    },
-                                )
-                                if (keyLocked) {
-                                    // A disabled field still runs its own selection
-                                    // gestures, and a long press there reached the
-                                    // toolbar before it was ready (a crash). This
-                                    // transparent strip takes every touch over the
-                                    // text area: a tap does nothing, a long press
-                                    // pastes. It stops short of the trailing pair so
-                                    // paste and X stay tappable.
-                                    Box(
-                                        Modifier
-                                            .matchParentSize()
-                                            .padding(end = 72.dp)
-                                            .pointerInput(keyLocked) {
-                                                detectTapGestures(
-                                                    onTap = {},
-                                                    onLongPress = { pasteKey() },
-                                                )
-                                            },
-                                    )
-                                }
-                            }
-                        }
-                        LaunchedEffect(keyFocused) {
-                            if (keyFocused) keyFocus.requestFocus()
-                        }
+                        ApiKeyField(
+                            value = keyDraft,
+                            onValueChange = { keyDraft = it },
+                            onClear = {
+                                keyDraft = ""
+                                vm.updateSettings { it.copy(geminiKey = "") }
+                            },
+                            placeholder = keyHint,
+                            modifier = Modifier.fillMaxWidth(),
+                            onFocusChanged = { focused ->
+                                keyFocused = focused
+                                if (!focused) saveKey()
+                            },
+                            onDone = { saveKey() },
+                        )
                         // A safety net for the app being backgrounded mid-edit:
                         // save a pause in typing, while the field still saves on
                         // the way out.
@@ -628,13 +545,14 @@ fun SettingsScreen(
 
                     if (showFallback) {
                         ProviderFallbackDialog(
-                            fallbackIds = settings.fallbackProviders,
+                            fallbackEntries = settings.fallbackEntries,
                             fallbackEnabled = settings.fallbackEnabled,
                             customEndpoints = settings.customEndpoints,
-                            onEdit = { id ->
+                            onEdit = { entry ->
                                 showFallback = false
                                 configAdding = false
-                                configProvider = id
+                                configEntry = entry
+                                configProvider = entry.providerId
                             },
                             onRemove = vm::removeFallbackProvider,
                             onReorder = vm::reorderFallbackProviders,
@@ -652,13 +570,13 @@ fun SettingsScreen(
 
                     if (showAddProvider) {
                         ProviderAddDialog(
-                            fallbackIds = settings.fallbackProviders,
                             customEndpoints = settings.customEndpoints,
                             favoriteProviders = settings.favoriteProviders,
                             baseUrlOf = vm::providerBaseUrl,
                             onPick = { id ->
                                 showAddProvider = false
                                 configAdding = true
+                                configEntry = null
                                 configProvider = id
                             },
                             onDismiss = {
@@ -669,7 +587,10 @@ fun SettingsScreen(
                     }
 
                     configProvider?.let { id ->
-                        val setup = remember(id) { vm.providerSetup(id) }
+                        val setup = remember(id, configEntry) {
+                            val stored = vm.providerSetup(id)
+                            configEntry?.let { stored.copy(model = it.model) } ?: stored
+                        }
                         val label = Providers.labelOf(id, settings.customEndpoints)
                         val local = settings.customEndpoints.firstOrNull { it.id == id }?.local == true
                         ProviderConfigDialog(
@@ -681,14 +602,30 @@ fun SettingsScreen(
                                 vm.fetchProviderModels(id, key, baseUrl)
                             },
                             onSave = { key, model, baseUrl, models ->
-                                vm.saveProviderConfiguration(id, key, model, baseUrl, models)
-                                if (configAdding) vm.addFallbackProvider(id)
+                                vm.saveProviderConfiguration(
+                                    id = id,
+                                    key = key,
+                                    model = model,
+                                    baseUrl = baseUrl,
+                                    models = models,
+                                    // Adding/editing a fallback for the main provider
+                                    // must not overwrite the main provider's model.
+                                    updateProviderModel = settings.provider != id,
+                                )
+                                if (configAdding) {
+                                    vm.addFallbackProvider(id, model)
+                                } else {
+                                    configEntry?.let { vm.updateFallbackProvider(it, model) }
+                                }
                                 configProvider = null
+                                configEntry = null
                                 showFallback = true
                             },
                             onDismiss = {
+                                val adding = configAdding
                                 configProvider = null
-                                if (configAdding) {
+                                configEntry = null
+                                if (adding) {
                                     showAddProvider = true
                                 } else {
                                     showFallback = true
@@ -1384,17 +1321,6 @@ private enum class SettingsTab(val label: String) {
 }
 
 /**
- * What the API key field shows when it does not have focus: a few characters
- * from each end, never the whole key. A short value is all bullets, because
- * showing both ends of it would be showing it.
- */
-private fun keyIndicator(key: String): String {
-    val clean = key.cleanCredential()
-    if (clean.length <= 10) return "•".repeat(clean.length.coerceAtMost(10))
-    return clean.take(4) + "…" + clean.takeLast(4)
-}
-
-/**
  * Paste and clear inside a field's right edge, the arrangement the editor's
  * source and translation fields use for paste and copy. Both the API key and
  * the base URL carry it; the key cannot be copied out, so the second action is
@@ -1435,34 +1361,6 @@ internal fun PasteClearActions(
             onClear()
         }
     }
-}
-
-/**
- * The platform selection menu with Copy and Cut removed. The API key field can
- * be pasted into and typed, but its contents cannot be copied out, even while
- * it is focused; Select all and Paste stay because they do not reveal the key.
- * The field's own paste button is the explicit route when the menu is awkward.
- */
-private class NoCopyToolbar(private val delegate: TextToolbar) : TextToolbar {
-    override val status: TextToolbarStatus get() = delegate.status
-
-    override fun showMenu(
-        rect: Rect,
-        onCopyRequested: (() -> Unit)?,
-        onPasteRequested: (() -> Unit)?,
-        onCutRequested: (() -> Unit)?,
-        onSelectAllRequested: (() -> Unit)?,
-    ) {
-        delegate.showMenu(
-            rect = rect,
-            onCopyRequested = null,
-            onPasteRequested = onPasteRequested,
-            onCutRequested = null,
-            onSelectAllRequested = onSelectAllRequested,
-        )
-    }
-
-    override fun hide() = delegate.hide()
 }
 
 /**

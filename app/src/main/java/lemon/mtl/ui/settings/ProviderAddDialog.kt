@@ -33,13 +33,13 @@ import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
- * The first step of Add provider from the fallback window: every provider not
- * already the primary or in the fallback list. Tapping one opens its key/model
- * config window.
+ * The first step of Add provider from the fallback window: every provider can
+ * be picked, including the main one and one already in the fallback list,
+ * because the same provider may run with a different model (Gemini 3.5 main,
+ * Gemini 3.1 fallback). The config window sets the model for the new entry.
  */
 @Composable
 internal fun ProviderAddDialog(
-    fallbackIds: List<String>,
     customEndpoints: List<CustomEndpoint>,
     favoriteProviders: Set<String>,
     baseUrlOf: (String) -> String,
@@ -48,16 +48,16 @@ internal fun ProviderAddDialog(
 ) {
     val colors = LocalLemon.current
     val scroll = rememberScrollState()
-    val groups = remember(fallbackIds, customEndpoints, favoriteProviders) {
+    val groups = remember(customEndpoints, favoriteProviders) {
         val localIds = customEndpoints.filter { it.local }.map { it.id }.toSet()
         val all = Provider.entries.filter { it != Provider.CUSTOM }.map {
             ProviderChoice(id = it.id, label = it.label, preset = it)
         } + customEndpoints.map {
             ProviderChoice(id = it.id, label = it.name, custom = true)
         }
-        // The main provider stays listed too: opening its config modal is how
-        // its model can be changed from here; adding it as a fallback is a no-op.
-        val available = all.filter { it.id !in fallbackIds }
+        // Every provider stays listed: the main provider and one already in
+        // the fallback list can be picked again with another model.
+        val available = all
         listOf(
             "Favourites" to available.filter { it.id in favoriteProviders },
             "Custom endpoints" to available.filter {

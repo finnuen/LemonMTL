@@ -1,5 +1,6 @@
 package lemon.mtl.vm
 
+import lemon.mtl.ai.ProviderFallback
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.Threading
 import org.junit.Assert.assertEquals
@@ -36,6 +37,7 @@ class SettingsDefaultsTest {
         assertEquals(5, settings.arrowStep)
         assertEquals(5, settings.rotateStep)
         assertEquals(listOf("gemini"), settings.providerOrder)
+        assertEquals(emptyList<ProviderFallback>(), settings.fallbackEntries)
         assertEquals(emptyList<String>(), settings.fallbackProviders)
         assertEquals(false, settings.fallbackEnabled)
         assertEquals(0, settings.maskDilation)

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import lemon.mtl.BuildConfig
 import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.Provider
+import lemon.mtl.ai.ProviderFallback
 import lemon.mtl.ai.Providers
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.ai.cleanCredential
@@ -191,18 +192,27 @@ class SettingsRepository(context: Context) {
     }
 
     /**
-     * 1.454 split the single failover order into one primary provider and a
-     * separate fallback list with its own enable switch. An existing multi-entry
-     * order keeps working as primary plus enabled fallbacks; a single provider
-     * starts with fallback off. The split is written once, and the old
-     * `provider_order` stays in sync as the effective chain for older builds.
+     * 1.454 split the single failover order into one main provider and a
+     * separate fallback list with its own enable switch; 1.457 moved each
+     * fallback's model into its own entry so the same provider can be used
+     * again with another model. Existing ids take the provider's stored model.
      */
     private fun migrateProviderSelection() {
-        if (prefs.contains("provider_primary")) return
-        val ids = legacyProviderIds()
-        val primary = ids.firstOrNull().orEmpty()
-        val fallbacks = ids.drop(1)
-        setProviderSelection(primary, fallbacks, fallbacks.isNotEmpty())
+        if (!prefs.contains("provider_primary")) {
+            val ids = legacyProviderIds()
+            val primary = ids.firstOrNull().orEmpty()
+            val entries = ids.drop(1).map { ProviderFallback(it, model(it)) }
+            setProviderSelection(primary, entries, entries.isNotEmpty())
+        }
+        if (!prefs.contains("provider_fallback_entries")) {
+            val ids = if (prefs.contains("provider_fallbacks")) {
+                parseProviderIds(prefs.getString("provider_fallbacks", "") ?: "")
+            } else {
+                legacyProviderIds().drop(1)
+            }
+            val entries = ids.map { ProviderFallback(it, model(it)) }
+            setProviderSelection(primaryProvider(), entries, fallbackEnabled)
+        }
     }
 
     /** The selected primary provider, or empty when translator selection was cleared. */
@@ -213,15 +223,23 @@ class SettingsRepository(context: Context) {
             legacyProviderIds().firstOrNull().orEmpty()
         }
 
-    /** Fallback providers tried after the primary, in order; saved even while fallback is off. */
-    fun fallbackProviders(): List<String> =
-        if (prefs.contains("provider_fallbacks")) {
+    /** Fallback steps tried after the primary, in order; saved even while fallback is off. */
+    fun fallbackEntries(): List<ProviderFallback> {
+        if (prefs.contains("provider_fallback_entries")) {
+            val raw = prefs.getString("provider_fallback_entries", "[]") ?: "[]"
+            return runCatching {
+                endpointJson.decodeFromString(ListSerializer(ProviderFallback.serializer()), raw)
+            }.getOrDefault(emptyList())
+        }
+        val ids = if (prefs.contains("provider_fallbacks")) {
             parseProviderIds(prefs.getString("provider_fallbacks", "") ?: "")
         } else {
             legacyProviderIds().drop(1)
         }
+        return ids.map { ProviderFallback(it, model(it)) }
+    }
 
-    /** Whether the saved fallback list is part of the active provider chain. */
+    /** Whether the saved fallback chain is part of the active provider chain. */
     var fallbackEnabled: Boolean
         get() = if (prefs.contains("provider_fallback_enabled")) {
             prefs.getBoolean("provider_fallback_enabled", false)
@@ -231,25 +249,34 @@ class SettingsRepository(context: Context) {
         set(value) = prefs.edit().putBoolean("provider_fallback_enabled", value).apply()
 
     /**
-     * The provider chain a run uses: the primary, then the saved fallbacks only
-     * while fallback is enabled. Empty means no provider is selected.
+     * The provider chain a run uses: the main provider, then the saved fallback
+     * entries only while fallback is enabled, each with its own model. Empty
+     * means no provider is selected.
      */
-    fun providerOrder(): List<String> =
-        Providers.effectiveOrder(primaryProvider(), fallbackProviders(), fallbackEnabled)
+    fun providerChain(): List<lemon.mtl.ai.ProviderCandidate> =
+        Providers.effectiveChain(primaryProvider(), fallbackEntries(), fallbackEnabled)
 
-    fun setProviderSelection(primary: String, fallbacks: List<String>, enabled: Boolean) {
+    /** The provider ids of [providerChain], kept for display and legacy callers. */
+    fun providerOrder(): List<String> = providerChain().map { it.providerId }
+
+    fun setProviderSelection(primary: String, fallbacks: List<ProviderFallback>, enabled: Boolean) {
         val cleanPrimary = primary.trim()
         val cleanFallbacks = fallbacks
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && it != cleanPrimary }
+            .map { ProviderFallback(it.providerId.trim(), it.model.trim()) }
+            .filter { it.providerId.isNotEmpty() }
             .distinct()
-        val effective = Providers.effectiveOrder(cleanPrimary, cleanFallbacks, enabled)
+        val effective = Providers.effectiveChain(cleanPrimary, cleanFallbacks, enabled)
         prefs.edit()
             .putString("provider_primary", cleanPrimary)
-            .putString("provider_fallbacks", cleanFallbacks.joinToString(","))
+            .putString(
+                "provider_fallback_entries",
+                endpointJson.encodeToString(ListSerializer(ProviderFallback.serializer()), cleanFallbacks),
+            )
+            // Kept for older builds reading the old id list; repeats collapse.
+            .putString("provider_fallbacks", cleanFallbacks.map { it.providerId }.distinct().joinToString(","))
             .putBoolean("provider_fallback_enabled", enabled)
             .putString("provider", cleanPrimary)
-            .putString("provider_order", effective.joinToString(","))
+            .putString("provider_order", effective.map { it.providerId }.distinct().joinToString(","))
             .putBoolean("provider_order_chosen", true)
             .apply()
     }
@@ -257,7 +284,7 @@ class SettingsRepository(context: Context) {
     /** The primary provider, kept for callers that just mean "the selected service". */
     var providerId: String
         get() = primaryProvider()
-        set(value) = setProviderSelection(value, fallbackProviders(), fallbackEnabled)
+        set(value) = setProviderSelection(value, fallbackEntries(), fallbackEnabled)
 
     /** Completed runs, newest first, for About → Run timing summary. */
     fun runSummaries(): List<lemon.mtl.model.RunSummary> {

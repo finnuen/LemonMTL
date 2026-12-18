@@ -24,6 +24,8 @@ import java.io.File
 import lemon.mtl.BuildConfig
 import lemon.mtl.ai.Pipeline
 import lemon.mtl.ai.Provider
+import lemon.mtl.ai.ProviderCandidate
+import lemon.mtl.ai.ProviderFallback
 import lemon.mtl.ai.ProviderSetup
 import lemon.mtl.ai.Providers
 import lemon.mtl.ai.CustomEndpoint
@@ -578,7 +580,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             geminiModels = if (hasProvider) settings.models(provider) else emptyList(),
             reasoning = if (hasProvider) settings.reasoning(provider) else "off",
             provider = provider,
-            fallbackProviders = settings.fallbackProviders(),
+            fallbackEntries = settings.fallbackEntries(),
             fallbackEnabled = settings.fallbackEnabled,
             customEndpoints = settings.customEndpoints(),
             favoriteProviders = settings.favoriteProviders
@@ -2442,12 +2444,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val state = _settings.value
         val endpoint = state.customEndpoints.firstOrNull { it.id == id } ?: return
         var primary = state.provider
-        var fallbacks = state.fallbackProviders.filterNot { it == id }
+        var fallbacks = state.fallbackEntries.filterNot { it.providerId == id }
         if (primary == id) {
             val promoted = fallbacks.firstOrNull()
             if (promoted != null) {
-                primary = promoted
+                primary = promoted.providerId
                 fallbacks = fallbacks.drop(1)
+                if (promoted.model.isNotBlank()) settings.setModel(primary, promoted.model)
             } else {
                 primary = Provider.GEMINI.id
             }
@@ -2500,36 +2503,45 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun providerLabel(id: String): String =
         Providers.labelOf(id, _settings.value.customEndpoints)
 
-    /** True when [id] has the key/base and model a translation request needs. */
-    private fun providerCanTranslate(id: String): Boolean {
+    /** True when this provider step has the key/base and model a request needs. */
+    private fun providerCanTranslate(candidate: ProviderCandidate): Boolean {
+        val id = candidate.providerId
         val hasAccess = if (Providers.isCustom(id)) {
             settings.key(id).isNotBlank() || settings.base(id).isNotBlank()
         } else {
             settings.key(id).isNotBlank()
         }
         val needsModel = Providers.kindOf(id) != Provider.Kind.DEEPL
-        return hasAccess && (!needsModel || settings.model(id).isNotBlank())
+        return hasAccess && (!needsModel || candidateModel(candidate).isNotBlank())
     }
 
-    private data class TranslatorReadiness(val usable: List<String>, val problem: String?)
+    /** The model one chain step uses: its own fallback model, or the provider's main one. */
+    private fun candidateModel(candidate: ProviderCandidate): String =
+        candidate.model?.takeIf { it.isNotBlank() } ?: settings.model(candidate.providerId)
+
+    private data class TranslatorReadiness(
+        val usable: List<ProviderCandidate>,
+        val problem: String?,
+    )
 
     private fun translatorReadiness(): TranslatorReadiness {
-        val order = _settings.value.providerOrder
-        if (order.isEmpty()) {
+        val chain = _settings.value.providerChain
+        if (chain.isEmpty()) {
             return TranslatorReadiness(emptyList(), "Translator is not selected")
         }
-        val usable = order.filter(::providerCanTranslate)
+        val usable = chain.filter(::providerCanTranslate)
         if (usable.isNotEmpty()) return TranslatorReadiness(usable, null)
-        val first = order.first()
-        val hasAccess = if (Providers.isCustom(first)) {
-            settings.key(first).isNotBlank() || settings.base(first).isNotBlank()
+        val first = chain.first()
+        val id = first.providerId
+        val hasAccess = if (Providers.isCustom(id)) {
+            settings.key(id).isNotBlank() || settings.base(id).isNotBlank()
         } else {
-            settings.key(first).isNotBlank()
+            settings.key(id).isNotBlank()
         }
         val problem = when {
-            !hasAccess -> "No usable API key for **${literalText(providerLabel(first))}**"
-            settings.model(first).isBlank() && Providers.kindOf(first) != Provider.Kind.DEEPL ->
-                "No translator model is selected for **${literalText(providerLabel(first))}**"
+            !hasAccess -> "No usable API key for **${literalText(providerLabel(id))}**"
+            candidateModel(first).isBlank() && Providers.kindOf(id) != Provider.Kind.DEEPL ->
+                "No translator model is selected for **${literalText(providerLabel(id))}**"
             else -> "Translator is not selected"
         }
         return TranslatorReadiness(emptyList(), problem)
@@ -7105,12 +7117,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             settings.untitledProfileCounter = next.untitledProfileCounter
         }
         if (next.provider != previous.provider ||
-            next.fallbackProviders != previous.fallbackProviders ||
+            next.fallbackEntries != previous.fallbackEntries ||
             next.fallbackEnabled != previous.fallbackEnabled
         ) {
             settings.setProviderSelection(
                 next.provider,
-                next.fallbackProviders,
+                next.fallbackEntries,
                 next.fallbackEnabled,
             )
         }
@@ -7369,7 +7381,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (clean.isEmpty()) return
         val state = _settings.value
         if (clean == state.provider) return
-        settings.setProviderSelection(clean, state.fallbackProviders, state.fallbackEnabled)
+        settings.setProviderSelection(clean, state.fallbackEntries, state.fallbackEnabled)
         applyProviderState()
     }
 
@@ -7378,39 +7390,52 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val state = _settings.value
         if (enabled) {
             val primary = state.provider.ifBlank { Provider.GEMINI.id }
-            settings.setProviderSelection(primary, state.fallbackProviders, true)
+            settings.setProviderSelection(primary, state.fallbackEntries, true)
         } else {
             settings.setModel(Provider.GEMINI.id, Provider.GEMINI.defaultModel)
-            settings.setProviderSelection(Provider.GEMINI.id, state.fallbackProviders, false)
+            settings.setProviderSelection(Provider.GEMINI.id, state.fallbackEntries, false)
         }
         applyProviderState()
     }
 
-    fun addFallbackProvider(id: String) {
+    /** Adds a fallback step with its own model; the same provider may appear again. */
+    fun addFallbackProvider(providerId: String, model: String) {
         val state = _settings.value
-        if (id.isBlank() || id == state.provider || id in state.fallbackProviders) return
-        settings.setProviderSelection(state.provider, state.fallbackProviders + id, state.fallbackEnabled)
+        val entry = ProviderFallback(providerId.trim(), model.trim())
+        if (entry.providerId.isEmpty() || entry in state.fallbackEntries) return
+        settings.setProviderSelection(state.provider, state.fallbackEntries + entry, state.fallbackEnabled)
         applyProviderState()
     }
 
-    fun removeFallbackProvider(id: String) {
+    fun removeFallbackProvider(entry: ProviderFallback) {
         val state = _settings.value
-        if (id !in state.fallbackProviders) return
+        if (entry !in state.fallbackEntries) return
         settings.setProviderSelection(
             state.provider,
-            state.fallbackProviders.filterNot { it == id },
+            state.fallbackEntries.filterNot { it == entry },
             state.fallbackEnabled,
         )
         applyProviderState()
     }
 
-    fun reorderFallbackProviders(ids: List<String>) {
+    fun reorderFallbackProviders(entries: List<ProviderFallback>) {
         val state = _settings.value
-        val current = state.fallbackProviders
-        val ordered = ids.filter { it in current }.distinct()
+        val current = state.fallbackEntries
+        val ordered = entries.filter { it in current }.distinct()
         val next = ordered + current.filterNot { it in ordered }
         if (next == current) return
         settings.setProviderSelection(state.provider, next, state.fallbackEnabled)
+        applyProviderState()
+    }
+
+    /** Replaces one saved fallback's model after its config window saves. */
+    fun updateFallbackProvider(previous: ProviderFallback, model: String) {
+        val state = _settings.value
+        val index = state.fallbackEntries.indexOf(previous)
+        if (index < 0) return
+        val next = state.fallbackEntries.toMutableList()
+        next[index] = previous.copy(model = model.trim())
+        settings.setProviderSelection(state.provider, next.distinct(), state.fallbackEnabled)
         applyProviderState()
     }
 
@@ -7422,26 +7447,32 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         models = settings.models(id),
     )
 
-    /** Saves the key, model and (for a custom endpoint) base URL selected in the config modal. */
+    /**
+     * Saves the key, model and (for a custom endpoint) base URL selected in the
+     * config modal. [updateProviderModel] is false when the modal is adding a
+     * fallback for the main provider itself, so the fallback's model does not
+     * overwrite the main provider's model.
+     */
     fun saveProviderConfiguration(
         id: String,
         key: String,
         model: String,
         baseUrl: String,
         models: List<String>,
+        updateProviderModel: Boolean,
     ) {
         val cleanKey = key.cleanCredential()
         val cleanModel = model.trim()
         val cleanBase = baseUrl.cleanCredential()
         settings.setKey(id, cleanKey)
-        settings.setModel(id, cleanModel)
+        if (updateProviderModel) settings.setModel(id, cleanModel)
         settings.setModels(id, models)
         if (Providers.needsBaseUrl(id)) settings.setBase(id, cleanBase)
         val state = _settings.value
         if (state.provider == id) {
             _settings.value = state.copy(
                 geminiKey = cleanKey,
-                geminiModel = cleanModel,
+                geminiModel = if (updateProviderModel) cleanModel else state.geminiModel,
                 geminiModels = models,
                 providerBaseUrl = if (Providers.needsBaseUrl(id)) cleanBase else state.providerBaseUrl,
             )

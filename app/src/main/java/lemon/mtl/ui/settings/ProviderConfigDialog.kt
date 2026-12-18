@@ -117,20 +117,12 @@ internal fun ProviderConfigDialog(
             Column(Modifier.heightIn(max = 460.dp)) {
                 FieldLabel(if (local) "API key (optional)" else "API key")
                 Spacer(Modifier.height(5.dp))
-                LemonTextField(
+                ApiKeyField(
                     value = keyDraft,
                     onValueChange = { keyDraft = it },
+                    onClear = { keyDraft = "" },
                     placeholder = if (local) "Optional - leave empty for a local server" else keyHint,
                     modifier = Modifier.fillMaxWidth(),
-                    trailing = {
-                        PasteClearActions(
-                            pasteLabel = "Paste API key",
-                            clearLabel = "Clear API key",
-                            clearEnabled = keyDraft.isNotBlank(),
-                            onPaste = { keyDraft = it },
-                            onClear = { keyDraft = "" },
-                        )
-                    },
                 )
                 if (needsBase) {
                     Spacer(Modifier.height(8.dp))

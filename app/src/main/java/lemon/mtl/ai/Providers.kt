@@ -19,6 +19,23 @@ data class CustomEndpoint(
     val local: Boolean = false,
 )
 
+/**
+ * One fallback step: a provider plus the model it should try. The provider id
+ * may repeat the main provider (or another fallback) when the model differs,
+ * e.g. Gemini 3.5 main then Gemini 3.1 fallback.
+ */
+@Serializable
+data class ProviderFallback(
+    val providerId: String,
+    val model: String = "",
+)
+
+/** One step in a run's provider chain; a null model uses the provider's main model. */
+data class ProviderCandidate(
+    val providerId: String,
+    val model: String? = null,
+)
+
 /** One provider's editable configuration, loaded when its fallback window opens. */
 data class ProviderSetup(
     val key: String = "",
@@ -99,22 +116,31 @@ object Providers {
         custom.firstOrNull { it.id == id }?.name ?: Provider.from(id).label
 
     /**
-     * The order a run uses: the primary provider, followed by the saved
-     * fallbacks only while fallback is enabled. The primary is never repeated
-     * in the tail, and a blank primary means no provider is selected.
+     * The run's provider chain: the main provider (whose model comes from the
+     * provider's stored main model), then the saved fallback entries only while
+     * fallback is enabled. Fallback entries keep their own model, so the same
+     * provider can appear again with a different model. Empty means no provider
+     * is selected.
      */
-    fun effectiveOrder(
+    fun effectiveChain(
         primary: String,
-        fallbacks: List<String>,
+        fallbacks: List<ProviderFallback>,
         fallbackEnabled: Boolean,
-    ): List<String> {
+    ): List<ProviderCandidate> {
         val cleanPrimary = primary.trim()
         if (cleanPrimary.isEmpty()) return emptyList()
         val cleanFallbacks = fallbacks
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && it != cleanPrimary }
+            .map { ProviderFallback(it.providerId.trim(), it.model.trim()) }
+            .filter { it.providerId.isNotEmpty() }
             .distinct()
-        return if (fallbackEnabled) listOf(cleanPrimary) + cleanFallbacks else listOf(cleanPrimary)
+        return buildList {
+            add(ProviderCandidate(cleanPrimary))
+            if (fallbackEnabled) {
+                cleanFallbacks.forEach { entry ->
+                    add(ProviderCandidate(entry.providerId, entry.model.ifBlank { null }))
+                }
+            }
+        }
     }
 
     /**

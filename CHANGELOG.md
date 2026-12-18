@@ -2,10 +2,10 @@
 
 Newest first, one section per release.
 
-## Lemon MTL v1.456
+## Lemon MTL v1.457
 
 - **Provider selection is single-select, with fallback in its own window**
-`Settings → Provider` now picks one main provider, and `Provider fallback` holds the numbered fallback chain. Picking a provider in the main window keeps the saved fallback sequence and its on/off state as it is, and the current provider can be tapped again; the window explains both rules on two lines. Fallback rows can be tapped to edit their API key and model, held and dragged to reorder, or removed; `Add provider` picks a provider and configures it before `Select` adds it, keeping the main provider listed too so its model can be changed without adding a duplicate fallback row. Disabling fallback resets to Gemini with `gemini-3.5-flash-lite` while keeping the saved fallback list.
+`Settings → Provider` now picks one main provider, and `Provider fallback` holds a numbered chain of provider-plus-model steps. The same provider can appear again with a different model (for example Gemini 3.5 as main, Gemini 3.1 as the second step), and each fallback row shows its provider and model. Picking a provider in the main window keeps the saved fallback sequence and its on/off state as it is, and the current provider can be tapped again; the window explains both rules on two lines. Fallback rows can be tapped to edit their API key and model, held and dragged to reorder, or removed; `Add provider` lists every provider and configures the new step before `Select` adds it. The API key field now locks and masks the key when unfocused, matching the Settings key field. Disabling fallback resets to Gemini with `gemini-3.5-flash-lite` while keeping the saved fallback chain.
 
 ## Lemon MTL v1.453
 

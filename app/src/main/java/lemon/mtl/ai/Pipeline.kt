@@ -93,26 +93,33 @@ class Pipeline(
     }
 
     /**
-     * The provider that answered last in the current run. A failed provider
-     * moves to the next one in the failover order and stays there for the rest
-     * of the run; [resetProviderFailover] gives the next run the first again.
+     * The provider step that answered last in the current run. A failed step
+     * moves to the next one in the chain and stays there for the rest of the
+     * run; [resetProviderFailover] gives the next run the first again. The
+     * candidate includes the fallback's own model, so two Gemini models are
+     * distinct steps.
      */
-    private var preferredProviderId: String? = null
+    private var preferredCandidate: ProviderCandidate? = null
 
     fun resetProviderFailover() {
-        preferredProviderId = null
+        preferredCandidate = null
     }
 
-    /** Providers in the saved order that have what they need to translate now. */
-    private fun providerCandidates(): List<String> =
-        settings.providerOrder().filter { id ->
+    /** The model a chain step uses: its fallback model, or the provider's main model. */
+    private fun candidateModel(candidate: ProviderCandidate): String =
+        candidate.model?.takeIf { it.isNotBlank() } ?: settings.model(candidate.providerId)
+
+    /** Chain steps that have what they need to translate now. */
+    private fun providerCandidates(): List<ProviderCandidate> =
+        settings.providerChain().filter { candidate ->
+            val id = candidate.providerId
             val hasAccess = if (Providers.isCustom(id)) {
                 settings.key(id).isNotBlank() || settings.base(id).isNotBlank()
             } else {
                 settings.key(id).isNotBlank()
             }
             val needsModel = Providers.kindOf(id) != Provider.Kind.DEEPL
-            hasAccess && (!needsModel || settings.model(id).isNotBlank())
+            hasAccess && (!needsModel || candidateModel(candidate).isNotBlank())
         }
 
     private fun detectorModel(): String = run?.detectorModel ?: settings.detectorModel
@@ -1185,22 +1192,23 @@ class Pipeline(
         // to the next and keeps it for the rest of this run.
         val candidates = providerCandidates()
         if (candidates.isEmpty()) {
-            val reason = if (settings.providerOrder().isEmpty()) {
+            val reason = if (settings.providerChain().isEmpty()) {
                 "Translator is not selected. Choose one in Settings → Provider."
             } else {
                 "No usable translation provider is configured. Set one up in Settings → Provider."
             }
             return TranslationResult(project, failure = reason)
         }
-        var activeIndex = candidates.indexOf(preferredProviderId).takeIf { it >= 0 } ?: 0
-        preferredProviderId = candidates[activeIndex]
-        val translators = HashMap<String, Translator>()
-        fun translatorFor(id: String): Translator = translators.getOrPut(id) {
+        var activeIndex = candidates.indexOf(preferredCandidate).takeIf { it >= 0 } ?: 0
+        preferredCandidate = candidates[activeIndex]
+        val translators = HashMap<ProviderCandidate, Translator>()
+        fun translatorFor(candidate: ProviderCandidate): Translator = translators.getOrPut(candidate) {
+            val id = candidate.providerId
             val local = settings.customEndpoints().firstOrNull { it.id == id }?.local == true
             Translation.create(
                 id,
                 settings.key(id),
-                settings.model(id),
+                candidateModel(candidate),
                 settings.base(id),
                 session = settings.opencodeSession(),
                 local = local,
@@ -1209,6 +1217,11 @@ class Pipeline(
         }
         fun providerNameOf(id: String): String =
             Providers.labelOf(id, settings.customEndpoints())
+        fun candidateName(candidate: ProviderCandidate): String {
+            val label = providerNameOf(candidate.providerId)
+            val model = candidate.model?.takeIf { it.isNotBlank() }
+            return if (model != null) "$label ($model)" else label
+        }
         val ordered = pages.sortedBy { candidate ->
             project.pages.indexOfFirst { page -> page.id == candidate.id }
         }
@@ -1244,7 +1257,7 @@ class Pipeline(
             val name = pageProgressName(project, page, index + 1, batches.size)
             val share = 0.05f + 0.75f * index / batches.size
             var providerIndex = activeIndex
-            val firstProviderName = providerNameOf(candidates[providerIndex])
+            val firstProviderName = candidateName(candidates[providerIndex])
             onProgress(
                 if (batches.size == 1) {
                     "Sending to $firstProviderName"
@@ -1261,9 +1274,10 @@ class Pipeline(
             var lastError: Exception? = null
             while (answer == null) {
                 val provider = candidates[providerIndex]
-                val providerName = providerNameOf(provider)
-                val local = settings.customEndpoints().firstOrNull { it.id == provider }?.local == true
-                val withImage = Providers.kindOf(provider) == Provider.Kind.GEMINI &&
+                val providerId = provider.providerId
+                val providerName = candidateName(provider)
+                val local = settings.customEndpoints().firstOrNull { it.id == providerId }?.local == true
+                val withImage = Providers.kindOf(providerId) == Provider.Kind.GEMINI &&
                     settings.sendPageImage
                 val pageImage = if (withImage) projects.pageBitmap(projectId, page) else null
                 attempt++
@@ -1276,7 +1290,7 @@ class Pipeline(
                         targetLanguage = run?.targetLanguage ?: settings.targetLanguage,
                         instructions = run?.instructions ?: settings.instructions,
                         page = pageImage,
-                        reasoning = settings.reasoning(provider),
+                        reasoning = settings.reasoning(providerId),
                         onStream = { chars ->
                             // A local model writes the array token by token: the
                             // strip counts what has arrived instead of sitting
@@ -1297,7 +1311,7 @@ class Pipeline(
                     }
                     answer = reply
                     activeIndex = providerIndex
-                    preferredProviderId = provider
+                    preferredCandidate = provider
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -1321,15 +1335,15 @@ class Pipeline(
                     // This provider gave up: fail over to the next usable one
                     // when there is one, for this page and the rest of the run.
                     if (providerIndex + 1 < candidates.size) {
-                        val nextId = candidates[providerIndex + 1]
-                        val nextName = providerNameOf(nextId)
+                        val next = candidates[providerIndex + 1]
+                        val nextName = candidateName(next)
                         PipelineLog.line(
                             "translate: ${page.label} failed on $providerName " +
                                 "(${error.message?.take(160)}); trying $nextName",
                         )
                         providerIndex++
                         activeIndex = providerIndex
-                        preferredProviderId = nextId
+                        preferredCandidate = next
                         attempt = 0
                         onProgress(
                             "Trying $nextName" + if (batches.size == 1) "" else " (${index + 1}/${batches.size})",

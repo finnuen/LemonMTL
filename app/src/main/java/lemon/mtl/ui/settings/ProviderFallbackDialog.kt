@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import lemon.mtl.ai.CustomEndpoint
+import lemon.mtl.ai.ProviderFallback
 import lemon.mtl.ai.Providers
 import lemon.mtl.domain.literalText
 import lemon.mtl.ui.components.AlertDialog
@@ -63,12 +64,12 @@ import lemon.mtl.ui.theme.LocalLemon
  */
 @Composable
 internal fun ProviderFallbackDialog(
-    fallbackIds: List<String>,
+    fallbackEntries: List<ProviderFallback>,
     fallbackEnabled: Boolean,
     customEndpoints: List<CustomEndpoint>,
-    onEdit: (String) -> Unit,
-    onRemove: (String) -> Unit,
-    onReorder: (List<String>) -> Unit,
+    onEdit: (ProviderFallback) -> Unit,
+    onRemove: (ProviderFallback) -> Unit,
+    onReorder: (List<ProviderFallback>) -> Unit,
     onAddProvider: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -79,15 +80,15 @@ internal fun ProviderFallbackDialog(
     val haptics = LocalHapticFeedback.current
     val rowHeight = 44.dp
     val rowHeightPx = with(density) { rowHeight.toPx() }
-    var order by remember { mutableStateOf(fallbackIds) }
-    var draggingId by remember { mutableStateOf<String?>(null) }
+    var order by remember { mutableStateOf(fallbackEntries) }
+    var draggingEntry by remember { mutableStateOf<ProviderFallback?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     var suppressClickUntil by remember { mutableLongStateOf(0L) }
     val currentOnEdit by rememberUpdatedState(onEdit)
     val currentOnRemove by rememberUpdatedState(onRemove)
     val currentOnReorder by rememberUpdatedState(onReorder)
 
-    LaunchedEffect(fallbackIds) { order = fallbackIds }
+    LaunchedEffect(fallbackEntries) { order = fallbackEntries }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -117,9 +118,11 @@ internal fun ProviderFallbackDialog(
                             modifier = Modifier.padding(vertical = 6.dp),
                         )
                     } else {
-                        order.forEachIndexed { index, id ->
-                            key(id) {
-                            val dragging = draggingId == id
+                        order.forEachIndexed { index, entry ->
+                            key(entry.providerId, entry.model) {
+                            val providerId = entry.providerId
+                            val label = Providers.labelOf(providerId, customEndpoints)
+                            val dragging = draggingEntry == entry
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -136,7 +139,7 @@ internal fun ProviderFallbackDialog(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
-                                        .pointerInput(id) {
+                                        .pointerInput(entry) {
                                             awaitEachGesture {
                                                 val down = awaitFirstDown(requireUnconsumed = false)
                                                 var consumed = false
@@ -166,13 +169,13 @@ internal fun ProviderFallbackDialog(
                                                 if (consumed) return@awaitEachGesture
                                                 if (result == true) {
                                                     if (SystemClock.uptimeMillis() >= suppressClickUntil) {
-                                                        currentOnEdit(id)
+                                                        currentOnEdit(entry)
                                                     }
                                                     return@awaitEachGesture
                                                 }
                                                 if (result == false) return@awaitEachGesture
 
-                                                draggingId = id
+                                                draggingEntry = entry
                                                 dragOffset = 0f
                                                 haptics.performHapticFeedback(
                                                     HapticFeedbackType.LongPress,
@@ -185,7 +188,7 @@ internal fun ProviderFallbackDialog(
                                                     change.consume()
                                                     dragOffset +=
                                                         change.position.y - change.previousPosition.y
-                                                    val current = order.indexOf(id)
+                                                    val current = order.indexOf(entry)
                                                     if (current >= 0) {
                                                         val rebuilt = order.toMutableList()
                                                         if (dragOffset >= rowHeightPx / 2f &&
@@ -205,7 +208,7 @@ internal fun ProviderFallbackDialog(
                                                         }
                                                     }
                                                 }
-                                                draggingId = null
+                                                draggingEntry = null
                                                 dragOffset = 0f
                                                 suppressClickUntil = SystemClock.uptimeMillis() + 250L
                                                 currentOnReorder(order)
@@ -225,7 +228,13 @@ internal fun ProviderFallbackDialog(
                                             modifier = Modifier.width(22.dp),
                                         )
                                         Text(
-                                            literalText(Providers.labelOf(id, customEndpoints)),
+                                            literalText(
+                                                if (entry.model.isNotBlank()) {
+                                                    "$label \u00B7 ${entry.model}"
+                                                } else {
+                                                    label
+                                                },
+                                            ),
                                             style = LemonType.body,
                                             color = colors.foreground,
                                             maxLines = 1,
@@ -236,10 +245,9 @@ internal fun ProviderFallbackDialog(
                                 }
                                 GhostIconButton(
                                     icon = Icons.Filled.Delete,
-                                    contentDescription =
-                                        "Remove ${Providers.labelOf(id, customEndpoints)} from fallback",
+                                    contentDescription = "Remove $label from fallback",
                                     size = 30,
-                                    onClick = { currentOnRemove(id) },
+                                    onClick = { currentOnRemove(entry) },
                                 )
                             }
                             }

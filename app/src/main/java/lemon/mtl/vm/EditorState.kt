@@ -2,6 +2,8 @@ package lemon.mtl.vm
 
 import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.GeminiTranslator
+import lemon.mtl.ai.ProviderCandidate
+import lemon.mtl.ai.ProviderFallback
 import lemon.mtl.ai.Providers
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.data.ArchiveSort
@@ -189,9 +191,9 @@ data class SettingsState(
      * The primary provider whose key, model and base URL the fields above hold.
      */
     val provider: String = "gemini",
-    /** Fallbacks tried after the primary while fallback is enabled. */
-    val fallbackProviders: List<String> = emptyList(),
-    /** Whether the saved fallback list is active; saved entries stay when off. */
+    /** Fallback steps tried after the primary while fallback is enabled. */
+    val fallbackEntries: List<ProviderFallback> = emptyList(),
+    /** Whether the saved fallback chain is active; saved entries stay when off. */
     val fallbackEnabled: Boolean = false,
     /** Endpoints the user made, in creation order: each is a full provider. */
     val customEndpoints: List<CustomEndpoint> = emptyList(),
@@ -313,8 +315,16 @@ data class SettingsState(
     val runSummaries: List<lemon.mtl.model.RunSummary> = emptyList(),
 ) {
     /** The active provider chain: primary, then fallbacks only while enabled. */
+    val providerChain: List<ProviderCandidate>
+        get() = Providers.effectiveChain(provider, fallbackEntries, fallbackEnabled)
+
+    /** Provider ids in the active chain. */
     val providerOrder: List<String>
-        get() = Providers.effectiveOrder(provider, fallbackProviders, fallbackEnabled)
+        get() = providerChain.map { it.providerId }
+
+    /** Saved fallback provider ids, in order. */
+    val fallbackProviders: List<String>
+        get() = fallbackEntries.map { it.providerId }
 
     /** What the renderer is told to force, if anything. */
     val textDefaults: TextDefaults
