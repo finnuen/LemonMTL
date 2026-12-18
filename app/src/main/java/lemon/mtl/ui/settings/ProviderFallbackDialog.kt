@@ -266,7 +266,7 @@ internal fun ProviderFallbackDialog(
             TextButton(onClick = { onToggleEnabled(!fallbackEnabled) }) {
                 Text(
                     if (fallbackEnabled) "Disable fallback" else "Enable fallback",
-                    color = colors.primary,
+                    color = if (fallbackEnabled) colors.destructive else colors.primary,
                 )
             }
         },
