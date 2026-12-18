@@ -1125,7 +1125,7 @@ on the release page and are not part of the changelog section.
   are the models every run uses.
   **An imported chapter's guidance is a profile of its own** (1.189): the
   archive's scene carries the text, and the import files it as
-  `Instructions/<project name>.txt` (a taken name becomes " (2)"), records it in
+  `Instructions/<project name>.txt` (1.451: `newFolder(name, reserveProfile = true)` picks the name free in both `Projects/` and `Instructions/`, so the profile keeps the project's name), records it in
   `RunChoices.instructionsProfile`, and leaves the user's own profiles untouched
   - the text used to ride in the scene as an invisible override while the sheet
   still named Settings' profile. `Project.effectiveRun` takes the profile's text
@@ -3639,6 +3639,10 @@ on the release page and are not part of the changelog section.
 - **Lock zoom across pages** - `CanvasViewport` stores `lockAcrossPages`, `relativeToFit()` and `applyRelativeZoom()`; `ZoomControl`'s percentage button uses a 400 ms hold with the same filling-ring indicator as `HoldPageButton`, tapping still fits, and the primary tint marks the locked state.
 - **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
+
+### 1.451 additions
+
+- **Imported project and guidance profile share one name:** `domain/UniqueName.kt` adds `uniqueSharedName(base, projectNames, profileNames, maxLength)`, which passes the union (lowercased) to `uniqueName`. `ProjectRepository.newFolder(name, reserveProfile = false)` uses it when `reserveProfile` is true; `ImportRepository.importProject` sets `reserveProfile = parsed.run.instructionsChosen && parsed.instructions.isNotBlank()`. The project folder and its later `fileImportedGuidance` profile therefore get the same first `(n)` free in both trees; without filed guidance the old project-only naming stays.
 
 ### 1.450 additions
 

@@ -133,7 +133,10 @@ class ImportRepository(
                 page.maskFile?.let { !SceneFiles.isSafe(it) } == true
         }
         if (unsafe) return null
-        val dir = projects.newFolder(parsed.name)
+        // The archive's chosen, non-blank guidance will be filed as a profile
+        // by fileImportedGuidance, so reserve one `(n)` free in both folders.
+        val reserveProfile = parsed.run.instructionsChosen && parsed.instructions.isNotBlank()
+        val dir = projects.newFolder(parsed.name, reserveProfile = reserveProfile)
         // A project archive must not reuse the source project's id: two projects
         // sharing an id break list keys and folder lookup. Page and layer ids
         // are internal to the project and can stay.

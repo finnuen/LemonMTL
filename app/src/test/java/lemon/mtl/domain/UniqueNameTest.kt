@@ -44,4 +44,26 @@ class UniqueNameTest {
         assertEquals(60, name.length)
         assertTrue(name.endsWith(" (3)"))
     }
+
+    @Test
+    fun `a shared import name is free in both projects and profiles`() {
+        val projects = listOf("Project A", "Project A (3)")
+        val profiles = listOf("Project A (2)")
+        assertEquals(
+            "Project A (4)",
+            uniqueSharedName("Project A", projects, profiles, 60),
+        )
+        assertEquals(
+            "Project A",
+            uniqueSharedName("Project A", emptyList(), emptyList(), 60),
+        )
+        assertEquals(
+            "Project A (2)",
+            uniqueSharedName("Project A", listOf("Project A"), emptyList(), 60),
+        )
+        assertEquals(
+            "Project A (2)",
+            uniqueSharedName("Project A", emptyList(), listOf("Project A"), 60),
+        )
+    }
 }

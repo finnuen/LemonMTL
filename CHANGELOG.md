@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.451
+
+- **Imported projects and guidance profiles share one name**
+When a project archive with chosen guidance is imported, the next free `<name> (n)` is chosen in both `Projects/` and `Instructions/` together, so the project folder and the profile filed for its guidance always carry the same name. If either list already holds `Project A`, both become `Project A (2)`; a profile collision alone also numbers the project.
+
 ## Lemon MTL v1.449
 
 - **Project-list runs are undoable per project**

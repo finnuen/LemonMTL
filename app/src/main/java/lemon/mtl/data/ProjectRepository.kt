@@ -15,6 +15,7 @@ import lemon.mtl.domain.InstructionMigrationAction
 import lemon.mtl.domain.StageMerge
 import lemon.mtl.domain.instructionMigrationAction
 import lemon.mtl.domain.uniqueName
+import lemon.mtl.domain.uniqueSharedName
 import lemon.mtl.domain.wordCount
 import lemon.mtl.model.Project
 import lemon.mtl.model.RunChoices
@@ -1002,8 +1003,25 @@ class ProjectRepository(private val context: Context) {
         read(targetDir) ?: duplicate
     }
 
-    /** An empty folder for a project imported from an archive. */
-    fun newFolder(name: String): File = uniqueFolder(root(), safeName(name))
+    /**
+     * An empty folder for an imported project. With [reserveProfile] the name
+     * must be free in both `Projects/` and `Instructions/`, so guidance filed
+     * from the import can use the project's exact name without a suffix of its
+     * own (1.451).
+     */
+    fun newFolder(name: String, reserveProfile: Boolean = false): File {
+        val base = safeName(name)
+        if (!reserveProfile) return uniqueFolder(root(), base)
+        val root = root()
+        val chosen = uniqueSharedName(
+            base,
+            root.list()?.toList().orEmpty(),
+            instructionProfiles(),
+            MAX_PROFILE_NAME,
+        )
+        val dir = File(root, chosen).apply { mkdirs() }
+        return dir
+    }
 
     /**
      * Removes a folder an import created and then could not fill. It never

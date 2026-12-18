@@ -9,6 +9,24 @@ package lemon.mtl.domain
  * profile name was the case that showed it). The comparison is
  * case-insensitive, like the folder names on the phone.
  */
+/**
+ * A name free in both a project folder list and an instruction-profile list
+ * (1.451): an imported project and the profile filed for its guidance share
+ * one name, so the next ` (n)` must be free on both sides rather than each
+ * counter advancing on its own.
+ */
+fun uniqueSharedName(
+    base: String,
+    projectNames: Collection<String>,
+    profileNames: Collection<String>,
+    maxLength: Int,
+): String {
+    val taken = HashSet<String>(projectNames.size + profileNames.size)
+    projectNames.mapTo(taken) { it.lowercase() }
+    profileNames.mapTo(taken) { it.lowercase() }
+    return uniqueName(base, taken, maxLength)
+}
+
 fun uniqueName(base: String, taken: Collection<String>, maxLength: Int): String {
     val clean = base.take(maxLength)
     val lowered = taken.mapTo(HashSet()) { it.lowercase() }
