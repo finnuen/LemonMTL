@@ -3974,6 +3974,13 @@ new request:
 - **Model search filters only loaded models plus the current draft.** It is client-side over `modelsDraft` (and `modelDraft` prepended), so a provider with no fetched list shows only `Use "<typed>"`; query does not clear after picking a row.
 - **Modal height cap applies only to list-bearing `AlertDialog`s.** `UpdatePrompt` still grows to 88 % of screen height and bottom sheets to 72 % of window height; the shared 460 dp is the content cap, not the full window height (dialog chrome adds title/actions padding).
 
+### Caveats from the 1.459-1.460 audit (recorded 1.460)
+
+- **Cancel vs scrim/Back is asymmetric.** Only the explicit Cancel buttons in the Add provider list/config close all provider modals to Settings; `AlertDialog.onDismissRequest` (system Back, predictive back/swipe and scrim tap) steps back one window (config -> provider list -> fallback). Cancel/Back on an edit-existing-fallback config still returns to the fallback window, not Settings.
+- **Taken-model delisting is UI-only and case-insensitive.** The filter compares lowercased model names in `ProviderConfigDialog` and uses `settings.geminiModel` plus other fallback entries for the same provider; the repository still drops exact duplicates with `.distinct()` and `addFallbackProvider` still ignores repeats without a notice, so old/imported entries or direct VM updates can still be dropped silently. An already-stored fallback equal to the main model keeps its model selectable when editing that row. If the initial prefilled model is taken it starts blank, and when all fetched models are taken the notice only appears after fetch is ready.
+- **Cancel/Back split and red Disable fallback have no automated tests.** `ProviderAddDialog`/`ProviderConfigDialog` now require both `onCancel` and `onBack`; the SettingsScreen transitions, taken-model filter and `Disable fallback` colour (`colors.destructive` versus `colors.primary`) are verified by compilation and code review only. A future caller passing the same lambda for both would collapse the Back distinction.
+- **The fallback background-window rules are split across callbacks.** Closing all provider modals from Add provider Cancel sets `configAdding`, `configEntry`, `configProvider`, `showAddProvider` and `showFallback` independently; a future new provider modal state must also be reset there or Cancel can leave a window behind.
+
 ### Accepted for now (reviewed 1.225)
 
 Real debts, kept on purpose and not scheduled. Their detail is in *Known
