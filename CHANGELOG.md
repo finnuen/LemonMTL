@@ -31,7 +31,7 @@ The project and instruction-profile Recycle bins now have the Archived window's 
 Archived and Recycle bin results in the project-name search now carry a tick. A ticked row's three-dot menu acts on every ticked result: Archived offers Restore only, while Recycle bin offers Restore and Delete forever. Search results also show the Translated mark when the project carries it.
 
 - **Search profiles in the instructions window**
-The Instructions profiles window now has a text field above two split buttons, `+ New profile` and `Search`. Typing a name and tapping `+ New profile` creates it; typing and tapping `Search` filters the profile list. Leaving the field empty and tapping `+ New profile` still opens the old naming dialog.
+The Instructions profiles window now has a text field above two split buttons, `+ New profile` and `Search`. Tapping `+ New profile` creates a blank profile named by the field text (or `untitled N` when the field is empty) immediately, without a naming dialog; tapping `Search` filters the profile list.
 
 - **Dialogs use a more compact action row**
 Every modal dialog now trims the blank vertical band around its Cancel/Close/action row, leaving more height for scrolling lists. This applies across project, profile, provider, font and editor dialogs.

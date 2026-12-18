@@ -766,16 +766,14 @@ on the release page and are not part of the changelog section.
   in the same second must be written before the first request, not a frame
   later by the sheet's dispose. **The window holds `[+ New profile]`** (switch,
   rename, delete; the last profile can go too, and a blank `untitled N`
-  replaces it, 1.372). **A new profile is named
-  before it exists** (1.334): the button opens a *New profile* dialog prefilled
-  with the open project's name, or `untitled N` from `Untitled.profileName` -
-  the next number past the stored counter and the profiles already on disk,
-  like a project import (1.335) - when no project is open. *Create* trims the
-  name, numbers one already taken (`uniqueProfileName`), and
-  closes the window; a created `untitled N` moves `untitled_profile_counter`
+  replaces it, 1.372). **A new profile is named by the input bar, not a dialog** (1.334, 1.450):
+  `+ New profile` creates immediately with the trimmed input, or `untitled N`
+  from `Untitled.profileName` when the field is blank - the next number past the
+  stored counter and the profiles already on disk, like a project import (1.335).
+  `uniqueProfileName` numbers one already taken, and the window closes; a
+  created `untitled N` moves `untitled_profile_counter`
   (`noteUntitledProfile`), so a rename or a delete never hands the number to
-  the next profile, while a cancelled dialog moves nothing. Settings saves its
-  field into the old profile first. A
+  the next profile. Settings saves its field into the old profile first. A
   rename to a name another profile
   already holds gets ` (2)`, ` (3)` … from `uniqueProfileName`, like a project
   rename (1.228); the profile being renamed is excluded, so keeping its own
@@ -3642,6 +3640,10 @@ on the release page and are not part of the changelog section.
 - **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
 
+### 1.450 additions
+
+- **Profile `+ New profile` never opens a naming dialog:** `InstructionProfilesDialog` creates immediately with the trimmed input or `newProfileName` (`untitled N` from `Untitled.profileName`) when blank, clears the input/search, and closes. The `creating` dialog and its state are gone; both Settings and the run sheet pass the untitled default, while `ownGuidanceName` keeps the own-guidance switch warning naming the project file.
+
 ### 1.449 additions
 
 - **Project-list runs record undo per project:** `RunSession.recordUndoOnRun`, `RunSession.undoRecorded` and `SavedRun.recordUndoOnRun`/`undoRecorded` mark batch runs started from the project list. Before each plan's first page write (after `ensureModelsFor`), `execute` calls `recordRunUndo`: `HistorySnapshot.withUndo` adds a pre-run `HistoryEntry` to the project's session or disk history (keeping older steps, clearing redo, capped at `PERSISTED_STEPS`), joins pending `historyWriteJob`, writes via `HistoryStore.write`, records `undoRecorded`, and calls `persistRuns()`. Failure throws before pages change; resumed runs skip recorded plans. Detached finish and `shutdown` no longer clear run-touched histories; `reloadFinishedReadOnly` restores saved history into the reopened project. `InferenceSheet`'s all-caps red warning is the blue sentence `Run can be undone, but per project not all at once.`, and its confirmation says each changed project keeps its own Undo step.
@@ -3667,7 +3669,7 @@ on the release page and are not part of the changelog section.
 
 - **Recycle bin windows match Archived:** `TrashDialog` and `InstructionTrashDialog` now use `TrashSort` / `InstructionTrashSort`, numbered `RowTickAndNumber` ticks, drag selection, `SelectRangeDialog`, row three-dot menus via `ui/components/RowActionMenu.kt` (`Restore`, plus `Delete forever` for ticked entries) with batch `vm.restoreTrash(entries, onRestored)` / `vm.restoreInstructionProfiles(entries, onRestored)` and `vm.forgetTrash` / `vm.forgetInstructionProfiles`, and the footer Empty bin. Sort choices persist as `trash_sort` and `instruction_trash_sort`.
 - **Project search archived/recycle results:** `SearchResultRow` carries a `RowTick` and a three-dot menu instead of direct Restore/trash buttons. Archived has only Restore; Recycle bin has Restore and Delete forever. Ticks are category-specific (`selectedArchived`, `selectedTrash`) and a ticked row's menu acts on its ticked category entries; both show the `Translated` mark from the entry. Hidden selections are pruned with the query like active projects.
-- **Instructions profiles search:** `InstructionProfilesDialog` has a `Profile name or search` field above split `+ New profile` and `Search` buttons. Non-blank input + `+ New profile` creates directly (blank still opens the naming dialog); `Search` filters the list, and hidden ticks are pruned. `InstructionProfilesDialog` now takes `trashSort`/`onSortTrash`.
+- **Instructions profiles search:** `InstructionProfilesDialog` has a `Profile name or search` field above split `+ New profile` and `Search` buttons. Tapping `+ New profile` creates immediately with the trimmed input, or `newProfileName` (`untitled N`) when blank, and closes the window (1.450 removed the naming dialog); `Search` filters the list, and hidden ticks are pruned. `InstructionProfilesDialog` now takes `trashSort`/`onSortTrash` and `ownGuidanceName` for the switch warning.
 - **Compact modal action row:** `ui/components/AlertDialog.kt` defines the app-wide `AlertDialog` wrapper with compact top/bottom padding and right-aligned action buttons; all modal call sites use it instead of Material3's taller default footer.
 
 ## Recipes

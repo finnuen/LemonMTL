@@ -91,12 +91,15 @@ internal fun InstructionProfilesDialog(
     onRename: (String, String) -> Unit,
     onDelete: (Set<String>) -> Unit,
     /**
-     * Creates a blank profile with the name the window asked for (1.334). The
-     * host equips it in the slot whose button opened this window.
+     * Creates a blank profile with the typed name, or [newProfileName] when
+     * the input is blank. The host equips it in the slot whose button opened
+     * this window (1.334, 1.450).
      */
     onNew: (String) -> Unit,
-    /** The name the new-profile dialog opens with: the project's, or `untitled N`. */
+    /** The generated name a blank `+ New profile` creates: `untitled N`. */
     newProfileName: String,
+    /** The project name used in the own-guidance switch warning. */
+    ownGuidanceName: String = "",
     /**
      * The chapter's guidance lives in its scene, not in a profile file. Picking
      * another profile would drop it, so the window asks first (1.330; the copy
@@ -124,9 +127,6 @@ internal fun InstructionProfilesDialog(
     val scroll = rememberScrollState()
     var renaming by remember { mutableStateOf<String?>(null) }
     var nameDraft by remember { mutableStateOf("") }
-    // The new-profile dialog and the name it will create (1.334).
-    var creating by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
     // The profile the chapter asked for while its own text was in the way; the
     // guard names the loss and the switch follows (1.330).
     var guardPick by remember { mutableStateOf<String?>(null) }
@@ -186,15 +186,10 @@ internal fun InstructionProfilesDialog(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlineButton("+ New profile", Modifier.weight(1f)) {
                             val typed = searchInput.trim()
-                            if (typed.isNotEmpty()) {
-                                onNew(typed)
-                                searchInput = ""
-                                searchQuery = ""
-                                onDismiss()
-                            } else {
-                                newName = newProfileName
-                                creating = true
-                            }
+                            onNew(typed.ifEmpty { newProfileName })
+                            searchInput = ""
+                            searchQuery = ""
+                            onDismiss()
                         }
                         OutlineButton("Search", Modifier.weight(1f)) {
                             searchQuery = searchInput.trim()
@@ -521,7 +516,7 @@ internal fun InstructionProfilesDialog(
                 Text(
                     "This chapter has its own primary guidance, not a saved profile. " +
                         "Switching moves that text to the **Recycle bin** as " +
-                        "**${literalText(newProfileName)}.txt**.",
+                        "**${literalText(ownGuidanceName.ifBlank { newProfileName })}.txt**.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                 )
@@ -544,40 +539,5 @@ internal fun InstructionProfilesDialog(
         )
     }
 
-    // A new profile is named before its file exists; the host then equips it in
-    // the slot that opened this window (1.334).
-    if (creating) {
-        val newFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) {
-            kotlinx.coroutines.delay(150)
-            newFocus.requestFocus()
-        }
-        AlertDialog(
-            onDismissRequest = { creating = false },
-            title = { Text("New profile", style = LemonType.heading) },
-            text = {
-                LemonTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    placeholder = "Profile name",
-                    modifier = Modifier.fillMaxWidth(),
-                    focusRequester = newFocus,
-                )
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = newName.isNotBlank(),
-                    onClick = {
-                        onNew(newName.trim())
-                        creating = false
-                        onDismiss()
-                    },
-                ) { Text("Create", color = colors.primary) }
-            },
-            confirmButton = {
-                TextButton(onClick = { creating = false }) { Text("Cancel") }
-            },
-            containerColor = colors.popover,
-        )
-    }
+    // The new profile is created immediately; no naming dialog (1.450).
 }

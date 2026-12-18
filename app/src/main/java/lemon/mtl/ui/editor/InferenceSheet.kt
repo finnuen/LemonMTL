@@ -603,11 +603,11 @@ fun InferenceSheet(
                     vm.newInstructionProfile(name)
                 }
             },
-            newProfileName = state.project?.name
-                ?: Untitled.profileName(
-                    settings.untitledProfileCounter,
-                    settings.instructionProfiles,
-                ),
+            newProfileName = Untitled.profileName(
+                settings.untitledProfileCounter,
+                settings.instructionProfiles,
+            ),
+            ownGuidanceName = state.project?.name.orEmpty(),
             ownGuidance = ownGuidance && pickingSlot == 0,
             pendingImports = settings.instructionImportPending,
             importsDismissed = settings.instructionImportDismissed,
