@@ -579,7 +579,14 @@ fun SettingsScreen(
                                 configEntry = null
                                 configProvider = id
                             },
-                            onDismiss = {
+                            onCancel = {
+                                showAddProvider = false
+                                showFallback = false
+                                configProvider = null
+                                configEntry = null
+                                configAdding = false
+                            },
+                            onBack = {
                                 showAddProvider = false
                                 showFallback = true
                             },
@@ -593,12 +600,33 @@ fun SettingsScreen(
                         }
                         val label = Providers.labelOf(id, settings.customEndpoints)
                         val local = settings.customEndpoints.firstOrNull { it.id == id }?.local == true
+                        val currentModel = configEntry?.model.orEmpty()
+                        // Already selected main/fallback models are delisted; the
+                        // row being edited keeps its own model selectable.
+                        val takenModels = buildSet {
+                            if (settings.provider == id &&
+                                settings.geminiModel.isNotBlank() &&
+                                !settings.geminiModel.equals(currentModel, ignoreCase = true)
+                            ) {
+                                add(settings.geminiModel)
+                            }
+                            settings.fallbackEntries.forEach { entry ->
+                                if (entry.providerId == id &&
+                                    entry != configEntry &&
+                                    entry.model.isNotBlank() &&
+                                    !entry.model.equals(currentModel, ignoreCase = true)
+                                ) {
+                                    add(entry.model)
+                                }
+                            }
+                        }
                         ProviderConfigDialog(
                             providerId = id,
                             providerLabel = label,
                             setup = setup,
                             local = local,
                             favorites = remember(id) { vm.providerFavorites(id) },
+                            takenModels = takenModels,
                             onToggleFavorite = { model -> vm.toggleFavoriteModelFor(id, model) },
                             onFetchModels = { key, baseUrl ->
                                 vm.fetchProviderModels(id, key, baseUrl)
@@ -623,10 +651,24 @@ fun SettingsScreen(
                                 configEntry = null
                                 showFallback = true
                             },
-                            onDismiss = {
+                            onCancel = {
                                 val adding = configAdding
                                 configProvider = null
                                 configEntry = null
+                                configAdding = false
+                                if (adding) {
+                                    // Cancel from Add provider exits every provider modal.
+                                    showAddProvider = false
+                                    showFallback = false
+                                } else {
+                                    showFallback = true
+                                }
+                            },
+                            onBack = {
+                                val adding = configAdding
+                                configProvider = null
+                                configEntry = null
+                                configAdding = false
                                 if (adding) {
                                     showAddProvider = true
                                 } else {

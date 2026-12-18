@@ -45,7 +45,10 @@ internal fun ProviderAddDialog(
     favoriteProviders: Set<String>,
     baseUrlOf: (String) -> String,
     onPick: (String) -> Unit,
-    onDismiss: () -> Unit,
+    /** Cancel closes the whole provider modal flow back to Settings. */
+    onCancel: () -> Unit,
+    /** System Back/swipe steps back to the Provider fallback window. */
+    onBack: () -> Unit,
 ) {
     val colors = LocalLemon.current
     val scroll = rememberScrollState()
@@ -74,7 +77,7 @@ internal fun ProviderAddDialog(
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = onBack,
         title = { Text("Add provider", style = LemonType.heading) },
         text = {
             Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
@@ -144,7 +147,7 @@ internal fun ProviderAddDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = colors.primary) }
+            TextButton(onClick = onCancel) { Text("Cancel", color = colors.primary) }
         },
         containerColor = colors.popover,
     )

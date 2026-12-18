@@ -63,10 +63,15 @@ internal fun ProviderConfigDialog(
     setup: ProviderSetup,
     local: Boolean,
     favorites: Set<String>,
+    /** Models already used by the main provider or another fallback for this provider. */
+    takenModels: Set<String>,
     onToggleFavorite: (String) -> Unit,
     onFetchModels: suspend (key: String, baseUrl: String) -> Result<List<String>>,
     onSave: (key: String, model: String, baseUrl: String, models: List<String>) -> Unit,
-    onDismiss: () -> Unit,
+    /** Cancel closes the whole Add provider flow back to Settings. */
+    onCancel: () -> Unit,
+    /** System Back/swipe returns to the provider list (or fallback when editing). */
+    onBack: () -> Unit,
 ) {
     val colors = LocalLemon.current
     val listState = rememberLazyListState()
@@ -79,7 +84,15 @@ internal fun ProviderConfigDialog(
     }
     var keyDraft by remember(providerId) { mutableStateOf(setup.key) }
     var baseDraft by remember(providerId) { mutableStateOf(setup.baseUrl) }
-    var modelDraft by remember(providerId) { mutableStateOf(setup.model) }
+    var modelDraft by remember(providerId) {
+        mutableStateOf(
+            if (setup.model.isNotBlank() && takenModels.none { it.equals(setup.model, ignoreCase = true) }) {
+                setup.model
+            } else {
+                ""
+            },
+        )
+    }
     var modelsDraft by remember(providerId) { mutableStateOf(setup.models) }
     var query by remember(providerId) { mutableStateOf("") }
     var favoritesDraft by remember(providerId) { mutableStateOf(favorites) }
@@ -117,16 +130,23 @@ internal fun ProviderConfigDialog(
             modelsDraft
         }
     }
-    val orderedChoices = remember(choices, favoritesDraft, query) {
+    val takenNormalized = remember(takenModels) {
+        takenModels.filter { it.isNotBlank() }.map { it.lowercase() }.toSet()
+    }
+    val availableChoices = remember(choices, takenNormalized) {
+        choices.filterNot { it.lowercase() in takenNormalized }.distinct()
+    }
+    val orderedChoices = remember(availableChoices, favoritesDraft, query) {
         val needle = query.trim().lowercase()
-        choices
+        availableChoices
             .filter { needle.isEmpty() || it.lowercase().contains(needle) }
             .sortedWith(compareBy({ if (it in favoritesDraft) 0 else 1 }, { it.lowercase() }))
     }
-    val canSelect = !needsModel || modelDraft.isNotBlank()
+    val canSelect = !needsModel ||
+        (modelDraft.isNotBlank() && modelDraft.lowercase() !in takenNormalized)
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = onBack,
         title = { Text(literalText(providerLabel), style = LemonType.heading) },
         text = {
             Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
@@ -196,7 +216,7 @@ internal fun ProviderConfigDialog(
                             style = LemonType.tiny,
                             color = colors.mutedForeground,
                         )
-                    } else if (loading && choices.isEmpty()) {
+                    } else if (loading && availableChoices.isEmpty()) {
                         Text(
                             "Loading models…",
                             style = LemonType.tiny,
@@ -210,15 +230,28 @@ internal fun ProviderConfigDialog(
                             color = colors.destructive,
                         )
                     }
-                    if (readyToFetch && choices.isEmpty() && !loading && error == null) {
+                    if (readyToFetch && availableChoices.isEmpty() && !loading && error == null) {
                         Text(
-                            "No models were returned. Tap **Refresh** to try again.",
+                            if (choices.isNotEmpty()) {
+                                "All returned models are already selected."
+                            } else {
+                                "No models were returned. Tap **Refresh** to try again."
+                            },
                             style = LemonType.tiny,
                             color = colors.mutedForeground,
                         )
                     }
                     val typed = query.trim()
-                    if (typed.isNotEmpty() && choices.none { it.equals(typed, ignoreCase = true) }) {
+                    val typedTaken = typed.isNotEmpty() && typed.lowercase() in takenNormalized
+                    if (typedTaken) {
+                        Text(
+                            "This model is already selected.",
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                    } else if (typed.isNotEmpty() &&
+                        availableChoices.none { it.equals(typed, ignoreCase = true) }
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -327,7 +360,7 @@ internal fun ProviderConfigDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onCancel) { Text("Cancel") }
         },
         containerColor = colors.popover,
     )
