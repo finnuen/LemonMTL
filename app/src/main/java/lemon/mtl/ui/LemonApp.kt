@@ -39,6 +39,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import lemon.mtl.BuildConfig
+import lemon.mtl.domain.BannerSource
+import lemon.mtl.domain.BannerState
 import lemon.mtl.model.ActivityState
 import lemon.mtl.ui.editor.EditorScreen
 import lemon.mtl.ui.settings.SettingsScreen
@@ -60,7 +62,7 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
     val settings by vm.settingsState.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
     var settingsOpen by remember { mutableStateOf(false) }
-    var banner by remember { mutableStateOf<String?>(null) }
+    var banner by remember { mutableStateOf(BannerState()) }
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -108,21 +110,37 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // Each field owns only a banner of its own source, and every shown banner
+    // has its own identity (1.470-1.472). The timeout closes only its own
+    // banner and consumes its Notice by identity, so a stale timer can neither
+    // hide a newer banner nor clear a newer notice with the same text. Tapping
+    // dismisses the notice identities BannerState tracked, so an undrawn newer
+    // notice survives and is shown next.
     LaunchedEffect(state.message) {
-        state.message?.let {
-            banner = it
-            delay(5000)
-            banner = null
-            vm.consumeMessage()
+        val notice = state.message
+        if (notice == null) {
+            banner = banner.fieldCleared(BannerSource.MESSAGE)
+            return@LaunchedEffect
         }
+        val next = banner.show(notice, BannerSource.MESSAGE)
+        val shown = next.shown!!
+        banner = next
+        delay(5_000)
+        banner = banner.timeout(shown)
+        vm.consumeMessage(notice)
     }
     LaunchedEffect(state.error) {
-        state.error?.let {
-            banner = it
-            delay(6000)
-            banner = null
-            vm.consumeError()
+        val notice = state.error
+        if (notice == null) {
+            banner = banner.fieldCleared(BannerSource.ERROR)
+            return@LaunchedEffect
         }
+        val next = banner.show(notice, BannerSource.ERROR)
+        val shown = next.shown!!
+        banner = next
+        delay(6_000)
+        banner = banner.timeout(shown)
+        vm.consumeError(notice)
     }
 
     LemonTheme(settings.theme, settings.palette) {
@@ -245,7 +263,7 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                     else -> 116.dp
                 }
                 AnimatedVisibility(
-                    visible = banner != null,
+                    visible = banner.shown != null,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(start = 12.dp, end = 12.dp, bottom = bannerLift),
@@ -256,15 +274,16 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                             .clip(RoundedCornerShape(12.dp))
                             .background(colors.popover)
                             .clickable {
-                                banner = null
-                                vm.consumeError()
-                                vm.consumeMessage()
+                                val expectedMessage = banner.latestMessage
+                                val expectedError = banner.latestError
+                                banner = banner.dismiss()
+                                vm.dismissNotices(expectedMessage, expectedError)
                             }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
                         // A failure can carry its cause on a second line; it is
                         // shown smaller under the headline (1.249).
-                        val lines = banner.orEmpty().split('\n', limit = 2)
+                        val lines = banner.shown?.text.orEmpty().split('\n', limit = 2)
                         Column {
                             Text(lines[0], style = LemonType.body, color = colors.foreground)
                             if (lines.size > 1 && lines[1].isNotBlank()) {

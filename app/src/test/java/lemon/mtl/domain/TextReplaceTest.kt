@@ -46,4 +46,38 @@ class TextReplaceTest {
         assertEquals(" b ", result.text)
         assertEquals(2, result.count)
     }
+
+    @Test
+    fun `word only matches whole words between spaces or symbols`() {
+        val result = replaceOccurrences(
+            "Member M (M) M. M's M1 M-M",
+            "M",
+            "N",
+            ignoreCase = false,
+            wordOnly = true,
+        )
+        assertEquals("Member N (N) N. N's M1 N-N", result.text)
+        assertEquals(6, result.count)
+    }
+
+    @Test
+    fun `word only matches at the text edges`() {
+        val result = replaceOccurrences("M manga M", "M", "N", ignoreCase = false, wordOnly = true)
+        assertEquals("N manga N", result.text)
+        assertEquals(2, result.count)
+    }
+
+    @Test
+    fun `word only is case insensitive when asked`() {
+        val result = replaceOccurrences("M m Member", "m", "n", ignoreCase = true, wordOnly = true)
+        assertEquals("n n Member", result.text)
+        assertEquals(2, result.count)
+    }
+
+    @Test
+    fun `without word only a match inside a word is replaced`() {
+        val result = replaceOccurrences("Member M", "M", "N", ignoreCase = false)
+        assertEquals("Nember N", result.text)
+        assertEquals(2, result.count)
+    }
 }

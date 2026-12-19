@@ -97,6 +97,16 @@ object FontProvider {
         return chosen
     }
 
+    /** How many non-whitespace characters of [text] [family] can draw. */
+    fun coverage(context: Context, family: String, text: String): Int {
+        val revision = FontLibrary.revision.value
+        if (revision != choicesAt) {
+            choicesAt = revision
+            choiceCache.clear()
+        }
+        return coverage(typeface(context, family), text)
+    }
+
     /** Number of characters in [text] the face can draw. */
     private fun coverage(face: Typeface, text: String): Int = synchronized(glyphPaint) {
         glyphPaint.typeface = face

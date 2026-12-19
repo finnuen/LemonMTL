@@ -1950,12 +1950,14 @@ on the release page and are not part of the changelog section.
   and the last keystrokes would otherwise be lost.
 - **A box left alone is cut to its text.** When a layer leaves the selection
   (`changeSelection` in `LemonViewModel`), when the inline editor closes after a
-  translation (`finishEdit`/`handOffEdit`/the page-change effect), and at the
-  end of the translation stage (`Pipeline.translatePages`, which always crops
-  since 1.169 - the fill now comes first, so no fill follows a translation to
-  need the roomy frame), the frame is
-  trimmed to the lines or columns the renderer drew (`PageRenderer.tightFrame`,
-  applied by `TextFit.tighten`). It is a crop only: the alignment edge and the
+  translation (`finishEdit`/`handOffEdit`/the page-change effect), at the end of
+  the translation stage (`Pipeline.translatePages`, which always crops since
+  1.169 - the fill now comes first, so no fill follows a translation to need the
+  roomy frame), and after Find & replace actually changes a translation
+  (`findReplaceProjects`, 1.463; tightened again to translation-only in 1.464 so
+  source-only replacements leave the box alone), the frame is trimmed to the
+  lines or columns the renderer drew (`PageRenderer.tightFrame`, applied by
+  `TextFit.tighten`). It is a crop only: the alignment edge and the
   block centre (the top for columns) stay put, so no glyph moves or re-wraps.
   The box is padded by the same inset the renderer will take off it (the
   outline width plus 2% of its short side) and widened just enough to hold the
@@ -2430,7 +2432,7 @@ on the release page and are not part of the changelog section.
   - a `DropdownMenu` beside the row anchors to the row's start
   edge and appeared at the far left of the screen, and a popup's constraints
   are the window's, so a minimum width alone let the menu stretch across it.
-  **The menu is the row's whole action set** (1.167): *Delete*, *Archive*, *Set as translated* / *Set as not translated*, *Find & replace*, *Duplicate* and *Rename*, in that order (1.435 added Find & replace and Duplicate) - the destructive one first, then the filing decisions, then the quiet actions. Three icon buttons beside the tick left no room for a long name, and the batch jobs had to live somewhere; the row keeps the tick and the three-dot alone. A row's menu acts on the ticked projects only when that row itself is ticked; otherwise it acts on that row alone. Rename and Duplicate stay the row's own; Delete, Archive, Set as translated and Find & replace follow the ticked-row rule. `selectionMode`, `selectionCount` and `selectionTranslated` are what the labels read. Find & replace searches source and translation text across its targets with a case-sensitive toggle and a confirmation, then toasts the number replaced. Duplicate copies the folder immediately as `<name>-2`, `<name>-3`, … with a fresh project id and rewritten history. The search icon inside the project name field filters the list case-insensitively and also shows matching `Archived` and `Recycle bin` projects with indicators. Both categories use `SearchResultRow` with a `RowTick` and a three-dot menu: Archived offers Restore only; Recycle bin offers Restore and Delete forever. A ticked row's menu acts on all ticked entries of its category, and hidden ticks are pruned with the query. `Create` is disabled while search is active, and `selectedProjects` is pruned to the visible search results whenever the query changes so hidden projects cannot be batch-acted on.
+  **The menu is the row's whole action set** (1.167): *Delete*, *Archive*, *Set as translated* / *Set as not translated*, *Find & replace*, *Duplicate* and *Rename*, in that order (1.435 added Find & replace and Duplicate) - the destructive one first, then the filing decisions, then the quiet actions. Three icon buttons beside the tick left no room for a long name, and the batch jobs had to live somewhere; the row keeps the tick and the three-dot alone. A row's menu acts on the ticked projects only when that row itself is ticked; otherwise it acts on that row alone. Rename and Duplicate stay the row's own; Delete, Archive, Set as translated and Find & replace follow the ticked-row rule. `selectionMode`, `selectionCount` and `selectionTranslated` are what the labels read. Find & replace searches across its targets with a case-sensitive toggle, a `Replace word only` toggle (on by default; spaces, symbols or the text edge must surround a match, and the description shows `M → N` not changing `Member → Nenber`) and a `Source | Translation | Both` scope pill (default `Translation`); `Replace` is dimmed when find and replace text are identical, and a confirmation follows before saving, with a red warning not to close `Lemon MTL` while `Find & replace` is running or some targets will be left unreplaced (1.473, 1.474). It auto-trims only boxes whose translation actually changed (1.464), and an operation estimated over five seconds (from pre-scanned matched boxes) appears in the activity bar while it runs. Before any project is written, it downloads missing library fonts needed by translation boxes that will be trimmed, checks the fallback stack face when the layer font lacks glyph coverage, and treats a missing fallback face as unavailable for trimming; if a font cannot be used, a prompt offers `Continue with fallback font` or `Cancel`, and `Cancel` leaves every project unchanged. Continuing skips trimming only for the boxes whose font is unavailable (1.465, refined 1.466). Duplicate copies the folder immediately as `<name>-2`, `<name>-3`, … with a fresh project id and rewritten history. The search icon inside the project name field filters the list case-insensitively and also shows matching `Archived` and `Recycle bin` projects with indicators. Both categories use `SearchResultRow` with a `RowTick` and a three-dot menu: Archived offers Restore only; Recycle bin offers Restore and Delete forever. A ticked row's menu acts on all ticked entries of its category, and hidden ticks are pruned with the query. `Create` is disabled while search is active, and `selectedProjects` is pruned to the visible search results whenever the query changes so hidden projects cannot be batch-acted on.
 - **A second tap on a paint tool returns to Select.** `vm.setTool` switches to
   `Tool.SELECT` when the tapped tool is the one already active and is not
   Select itself; Select stays Select. **Leaving a project drops the tool**
@@ -3604,10 +3606,29 @@ on the release page and are not part of the changelog section.
   `banner` (a completion message or an error) at `BottomCenter`; with a project
   open it is lifted 116 dp, or 156 dp while a paint tool shows its 40 dp strip,
   so it never covers the page bar or the tool row (it used to sit at 12 dp over
-  both). The project list keeps it at 12 dp. **Action results go to the
-  activity bar instead** (1.265): `addNote` posts a DONE or FAILED row for a
-  created, deleted, restored, archived or marked project, a deleted page and an
-  export, and a run that finishes leaves "Processing finished" to its own row.
+  both). The project list keeps it at 12 dp. **A banner knows its source and
+  identity** (1.470-1.472): `UiState.message`/`error` are `Notice` objects
+  (`domain/BannerState.kt`), a fresh one per emission, so reissuing identical
+  text restarts its timer. `domain/BannerState` (JVM-tested in
+  `BannerStateTest`) owns `shown` plus `latestMessage`/`latestError`, the
+  latest notice each source sent. `BannerSource` says whether the shown banner
+  came from the message or error field; a field becoming null clears only its
+  own banner and latest notice, and a timeout closes only the exact `Banner`
+  object it started for, so an older timer cannot hide a newer banner.
+  Timeouts consume their captured `Notice` through
+  `consumeMessage(expected)`/`consumeError(expected)`, which compare identity
+  atomically under `_state.update`; a stale timer cannot clear a newer notice
+  even with the same text. Tapping the banner passes the `latestMessage`/
+  `latestError` identities tracked by `BannerState` to `dismissNotices()`,
+  which clears them atomically through `domain.clearIfSame`, so no hidden
+  pending notice lingers and a notice arriving after the tap survives; the
+  composition's `state.message`/`state.error` are not used for the tap, so a
+  newer notice whose effect has not drawn yet cannot be dismissed unseen.
+  Banner-state transitions and the identity-based `clearIfSame` rule are
+  JVM-tested.
+  **Action results go to the activity bar instead** (1.265): `addNote` posts
+  a DONE or FAILED row for a created, deleted, restored, archived or marked
+  project, a deleted page and an export, and a run that finishes leaves "Processing finished" to its own row.
   **A project name in a row is quoted** through `quoted()` (1.273): *Archived
   “note”*, *“note” moved to the recycle bin*, *Restored “note”*, *Created
   “note”* — one wording for every operation, so a name that holds a verb cannot
@@ -3651,12 +3672,29 @@ on the release page and are not part of the changelog section.
 ### 1.435 additions
 
 - **Project search** - the search icon inside the project name `LemonTextField` filters `projects` by `name.contains(..., ignoreCase = true)`, also filtering `state.archived` and `state.trash` and rendering `SearchResultRow` rows with `Archived` / `Recycle bin` indicators. 1.443 replaced the direct Restore and red trash buttons with a `RowTick` and a three-dot menu (`Archived`: Restore; `Recycle bin`: Restore and Delete forever). `Create` is disabled while searching and hidden selections are pruned when the query changes. Activation refreshes both lists; the icon becomes a close button that clears the query.
-- **Find & replace** - project menu action target follows the row/ticks rule; `FindReplaceDialog` collects find, replace and case-sensitive, `DeleteSelectedDialog` confirms, and `vm.findReplaceProjects` re-reads/saves each project under `updateScene`, replacing both `TextLayer.source` and `TextLayer.translation` with `domain.replaceOccurrences`, clearing break lines when translation changes, appending an undo entry holding the pre-replacement scene to that project's saved history (keeping older steps and dropping redo), and toasting `<n> replaced`.
+- **Find & replace** - project menu action target follows the row/ticks rule; `FindReplaceDialog` collects find, replace, case-sensitive, word-only (default on) and a `ReplaceScope` (`Source` / `Translation` default / `Both`), dims `Replace` when find equals replace, and `DeleteSelectedDialog` confirms with a red warning not to close **Lemon MTL** while **Find & replace** is running (1.473, 1.474). The `Replace word only` description says `**M → N**` doesn't make `**Member → Nenber**` (1.473). `vm.findReplaceProjects` pre-scans with `estimateFindReplaceMs` (returning `FindReplaceEstimate(ms, fonts, trimQueries)`), downloads any missing library fonts needed by boxes whose translation will change before writing, resolves fallback-stack coverage with `FontProvider.coverage`/`unresolvedFallbackFont`, and prompts through `UiState.findReplaceFontPrompt` (`Continue with fallback font` / `Cancel`) when a font cannot be used; Cancel returns before any project write or history entry, while Continue skips trimming only the unavailable layer IDs. It adds an activity entry when the estimate exceeds 5 s, re-reads/saves each project under `updateScene`, applies `domain.replaceProjectText` (which selects fields, clears break lines and calls the trim callback only for layers whose translation actually changed and is non-blank), appends an undo entry holding the pre-replacement scene to that project's saved history (keeping older steps and dropping redo), and toasts `<n> replaced`.
 - **Duplicate project** - `ProjectRepository.duplicate` copies the folder as `<name>-2`, `<name>-3`, … (length capped) and saves a new scene with a fresh id, timestamps and rewritten `HistoryStore` entries; `vm.duplicateProject` refreshes immediately with an activity note.
 - **Provider failover** - before 1.454, `provider_order` stored a multi-select failover list and the picker toggled providers in selection order. Since 1.454 `SettingsRepository` stores `provider_primary`, `provider_fallbacks` and `provider_fallback_enabled`; 1.457 adds `provider_fallback_entries` so each fallback carries its own model (`ProviderFallback`) and the same provider can repeat with another model. `providerChain()`/`SettingsState.providerChain` is `Providers.effectiveChain(primary, fallbackEntries, fallbackEnabled)` returning `ProviderCandidate(providerId, model?)`, while `providerOrder()`/`providerOrder` maps it to provider ids and old `provider_order` stays synchronized for older builds. `Pipeline.providerCandidates()` and `vm.translatorReadiness()` filter candidates by the candidate's resolved model; `Pipeline.translatePages` walks the chain, uses `preferredCandidate` (provider + model) on failover, retries transient errors per candidate first, and a wrong segment count fails over too. `Settings → Provider` uses the single-select `ProviderPickerDialog` and the separate `ProviderFallbackDialog` (see *Where things live* and the provider section above); `ProviderAndModelFields` is shared by the in-project and batch run sheets as a single-select drop-down. The batch sheet's per-stage `Run` asks first and runs that one stage on every ticked project (`runProjects(..., stagesOverride = setOf(stage))`).
 - **Lock zoom across pages** - `CanvasViewport` stores `lockAcrossPages`, `relativeToFit()` and `applyRelativeZoom()`; `ZoomControl`'s percentage button uses a 400 ms hold with the same filling-ring indicator as `HoldPageButton`, tapping still fits, and the primary tint marks the locked state.
 - **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
+
+### 1.468 additions
+
+- **Find & replace busy guard** - `findReplaceRunning` blocks a second `findReplaceProjects` call while one is still preparing fonts, waiting on the fallback prompt, or replacing projects; the second call atomically sets the banner message `Find & replace is already running.` and returns. The flag is cleared in the coroutine's `finally`, including cancellation and the prompt Cancel path; that `finally` also clears any notice carrying the busy text. `LemonApp`'s banner knows its source and identity since 1.470-1.472, so clearing the message field leaves an error visible and a newer notice survives. `onResult` is documented as not called for refused or cancelled requests.
+
+### 1.467 additions
+
+- **Find & replace font checks are off the main thread** - `unresolvedFallbackFont`/`FontProvider.coverage` resolution for all `TrimFontQuery` entries runs inside `withContext(Dispatchers.IO)`; the prompt still opens on the main coroutine after the IO block returns the unavailable layer IDs and labels (1.467).
+- **Find & replace fallback-aware trim** - `FontProvider.coverage(context, family, text)` exposes glyph coverage. After primary fonts are ready, `findReplaceProjects` runs `unresolvedFallbackFont` for each `TrimFontQuery` (new translation text); when the layer font lacks glyphs and a stack face has no file while coverage is still partial, that layer's font is treated as unavailable. Layers whose primary font or resolved fallback is unavailable are collected in `unavailableLayerIds`; choosing `Continue with fallback font` skips only those layers' `TextFit.tighten` calls, leaving their frames untouched for a later real-font deselect trim. Prompt copy is `Unable to load necessary font` / `Continue with fallback font` / `Cancel`.
+
+### 1.465 additions
+
+- **Find & replace font preparation and helper tests** - `domain/TextReplace.kt` gains `replaceProjectText(project, ..., trim)` which owns the field selection, break-line clearing and trim-only-when-translation-changed rule; `findReplaceProjects` calls it with `TextFit.tighten` and uses `FindReplaceProjectTest` JVM coverage for translation/source-only/both/same-text/blank translation. Before any project write, `estimateFindReplaceMs` collects the fonts of trim-target layers (`translation.count > 0 && translation.text != layer.translation && translation.text.isNotBlank()`); missing library faces are downloaded through `downloadFontForReplace` with their own activity entry, local faces are checked on disk, and any failure stores labels in `UiState.findReplaceFontPrompt`. `StartScreen` shows the modal with the fallback choice left and `Cancel` right; Cancel completes the deferred prompt false and returns before replacement/history so no project changes.
+
+### 1.464 additions
+
+- **Find & replace controls and bulk progress** - `FindReplaceDialog` adds `Replace word only` (default on; a match needs a non-letter/non-digit boundary on both sides, with the string edge counting as one; implemented as `wordOnly` in `domain/TextReplace.kt` with `TextReplaceTest` coverage), the `Source | Translation | Both` pill (`ReplaceScope`, default `Translation`), and a `Replace` button dimmed whenever `find == replace`. The confirmation names the selected scope and word-only mode and carries a red warning naming **Lemon MTL** and **Find & replace** not to close while running; the `Replace word only` description gives the bold `M → N` / `Member → Nenber` example (1.473, 1.474). `findReplaceProjects` tightens only layers whose translation actually changed (`translation.count > 0 && translation.text != layer.translation`), and `estimateFindReplaceMs` reads the selected scenes to budget tightening time (150 ms per changed translation box, 4 ms per changed layer, 150 ms per project); over 5 s it adds a stoppable=false `ActivityEntry`, updates progress per project, and finishes with the replaced count or failure.
 
 ### 1.459 additions
 
@@ -3973,6 +4011,29 @@ new request:
 - **Provider config key field locks on blur.** Like the Settings card, an existing API key cannot be tapped to edit; paste/long-press or clear with X first. Favourite stars in the config modal persist immediately even if `Cancel` is pressed, matching the model window. Fetching `/models` uses the key/base currently typed; `ChatTranslator.listModels()` swallows failures and returns an empty list (logged only), so the modal shows the generic "No models returned" message while Gemini failures show the error; `Use "<typed>"` still selects a manual model, and fetched lists are cached only on `Select`.
 - **Model search filters only loaded models plus the current draft.** It is client-side over `modelsDraft` (and `modelDraft` prepended), so a provider with no fetched list shows only `Use "<typed>"`; query does not clear after picking a row.
 - **Modal height cap applies only to list-bearing `AlertDialog`s.** `UpdatePrompt` still grows to 88 % of screen height and bottom sheets to 72 % of window height; the shared 460 dp is the content cap, not the full window height (dialog chrome adds title/actions padding).
+
+### Caveats from the 1.471 audit (recorded 1.472)
+
+- **Repeated identical errors count as fresh notices.** Because every assignment creates a new `Notice`, repeated failures with the same text reset the banner timer instead of leaving the existing timer running. That is the intended consequence of making same-text reissue restart its banner.
+- **Banner effects still have no automated test.** `BannerStateTest` covers the pure transitions and `clearIfSame` identity rule, but the Compose `LaunchedEffect` timers, tap wiring and concurrent ViewModel updates are verified by compilation and review only.
+
+### Caveats from the 1.472 audit (recorded 1.472)
+
+- **A notice arriving after the tap snapshot survives and shows immediately.** If a newer message or error arrives just as the banner is dismissed, `BannerState.latestMessage`/`latestError` still hold the older identities, so `dismissNotices` keeps the newer notice and its `LaunchedEffect` displays it. The banner may appear to close and reopen with the new text; this is intended so an unseen notice is not silently dismissed.
+
+### Caveats from the 1.466 audit (recorded 1.467-1.468)
+
+- **Fallback coverage checks are not cancellable mid-loop.** `FontProvider.coverage` iterates characters synchronously on IO; cancelling the ViewModel scope waits for the current coverage pass per query to return before the coroutine stops. It mutates no project or UI state (1.467).
+- **`Continue with fallback font` no longer trims those boxes.** It proceeds with the replacement and leaves the frame untouched so a later deselect/editor close can trim with the real font; the button wording means “continue with fallback rendering”, not “trim using fallback”.
+- **A missing stack face is treated as unavailable without attempting a download.** `unresolvedFallbackFont` stops at a missing library/local stack face and lets the primary font download loop finish first; the prompt may name a face that could have been downloaded, and the user gets only `Continue with fallback font` / `Cancel`.
+- **Only the first unresolved fallback face is listed per layer.** Later missing stack candidates are not added to the prompt; distinct labels are deduplicated.
+- **A failed primary font skips trimming even if the stack could render the text.** `isFontMissingForReplace` treats the layer font as required; failure adds the layer to `unavailableLayerIds` before fallback resolution.
+
+### Caveats from the 1.465 audit (recorded 1.465-1.466)
+
+- **Font downloads in Find & replace are not stoppable.** `downloadFontForReplace` posts a non-stoppable activity entry, matching the existing `ensureFont` behavior; there is no cancellation handle for a font transfer.
+- **Font preparation and the prompt have no automated test.** The pure `replaceProjectText`/`replaceOccurrences` rules are JVM-tested (`FindReplaceProjectTest`, `TextReplaceTest`), but the ViewModel font-stack resolution, `FontLibrary.ensure` path, busy guard and Compose prompt are verified by compilation/review only.
+- **Canceling after a partial font download keeps successful faces cached.** Project data, boxes, history and replacement are untouched, but a face already fetched stays in `Lemon MTL/Fonts`; this is intentional shared-cache behavior.
 
 ### Caveats from the 1.459-1.460 audit (recorded 1.460)
 

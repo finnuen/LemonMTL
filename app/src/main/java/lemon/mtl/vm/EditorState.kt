@@ -11,6 +11,7 @@ import lemon.mtl.data.InstructionTrashSort
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.data.TrashSort
 import lemon.mtl.domain.DEFAULT_UNION_COVERAGE
+import lemon.mtl.domain.Notice
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.FontSort
@@ -99,8 +100,8 @@ data class UiState(
     val backgroundRunLabel: String = "",
     val undoDepth: Int = 0,
     val redoDepth: Int = 0,
-    val message: String? = null,
-    val error: String? = null,
+    val message: Notice? = null,
+    val error: Notice? = null,
     /**
      * Remote models (detection, masking, OCR, inpainting and bubble) this
      * install still has to download. Zero when every file is present; the
@@ -128,6 +129,12 @@ data class UiState(
     val modelPrompt: Boolean = false,
     /** The project page's model banner was dismissed for this launch. */
     val modelBannerDismissed: Boolean = false,
+    /**
+     * Find & replace is waiting on this choice after one or more fonts could
+     * not be downloaded: the font labels to name in the prompt, or null when
+     * no prompt is open (1.465).
+     */
+    val findReplaceFontPrompt: List<String>? = null,
 ) {
     val page: Page? get() = project?.pages?.firstOrNull { it.id == activePageId }
     val selectedLayers: List<TextLayer> get() = page?.text?.filter { it.id in selectedTexts } ?: emptyList()

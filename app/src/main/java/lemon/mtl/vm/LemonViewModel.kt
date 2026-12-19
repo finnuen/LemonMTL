@@ -53,7 +53,9 @@ import lemon.mtl.data.UpdateResult
 import lemon.mtl.data.UpdateState
 import lemon.mtl.domain.BubbleFit
 import lemon.mtl.domain.CleanupAreas
+import lemon.mtl.domain.clearIfSame
 import lemon.mtl.domain.CompletionChime
+import lemon.mtl.domain.Notice
 import lemon.mtl.domain.FontSteps
 import lemon.mtl.domain.Frames
 import lemon.mtl.domain.History
@@ -65,8 +67,10 @@ import lemon.mtl.domain.PageOrder
 import lemon.mtl.domain.PageSort
 import lemon.mtl.domain.RunScope
 import lemon.mtl.domain.Untitled
+import lemon.mtl.domain.ReplaceScope
 import lemon.mtl.domain.pluralize
 import lemon.mtl.domain.replaceOccurrences
+import lemon.mtl.domain.replaceProjectText
 import lemon.mtl.domain.wordCount
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportScope
@@ -126,6 +130,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
         /** How far a pasted text-box copy sits up and left, in page pixels (1.422, 1.423). */
         private const val COPY_PASTE_OFFSET = 32f
+
+        /** Estimated work above this puts Find & replace in the activity bar (1.464). */
+        private const val FIND_REPLACE_ACTIVITY_MS = 5_000L
+
+        /** Banner shown while a second Find & replace is refused (1.468, 1.469). */
+        private const val FIND_REPLACE_BUSY_MESSAGE = "Find & replace is already running."
     }
 
     private val settings = SettingsRepository(application)
@@ -489,7 +499,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun reportProfileSaveFailure() {
         _state.update {
             it.copy(
-                error = "Could not save the profile. Check that phone storage is writable and try again.",
+                error = Notice("Could not save the profile. Check that phone storage is writable and try again."),
             )
         }
     }
@@ -497,7 +507,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun reportProfileMissing() {
         _state.update {
             it.copy(
-                error = "That instructions profile is no longer available. Choose or create another profile and try again.",
+                error = Notice("That instructions profile is no longer available. Choose or create another profile and try again."),
             )
         }
     }
@@ -674,7 +684,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(
                     projects = _settings.value.projectSort.sorted(merged),
                     loading = false,
-                    error = list.exceptionOrNull()?.let { "Could not read the project list: ${it.message}. Check that **All files access** is granted." }
+                    error = list.exceptionOrNull()?.let { Notice("Could not read the project list: ${it.message}. Check that **All files access** is granted.") }
                         ?: state.error,
                 )
             }
@@ -693,7 +703,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val project = runCatching { withContext(Dispatchers.IO) { projects.create(name, settings.targetLanguage) } }
             val created = project.getOrElse {
                 _state.update { state ->
-                    state.copy(error = "Could not create the project: ${it.message}. Check that phone storage is writable and try again.")
+                    state.copy(error = Notice("Could not create the project: ${it.message}. Check that phone storage is writable and try again."))
                 }
                 return@launch
             }
@@ -731,7 +741,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // it is being written would lose the import or the page.
         if (pipelineBusy()) {
             _state.value = _state.value.copy(
-                error = "A run or export is still active; wait for it to finish.",
+                error = Notice("A run or export is still active; wait for it to finish."),
             )
             return
         }
@@ -1384,8 +1394,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val result = runCatching { withContext(Dispatchers.IO) { projects.delete(project) } }
             if (result.isFailure) {
                 _state.value = _state.value.copy(
-                    error = result.exceptionOrNull()?.message
-                        ?: "Could not move the project to the **Recycle bin**. Check free space and try again.",
+                    error = Notice(result.exceptionOrNull()?.message
+                        ?: "Could not move the project to the **Recycle bin**. Check free space and try again."),
                 )
                 return@launch
             }
@@ -1440,12 +1450,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (failed.isNotEmpty()) {
                 _state.value = _state.value.copy(
-                    error = if (failed.size == 1) {
+                    error = Notice(if (failed.size == 1) {
                         "Could not restore **${literalText(failed[0])}** from the **Recycle bin**."
                     } else {
                         "Could not restore ${failed.size} projects from the **Recycle bin**: " +
                             failed.joinToString(", ") { "**${literalText(it)}**" }
-                    },
+                    }),
                 )
             }
             onRestored(restoredPaths)
@@ -1516,8 +1526,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val result = runCatching { withContext(Dispatchers.IO) { projects.archive(project) } }
             if (result.isFailure) {
                 _state.value = _state.value.copy(
-                    error = result.exceptionOrNull()?.message
-                        ?: "Could not archive the project. Check free space and try again.",
+                    error = Notice(result.exceptionOrNull()?.message
+                        ?: "Could not archive the project. Check free space and try again."),
                 )
                 return@launch
             }
@@ -1571,12 +1581,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (failed.isNotEmpty()) {
                 _state.value = _state.value.copy(
-                    error = if (failed.size == 1) {
+                    error = Notice(if (failed.size == 1) {
                         "Could not restore **${literalText(failed[0])}** from **Archived**."
                     } else {
                         "Could not restore ${failed.size} projects from **Archived**: " +
                             failed.joinToString(", ") { "**${literalText(it)}**" }
-                    },
+                    }),
                 )
             }
             onRestored(restoredPaths)
@@ -1648,7 +1658,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.getOrNull()
             if (renamed == null) {
-                _state.value = _state.value.copy(error = "Could not rename the project to **${literalText(clean)}**. Check that phone storage is writable and try again.")
+                _state.value = _state.value.copy(error = Notice("Could not rename the project to **${literalText(clean)}**. Check that phone storage is writable and try again."))
                 return@launch
             }
             if (_state.value.project?.id == projectId) {
@@ -1670,7 +1680,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) { projects.setTranslated(projectId, translated) }
             }.getOrDefault(false)
             if (!ok) {
-                _state.value = _state.value.copy(error = "Could not change the translated mark. Check that phone storage is writable and try again.")
+                _state.value = _state.value.copy(error = Notice("Could not change the translated mark. Check that phone storage is writable and try again."))
                 return@launch
             }
             refreshProjects()
@@ -1730,7 +1740,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val copy = result.getOrNull()
             if (copy == null) {
                 _state.value = _state.value.copy(
-                    error = "Could not duplicate **${literalText(project.name)}**. Check free space and try again.",
+                    error = Notice("Could not duplicate **${literalText(project.name)}**. Check free space and try again."),
                 )
                 return@launch
             }
@@ -1739,18 +1749,155 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var findReplaceFontGate: CompletableDeferred<Boolean>? = null
+    /** True while one Find & replace (including font prep/prompt) is running (1.468). */
+    private var findReplaceRunning = false
+
+    /** Continue with fallback / Cancel in the failed-font prompt (1.465). */
+    fun resolveFindReplaceFontPrompt(useFallback: Boolean) {
+        val gate = findReplaceFontGate ?: return
+        findReplaceFontGate = null
+        _state.update { it.copy(findReplaceFontPrompt = null) }
+        gate.complete(useFallback)
+    }
+
+    private suspend fun askFindReplaceFontPrompt(labels: List<String>): Boolean {
+        val gate = CompletableDeferred<Boolean>()
+        findReplaceFontGate = gate
+        _state.update { it.copy(findReplaceFontPrompt = labels) }
+        return try {
+            gate.await()
+        } finally {
+            if (findReplaceFontGate === gate) findReplaceFontGate = null
+            _state.update { state ->
+                if (state.findReplaceFontPrompt == labels) {
+                    state.copy(findReplaceFontPrompt = null)
+                } else {
+                    state
+                }
+            }
+        }
+    }
+
     /**
-     * Literal find-and-replace over the source and translation text of every
+     * True when [id] is a font the project names but the phone cannot draw yet:
+     * a library face without a verified local file, or an imported local face
+     * whose file is gone. System and unknown family names need nothing.
+     */
+    private fun isFontMissingForReplace(app: Application, id: String): Boolean {
+        if (id == Fonts.SYSTEM) return false
+        if (FontCatalog.isLocal(id)) {
+            val stored = FontCatalog.fileFor(id) ?: return true
+            val file = File(stored).let { if (it.isAbsolute) it else File(app.filesDir, "fonts/$stored") }
+            return !file.isFile
+        }
+        if (FontLibrary.isLibrary(id)) return !FontLibrary.isVerified(id)
+        return false
+    }
+
+    /**
+     * Downloads one library face for Find & replace, with its own activity
+     * entry only when bytes are really fetched, and returns whether the file is
+     * ready. Failure leaves the face missing so the caller can ask.
+     */
+    private suspend fun downloadFontForReplace(id: String): Boolean {
+        val font = FontLibrary.get(id) ?: return false
+        val app = getApplication<Application>()
+        val size = FontLibrary.sizeLabel(font.bytes)
+        var entry: ActivityEntry? = null
+        return try {
+            val file = withContext(Dispatchers.IO) {
+                FontLibrary.ensure(
+                    app,
+                    id,
+                    onProgress = { fraction ->
+                        entry?.let { active ->
+                            updateActivity(active.id) { it.copy(progress = fraction) }
+                        }
+                    },
+                    onDownloadStart = {
+                        if (entry == null) {
+                            val started = ActivityEntry(
+                                newId("a"),
+                                "Downloading **${literalText(font.name)}**",
+                                size,
+                                stoppable = false,
+                            )
+                            entry = started
+                            addActivity(started)
+                        }
+                    },
+                )
+            }
+            val active = entry
+            if (file != null) {
+                FontProvider.forget(id)
+                if (active != null) {
+                    updateActivity(active.id) { it.copy(title = "Downloaded **${literalText(font.name)}**") }
+                    finishActivity(active.id, ActivityState.DONE, size)
+                }
+                true
+            } else {
+                val failed = active ?: ActivityEntry(
+                    newId("a"),
+                    "Could not download **${literalText(font.name)}**",
+                    size,
+                    stoppable = false,
+                ).also {
+                    entry = it
+                    addActivity(it)
+                }
+                updateActivity(failed.id) { it.copy(title = "Could not download **${literalText(font.name)}**") }
+                finishActivity(failed.id, ActivityState.FAILED, size)
+                playChime()
+                false
+            }
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            val active = entry
+            if (active != null) {
+                updateActivity(active.id) { it.copy(title = "Could not download **${literalText(font.name)}**") }
+                finishActivity(active.id, ActivityState.FAILED, size)
+            } else {
+                val failed = ActivityEntry(
+                    newId("a"),
+                    "Could not download **${literalText(font.name)}**",
+                    size,
+                    stoppable = false,
+                )
+                entry = failed
+                addActivity(failed)
+                finishActivity(failed.id, ActivityState.FAILED, size)
+            }
+            playChime()
+            false
+        } finally {
+            entry?.let { settleActivity(it.id) }
+        }
+    }
+
+    /**
+     * Literal find-and-replace over the selected text fields of every matched
      * layer in [ids]. Each project is re-read and saved under the repository
      * lock, so a closed project's current scene is what changes; [onResult]
      * gets the number of occurrences replaced and projects that could not be
-     * written.
+     * written. Before anything is written, fonts needed by boxes whose
+     * translation will change are prepared: missing library faces are
+     * downloaded, local faces are checked on disk, and fallback stack faces
+     * are resolved off the main thread. If a face cannot be used, the user
+     * chooses `Continue with fallback font` or Cancel, and Cancel leaves every
+     * project unchanged (1.465-1.467). [onResult] runs only after a
+     * replacement pass: a refused request (read-only or already running) and a
+     * cancelled font prompt return without calling it; a second request while
+     * one is active is refused with the busy message (1.468).
      */
     fun findReplaceProjects(
         ids: Set<String>,
         find: String,
         replace: String,
         caseSensitive: Boolean,
+        scope: ReplaceScope = ReplaceScope.BOTH,
+        wordOnly: Boolean = false,
         onResult: (replaced: Int, failed: Int) -> Unit = { _, _ -> },
     ) {
         if (ids.isEmpty() || find.isEmpty()) {
@@ -1758,94 +1905,300 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (blockReadOnly(*ids.toTypedArray())) return
+        if (findReplaceRunning) {
+            _state.update { it.copy(message = Notice(FIND_REPLACE_BUSY_MESSAGE)) }
+            return
+        }
+        val app = getApplication<Application>()
+        val fonts = settings.fonts()
+        val defaults = settings.textDefaults()
+        findReplaceRunning = true
         viewModelScope.launch {
-            var total = 0
+            try {
+                var total = 0
             var failed = 0
-            withContext(Dispatchers.IO) {
-                for (id in ids) {
-                    var replacedHere = 0
-                    var originalScene: Project? = null
-                    val updated = runCatching {
-                        projects.updateScene(id) { project ->
-                            originalScene = project
-                            var count = 0
-                            val pages = project.pages.map { page ->
-                                var pageChanged = false
-                                val text = page.text.map { layer ->
-                                    val source = replaceOccurrences(
-                                        layer.source, find, replace, ignoreCase = !caseSensitive,
-                                    )
-                                    val translation = replaceOccurrences(
-                                        layer.translation, find, replace, ignoreCase = !caseSensitive,
-                                    )
-                                    if (source.count == 0 && translation.count == 0) {
-                                        layer
+            val estimate = withContext(Dispatchers.IO) {
+                estimateFindReplaceMs(ids, find, replace, caseSensitive, scope, wordOnly)
+            }
+            val failedLabels = ArrayList<String>()
+            val missingFonts = estimate.fonts
+                .filter { isFontMissingForReplace(app, it) }
+                .sortedBy { FontCatalog.label(it) }
+            for (fontId in missingFonts) {
+                val ready = if (FontLibrary.isLibrary(fontId)) {
+                    downloadFontForReplace(fontId)
+                } else {
+                    false
+                }
+                if (!ready) {
+                    val label = FontCatalog.label(fontId)
+                    if (label !in failedLabels) failedLabels += label
+                }
+            }
+            val resolution = withContext(Dispatchers.IO) {
+                val unavailable = HashSet<String>()
+                val failures = ArrayList<String>()
+                for (query in estimate.trimQueries) {
+                    if (isFontMissingForReplace(app, query.font)) {
+                        unavailable += query.layerId
+                        val label = FontCatalog.label(query.font)
+                        if (label !in failures) failures += label
+                        continue
+                    }
+                    val fallback = unresolvedFallbackFont(app, fonts, query.font, query.text)
+                    if (fallback != null) {
+                        unavailable += query.layerId
+                        val label = FontCatalog.label(fallback)
+                        if (label !in failures) failures += label
+                    }
+                }
+                unavailable to failures
+            }
+            val unavailableLayerIds = resolution.first
+            for (label in resolution.second) {
+                if (label !in failedLabels) failedLabels += label
+            }
+            if (failedLabels.isNotEmpty() &&
+                !askFindReplaceFontPrompt(failedLabels.distinct())
+            ) {
+                return@launch
+            }
+            val estimateMs = estimate.ms
+            var activityId: String? = null
+            if (estimateMs > FIND_REPLACE_ACTIVITY_MS) {
+                val entry = ActivityEntry(
+                    newId("a"),
+                    "Replacing text in ${pluralize(ids.size, "project", "projects")}",
+                    state = ActivityState.RUNNING,
+                    stoppable = false,
+                )
+                addActivity(entry)
+                activityId = entry.id
+            }
+            var completed = false
+            try {
+                withContext(Dispatchers.IO) {
+                    for ((index, id) in ids.withIndex()) {
+                        activityId?.let { entryId ->
+                            updateActivity(entryId) {
+                                it.copy(progress = index.toFloat() / ids.size.coerceAtLeast(1))
+                            }
+                        }
+                        var replacedHere = 0
+                        var originalScene: Project? = null
+                        val updated = runCatching {
+                            projects.updateScene(id) { project ->
+                                originalScene = project
+                                val result = replaceProjectText(
+                                    project, find, replace, caseSensitive, scope, wordOnly,
+                                ) { page, changedIds ->
+                                    val trimIds = changedIds.filterTo(HashSet()) { it !in unavailableLayerIds }
+                                    if (trimIds.isEmpty()) {
+                                        page
                                     } else {
-                                        count += source.count + translation.count
-                                        pageChanged = true
-                                        layer.copy(
-                                            source = source.text,
-                                            translation = translation.text,
-                                            breakText = if (translation.count > 0) "" else layer.breakText,
-                                            breakLines = if (translation.count > 0) emptyList() else layer.breakLines,
-                                            breakSize = if (translation.count > 0) 0f else layer.breakSize,
-                                        )
+                                        TextFit.tighten(app, page, trimIds, fonts, defaults)
                                     }
                                 }
-                                if (pageChanged) page.copy(text = text) else page
+                                replacedHere = result.replaced
+                                result.project
                             }
-                            replacedHere = count
-                            if (count == 0) project else project.copy(pages = pages)
-                        }
-                    }.getOrNull()
-                    if (updated == null) {
-                        failed++
-                    } else if (replacedHere > 0) {
-                        // Find & replace is an ordinary edit on each project:
-                        // append the pre-replace scene to that project's saved
-                        // undo stack (keeping the older steps) so opening the
-                        // project can Undo the replacement. If the undo step
-                        // cannot be saved, restore the original scene instead
-                        // of leaving an edit with no undo (1.447).
-                        val original = originalScene
-                        val existing = sessionHistory[id]?.snapshot
-                            ?: runCatching { historyStore.read(updated)?.snapshot }.getOrNull()
-                            ?: HistorySnapshot()
-                        val snapshot = original?.let {
-                            existing.withUndo(HistoryEntry(it), PERSISTED_STEPS)
-                        }
-                        val recorded = snapshot != null && runCatching {
-                            historyStore.write(updated, snapshot)
-                        }.getOrDefault(false)
-                        if (recorded) {
-                            sessionHistory.remove(id)
-                            total += replacedHere
-                        } else {
-                            val rolledBack = original != null &&
-                                runCatching { projects.save(original) }.isSuccess
+                        }.getOrNull()
+                        if (updated == null) {
                             failed++
-                            if (rolledBack) {
-                                PipelineLog.line(
-                                    "find/replace: could not record undo for " +
-                                        "${updated.name}; replacement rolled back",
-                                )
-                            } else {
-                                // Even a rollback failed: keep the replacement counted
-                                // so the list refreshes to what is on disk, and log it.
-                                total += replacedHere
+                        } else if (replacedHere > 0) {
+                            // Find & replace is an ordinary edit on each project:
+                            // append the pre-replace scene to that project's saved
+                            // undo stack (keeping the older steps) so opening the
+                            // project can Undo the replacement. If the undo step
+                            // cannot be saved, restore the original scene instead
+                            // of leaving an edit with no undo (1.447).
+                            val original = originalScene
+                            val existing = sessionHistory[id]?.snapshot
+                                ?: runCatching { historyStore.read(updated)?.snapshot }.getOrNull()
+                                ?: HistorySnapshot()
+                            val snapshot = original?.let {
+                                existing.withUndo(HistoryEntry(it), PERSISTED_STEPS)
+                            }
+                            val recorded = snapshot != null && runCatching {
+                                historyStore.write(updated, snapshot)
+                            }.getOrDefault(false)
+                            if (recorded) {
                                 sessionHistory.remove(id)
-                                PipelineLog.line(
-                                    "find/replace: could not record undo for " +
-                                        "${updated.name}; replacement kept, undo may be missing",
-                                )
+                                total += replacedHere
+                            } else {
+                                val rolledBack = original != null &&
+                                    runCatching { projects.save(original) }.isSuccess
+                                failed++
+                                if (rolledBack) {
+                                    PipelineLog.line(
+                                        "find/replace: could not record undo for " +
+                                            "${updated.name}; replacement rolled back",
+                                    )
+                                } else {
+                                    // Even a rollback failed: keep the replacement counted
+                                    // so the list refreshes to what is on disk, and log it.
+                                    total += replacedHere
+                                    sessionHistory.remove(id)
+                                    PipelineLog.line(
+                                        "find/replace: could not record undo for " +
+                                            "${updated.name}; replacement kept, undo may be missing",
+                                    )
+                                }
                             }
                         }
                     }
                 }
+                completed = true
+            } finally {
+                activityId?.let { entryId ->
+                    val state = if (!completed || failed > 0) {
+                        ActivityState.FAILED
+                    } else {
+                        ActivityState.DONE
+                    }
+                    val title = when {
+                        !completed -> "Find & replace failed"
+                        total == 0 && failed == 0 -> "No matches found"
+                        else -> "$total replaced"
+                    }
+                    val detail = when {
+                        !completed -> "Stopped"
+                        failed > 0 -> "${pluralize(failed, "project", "projects")} failed"
+                        else -> ""
+                    }
+                    finishActivity(entryId, state, detail, title)
+                }
             }
-            if (total > 0) refreshProjects()
-            onResult(total, failed)
+                if (total > 0) refreshProjects()
+                onResult(total, failed)
+            } finally {
+                findReplaceRunning = false
+                _state.update { state ->
+                    if (state.message?.text == FIND_REPLACE_BUSY_MESSAGE) {
+                        state.copy(message = null)
+                    } else {
+                        state
+                    }
+                }
+            }
         }
+    }
+
+    private data class TrimFontQuery(
+        val layerId: String,
+        val font: String,
+        val text: String,
+    )
+
+    private data class FindReplaceEstimate(
+        val ms: Long,
+        val fonts: Set<String>,
+        val trimQueries: List<TrimFontQuery>,
+    )
+
+    /** True when a fallback candidate has no file the renderer could load. */
+    private fun isFontFileMissing(app: Application, id: String): Boolean {
+        if (id == Fonts.SYSTEM) return false
+        if (FontCatalog.isLocal(id)) {
+            val stored = FontCatalog.fileFor(id) ?: return true
+            val file = File(stored).let { if (it.isAbsolute) it else File(app.filesDir, "fonts/$stored") }
+            return !file.isFile
+        }
+        if (FontLibrary.isLibrary(id)) return FontLibrary.fileFor(id) == null
+        return false
+    }
+
+    /**
+     * The stack face that prevents resolving which font the renderer would
+     * choose for [text], or null when the layer font covers every glyph or the
+     * available candidates settle before any missing face. The first missing
+     * candidate while the best available coverage is still partial is treated
+     * as unavailable (1.466).
+     */
+    private fun unresolvedFallbackFont(
+        app: Application,
+        stack: List<String>,
+        layerFont: String,
+        text: String,
+    ): String? {
+        val total = text.count { !it.isWhitespace() }
+        if (total == 0) return null
+        val layerCovered = FontProvider.coverage(app, layerFont, text)
+        if (layerCovered >= total) return null
+        var best = layerCovered
+        val candidates = (listOf(layerFont) + stack).distinct().drop(1)
+        for (candidate in candidates) {
+            if (isFontFileMissing(app, candidate)) return candidate
+            val covered = FontProvider.coverage(app, candidate, text)
+            if (covered >= total) return null
+            if (covered > best) best = covered
+        }
+        return null
+    }
+
+    /**
+     * Rough cost of a Find & replace before it starts, plus the fonts and
+     * trim-target texts its translation trims will need. Tightening a changed
+     * translation box is the expensive part, so the scenes are read once to
+     * count matched boxes and the result budgets 150 ms per trimmed box, 4 ms
+     * per changed layer and 150 ms per project for its save and history write.
+     * Only a result over five seconds shows the activity bar (1.464); the
+     * collected fonts are checked and downloaded before any project is written
+     * (1.465), and fallback stack faces are resolved for each trim target
+     * (1.466).
+     */
+    private fun estimateFindReplaceMs(
+        ids: Set<String>,
+        find: String,
+        replace: String,
+        caseSensitive: Boolean,
+        scope: ReplaceScope,
+        wordOnly: Boolean,
+    ): FindReplaceEstimate {
+        var trimBoxes = 0
+        var changedLayers = 0
+        var readProjects = 0
+        val fonts = HashSet<String>()
+        val trimQueries = ArrayList<TrimFontQuery>()
+        for (id in ids) {
+            val project = projects.read(id) ?: continue
+            readProjects++
+            for (page in project.pages) {
+                for (layer in page.text) {
+                    val source = if (scope.includesSource) {
+                        replaceOccurrences(
+                            layer.source, find, replace,
+                            ignoreCase = !caseSensitive, wordOnly = wordOnly,
+                        )
+                    } else {
+                        null
+                    }
+                    val translation = if (scope.includesTranslation) {
+                        replaceOccurrences(
+                            layer.translation, find, replace,
+                            ignoreCase = !caseSensitive, wordOnly = wordOnly,
+                        )
+                    } else {
+                        null
+                    }
+                    val matches = (source?.count ?: 0) + (translation?.count ?: 0)
+                    if (matches == 0) continue
+                    changedLayers++
+                    if (translation != null && translation.count > 0 &&
+                        translation.text != layer.translation && translation.text.isNotBlank()
+                    ) {
+                        trimBoxes++
+                        fonts += layer.typography.font
+                        trimQueries += TrimFontQuery(layer.id, layer.typography.font, translation.text)
+                    }
+                }
+            }
+        }
+        return FindReplaceEstimate(
+            ms = trimBoxes * 150L + changedLayers * 4L + readProjects * 150L,
+            fonts = fonts,
+            trimQueries = trimQueries,
+        )
     }
 
     /**
@@ -1893,7 +2246,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // saving whole; an import in the middle of that can lose the run's page.
         if (pipelineBusy()) {
             _state.value = _state.value.copy(
-                error = "A run, export or page job is still active; wait for it to finish.",
+                error = Notice("A run, export or page job is still active; wait for it to finish."),
             )
             return
         }
@@ -2268,11 +2621,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (loaded != null) applyInstructions(loaded)
             if (failed.isNotEmpty()) {
                 _state.value = _state.value.copy(
-                    error = if (failed.size == 1) {
+                    error = Notice(if (failed.size == 1) {
                         "Could not restore **${literalText(failed[0])}** from the **Recycle bin** - the name may already be taken."
                     } else {
                         "Could not restore ${failed.size} guidance files from the **Recycle bin**."
-                    },
+                    }),
                 )
             } else if (restored.size == 1) {
                 entries.firstOrNull { it.file.absolutePath in restored }?.let {
@@ -2306,11 +2659,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (failed.isNotEmpty()) {
                 _state.value = _state.value.copy(
-                    error = if (failed.size == 1) {
+                    error = Notice(if (failed.size == 1) {
                         "Could not permanently delete **${literalText(failed[0])}**."
                     } else {
                         "Could not permanently delete ${failed.size} guidance files."
-                    },
+                    }),
                 )
             }
             refreshInstructionTrash()
@@ -2324,7 +2677,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val left = withContext(Dispatchers.IO) { projects.emptyInstructionTrash() }
             if (left > 0) {
                 _state.value = _state.value.copy(
-                    error = "Could not remove ${pluralize(left, "guidance file")}. Check that phone storage is writable and try again.",
+                    error = Notice("Could not remove ${pluralize(left, "guidance file")}. Check that phone storage is writable and try again."),
                 )
             }
             refreshInstructionTrash()
@@ -2673,7 +3026,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         (writeResult == null && missingSource) -> reportProfileMissing()
                     writeResult == InstructionWrite.FAILED -> reportProfileSaveFailure()
                     else -> _state.value = _state.value.copy(
-                        error = "Could not rename the profile to **${literalText(clean)}**. Check that phone storage is writable and try again.",
+                        error = Notice("Could not rename the profile to **${literalText(clean)}**. Check that phone storage is writable and try again."),
                     )
                 }
                 return@launch
@@ -2758,14 +3111,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (loaded == null) {
-                _state.value = _state.value.copy(error = "Could not save a replacement profile. Check that phone storage is writable and try again.")
+                _state.value = _state.value.copy(error = Notice("Could not save a replacement profile. Check that phone storage is writable and try again."))
             } else {
                 // State writes stay on the main thread (1.388).
                 replacement?.let(::noteUntitledProfile)
                 applyInstructions(loaded)
                 if (failedDeletes.isNotEmpty()) {
                     _state.value = _state.value.copy(
-                        error = "Could not move ${pluralize(failedDeletes.size, "profile")} to the **Recycle bin**. Check that phone storage is writable and try again.",
+                        error = Notice("Could not move ${pluralize(failedDeletes.size, "profile")} to the **Recycle bin**. Check that phone storage is writable and try again."),
                     )
                 }
                 // A deleted profile clears only the slot that names it, so the
@@ -2799,8 +3152,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             applyInstructions(loaded)
             if (loaded.pending.isNotEmpty()) {
                 _state.value = _state.value.copy(
-                    error = "Could not copy ${pluralize(loaded.pending.size, "guidance file")}. " +
-                        "Check free space and try again.",
+                    error = Notice("Could not copy ${pluralize(loaded.pending.size, "guidance file")}. " +
+                        "Check free space and try again."),
                 )
             }
         }
@@ -3129,13 +3482,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (fonts.isNotEmpty()) {
                 updateSettings { it.copy(localFonts = it.localFonts + fonts) }
                 _state.value = _state.value.copy(
-                    message = when {
+                    message = Notice(when {
                         fonts.size == 1 -> "Added font **${literalText(fonts.first().label)}**"
                         else -> "Added ${fonts.size} fonts"
-                    } + if (failed > 0) " · $failed could not be read" else "",
+                    } + if (failed > 0) " · $failed could not be read" else ""),
                 )
             } else {
-                _state.value = _state.value.copy(error = "Could not read those files as fonts. Pick **.ttf** or **.otf** files.")
+                _state.value = _state.value.copy(error = Notice("Could not read those files as fonts. Pick **.ttf** or **.otf** files."))
             }
         }
     }
@@ -3467,12 +3820,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     refreshModelState()
                     updateActivity(entry.id) { it.copy(title = "Models downloaded") }
                     finishActivity(entry.id, ActivityState.DONE, "")
-                    _state.value = _state.value.copy(message = "Models downloaded. The selected stages can now run.")
+                    _state.value = _state.value.copy(message = Notice("Models downloaded. The selected stages can now run."))
                 } else {
                     finishActivity(entry.id, ActivityState.FAILED, "Could not download all models")
                     playChime()
                     _state.value = _state.value.copy(
-                        error = "Could not download the models. Check the connection and try again.",
+                        error = Notice("Could not download the models. Check the connection and try again."),
                     )
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -3486,7 +3839,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 playChime()
                 _state.value = _state.value.copy(
-                    error = "Could not download the models. Check the connection and try again.",
+                    error = Notice("Could not download the models. Check the connection and try again."),
                 )
             } finally {
                 downloadRunning = false
@@ -3544,7 +3897,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             promptGate = null
             if (!approved) {
                 _state.value = _state.value.copy(
-                    error = "The models are not downloaded yet. Approve the download to run this stage.",
+                    error = Notice("The models are not downloaded yet. Approve the download to run this stage."),
                 )
                 return false
             }
@@ -3991,7 +4344,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     _state.update { it.copy(switchProfilePrompt = name) }
                 } else {
                     _state.value = _state.value.copy(
-                        error = "Could not save the profile. Check that phone storage is writable and try again.",
+                        error = Notice("Could not save the profile. Check that phone storage is writable and try again."),
                     )
                 }
                 return@launch
@@ -4034,7 +4387,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val text = targetProfileText(project, name)
         if (text == null) {
             _state.value = _state.value.copy(
-                error = "That instructions profile is no longer available.",
+                error = Notice("That instructions profile is no longer available."),
             )
             return
         }
@@ -4211,7 +4564,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 unique
             }
             if (created == null) {
-                _state.value = _state.value.copy(error = "Could not save the profile. Check that phone storage is writable and try again.")
+                _state.value = _state.value.copy(error = Notice("Could not save the profile. Check that phone storage is writable and try again."))
                 return@launch
             }
             val unique = created
@@ -4640,14 +4993,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         val count = project.pages.sumOf { it.text.size }
         if (count == 0) {
-            _state.value = _state.value.copy(message = "This project has no text boxes yet.")
+            _state.value = _state.value.copy(message = Notice("This project has no text boxes yet."))
             return
         }
         val font = settings.defaultFont
         rewriteTypography { it.copy(font = font) }
         ensureFont(font)
         _state.value = _state.value.copy(
-            message = "Applied **${literalText(FontCatalog.label(font))}** to ${pluralize(count, "text box", "text boxes")}",
+            message = Notice("Applied **${literalText(FontCatalog.label(font))}** to ${pluralize(count, "text box", "text boxes")}"),
         )
     }
 
@@ -4666,12 +5019,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val floor = settings.minFontSize
         val boxes = project.pages.sumOf { it.text.size }
         if (boxes == 0) {
-            _state.value = _state.value.copy(message = "This project has no text boxes yet.")
+            _state.value = _state.value.copy(message = Notice("This project has no text boxes yet."))
             return
         }
         if (floor <= 0f) {
             _state.value = _state.value.copy(
-                message = "Set a minimum font size in **Settings → Fonts** first; 0 uses the built-in 9 px floor.",
+                message = Notice("Set a minimum font size in **Settings → Fonts** first; 0 uses the built-in 9 px floor."),
             )
             return
         }
@@ -4712,13 +5065,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (raised == 0) {
             _state.value = _state.value.copy(
-                message = "Every text box is already at or above ${floor.toInt()} px.",
+                message = Notice("Every text box is already at or above ${floor.toInt()} px."),
             )
             return
         }
         mutateProject { it.copy(pages = pages) }
         _state.value = _state.value.copy(
-            message = "Raised ${pluralize(raised, "text box", "text boxes")} to at least ${target.toInt()} px",
+            message = Notice("Raised ${pluralize(raised, "text box", "text boxes")} to at least ${target.toInt()} px"),
         )
     }
 
@@ -4744,7 +5097,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (!hasBubbles) {
             _state.value = _state.value.copy(
-                message = "No bubbles in this project yet. Select a bubble detector in **Settings → Pipeline** and run **Detection** first.",
+                message = Notice("No bubbles in this project yet. Select a bubble detector in **Settings → Pipeline** and run **Detection** first."),
             )
             return
         }
@@ -4754,7 +5107,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val candidates = pages.sumOf { BubbleFit.eligibleIds(it).size }
         if (candidates == 0) {
             _state.value = _state.value.copy(
-                message = "No text box in this project is inside a bubble.",
+                message = Notice("No text box in this project is inside a bubble."),
             )
             return
         }
@@ -4786,14 +5139,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (fitted == 0) {
             _state.value = _state.value.copy(
-                message = "Every text box inside a bubble is already fitted to ${percent.toInt()}%.",
+                message = Notice("Every text box inside a bubble is already fitted to ${percent.toInt()}%."),
             )
             return
         }
         mutateProject { it.copy(pages = updated) }
         _state.value = _state.value.copy(
-            message = "Fitted ${pluralize(fitted, "text box", "text boxes")} to " +
-                "${percent.toInt()}% of the bubble size",
+            message = Notice("Fitted ${pluralize(fitted, "text box", "text boxes")} to " +
+                "${percent.toInt()}% of the bubble size"),
         )
     }
 
@@ -4802,13 +5155,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         val count = project.pages.sumOf { it.text.size }
         if (count == 0) {
-            _state.value = _state.value.copy(message = "This project has no text boxes yet.")
+            _state.value = _state.value.copy(message = Notice("This project has no text boxes yet."))
             return
         }
         val width = settings.defaultBorderWidth
         rewriteTypography { it.copy(strokeWidth = width) }
         _state.value = _state.value.copy(
-            message = "Applied a ${width} px outline to ${pluralize(count, "text box", "text boxes")}",
+            message = Notice("Applied a ${width} px outline to ${pluralize(count, "text box", "text boxes")}"),
         )
     }
 
@@ -4854,7 +5207,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // A session holds the graph open; deleting the file under it is
             // safe on Linux but the next open would fail, and a run failing on
             // a missing model is not a good way to find out.
-            _state.value = _state.value.copy(message = "A model cannot be deleted while a run is active. Run **Stop** first.")
+            _state.value = _state.value.copy(message = Notice("A model cannot be deleted while a run is active. Run **Stop** first."))
             return
         }
         val installed = { other: ModelChoice ->
@@ -4863,11 +5216,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val freed = ModelLibrary.deleteFiles(StageModels.filesToDelete(choice, installed))
         refreshModelState()
         _state.value = _state.value.copy(
-            message = if (freed <= 0L) {
+            message = Notice(if (freed <= 0L) {
                 "**${literalText(choice.name)}** is not downloaded."
             } else {
                 "Deleted **${literalText(choice.name)}** · ${ModelLibrary.sizeLabel(freed)} freed"
-            },
+            }),
         )
     }
 
@@ -5449,7 +5802,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun runStage(stage: Stage) {
         if (stage == Stage.DETECTION && _state.value.scope == Scope.SELECTED_TEXT) {
             _state.value = _state.value.copy(
-                error = "**Detection** needs a whole page; switch the scope from **Selected text box** to a page first.",
+                error = Notice("**Detection** needs a whole page; switch the scope from **Selected text box** to a page first."),
             )
             return
         }
@@ -5470,7 +5823,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val target = ids.filterTo(HashSet()) { id -> page.text.any { it.id == id } }
         if (target.isEmpty()) return
         if (_state.value.running) {
-            _state.value = _state.value.copy(error = "A run or page job is already active; wait for it to finish.")
+            _state.value = _state.value.copy(error = Notice("A run or page job is already active; wait for it to finish."))
             return
         }
         runWith(
@@ -5511,21 +5864,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (blockReadOnly(project.id)) return
         if (_state.value.running) return
         if (importing) {
-            _state.value = _state.value.copy(error = "An import is running; wait for it to finish.")
+            _state.value = _state.value.copy(error = Notice("An import is running; wait for it to finish."))
             return
         }
         if (exportJob?.isActive == true) {
-            _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
+            _state.value = _state.value.copy(error = Notice("An export is running; wait for it to finish."))
             return
         }
         if (requested.isEmpty()) {
-            _state.value = _state.value.copy(error = "Select at least one stage first.")
+            _state.value = _state.value.copy(error = Notice("Select at least one stage first."))
             return
         }
         // A textbox is already placed, so detection has nothing to do; the
         // page mask can still be re-masked for those boxes, so masking stays.
         if (scope == Scope.SELECTED_TEXT && textIds.isNullOrEmpty()) {
-            _state.value = _state.value.copy(error = "Select a text box on the canvas or in **Properties** first.")
+            _state.value = _state.value.copy(error = Notice("Select a text box on the canvas or in **Properties** first."))
             return
         }
         var stages = if (textIds != null) {
@@ -5535,13 +5888,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (stages.isEmpty()) {
             _state.value = _state.value.copy(
-                error = "A text box run skips **Detection**; select **Masking**, **Inpainting**, **OCR** or **Translation**.",
+                error = Notice("A text box run skips **Detection**; select **Masking**, **Inpainting**, **OCR** or **Translation**."),
             )
             return
         }
         val pages = pagesForScope(project, scope, textIds)
         if (pages.isEmpty()) {
-            _state.value = _state.value.copy(error = "Tick at least one page first.")
+            _state.value = _state.value.copy(error = Notice("Tick at least one page first."))
             return
         }
         // A missing key is not a reason to refuse the run: do everything else
@@ -5557,12 +5910,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (stages.isEmpty()) {
             _state.value = _state.value.copy(
-                error = "${lacking ?: "Translation is not ready"}. There is nothing to run. " +
-                    "Set up the provider in **Settings → Provider** first.",
+                error = Notice("${lacking ?: "Translation is not ready"}. There is nothing to run. " +
+                    "Set up the provider in **Settings → Provider** first."),
             )
             return
         }
-        note?.let { _state.value = _state.value.copy(message = it) }
+        note?.let { _state.value = _state.value.copy(message = Notice(it)) }
         recordUndo()
         cancelled = false
         launchRun(
@@ -5602,16 +5955,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun runProjectsLoaded(projectIds: Set<String>, stagesOverride: Set<Stage>? = null) {
         if (projectIds.isEmpty()) {
-            _state.value = _state.value.copy(error = "Tick at least one project first.")
+            _state.value = _state.value.copy(error = Notice("Tick at least one project first."))
             return
         }
         if (blockReadOnly(*projectIds.toTypedArray())) return
         if (importing) {
-            _state.value = _state.value.copy(error = "An import is running; wait for it to finish.")
+            _state.value = _state.value.copy(error = Notice("An import is running; wait for it to finish."))
             return
         }
         if (exportJob?.isActive == true) {
-            _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
+            _state.value = _state.value.copy(error = Notice("An export is running; wait for it to finish."))
             return
         }
         val stages = validatedStages(stagesOverride ?: _state.value.stages) ?: return
@@ -5627,7 +5980,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             .filter { it.pageIds.isNotEmpty() }
         if (plans.isEmpty()) {
-            _state.value = _state.value.copy(error = "The ticked projects have no pages. Import pages before running them.")
+            _state.value = _state.value.copy(error = Notice("The ticked projects have no pages. Import pages before running them."))
             return
         }
         launchRun(plans, stages, recordUndoOnRun = true)
@@ -5639,7 +5992,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun validatedStages(requested: Set<Stage>): Set<Stage>? {
         if (requested.isEmpty()) {
-            _state.value = _state.value.copy(error = "Select at least one stage first.")
+            _state.value = _state.value.copy(error = Notice("Select at least one stage first."))
             return null
         }
         // The provider chain is shared by the app; every ready step in it takes
@@ -5651,11 +6004,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             stages = stages - Stage.TRANSLATION
             if (stages.isEmpty()) {
                 _state.value = _state.value.copy(
-                    error = "$lacking. There is nothing to run. Set up the provider in **Settings → Provider** first.",
+                    error = Notice("$lacking. There is nothing to run. Set up the provider in **Settings → Provider** first."),
                 )
                 return null
             }
-            _state.value = _state.value.copy(message = "$lacking; **Translation** is skipped.")
+            _state.value = _state.value.copy(message = Notice("$lacking; **Translation** is skipped."))
         }
         return stages
     }
@@ -5679,7 +6032,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (BackgroundRuns.keepAlive) {
             _state.value = _state.value.copy(
-                error = "A background run is still finishing; wait for it to stop.",
+                error = Notice("A background run is still finishing; wait for it to stop."),
             )
             return
         }
@@ -5720,7 +6073,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Throwable) {
                 lemon.mtl.ai.PipelineLog.line("run failed: ${error.message}")
                 _state.value = _state.value.copy(
-                    error = error.message ?: "The run stopped unexpectedly. Open **About → Logs** for details.",
+                    error = Notice(error.message ?: "The run stopped unexpectedly. Open **About → Logs** for details."),
                 )
                 finishSession(
                     session,
@@ -6050,7 +6403,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         // The reason the first page failed goes on a second
                         // line: the count alone does not say whether the
                         // provider answered 503 or 404 (1.249).
-                        message = if (cause.isNullOrBlank()) headline else "$headline\n$cause",
+                        message = Notice(if (cause.isNullOrBlank()) headline else "$headline\n$cause"),
                     )
                 } else {
                     if (session.oneRunDilation && Stage.INPAINTING in session.stages) {
@@ -6162,7 +6515,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun resumeRun(entryId: String) {
         if (BackgroundRuns.keepAlive) {
             _state.value = _state.value.copy(
-                error = "A background run is still finishing; wait for it to stop.",
+                error = Notice("A background run is still finishing; wait for it to stop."),
             )
             return
         }
@@ -6171,7 +6524,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // resume must not slip past the gate runWith enforces.
         if (pageJob?.isActive == true || exportJob?.isActive == true) {
             _state.value = _state.value.copy(
-                error = "A page job or export is still running; wait for it to finish.",
+                error = Notice("A page job or export is still running; wait for it to finish."),
             )
             return
         }
@@ -6224,7 +6577,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } catch (error: Throwable) {
                 lemon.mtl.ai.PipelineLog.line("run failed: ${error.message}")
                 _state.value = _state.value.copy(
-                    error = error.message ?: "The run stopped unexpectedly. Open **About → Logs** for details.",
+                    error = Notice(error.message ?: "The run stopped unexpectedly. Open **About → Logs** for details."),
                 )
                 finishSession(
                     session,
@@ -6562,7 +6915,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (blockReadOnly(project.id)) return
         if (pipelineBusy()) {
             _state.value = _state.value.copy(
-                error = "A run, import or export is still active; wait for it to finish.",
+                error = Notice("A run, import or export is still active; wait for it to finish."),
             )
             return
         }
@@ -6597,7 +6950,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (blockReadOnly(project.id)) return
         if (pipelineBusy()) {
             _state.value = _state.value.copy(
-                error = "A run, import or export is still active; wait for it to finish.",
+                error = Notice("A run, import or export is still active; wait for it to finish."),
             )
             return
         }
@@ -6641,7 +6994,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun failActivity(activityId: String, message: String) {
-        _state.value = _state.value.copy(running = false, error = message)
+        _state.value = _state.value.copy(running = false, error = Notice(message))
         finishActivity(activityId, ActivityState.FAILED, message)
     }
 
@@ -6677,18 +7030,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
         if (exportJob?.isActive == true || exportWriting) {
-            _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
+            _state.value = _state.value.copy(error = Notice("An export is running; wait for it to finish."))
             return
         }
         if (pipelineBusy()) {
             _state.value = _state.value.copy(
-                error = "A run, page job or import is still active; wait for it to finish.",
+                error = Notice("A run, page job or import is still active; wait for it to finish."),
             )
             return
         }
         val pages = ExportSelection.pages(project, _state.value.page, _state.value.selectedPages, exportScope)
         if (pages.isEmpty()) {
-            _state.value = _state.value.copy(error = "There is nothing to export for **${exportScope.label}**.")
+            _state.value = _state.value.copy(error = Notice("There is nothing to export for **${exportScope.label}**."))
             return
         }
         // What was actually exported is what the sheet reopens with.
@@ -6757,7 +7110,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     playChime()
                     _state.value = _state.value.copy(
-                        error = error.message ?: "The export failed. Check that the destination is writable and try again.",
+                        error = Notice(error.message ?: "The export failed. Check that the destination is writable and try again."),
                     )
                 }
             } finally {
@@ -6784,12 +7137,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (projectIds.isEmpty()) return
         if (blockReadOnly(*projectIds.toTypedArray())) return
         if (exportJob?.isActive == true || exportWriting) {
-            _state.value = _state.value.copy(error = "An export is running; wait for it to finish.")
+            _state.value = _state.value.copy(error = Notice("An export is running; wait for it to finish."))
             return
         }
         if (pipelineBusy()) {
             _state.value = _state.value.copy(
-                error = "A run, page job or import is still active; wait for it to finish.",
+                error = Notice("A run, page job or import is still active; wait for it to finish."),
             )
             return
         }
@@ -6851,7 +7204,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     playChime()
                     _state.value = _state.value.copy(
-                        error = error.message ?: "The export failed. Check that the destination is writable and try again.",
+                        error = Notice(error.message ?: "The export failed. Check that the destination is writable and try again."),
                     )
                 }
             } finally {
@@ -7662,7 +8015,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 PipelineLog.line("save ${project.name} failed: ${error.message}")
                 _state.update { state ->
                     if (state.error == null) {
-                        state.copy(error = "Could not save the project: ${error.message}. Check that phone storage has free space.")
+                        state.copy(error = Notice("Could not save the project: ${error.message}. Check that phone storage has free space."))
                     } else {
                         state
                     }
@@ -7881,12 +8234,33 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { state -> state.copy(activity = state.activity.filterNot { it.id == id }) }
     }
 
-    fun consumeMessage() {
-        _state.value = _state.value.copy(message = null)
+    /** Consumes [expected] only if it is still the current message notice (1.471). */
+    fun consumeMessage(expected: Notice) {
+        _state.update { state ->
+            state.copy(message = clearIfSame(state.message, expected))
+        }
     }
 
-    fun consumeError() {
-        _state.value = _state.value.copy(error = null)
+    /** Consumes [expected] only if it is still the current error notice (1.471). */
+    fun consumeError(expected: Notice) {
+        _state.update { state ->
+            state.copy(error = clearIfSame(state.error, expected))
+        }
+    }
+
+    /**
+     * Atomically clears the exact notices the banner tracked when it was
+     * dismissed (`BannerState.latestMessage`/`latestError`), so an older
+     * hidden notice does not linger and a notice arriving after that snapshot
+     * survives (1.471, 1.472).
+     */
+    fun dismissNotices(expectedMessage: Notice?, expectedError: Notice?) {
+        _state.update { state ->
+            state.copy(
+                message = clearIfSame(state.message, expectedMessage),
+                error = clearIfSame(state.error, expectedError),
+            )
+        }
     }
 
     fun pageBitmap(page: Page): Bitmap? {
@@ -7973,7 +8347,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 historyDirty = previousDirty || historyDirty ||
                     previousUndo.isNotEmpty() || previousRedo.isNotEmpty()
                 syncHistory()
-                _state.value = _state.value.copy(error = "Could not clear the undo history files.")
+                _state.value = _state.value.copy(error = Notice("Could not clear the undo history files."))
                 Toast.makeText(getApplication(), "Could not clear the undo history files", Toast.LENGTH_SHORT).show()
             } else {
                 addNote("Cleared undo history files")

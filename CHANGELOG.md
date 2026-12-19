@@ -2,6 +2,66 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.474
+
+- **Closing warning names Lemon MTL and Find & replace**
+The confirmation dialog's red warning now reads `Do not close **Lemon MTL** while **Find & replace** is running. Otherwise, some of the targets will be left unreplaced.` with the app and feature names in bold.
+
+## Lemon MTL v1.473
+
+- **Find & replace warns before closing mid-run**
+The confirmation dialog now shows a red warning that closing the app while replacement is in progress can leave some targets unreplaced. The `Replace word only` explanation now gives the bold example `M → N` doesn't make `Member → Nenber`.
+
+## Lemon MTL v1.472
+
+- **Banner taps dismiss only the notices they saw**
+The banner now keeps its shown notice and each field's latest notice identity, so tapping closes those exact notices while keeping a newer one that arrives at the same moment.
+
+## Lemon MTL v1.471
+
+- **Banner notices have their own identity**
+Messages and errors are now separate notice objects. Reissuing the same text restarts its timer, a timeout can only clear the exact notice it belongs to, and tapping the banner clears any other pending notice as well. The banner state rules now have automated tests.
+
+## Lemon MTL v1.470
+
+- **Error banners stay visible beside messages**
+`LemonApp` now tracks whether the banner is a message or an error. Clearing or timing out a message no longer hides an error, and a timeout only closes the banner it belongs to. Tapping a banner clears only the notice it shows.
+
+## Lemon MTL v1.469
+
+- **Find & replace busy banner clears cleanly**
+The `Find & replace is already running.` banner now updates atomically, disappears when the active run finishes, and is documented as a refused request that does not call the result callback.
+
+## Lemon MTL v1.468
+
+- **Find & replace refuses a second run while one is active**
+Starting Find & replace again while a run is still checking fonts, waiting on the fallback prompt, or replacing text now shows `Find & replace is already running.` instead of interrupting the first run. Cancelling or finishing releases the lock.
+
+## Lemon MTL v1.467
+
+- **Find & replace keeps font checks off the UI thread**
+Fallback-font coverage checks for bulk Find & replace now run on a background thread, keeping the project list responsive before replacement starts.
+
+## Lemon MTL v1.466
+
+- **Find & replace respects fallback fonts when trimming**
+When a box's font cannot be used, choosing `Continue with fallback font` now skips trimming only that box, leaving its frame for a later trim with the real face. Find & replace also checks the fallback stack face when the layer font lacks glyph coverage, and the font prompt now says `Unable to load necessary font` with a `Continue with fallback font` button.
+
+## Lemon MTL v1.465
+
+- **Find & replace checks fonts before trimming**
+Before changing any project, Find & replace checks the fonts used by text boxes whose translation will change and downloads any missing library faces. If a font still cannot be used, a prompt offers `Continue with fallback font` or `Cancel`; `Cancel` leaves every project unchanged.
+
+## Lemon MTL v1.464
+
+- **Find & replace gets word-only matching, scope and bulk progress**
+`Find & replace` now has a `Replace word only` toggle (on by default), so `M` → `N` leaves `Member` alone and matches only when spaces, symbols or the text edge surround the word. A `Source | Translation | Both` selector picks which text is replaced, with `Translation` as the default, and the `Replace` button is dimmed while the find and replace text are identical. Replaced boxes auto-trim only when their translation actually changed, so source-only replacements leave frames alone. A bulk replacement estimated to take longer than five seconds appears in the activity bar.
+
+## Lemon MTL v1.463
+
+- **Find & replace auto-trims edited text boxes**
+After replacing text across projects, every changed text box crops to its new text, the same way a box trims when deselected or filled by CSV import. The crop keeps the alignment edge and drawn size, and Undo restores both the old text and the old box frames.
+
 ## Lemon MTL v1.460
 
 - **Improved provider fallback**

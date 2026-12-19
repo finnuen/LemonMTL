@@ -27,7 +27,8 @@ import lemon.mtl.ui.theme.LocalLemon
  * It lists what is about to go, because "delete 3 items" is not something a
  * person can check: at this point in the app the only record of what was ticked
  * is the list itself, which is behind the dialog. [note] says whether the
- * deletion comes back with Undo.
+ * deletion comes back with Undo, and optional [warning] is shown in red for
+ * consequences the action can still have while it runs.
  */
 @Composable
 fun DeleteSelectedDialog(
@@ -38,6 +39,8 @@ fun DeleteSelectedDialog(
     confirmLabel: String = "Delete",
     /** False for an action that is not a loss, such as Archive. */
     destructive: Boolean = true,
+    /** Optional red warning under [note], such as a warning not to close the app. */
+    warning: String? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -49,6 +52,10 @@ fun DeleteSelectedDialog(
         text = {
             Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 Text(note, style = LemonType.body, color = colors.foreground)
+                if (warning != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(warning, style = LemonType.small, color = colors.destructive)
+                }
                 if (items.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     LazyColumn(

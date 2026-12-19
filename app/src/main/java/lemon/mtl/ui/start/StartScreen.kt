@@ -94,6 +94,7 @@ import lemon.mtl.ui.editor.InferenceSheet
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.editor.ProcessingPanel
 import lemon.mtl.domain.ListSelection
+import lemon.mtl.domain.ReplaceScope
 import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
@@ -958,20 +959,55 @@ fun StartScreen(
         FindReplaceDialog(
             projectNames = names,
             onDismiss = { findReplaceIds = null },
-            onContinue = { find, replace, caseSensitive ->
+            onContinue = { find, replace, caseSensitive, wordOnly, scope ->
                 findReplaceIds = null
-                confirmingFindReplace = FindReplaceRequest(ids, find, replace, caseSensitive)
+                confirmingFindReplace = FindReplaceRequest(
+                    ids, find, replace, caseSensitive, wordOnly, scope,
+                )
             },
+        )
+    }
+
+    state.findReplaceFontPrompt?.let { labels ->
+        val names = labels.joinToString(", ") { "**${literalText(it)}**" }
+        AlertDialog(
+            onDismissRequest = { vm.resolveFindReplaceFontPrompt(false) },
+            title = { Text("Unable to load necessary font", style = LemonType.heading) },
+            text = {
+                Text(
+                    "Could not load $names. Continue with the fallback font, or cancel to leave every project unchanged.",
+                    style = LemonType.body,
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.resolveFindReplaceFontPrompt(true) }) {
+                    Text("Continue with fallback font", color = colors.primary)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.resolveFindReplaceFontPrompt(false) }) {
+                    Text("Cancel")
+                }
+            },
+            containerColor = colors.popover,
         )
     }
 
     confirmingFindReplace?.let { request ->
         val names = projects.filter { it.id in request.ids }.map { it.name }
+        val where = when (request.scope) {
+            ReplaceScope.SOURCE -> "source text only"
+            ReplaceScope.TRANSLATION -> "translation text only"
+            ReplaceScope.BOTH -> "both source and translation text"
+        }
+        val wordNote = if (request.wordOnly) " Whole words only." else ""
         DeleteSelectedDialog(
             title = "Find & replace in ${pluralize(names.size, "project", "projects")}?",
             note = "Replaces **${literalText(request.find)}** with **${literalText(request.replace)}** " +
-                "in both source and translation text. Each changed project keeps its own " +
+                "in $where.$wordNote Each changed project keeps its own " +
                 "Undo step for the replacement.",
+            warning = "Do not close **Lemon MTL** while **Find & replace** is running. " +
+                "Otherwise, some of the targets will be left unreplaced.",
             confirmLabel = "Replace",
             destructive = true,
             items = names,
@@ -982,6 +1018,8 @@ fun StartScreen(
                     find = request.find,
                     replace = request.replace,
                     caseSensitive = request.caseSensitive,
+                    scope = request.scope,
+                    wordOnly = request.wordOnly,
                 ) { replaced, failed ->
                     val message = when {
                         failed > 0 -> "$replaced replaced, $failed failed"
@@ -1129,6 +1167,8 @@ private data class FindReplaceRequest(
     val find: String,
     val replace: String,
     val caseSensitive: Boolean,
+    val wordOnly: Boolean,
+    val scope: ReplaceScope,
 )
 
 /**
