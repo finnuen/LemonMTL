@@ -121,7 +121,7 @@ private class Palette(val light: LemonColors, val dark: LemonColors)
 
 /**
  * The palettes offered in Settings → Theme. "rose" is the original look;
- * the rest are the fork's own. [labels] is what the picker shows, in order.
+ * the rest are Lemon MTL's own. [labels] is what the picker shows, in order.
  */
 object LemonThemes {
 

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import lemon.mtl.ui.components.AlertDialog
+import lemon.mtl.ui.components.CsvImportPromptDialog
 import androidx.compose.material3.Surface
 import lemon.mtl.ui.components.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +42,7 @@ import kotlinx.coroutines.delay
 import lemon.mtl.BuildConfig
 import lemon.mtl.domain.BannerSource
 import lemon.mtl.domain.BannerState
+import lemon.mtl.export.CsvImportMode
 import lemon.mtl.model.ActivityState
 import lemon.mtl.ui.editor.EditorScreen
 import lemon.mtl.ui.settings.SettingsScreen
@@ -409,6 +411,14 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                     }
                 },
                 containerColor = colors.popover,
+            )
+        }
+        state.csvImportPrompt?.let { prompt ->
+            CsvImportPromptDialog(
+                projectNames = prompt.projectNames,
+                onFillEmpty = { vm.resolveCsvImportPrompt(CsvImportMode.FILL_EMPTY) },
+                onOverwrite = { vm.resolveCsvImportPrompt(CsvImportMode.OVERWRITE) },
+                onDismiss = { vm.resolveCsvImportPrompt(null) },
             )
         }
     }

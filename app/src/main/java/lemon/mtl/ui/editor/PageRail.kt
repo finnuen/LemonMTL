@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -121,6 +122,7 @@ fun PageRailContent(
     var moveValue by remember { mutableStateOf("") }
     var menuFor by remember { mutableStateOf<Page?>(null) }
     var deletePageIds by remember { mutableStateOf<Set<String>?>(null) }
+    var clearTranslationIds by remember { mutableStateOf<Set<String>?>(null) }
     var selecting by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
 
@@ -341,6 +343,31 @@ fun PageRailContent(
         )
     }
 
+    clearTranslationIds?.let { ids ->
+        val chosen = project.pages.filter { it.id in ids }
+        DeleteSelectedDialog(
+            title = if (chosen.size == 1) {
+                "Clear translation?"
+            } else {
+                "Clear translations on ${pluralize(chosen.size, "page", "pages")}?"
+            },
+            note = if (chosen.size == 1) {
+                "Clears every translation on **${literalText(chosen.single().label)}**. " +
+                    "Source text and the rest of the page stay unchanged; **Undo** restores the translations."
+            } else {
+                "Clears every translation on ${pluralize(chosen.size, "page", "pages")}. " +
+                    "Source text and the rest of each page stay unchanged; **Undo** restores the translations."
+            },
+            items = chosen.map { "${project.name} / ${it.label}" },
+            confirmLabel = "Clear",
+            onConfirm = {
+                clearTranslationIds = null
+                vm.clearPageTranslations(ids)
+            },
+            onDismiss = { clearTranslationIds = null },
+        )
+    }
+
     menuFor?.let { page ->
         // A row's menu acts on the ticked pages only when this row itself is
         // ticked; a menu opened on an unticked row acts on that page alone.
@@ -393,6 +420,21 @@ fun PageRailContent(
                     ) {
                         vm.setPagesReviewed(targets, !allReviewed)
                         menuFor = null
+                    }
+                    val clearablePages = project.pages.count { target ->
+                        target.id in targets && target.text.any { it.translation.isNotBlank() }
+                    }
+                    MenuRow(
+                        if (selectionMode) {
+                            "Clear translation on ${pluralize(targets.size, "selected page", "selected pages")}"
+                        } else {
+                            "Clear translation"
+                        },
+                        Icons.Filled.Clear,
+                        enabled = clearablePages > 0,
+                    ) {
+                        menuFor = null
+                        clearTranslationIds = targets
                     }
                     // The red "stage failed" line is a record, not a fault the
                     // page keeps: this clears it on the row's page, or on the

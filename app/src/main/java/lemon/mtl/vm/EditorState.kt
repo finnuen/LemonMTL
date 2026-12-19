@@ -135,12 +135,17 @@ data class UiState(
      * no prompt is open (1.465).
      */
     val findReplaceFontPrompt: List<String>? = null,
+    /** The CSV import is waiting on the fill-empty/overwrite choice (1.475). */
+    val csvImportPrompt: CsvImportPrompt? = null,
 ) {
     val page: Page? get() = project?.pages?.firstOrNull { it.id == activePageId }
     val selectedLayers: List<TextLayer> get() = page?.text?.filter { it.id in selectedTexts } ?: emptyList()
     val canUndo: Boolean get() = undoDepth > 0
     val canRedo: Boolean get() = redoDepth > 0
 }
+
+/** The projects whose CSV import needs the fill-empty/overwrite choice (1.475). */
+data class CsvImportPrompt(val projectNames: List<String>)
 
 /** Persisted preferences, mirrored into Compose state. */
 data class SettingsState(

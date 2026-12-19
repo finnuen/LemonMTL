@@ -128,6 +128,65 @@ class TranslationCsvTest {
     }
 
     @Test
+    fun `fill empty keeps existing translations and fills blank boxes`() {
+        val base = project()
+        val withOne = base.copy(
+            pages = base.pages.map { page ->
+                page.copy(
+                    text = page.text.map { layer ->
+                        if (layer.id == "t1") layer.copy(translation = "keep") else layer
+                    },
+                )
+            },
+        )
+        val rows = TranslationCsv.parse(
+            "key,translation\r\n\"pg1/t1\",\"new\"\r\n\"pg1/t2\",\"filled\"\r\n",
+        )
+        val result = TranslationCsv.apply(withOne, rows, CsvImportMode.FILL_EMPTY)
+        assertEquals(1, result.applied)
+        assertEquals(1, result.skipped)
+        assertEquals("keep", result.project.pages[0].text[0].translation)
+        assertEquals("filled", result.project.pages[0].text[1].translation)
+        assertEquals(setOf("t2"), result.affected["pg1"])
+    }
+
+    @Test
+    fun `overwrite replaces existing translations`() {
+        val base = project()
+        val withOne = base.copy(
+            pages = base.pages.map { page ->
+                page.copy(
+                    text = page.text.map { layer ->
+                        if (layer.id == "t1") layer.copy(translation = "old") else layer
+                    },
+                )
+            },
+        )
+        val rows = TranslationCsv.parse("key,translation\r\n\"pg1/t1\",\"new\"\r\n")
+        val result = TranslationCsv.apply(withOne, rows, CsvImportMode.OVERWRITE)
+        assertEquals(1, result.applied)
+        assertEquals("new", result.project.pages[0].text[0].translation)
+    }
+
+    @Test
+    fun `fill empty treats an earlier CSV row as filling the box`() {
+        val m = TextLayer(id = "t", box = Box(0f, 0f, 10f, 10f), source = "src", translation = "")
+        val base = Project(
+            id = "p",
+            name = "Test",
+            createdAt = 0,
+            pages = listOf(
+                Page(id = "pg", label = "p", imageFile = "a.png", width = 10, height = 10, text = listOf(m)),
+            ),
+        )
+        val rows = TranslationCsv.parse("key,translation\r\n\"pg/t\",\"first\"\r\n\"pg/t\",\"second\"\r\n")
+        val result = TranslationCsv.apply(base, rows, CsvImportMode.FILL_EMPTY)
+        assertEquals(1, result.applied)
+        assertEquals(1, result.skipped)
+        assertEquals("first", result.project.pages[0].text[0].translation)
+    }
+
+    @Test
     fun `columns may arrive in a different order`() {
         val csv = "translation,source,index,page,key\r\n" +
             "\"Thanks\",\"ありがとう\",1,\"page 02\",\"pg2/t3\"\r\n"

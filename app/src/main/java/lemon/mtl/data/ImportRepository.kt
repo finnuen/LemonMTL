@@ -7,6 +7,7 @@ import android.net.Uri
 import kotlinx.serialization.json.Json
 import lemon.mtl.ai.PipelineLog
 import lemon.mtl.domain.NaturalOrder
+import lemon.mtl.export.CsvImportMode
 import lemon.mtl.export.TranslationCsv
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
@@ -74,6 +75,7 @@ class ImportRepository(
         uri: Uri,
         fontStack: List<String>,
         defaults: TextDefaults,
+        mode: CsvImportMode = CsvImportMode.OVERWRITE,
     ): TranslationCsv.ApplyResult? {
         val text = runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -82,7 +84,7 @@ class ImportRepository(
         }.getOrNull() ?: return null
         val rows = TranslationCsv.parse(text)
         if (rows.isEmpty()) return null
-        val result = TranslationCsv.apply(project, rows)
+        val result = TranslationCsv.apply(project, rows, mode)
         val trimmed = result.project.copy(
             pages = result.project.pages.map { page ->
                 val ids = result.affected[page.id] ?: return@map page

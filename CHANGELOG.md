@@ -2,6 +2,40 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.479
+
+- **About licence paragraph matches the card's body text**
+The licence paragraph at the bottom of the `Lemon MTL for Android` card now uses the same `LemonType.small` size as the paragraphs above it.
+
+## Lemon MTL v1.478
+
+- **About introduces the app and explains its model downloads**
+The top About card now drops the repeated version, introduces Lemon MTL as a fully local manga translator for Android based on Koharu with Koharu project (`.khr`) import/export, and separates on-device stages, model downloads (about 37 MB for the defaults), translation provider and licence into short paragraphs. "Fork of Koharu" wording is replaced with "based on Koharu" across the app and docs.
+
+## Lemon MTL v1.477
+
+- **Clearing the run timing summary asks first**
+The `Clear` button in `Settings → About → Run timing summary` now opens a confirmation dialog with `Cancel` on the right before removing saved run timings.
+
+- **About names Translate Server with a space**
+The `Local translation — private` row now says **Translate Server** instead of `TranslateServer`.
+
+## Lemon MTL v1.476
+
+- **About puts Recommended workflow first**
+`Recommended workflow` now sits above `Translation service` and explains running stages 1-4 on the whole project or several projects in the background before choosing a translation method. `Translation service` lists free chatbot via CSV, provider API key, and local `TranslateServer` with quality and privacy notes, a proofreading reminder, and side-by-side `Download QuickCSV` and `Download Translate Server` buttons.
+
+## Lemon MTL v1.475
+
+- **Settings → About explains the CSV translation method**
+The Translation service card now describes running stages 1-4, exporting OCR texts as `.csv`, translating with a chatbot, downloading the returned `.csv`, and importing it back, with a `Download QuickCSV` button. The recommended workflow's chatbot step points to it.
+
+- **Pages can clear translations in one step**
+The pages drawer's three-dot menu now has `Clear translation`, acting on the row's page or ticked pages after confirmation. It clears translation text and stored line wraps while keeping source text and frames; Undo restores them.
+
+- **CSV import asks how to handle existing translations**
+Importing a translated CSV, from the project list or inside a project, now offers `Only fill empty translation` and `Overwrite existing translation` as two stacked choices when a target project already has translations. A project with no translations at all fills immediately without asking; the chosen mode is respected when merging into an open project.
+
 ## Lemon MTL v1.474
 
 - **Closing warning names Lemon MTL and Find & replace**

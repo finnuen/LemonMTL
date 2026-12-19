@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Lemon MTL for Android: an Android fork of the koharu manga-translation editor.
+Lemon MTL for Android: an Android app based on the koharu manga-translation editor.
 The editor, the font stack and the renderer are in the APK; every model is a
 download, fetched the first time a stage needs it (about 10 MB for AnimeText
 YOLO12N, 7 MB for CharSpot nano and 9 MB for Hayai Inpaint Nano - a bigger
@@ -8,7 +8,7 @@ model of any stage is a bigger download, and the comic text mask adds 55 MB).
 Translation goes through the provider chosen in Settings.
 No desktop shell, no companion server.
 
-The app id is `lemon.mtl` and the version line restarted at 1.0 when the fork was
+The app id is `lemon.mtl` and the version line restarted at 1.0 when the app was
 renamed. Upstream names stay where they identify upstream products or files: the
 `Koharu Layout RF-DETR Seg 2XL` model, `koharu-layout-rfdetr-seg-2xl`, and the
 `koharu.rs` / `mayocream/koharu` references. Do not rename those.
@@ -1014,7 +1014,7 @@ on the release page and are not part of the changelog section.
   Delete, and `Move…` for any distance: a dialog takes the position (1-based,
   clamped) and the move is one undo step, a no-op when the page is already
   there. The Rename and Move dialogs focus their field on open.
-  **A row's menu acts on the ticks only when that row itself is ticked** (1.435): with pages ticked, a ticked row's Move / Delete / Reviewed acts on the ticks, while an unticked row's menu acts on that row alone. The move rows read *Move 2 selected pages up / down / …* and the maths is `domain/PageOrder` - `step` walks a run one place, `to` gathers the ticks at the position asked for. A run shifts together, and a ticked page at the edge stays put while the rest move, so ticking page 1 as well never freezes them. `Move…` keeps the ticks in their order and says which page is first. Rename stays the row's own, like the project list's. A ticked page's menu also toggles `Reviewed` (one undo step, shown as a `Reviewed` line on the row).
+  **A row's menu acts on the ticks only when that row itself is ticked** (1.435): with pages ticked, a ticked row's Move / Delete / Reviewed acts on the ticks, while an unticked row's menu acts on that row alone. The move rows read *Move 2 selected pages up / down / …* and the maths is `domain/PageOrder` - `step` walks a run one place, `to` gathers the ticks at the position asked for. A run shifts together, and a ticked page at the edge stays put while the rest move, so ticking page 1 as well never freezes them. `Move…` keeps the ticks in their order and says which page is first. Rename stays the row's own, like the project list's. A ticked page's menu also toggles `Reviewed` (one undo step, shown as a `Reviewed` line on the row), and its `Clear translation` action (1.475) clears every translation on the row's page or the ticked pages after a `DeleteSelectedDialog` confirmation, disabled when no target carries a translation. `domain.clearPageTranslations` resets each cleared layer's `breakText`/`breakLines`/`breakSize`, leaves source text and frames alone, and `vm.clearPageTranslations` applies it in one undo step.
   It exists because an imported page lands last and
   walking it into place with Move up on a 38-page chapter was the only way.
   **The drawer sorts the chapter by name on request** (1.337): *Sort by name*
@@ -1290,7 +1290,17 @@ on the release page and are not part of the changelog section.
 - **CSV round trip.** `export/TranslationCsv` owns the format:
   `key,page,index,source,translation`, key = `<pageId>/<layerId>`. Import
   matches by key, then page+index, then a unique source; blank translations
-  never overwrite. Write the BOM in `ExportManager`, strip it when parsing.
+  never overwrite. **Existing translations trigger a mode prompt** (1.475):
+  `CsvImportMode.FILL_EMPTY` skips rows whose box already has a non-blank
+  translation (or was filled by an earlier row) and counts them as skipped;
+  `CsvImportMode.OVERWRITE` replaces them. Both `importProject` (project list)
+  and `importUris` (open project) preflight their CSV targets first and ask
+  through `CsvImportPromptDialog` / `resolveCsvImportPrompt` only when at least
+  one target satisfies `hasAnyTranslation()`; an all-empty project fills
+  immediately. Cancelling the prompt leaves no activity entry or write. The
+  chosen mode drives `ImportRepository.importCsv`, `affectedTrimIds` and
+  `mergeImport`, so overwriting an open project also updates boxes whose live
+  translation was non-blank. Write the BOM in `ExportManager`, strip it when parsing.
   The parser is RFC 4180 (quoted commas, doubled quotes, embedded newlines) and
   reads columns by header name, so a chatbot may reorder them. Above the header
   the writer puts quoted `#` rows: a generated one-line prompt naming the
@@ -1587,7 +1597,7 @@ on the release page and are not part of the changelog section.
   The canvas keeps its overlay strip.
   **Run ETA and finished time** (1.435): `ProcessingPanel` draws a thin `RunProgressHeader` above its scrollable entries, only on the project list. `ActivityEntry` carries `activeMs`, `activeSince` and `finishedAt`; active running time accumulates only while RUNNING (paused/queued time is excluded), and `finishActivity` stores that active time in `durationMs`. The header shows `ETA: ...` from `estimateRemainingMs(activeElapsed, progress)` while a pausable run is RUNNING with progress above 1 %, omits zero units (`formatDuration`), and hides when there is no meaningful estimate; after a pausable run ends it shows `Finished in ...` while the terminal row is still visible (6 s).
   **Notification actions** (1.435): `ProcessingService` exposes Pause/Resume/Stop actions through `ProcessingControls`, a process-wide handler the view model registers when it owns the work (and leaves registered for a detached run). A view model opened only to watch a detached run registers when that run finishes (`BackgroundRuns.workFinished` watcher) or before it starts work of its own, so a later run's notification actions reach the current owner rather than a stale old view model. Pause/Resume call `pauseRun`/`resumeRun`; Stop cancels the active run, export or model download. `ProcessingService.update` changes only title/text/progress; `ACTION_SET_PAUSED` changes the action button state. Runs start the service with `pausable = true`; update downloads pass `stoppable = false` so their notification has no Stop.
-  **Run timing summary** (1.435, one title since 1.436, bottom of About since 1.437): `RunTiming` accumulates stage wall times and page counts in `Pipeline.run` (detector and bubble split separately inside `detect`), `session.textBoxCounts` maps each planned project/page to its final text-box count from the returned project (overwritten across resumes, so no double counting), and `recordRunSummary` saves a `RunSummary` via `SettingsRepository.addRunSummary` (last 20) when a non-paused run finishes. `Settings → About` renders one card titled `Run timing summary` at the bottom of the tab, with a `Clear` button (`vm.clearRunSummaries` removes the `run_summaries` preference and empties state) and collapsible `run <time>` rows showing `Finished in ...`, project names, text box count and the six stage lines.
+  **Run timing summary** (1.435, one title since 1.436, bottom of About since 1.437): `RunTiming` accumulates stage wall times and page counts in `Pipeline.run` (detector and bubble split separately inside `detect`), `session.textBoxCounts` maps each planned project/page to its final text-box count from the returned project (overwritten across resumes, so no double counting), and `recordRunSummary` saves a `RunSummary` via `SettingsRepository.addRunSummary` (last 20) when a non-paused run finishes. `Settings → About` renders one card titled `Run timing summary` at the bottom of the tab, with a `Clear` button that asks for confirmation before calling `vm.clearRunSummaries` (1.477), removing the `run_summaries` preference and emptying state; collapsible `run <time>` rows show `Finished in ...`, project names, text box count and the six stage lines.
   **Model storage summary** (1.435): `ModelLibrary.downloadedBytes()` sums the catalogue's present files (deduplicated by file name); `Settings → Pipeline` shows `Total downloaded model: ...` below the download buttons and recomposes on `ModelLibrary.revision`.
 - **Renaming from the list renames the folder.** *Rename* in the project row's
   three-dot menu opens a name dialog whose field is focused when the dialog
@@ -3123,10 +3133,36 @@ on the release page and are not part of the changelog section.
   `GeminiTranslator` (native API), `ChatTranslator` (every OpenAI-compatible
   endpoint: OpenAI, DeepSeek, OpenRouter, Groq, Mistral, xAI, Together,
   OpenCode Go, and every custom one) or `DeepLTranslator`.
+  **About's top card introduces the app** (1.478): title `Lemon MTL for Android`,
+  subtitle `Manga translation tools.` (version only in This install), then an
+  intro calling Lemon MTL a fully local manga translator for Android based on
+  Koharu (koharu.rs) with Koharu project (`.khr`) import/export, an **On-device**
+  paragraph for detection/bubble detection/OCR/inpainting, a **Models** paragraph
+  (none built in; first run downloads the selected model, ~37 MB defaults =
+  10/11/7/9 MB; translation uses **Settings → Provider**), and the Apache-2.0
+  licence line with `THIRD_PARTY_LICENSES.md`, using the same `LemonType.small`
+  body size as the paragraphs above (1.478, 1.479). "Fork of Koharu" wording is gone
+  across the app and docs (1.478).
   **About's Translation service card names `finnuen/TranslateServer`** as the
   local translator (1.421): the old BigMoeOnEdge and fumetodev model references
   are gone, the text keeps the local endpoint URL and empty-key guidance, and
   `Download Translate Server` opens `https://github.com/finnuen/TranslateServer`.
+  The local row's display name is **Translate Server** with a space (1.477).
+  **The card also explains the CSV method** (1.475): run stages 1-4, export
+  **OCR texts** as `.csv`, translate with a chatbot, download and import the
+  returned `.csv`, with a `Download QuickCSV` button opening
+  `https://github.com/finnuen/QuickCSV`.
+  **Recommended workflow sits above Translation service** (1.476): it tells the
+  user to run stages 1-4 on the whole project or ticked projects in the
+  background, then choose one of the three methods below. `Translation service`
+  lists **Free chatbot via CSV — best quality** (export **OCR texts** as
+  `.csv`, chatbot, import back; QuickCSV if no `.csv` download), **Provider API
+  key — most convenient** (free Gemini key or another provider in
+  **Settings → Provider**), and **Local translation — private** (TranslateServer,
+  displayed as **Translate Server** since 1.477, on this phone/network as a **Local
+  endpoint**; lowest quality, good privacy),
+  then the proofread/instruction-profile reminder, with side-by-side
+  `Download QuickCSV` and `Download Translate Server` buttons.
   **Custom endpoints are a list, not a constant** (1.68). Each is
   `custom-<n>` from a counter that never goes back (deleting #2 must not name
   the next one #2), with a name in the `custom_endpoints` JSON pref; its key,
@@ -3678,6 +3714,28 @@ on the release page and are not part of the changelog section.
 - **Lock zoom across pages** - `CanvasViewport` stores `lockAcrossPages`, `relativeToFit()` and `applyRelativeZoom()`; `ZoomControl`'s percentage button uses a 400 ms hold with the same filling-ring indicator as `HoldPageButton`, tapping still fits, and the primary tint marks the locked state.
 - **Reviewed pages** - `Page.reviewed` is serialized; the page menu toggles it for the target set (`vm.setPagesReviewed`, one undo step) and the page row prints `Reviewed` in primary colour. Holding the page bar's next/previous button for 400 ms marks the current page reviewed and turns the page; the page bar shows a short theme-primary bar above the counter when the current page is reviewed.
 - **Model storage summary**, **ETA/Finished header**, **notification Pause/Resume/Stop** and **run timing summary** are described with their sections above.
+
+### 1.476 additions
+
+- **About card order and copy** — `Recommended workflow` now precedes `Translation service`; its copy describes running stages 1-4 on the whole project or ticked projects in the background, then choosing one of the three methods below. `Translation service` lists chatbot CSV (best quality), provider API key (most convenient), and local **Translate Server** (private; the row reads with a space since 1.477), followed by the proofreading/instruction-profile reminder and a side-by-side `Download QuickCSV` / `Download Translate Server` row (1.476, 1.477).
+
+### 1.479 additions
+
+- **About licence text size** — the licence paragraph in the `Lemon MTL for Android` top card switched from `LemonType.tiny` to `LemonType.small`, matching the On-device and Models paragraphs above it (1.479).
+
+### 1.478 additions
+
+- **About top card copy** — the `Lemon MTL for Android` card drops the repeated version subtitle (`Manga translation tools.` only), introduces Lemon MTL as a fully local manga translator for Android based on Koharu with Koharu project (`.khr`) import/export, and splits On-device, Models and licence into shorter paragraphs; the old layout-model sentence is gone (1.478). All "fork of Koharu" wording in the UI, docs and code comments now reads "based on Koharu" (1.478).
+
+### 1.477 additions
+
+- **Run timing summary Clear confirmation** — `RunTimingSummaryCard` keeps its own `confirmClear` state; tapping `Clear` opens `AlertDialog` titled `Clear run timing summary?` with a destructive `Clear` on the left and `Cancel` on the right, so saved run timings are not removed until confirmed (1.477).
+
+### 1.475 additions
+
+- **CSV import choice modal** — `CsvImportPromptDialog` (in `LemonApp`, over either screen) offers two stacked buttons, `Only fill empty translation` (primary) and `Overwrite existing translation` (outline), with outside/back dismissal cancelling the import. `UiState.csvImportPrompt` + `csvImportGate` pause `importProject` (project list) and `importUris` (open project) before any activity entry or write; a target project with `Project.hasAnyTranslation() == false` skips the prompt and fills immediately (1.475).
+- **Clear page translations** — `domain/TranslationTools.kt` adds `Project.hasAnyTranslation()` and `Project.clearPageTranslations(pageIds)`, used by `vm.clearPageTranslations`. The page 3-dot menu adds `Clear translation` (on ticked pages when the row is ticked), disabled when no target has a translation, and a `DeleteSelectedDialog` confirmation. Clearing resets `breakText`/`breakLines`/`breakSize`, keeps source text and frames, and is one undo step (1.475).
+- **About CSV method** — `Settings → About → Translation service` now explains running stages 1-4, exporting **OCR texts** as `.csv`, translating with a chatbot, downloading the returned `.csv`, and importing it back, with a `Download QuickCSV` button; Recommended workflow B points to it (1.475).
 
 ### 1.468 additions
 

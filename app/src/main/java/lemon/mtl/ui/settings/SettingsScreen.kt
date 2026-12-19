@@ -999,33 +999,35 @@ fun SettingsScreen(
                     Card {
                         Text("Lemon MTL for Android", style = LemonType.heading, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
-                        Text("Manga translation tools. Version $version.", style = LemonType.small, color = colors.mutedForeground)
+                        Text("Manga translation tools.", style = LemonType.small, color = colors.mutedForeground)
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Detection, bubble detection, OCR and inpainting run on this device. " +
-                                "**Lemon MTL** does not include model files: the first time a stage " +
-                                "runs, it downloads only the model you selected for that stage from " +
-                                "Hugging Face. The missing-model count covers just those selected " +
-                                "files. The defaults total about 37 MB: 10 MB for detection, 11 MB " +
-                                "for bubble detection, 7 MB for OCR and 9 MB for inpainting. " +
+                            "**Lemon MTL** is a fully local manga translator for Android, based on Koharu " +
+                                "(koharu.rs), with Koharu project (**.khr**) import and export.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "**On-device:** Detection, bubble detection, OCR and inpainting run on this device.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "**Models:** None are built into the app. The first time a stage runs, Lemon MTL " +
+                                "downloads only the model selected for it — about 37 MB for the defaults " +
+                                "(10 MB detection, 11 MB bubble detection, 7 MB OCR, 9 MB inpainting). " +
                                 "Translation uses the provider chosen in **Settings → Provider**.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "Lemon MTL is a fork of Koharu (koharu.rs): its layout model is the " +
-                                "high-quality option under **Detection**, and exported **.khr** files open " +
-                                "in Koharu desktop.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
                             "Licensed under the Apache License 2.0. Models, runtimes and fonts keep " +
-                                "their own licences, and comic fonts are not redistributed in this app; " +
+                                "their own licences, and comic fonts are not redistributed with this app; " +
                                 "see **THIRD_PARTY_LICENSES.md** in the source tree.",
-                            style = LemonType.tiny,
+                            style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                     }
@@ -1134,57 +1136,90 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {
-                        Text("Translation service", style = LemonType.label, color = colors.foreground)
+                        Text("Recommended workflow", style = LemonType.label, color = colors.foreground)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "API keys come from the provider chosen in **Settings → Provider**. Gemini " +
-                                "offers a free key at Google AI Studio (aistudio.google.com); " +
-                                "**gemini-3.1-flash-lite** and **gemini-3.5-flash-lite** both work well for manga.",
+                            "Run stages 1-4 (**Detection**, **Masking**, **Inpainting** and **OCR**) on the " +
+                                "whole project, or tick several projects and run the same stages from the project " +
+                                "list. The run continues in the background while you use the phone as usual; when " +
+                                "it finishes, choose one of the three translation methods under **Translation service** " +
+                                "below.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Card {
+                        Text("Translation service", style = LemonType.label, color = colors.foreground)
+                        Spacer(Modifier.height(4.dp))
+                        Text("**Free chatbot via CSV — best quality**", style = LemonType.small, color = colors.foreground)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Export **OCR texts** as **.csv**, give the file to a free chatbot to translate, " +
+                                "then import the returned **.csv** back. Use **QuickCSV** if the chatbot cannot " +
+                                "provide a `.csv` download.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(8.dp))
+                        Text("**Provider API key — most convenient**", style = LemonType.small, color = colors.foreground)
+                        Spacer(Modifier.height(2.dp))
                         Text(
-                            "You can also run a local translator using **finnuen/TranslateServer**. " +
-                                "Start a model there, then add its address (http://127.0.0.1:8080/v1 " +
-                                "on the same phone) as a **Local endpoint** in **Settings → Provider** " +
-                                "and leave the API key empty.",
+                            "Use a free Gemini API key, or set up another provider you have access to in " +
+                                "**Settings → Provider**.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text("**Local translation — private**", style = LemonType.small, color = colors.foreground)
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Run **Translate Server** on this phone or your network and add it as a **Local endpoint** " +
+                                "in **Settings → Provider**. Lowest quality, but good privacy.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "After translating, always proofread the result and improve the instruction profile along the way.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
                         Spacer(Modifier.height(8.dp))
                         val context = LocalContext.current
-                        OutlineButton(text = "Download Translate Server") {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://github.com/finnuen/TranslateServer"),
-                                    ),
-                                )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlineButton(
+                                text = "Download QuickCSV",
+                                modifier = Modifier.weight(1f),
+                                compact = true,
+                            ) {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://github.com/finnuen/QuickCSV"),
+                                        ),
+                                    )
+                                }
+                            }
+                            OutlineButton(
+                                text = "Download Translate Server",
+                                modifier = Modifier.weight(1f),
+                                compact = true,
+                            ) {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://github.com/finnuen/TranslateServer"),
+                                        ),
+                                    )
+                                }
                             }
                         }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Card {
-                        Text("Recommended workflow", style = LemonType.label, color = colors.foreground)
-                        Spacer(Modifier.height(6.dp))
-                        Text("A · On-device, then translate", style = LemonType.small, color = colors.foreground)
-                        Text(
-                            "Select **Detection**, **OCR** and **Inpainting**, then press **Run selected stages**. " +
-                                "The job keeps going in the background while you use the phone. When it " +
-                                "finishes, translate each page with your chosen provider and check the result.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text("B · Hand translation to a chatbot", style = LemonType.small, color = colors.foreground)
-                        Text(
-                            "Do step A, then export **OCR texts** as **.csv**, give the file to any chatbot to " +
-                                "translate, import the translated **.csv**, and check the result.",
-                            style = LemonType.small,
-                            color = colors.mutedForeground,
-                        )
                     }
                     Spacer(Modifier.height(12.dp))
                     Card {
@@ -1503,6 +1538,7 @@ private fun BackgroundPerformanceRow() {
 @Composable
 private fun RunTimingSummaryCard(summaries: List<RunSummary>, onClear: () -> Unit) {
     val colors = LocalLemon.current
+    var confirmClear by remember { mutableStateOf(false) }
     val stamp = remember {
         java.text.SimpleDateFormat("dd-MM-yyyy, HH:mm", java.util.Locale.getDefault())
     }
@@ -1521,7 +1557,31 @@ private fun RunTimingSummaryCard(summaries: List<RunSummary>, onClear: () -> Uni
                 text = "Clear",
                 compact = true,
                 enabled = summaries.isNotEmpty(),
-                onClick = onClear,
+                onClick = { confirmClear = true },
+            )
+        }
+        if (confirmClear) {
+            AlertDialog(
+                onDismissRequest = { confirmClear = false },
+                title = { Text("Clear run timing summary?", style = LemonType.heading) },
+                text = {
+                    Text(
+                        "Removes every saved run timing entry, including project names, text box " +
+                            "counts and stage times. This cannot be undone.",
+                        style = LemonType.body,
+                        color = colors.foreground,
+                    )
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        confirmClear = false
+                        onClear()
+                    }) { Text("Clear", color = colors.destructive) }
+                },
+                confirmButton = {
+                    TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+                },
+                containerColor = colors.popover,
             )
         }
         Spacer(Modifier.height(4.dp))

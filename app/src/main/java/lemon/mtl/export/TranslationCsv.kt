@@ -20,6 +20,13 @@ import lemon.mtl.model.Project
  * rows are ignored on import: a returned sheet tends to be old, and changing an
  * instruction profile is not something an import should do on its own.
  */
+enum class CsvImportMode {
+    /** Keep every non-blank translation already in the scene. */
+    FILL_EMPTY,
+    /** Replace existing translations with the CSV's non-blank values. */
+    OVERWRITE,
+}
+
 object TranslationCsv {
 
     const val HEADER = "key,page,index,source,translation"
@@ -74,15 +81,21 @@ object TranslationCsv {
         return out.toString()
     }
 
-    fun apply(project: Project, rows: List<Row>): ApplyResult {
+    fun apply(
+        project: Project,
+        rows: List<Row>,
+        mode: CsvImportMode = CsvImportMode.OVERWRITE,
+    ): ApplyResult {
         val byKey = HashMap<String, Pair<String, String>>()
         val byLabelIndex = HashMap<String, Pair<String, String>>()
         val bySource = HashMap<String, MutableList<Pair<String, String>>>()
+        val existing = HashSet<Pair<String, String>>()
         for (page in project.pages) {
             page.text.forEachIndexed { index, layer ->
                 val target = page.id to layer.id
                 byKey["${page.id}/${layer.id}"] = target
                 byLabelIndex[labelKey(page.label, index)] = target
+                if (layer.translation.isNotBlank()) existing += target
                 val source = layer.source.trim()
                 if (source.isNotEmpty()) bySource.getOrPut(source) { mutableListOf() } += target
             }
@@ -99,6 +112,10 @@ object TranslationCsv {
                 ?: byLabelIndex[labelKey(row.page, row.index - 1)]
                 ?: bySource[row.source.trim()]?.singleOrNull()
             if (target == null) {
+                skipped++
+                continue
+            }
+            if (mode == CsvImportMode.FILL_EMPTY && (target in existing || target in translations)) {
                 skipped++
                 continue
             }

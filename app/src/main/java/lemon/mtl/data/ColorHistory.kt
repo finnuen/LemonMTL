@@ -9,7 +9,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
  * One palette is shared by everything that takes a colour — text fill, outline
  * and the brush — so a colour picked with the eyedropper, or chosen once in
  * any colour box, is in all three rows. Desktop koharu kept fill and border
- * lists apart; the fork merged them at the user's request.
+ * lists apart; Lemon MTL merged them at the user's request.
  *
  * The list is persisted through [SettingsRepository] so it survives a restart,
  * and it is capped so the row stays one line. The role keys are still written

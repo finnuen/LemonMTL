@@ -52,9 +52,11 @@ import lemon.mtl.data.UpdateDownloader
 import lemon.mtl.data.UpdateResult
 import lemon.mtl.data.UpdateState
 import lemon.mtl.domain.BubbleFit
+import lemon.mtl.domain.clearPageTranslations
 import lemon.mtl.domain.CleanupAreas
 import lemon.mtl.domain.clearIfSame
 import lemon.mtl.domain.CompletionChime
+import lemon.mtl.domain.hasAnyTranslation
 import lemon.mtl.domain.Notice
 import lemon.mtl.domain.FontSteps
 import lemon.mtl.domain.Frames
@@ -72,6 +74,7 @@ import lemon.mtl.domain.pluralize
 import lemon.mtl.domain.replaceOccurrences
 import lemon.mtl.domain.replaceProjectText
 import lemon.mtl.domain.wordCount
+import lemon.mtl.export.CsvImportMode
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportScope
 import lemon.mtl.export.ExportSelection
@@ -745,19 +748,29 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        // The list's import reads every file before anything shows, which read
-        // as a button that did nothing on a multi-image batch. The strip is the
-        // progress UI, exactly as it is for an import inside a project.
-        val entry = ActivityEntry(
-            newId("a"),
-            "Importing…",
-            state = ActivityState.RUNNING,
-            // Reading files has no handle to cancel from here.
-            stoppable = false,
-        )
-        addActivity(entry)
-        importing = true
         viewModelScope.launch {
+            // Ask before the activity entry or any write exists: cancelling the
+            // choice must leave no import running.
+            val promptNames = runCatching {
+                withContext(Dispatchers.IO) { csvTargetsWithTranslations(uris) }
+            }.getOrDefault(emptyList())
+            val csvMode = if (promptNames.isNotEmpty()) {
+                askCsvImportMode(promptNames) ?: return@launch
+            } else {
+                CsvImportMode.FILL_EMPTY
+            }
+            // The list's import reads every file before anything shows, which read
+            // as a button that did nothing on a multi-image batch. The strip is the
+            // progress UI, exactly as it is for an import inside a project.
+            val entry = ActivityEntry(
+                newId("a"),
+                "Importing…",
+                state = ActivityState.RUNNING,
+                // Reading files has no handle to cancel from here.
+                stoppable = false,
+            )
+            addActivity(entry)
+            importing = true
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     val known = projects.list().toMutableList()
@@ -797,7 +810,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 sheetSkipped++
                                 continue
                             }
-                            val outcome = imports.importCsv(target, uri, fontStack, textDefaults)
+                            val outcome = imports.importCsv(target, uri, fontStack, textDefaults, csvMode)
                             if (outcome == null) {
                                 skipped++
                             } else {
@@ -1752,6 +1765,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var findReplaceFontGate: CompletableDeferred<Boolean>? = null
     /** True while one Find & replace (including font prep/prompt) is running (1.468). */
     private var findReplaceRunning = false
+    private var csvImportGate: CompletableDeferred<CsvImportMode?>? = null
 
     /** Continue with fallback / Cancel in the failed-font prompt (1.465). */
     fun resolveFindReplaceFontPrompt(useFallback: Boolean) {
@@ -1777,6 +1791,53 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    /** Rejects the CSV import or chooses which rows may replace translations (1.475). */
+    fun resolveCsvImportPrompt(mode: CsvImportMode?) {
+        val gate = csvImportGate ?: return
+        csvImportGate = null
+        _state.update { it.copy(csvImportPrompt = null) }
+        gate.complete(mode)
+    }
+
+    private suspend fun askCsvImportMode(projectNames: List<String>): CsvImportMode? {
+        val prompt = CsvImportPrompt(projectNames)
+        val gate = CompletableDeferred<CsvImportMode?>()
+        csvImportGate = gate
+        _state.update { it.copy(csvImportPrompt = prompt) }
+        return try {
+            gate.await()
+        } finally {
+            if (csvImportGate === gate) csvImportGate = null
+            _state.update { state ->
+                if (state.csvImportPrompt == prompt) {
+                    state.copy(csvImportPrompt = null)
+                } else {
+                    state
+                }
+            }
+        }
+    }
+
+    /**
+     * Names of existing projects a batch's CSV files target that already have
+     * at least one translation. Empty means no prompt is needed: an empty
+     * project fills every row whichever option is chosen (1.475).
+     */
+    private fun csvTargetsWithTranslations(uris: List<Uri>): List<String> {
+        val known = projects.list()
+        val names = LinkedHashSet<String>()
+        for (uri in uris) {
+            if (!imports.isCsv(uri)) continue
+            val name = TranslationCsv.projectNameOf(imports.displayName(uri))
+            val wanted = fileSafeName(name)
+            val target = known.firstOrNull {
+                fileSafeName(it.name).equals(wanted, ignoreCase = true)
+            } ?: continue
+            if (target.hasAnyTranslation()) names += target.name
+        }
+        return names.sorted()
     }
 
     /**
@@ -2254,6 +2315,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // A translation sheet is not an import: the only work is applying
             // the answers to the project, so the strip says so. Reading the
             // names is IO, so it happens off the main thread.
+            val hasCsv = withContext(Dispatchers.IO) { uris.any { imports.isCsv(it) } }
+            val csvMode = if (hasCsv && project.hasAnyTranslation()) {
+                askCsvImportMode(listOf(project.name)) ?: return@launch
+            } else {
+                CsvImportMode.FILL_EMPTY
+            }
             val applyingOnly = withContext(Dispatchers.IO) { uris.all { imports.isCsv(it) } }
             val entry = ActivityEntry(
                 newId("a"),
@@ -2279,7 +2346,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         when {
                             // A chatbot's translation sheet.
                             imports.isCsv(uri) -> {
-                                val applied = imports.importCsv(current, uri, fontStack, textDefaults)
+                                val applied = imports.importCsv(current, uri, fontStack, textDefaults, csvMode)
                                 if (applied == null) {
                                     skipped++
                                 } else {
@@ -2351,12 +2418,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     // boxes the user left blank, plus the new pages.
                     val live = _state.value.project
                     val trimIds = if (live != null && live.id == imported.id) {
-                        affectedTrimIds(live, outcome.affected)
+                        affectedTrimIds(
+                            live,
+                            outcome.affected,
+                            overwrite = csvMode == CsvImportMode.OVERWRITE,
+                        )
                     } else {
                         emptyMap()
                     }
                     val mergedBase = if (live != null && live.id == imported.id) {
-                        mergeImport(live, imported)
+                        mergeImport(
+                            live,
+                            imported,
+                            overwrite = csvMode == CsvImportMode.OVERWRITE,
+                        )
                     } else {
                         imported
                     }
@@ -2460,13 +2535,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     /**
-     * Layers a CSV can still fill in the live scene: only boxes whose live
-     * translation is blank, because [mergeImport] keeps any translation typed
-     * while the sheet was being read.
+     * Layers a CSV can still fill in the live scene: non-blank boxes only when
+     * overwriting, otherwise only boxes whose live translation is blank because
+     * [mergeImport] keeps a translation typed while the sheet was being read.
      */
     private fun affectedTrimIds(
         live: Project,
         affected: Map<String, Set<String>>,
+        overwrite: Boolean,
     ): Map<String, Set<String>> {
         if (affected.isEmpty()) return emptyMap()
         val pages = live.pages.associateBy { it.id }
@@ -2474,7 +2550,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val page = pages[pageId] ?: return@mapNotNull null
             val layers = page.text.associateBy { it.id }
             val kept = ids.filterTo(HashSet()) { id ->
-                layers[id]?.translation?.isBlank() == true
+                val layer = layers[id] ?: return@filterTo false
+                overwrite || layer.translation.isBlank()
             }
             if (kept.isEmpty()) null else pageId to kept
         }.toMap()
@@ -2483,9 +2560,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Merges an import into the open scene without discarding edits made while
      * it ran. Pages already on screen stay live; an imported translation fills
-     * only a box the user left blank; pages the import added are appended.
+     * only a box the user left blank, or overwrites one when [overwrite] was
+     * chosen; pages the import added are appended.
      */
-    private fun mergeImport(live: Project, imported: Project): Project {
+    private fun mergeImport(live: Project, imported: Project, overwrite: Boolean): Project {
         val importedPages = imported.pages.associateBy { it.id }
         val liveIds = live.pages.mapTo(HashSet()) { it.id }
         val existing = live.pages.map { page ->
@@ -2496,8 +2574,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     val incoming = freshText[layer.id]
                     if (
                         incoming != null &&
-                        layer.translation.isBlank() &&
-                        incoming.translation.isNotBlank()
+                        incoming.translation.isNotBlank() &&
+                        (overwrite || layer.translation.isBlank())
                     ) {
                         layer.copy(
                             translation = incoming.translation,
@@ -3322,6 +3400,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         val updated = mutateProject { it.copy(pages = sorted) } ?: return
         addNote("Sorted ${pluralize(updated.pages.size, "page", "pages")} by name")
+    }
+
+    /** Clears every translation on [ids] in one undo step (1.475). */
+    fun clearPageTranslations(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val project = _state.value.project ?: return
+        val cleared = project.clearPageTranslations(ids)
+        if (cleared === project) return
+        mutateProject { cleared }
     }
 
     /** Marks [ids] reviewed or not, in one undo step. */
