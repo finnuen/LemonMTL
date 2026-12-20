@@ -62,6 +62,14 @@ class ExportNamingTest {
     }
 
     @Test
+    fun `projects that share a name export to separate destinations`() {
+        val used = HashSet<String>()
+        assertEquals("Chapter 1", uniqueProjectExportName("Chapter 1", used))
+        assertEquals("Chapter 1 (2)", uniqueProjectExportName("Chapter 1", used))
+        assertEquals("Chapter 1 (3)", uniqueProjectExportName("Chapter 1", used))
+    }
+
+    @Test
     fun `a trailing dot is dropped so the extension stays the extension`() {
         assertEquals("001_Chapter 1.png", exportImageName(0, "Chapter 1.", "png", true))
     }

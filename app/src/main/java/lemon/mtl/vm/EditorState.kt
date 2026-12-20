@@ -7,8 +7,10 @@ import lemon.mtl.ai.ProviderFallback
 import lemon.mtl.ai.Providers
 import lemon.mtl.ai.ThreadMode
 import lemon.mtl.data.ArchiveSort
-import lemon.mtl.data.InstructionTrashSort
 import lemon.mtl.data.ProjectRepository
+import lemon.mtl.data.InstructionTrashSort
+import lemon.mtl.model.ProjectGroup
+import lemon.mtl.model.ProjectSort
 import lemon.mtl.data.TrashSort
 import lemon.mtl.domain.DEFAULT_UNION_COVERAGE
 import lemon.mtl.domain.Notice
@@ -18,7 +20,6 @@ import lemon.mtl.model.FontSort
 import lemon.mtl.model.InstructionSort
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
-import lemon.mtl.model.ProjectSort
 import lemon.mtl.model.Scope
 import lemon.mtl.model.Stage
 import lemon.mtl.model.TextDefaults
@@ -43,6 +44,10 @@ enum class RunStatus { IDLE, QUEUED, RUNNING, PAUSED }
 data class UiState(
     val loading: Boolean = true,
     val projects: List<Project> = emptyList(),
+    /** Project groups in Projects/, with their independent translated marks (1.480). */
+    val groups: List<ProjectGroup> = emptyList(),
+    /** Group name currently open in the project list, or null for root (1.480). */
+    val openGroup: String? = null,
     /**
      * A project just created or imported, for the list to scroll to (1.187):
      * a new row lands above whatever the list was showing, and without this it

@@ -69,6 +69,14 @@ class TranslationCsvTest {
     }
 
     @Test
+    fun `the prompt suggests a grouped export filename`() {
+        val base = project()
+        val csv = TranslationCsv.write(base, base.pages, base.instructions, "Title -- chapter 1")
+        assertTrue(csv.contains("named `Title -- chapter 1 translated.csv`"))
+        assertEquals("Title -- chapter 1", TranslationCsv.projectNameOf("Title -- chapter 1 translated.csv"))
+    }
+
+    @Test
     fun `an instruction line mentioning the columns is not mistaken for the header`() {
         val csv = "\"# Fill source and translation for every row\"\r\n" +
             "\"# another note\"\r\n" +

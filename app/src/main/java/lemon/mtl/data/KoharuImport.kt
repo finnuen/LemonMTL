@@ -64,7 +64,7 @@ class KoharuImport(
     fun isKoharu(uri: Uri): Boolean =
         displayName(uri).endsWith(".khr", ignoreCase = true)
 
-    fun import(uri: Uri): Project? {
+    fun import(uri: Uri, groupName: String? = null): Project? {
         val name = displayName(uri).substringBeforeLast('.').ifBlank { "Koharu project" }
         val temp = File(context.cacheDir, "koharu-${newId("in")}.khr")
         sourceTags.clear()
@@ -85,7 +85,7 @@ class KoharuImport(
                     createdAt = now,
                     lastUsedAt = now,
                 )
-                val dir = projects.newFolder(name)
+                val dir = projects.newFolder(name, groupName = groupName)
                 projects.register(project, dir)
                 createdDir = dir
                 val pages = ArrayList<Page>()

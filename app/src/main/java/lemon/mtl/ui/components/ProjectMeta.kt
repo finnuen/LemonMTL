@@ -36,13 +36,20 @@ fun ProjectMeta(
     translated: Boolean,
     /** False hides the date line, e.g. when Archived is not sorted by date (1.379). */
     showDate: Boolean = true,
+    /** A group entry shows its project count instead of a page count (1.480). */
+    isGroup: Boolean = false,
+    projectCount: Int = 0,
 ) {
     val colors = LocalLemon.current
     val date = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
     Column {
         Text(
             buildAnnotatedString {
-                append(pluralize(pages, "page"))
+                if (isGroup) {
+                    append(pluralize(projectCount, "project"))
+                } else {
+                    append(pluralize(pages, "page"))
+                }
                 if (language.isNotBlank()) {
                     append(" · ")
                     append(language)

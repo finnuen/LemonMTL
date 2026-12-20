@@ -32,7 +32,8 @@ enum class ExportFormat(val label: String, val detail: String, val folder: Strin
         "OCR texts",
         "Source and translation for each text box as a UTF-8 **.csv** sheet, with the translation " +
             "instructions above the header. Edit the **translation** column and import the sheet " +
-            "back to apply the answers.",
+            "back to apply the answers. Do not alter the group, project or CSV file name, or import " +
+            "might fail. The **translated** suffix the chatbot adds before **.csv** is correct.",
         "OCR texts",
     );
 

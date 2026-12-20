@@ -41,7 +41,7 @@ import java.util.zip.ZipOutputStream
  * Exports/Comic Archive/<project>.cbz
  * Exports/Koharu desktop/<project>.khr
  * Exports/Lemon MTL project/<project>.zip
- * Exports/OCR texts/<project>.csv
+ * Exports/OCR texts/<project>.csv          (<group> -- <project>.csv in a group)
  * ```
  *
  * so an export always has the same predictable address, and the app's own tree
@@ -74,25 +74,28 @@ class ExportManager(
         imageFormat: ExportImageFormat = ExportImageFormat.PNG,
         quality: Int = 90,
         history: HistorySnapshot = HistorySnapshot(),
+        /** Output folder/file base; a batch passes a unique name for duplicate projects (1.480). */
+        exportName: String = project.name,
         onProgress: (Float) -> Unit = {},
     ): ExportSummary = withContext(Dispatchers.IO) {
         require(pages.isNotEmpty()) { "There are no pages to export." }
         val q = quality.coerceIn(MIN_EXPORT_QUALITY, 100)
         val written = ArrayList<String>()
         val usedNames = HashSet<String>()
+        val outputName = safeName(exportName)
         when (format) {
             ExportFormat.IMAGES -> pages.forEachIndexed { index, page ->
                 onProgress(index.toFloat() / pages.size)
                 val bitmap = render(project, page)
                 val name = uniqueExportName(imageName(index, page, imageFormat.extension), usedNames)
-                writeBitmap(bitmap, format, project.name, name, imageFormat, q)
+                writeBitmap(bitmap, format, outputName, name, imageFormat, q)
                 bitmap.recycle()
                 written += name
             }
 
             ExportFormat.CBZ -> {
                 val asZip = settings.exportArchiveAsZip
-                val name = "${safeName(project.name)}.${if (asZip) "zip" else "cbz"}"
+                val name = "${outputName}.${if (asZip) "zip" else "cbz"}"
                 writeStream(format, name, if (asZip) ZIP_MIME else CBZ_MIME) { output ->
                     writeCbz(project, pages, output, imageFormat, q, onProgress)
                 }
@@ -100,7 +103,7 @@ class ExportManager(
             }
 
             ExportFormat.KOHARU -> {
-                val name = "${safeName(project.name)}.khr"
+                val name = "${outputName}.khr"
                 writeStream(format, name, KOHARU_MIME) { output ->
                     // The pair the run used, not the raw defaults of an old scene
                     // (1.199).
@@ -112,7 +115,7 @@ class ExportManager(
             }
 
             ExportFormat.CSV -> {
-                val name = "${safeName(project.name)}.csv"
+                val name = "${outputName}.csv"
                 writeStream(format, name, "text/csv") { output ->
                     // A BOM keeps spreadsheets from guessing a legacy encoding;
                     // the importer strips it.
@@ -121,13 +124,13 @@ class ExportManager(
                     val guidance = guidanceOf(project).text
                     val (source, target) = languagesOf(project)
                     val named = project.copy(sourceLanguage = source, targetLanguage = target)
-                    output.write(TranslationCsv.write(named, pages, guidance).toByteArray(Charsets.UTF_8))
+                    output.write(TranslationCsv.write(named, pages, guidance, outputName).toByteArray(Charsets.UTF_8))
                 }
                 written += name
             }
 
             ExportFormat.ZIP -> {
-                val name = "${safeName(project.name)}.zip"
+                val name = "${outputName}.zip"
                 writeStream(format, name, ZIP_MIME) { output ->
                     // Only the pages this archive carries: a snapshot of a page
                     // left out would import with no artwork under it.
@@ -144,7 +147,7 @@ class ExportManager(
         onProgress(1f)
         ExportSummary(
             count = pages.size,
-            destination = ExportLocation.describe(settings.exportTreeUri, format, project.name),
+            destination = ExportLocation.describe(settings.exportTreeUri, format, outputName),
             files = written,
         )
     }

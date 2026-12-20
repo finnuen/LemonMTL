@@ -99,7 +99,7 @@ internal fun TrashDialog(
         text = {
             Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 Text(
-                    "A deleted project waits here instead of being removed, so a mistaken " +
+                    "A deleted project or group waits here instead of being removed, so a mistaken " +
                         "delete can be undone.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
@@ -199,14 +199,21 @@ internal fun TrashDialog(
                                             maxLines = 1,
                                             overflow = TextOverflow.MiddleEllipsis,
                                         )
+                                        val groupLanguage = if (entry.isGroup) {
+                                            entry.groupLanguage(defaultSource, defaultTarget)
+                                        } else {
+                                            entry.language(defaultSource, defaultTarget)
+                                        }
                                         ProjectMeta(
                                             pages = entry.pages,
-                                            language = entry.language(defaultSource, defaultTarget),
+                                            language = groupLanguage,
                                             verb = "deleted",
                                             at = entry.deletedAt,
                                             translated = entry.translated,
                                             showDate = sort == TrashSort.NEWEST_DELETED ||
                                                 sort == TrashSort.OLDEST_DELETED,
+                                            isGroup = entry.isGroup,
+                                            projectCount = entry.projectCount,
                                         )
                                     }
                                 }
@@ -218,7 +225,12 @@ internal fun TrashDialog(
                                     actions = listOf(
                                         RowMenuItem(
                                             label = if (rowSelected && targets.size > 1) {
-                                                "Restore ${pluralize(targets.size, "project", "projects")}"
+                                                val unit = if (targets.any { it.isGroup }) {
+                                                    "entry" to "entries"
+                                                } else {
+                                                    "project" to "projects"
+                                                }
+                                                "Restore ${pluralize(targets.size, unit.first, unit.second)}"
                                             } else {
                                                 "Restore"
                                             },
@@ -229,7 +241,12 @@ internal fun TrashDialog(
                                         },
                                         RowMenuItem(
                                             label = if (rowSelected && targets.size > 1) {
-                                                "Delete ${pluralize(targets.size, "project", "projects")} forever"
+                                                val unit = if (targets.any { it.isGroup }) {
+                                                    "entry" to "entries"
+                                                } else {
+                                                    "project" to "projects"
+                                                }
+                                                "Delete ${pluralize(targets.size, unit.first, unit.second)} forever"
                                             } else {
                                                 "Delete forever"
                                             },
@@ -293,9 +310,15 @@ internal fun TrashDialog(
             onDismissRequest = { confirmEmpty = false },
             title = { Text("Empty bin?", style = LemonType.heading) },
             text = {
+                val anyGroup = entries.any { it.isGroup }
                 Text(
-                    "The ${pluralize(entries.size, "project folder")} in the **Recycle bin** will " +
-                        "be removed from this device, along with the pages inside. This cannot be undone.",
+                    if (anyGroup) {
+                        "The ${pluralize(entries.size, "entry", "entries")} in the **Recycle bin** will " +
+                            "be removed from this device, along with every project and page inside. This cannot be undone."
+                    } else {
+                        "The ${pluralize(entries.size, "project folder")} in the **Recycle bin** will " +
+                            "be removed from this device, along with the pages inside. This cannot be undone."
+                    },
                     style = LemonType.body,
                 )
             },
@@ -320,8 +343,14 @@ internal fun TrashDialog(
                 title = { Text("Delete forever?", style = LemonType.heading) },
                 text = {
                     Text(
-                        "Deleting removes **${literalText(entry.name)}** and all of its pages from this " +
-                            "device. This cannot be undone.",
+                        if (entry.isGroup) {
+                            "Deleting removes the group **${literalText(entry.name)}**, its " +
+                                "${pluralize(entry.projectCount, "project")} and all their pages from this " +
+                                "device. This cannot be undone."
+                        } else {
+                            "Deleting removes **${literalText(entry.name)}** and all of its pages from this " +
+                                "device. This cannot be undone."
+                        },
                         style = LemonType.body,
                     )
                 },
@@ -337,9 +366,18 @@ internal fun TrashDialog(
                 containerColor = colors.popover,
             )
         } else {
+            val anyGroup = targets.any { it.isGroup }
             DeleteSelectedDialog(
-                title = "Delete ${pluralize(targets.size, "project", "projects")} forever?",
-                note = "These folders and all their pages are removed from this device. This cannot be undone.",
+                title = if (anyGroup) {
+                    "Delete ${pluralize(targets.size, "entry", "entries")} forever?"
+                } else {
+                    "Delete ${pluralize(targets.size, "project", "projects")} forever?"
+                },
+                note = if (anyGroup) {
+                    "These groups and project folders and all their pages are removed from this device. This cannot be undone."
+                } else {
+                    "These folders and all their pages are removed from this device. This cannot be undone."
+                },
                 items = targets.map { it.name },
                 confirmLabel = "Delete forever",
                 destructive = true,

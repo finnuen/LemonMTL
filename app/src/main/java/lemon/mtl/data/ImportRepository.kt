@@ -124,8 +124,8 @@ class ImportRepository(
      * Only the files the scene references are written; page order comes from
      * the JSON, never from the order of entries in the archive.
      */
-    fun importProject(uri: Uri): Project? {
-        if (koharu.isKoharu(uri)) return koharu.import(uri)
+    fun importProject(uri: Uri, groupName: String? = null): Project? {
+        if (koharu.isKoharu(uri)) return koharu.import(uri, groupName)
         val parsed = peekProject(uri) ?: return null
         // The scene comes from the archive, so its file names are untrusted:
         // `../` in a page name would escape the project folder.
@@ -136,9 +136,10 @@ class ImportRepository(
         }
         if (unsafe) return null
         // The archive's chosen, non-blank guidance will be filed as a profile
-        // by fileImportedGuidance, so reserve one `(n)` free in both folders.
-        val reserveProfile = parsed.run.instructionsChosen && parsed.instructions.isNotBlank()
-        val dir = projects.newFolder(parsed.name, reserveProfile = reserveProfile)
+        // by fileImportedGuidance; the project folder itself is unique only
+        // within its parent (Projects/ or one group), so the same project name
+        // can exist in two groups and the profile gets its own numbered name.
+        val dir = projects.newFolder(parsed.name, groupName = groupName)
         // A project archive must not reuse the source project's id: two projects
         // sharing an id break list keys and folder lookup. Page and layer ids
         // are internal to the project and can stay.

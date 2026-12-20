@@ -2,6 +2,7 @@ package lemon.mtl.ui.start
 
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +29,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -71,12 +74,15 @@ import androidx.compose.ui.window.PopupProperties
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.model.ModelLibrary
 import lemon.mtl.model.Project
+import lemon.mtl.model.ProjectGroup
 import lemon.mtl.model.ProjectSort
 import lemon.mtl.model.languages
+import lemon.mtl.model.sortedGroups
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportImageFormat
 import lemon.mtl.ui.components.CountPill
 import lemon.mtl.ui.components.DeleteSelectedDialog
+import lemon.mtl.ui.components.DialogContentMaxHeight
 import lemon.mtl.ui.components.DropUpOrDownPosition
 import lemon.mtl.ui.components.FieldLabel
 import lemon.mtl.ui.components.GhostIconButton
@@ -90,11 +96,13 @@ import lemon.mtl.ui.components.SortMenu
 import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
 import lemon.mtl.ui.components.rememberDragSelect
+import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.editor.InferenceSheet
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.editor.ProcessingPanel
 import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.ReplaceScope
+import lemon.mtl.domain.groupLanguageSummary
 import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
 import lemon.mtl.ui.theme.LemonType
@@ -144,12 +152,16 @@ fun StartScreen(
     var renameText by remember { mutableStateOf("") }
     var confirmingClose by remember { mutableStateOf(false) }
     var selectedProjects by remember { mutableStateOf<Set<String>>(emptySet()) }
+    /** Ticked groups are separate from ticked projects (1.480). */
+    var selectedGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedArchived by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedTrash by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showExport by remember { mutableStateOf(false) }
     var showRunSheet by remember { mutableStateOf(false) }
     var confirmingDeleteIds by remember { mutableStateOf<Set<String>?>(null) }
     var confirmingArchiveIds by remember { mutableStateOf<Set<String>?>(null) }
+    var pendingMixedDelete by remember { mutableStateOf<TickedEntries?>(null) }
+    var pendingMixedArchive by remember { mutableStateOf<TickedEntries?>(null) }
     var selectingProjects by remember { mutableStateOf(false) }
     var showTrash by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
@@ -160,6 +172,18 @@ fun StartScreen(
     var confirmingForgetTrash by remember {
         mutableStateOf<List<ProjectRepository.Trashed>?>(null)
     }
+    // Group dialogs (1.480): move/create picker, rename, disband and the
+    // confirmation for archiving/deleting a whole group.
+    var pendingGroupDelete by remember { mutableStateOf<List<ProjectGroup>?>(null) }
+    var pendingGroupArchive by remember { mutableStateOf<List<ProjectGroup>?>(null) }
+    var confirmingDisband by remember { mutableStateOf<List<ProjectGroup>?>(null) }
+    var pendingGroupRename by remember { mutableStateOf<ProjectGroup?>(null) }
+    var groupRenameText by remember { mutableStateOf("") }
+    var groupMoveIds by remember { mutableStateOf<Set<String>?>(null) }
+    var groupPickerOpen by remember { mutableStateOf(false) }
+    var groupCreateFor by remember { mutableStateOf<Set<String>?>(null) }
+    var groupCreateText by remember { mutableStateOf("") }
+    val groupPickerScroll = rememberScrollState()
     val context = LocalContext.current
     // The pinned footer measures itself, so the list can always scroll clear of
     // it wherever the process panel has grown to (1.258).
@@ -182,10 +206,29 @@ fun StartScreen(
     ) { uri -> if (uri != null) onExportFolderChosen(uri) }
 
     val searchQuery = name.trim()
+    val currentGroup = state.openGroup?.let { open -> state.groups.firstOrNull { it.name == open } }
+    val insideGroup = state.openGroup != null && currentGroup != null
+    val groupedIds = remember(state.groups) {
+        state.groups.flatMapTo(HashSet()) { it.projectIds }
+    }
+    val levelProjects = remember(projects, insideGroup, currentGroup, groupedIds) {
+        if (insideGroup && currentGroup != null) {
+            projects.filter { it.id in currentGroup.projectIds }
+        } else {
+            projects.filter { it.id !in groupedIds }
+        }
+    }
+    val sortedLevelProjects = settings.projectSort.sorted(levelProjects)
+    val levelGroups = if (insideGroup) emptyList() else settings.projectSort.sortedGroups(state.groups)
     val activeProjects = if (searchActive) {
-        projects.filter { it.name.contains(searchQuery, ignoreCase = true) }
+        sortedLevelProjects.filter { it.name.contains(searchQuery, ignoreCase = true) }
     } else {
-        projects
+        sortedLevelProjects
+    }
+    val visibleGroups = if (searchActive) {
+        levelGroups.filter { it.name.contains(searchQuery, ignoreCase = true) }
+    } else {
+        levelGroups
     }
     val archivedMatches = if (searchActive) {
         state.archived.filter { it.name.contains(searchQuery, ignoreCase = true) }
@@ -201,9 +244,18 @@ fun StartScreen(
     // actions must never touch a project that is not in the visible list.
     val visibleIds = activeProjects.mapTo(HashSet()) { it.id }
     val selected = selectedProjects intersect visibleIds
-    LaunchedEffect(searchActive, searchQuery, projects, state.archived, state.trash) {
+    val visibleGroupNames = visibleGroups.mapTo(HashSet()) { it.name }
+    val selectedGroupNames = selectedGroups intersect visibleGroupNames
+    val selectedGroupObjects = visibleGroups.filter { it.name in selectedGroupNames }
+    val tickedEntries = TickedEntries(selectedGroupObjects, projects.filter { it.id in selected })
+    val expandedTargetIds = tickedEntries.expandedProjectIds
+    val totalSelected = tickedEntries.count
+    LaunchedEffect(searchActive, searchQuery, projects, state.groups, state.archived, state.trash, state.openGroup) {
         if (selectedProjects.any { it !in visibleIds }) {
             selectedProjects = selectedProjects intersect visibleIds
+        }
+        if (selectedGroups.any { it !in visibleGroupNames }) {
+            selectedGroups = selectedGroups intersect visibleGroupNames
         }
         val archivedPaths = archivedMatches.mapTo(HashSet()) { it.folder.absolutePath }
         if (selectedArchived.any { it !in archivedPaths }) {
@@ -220,15 +272,31 @@ fun StartScreen(
             vm.refreshArchived()
         }
     }
+    BackHandler(enabled = insideGroup) { vm.closeGroup() }
 
     // One scroll for the whole screen: the rows are part of the page, so a long
     // list keeps going instead of getting a scroll area of its own (1.244).
     val pageScroll = rememberScrollState()
+    val visibleRowCount = visibleGroups.size + activeProjects.size
+    fun rowKeyAt(index: Int): String? =
+        if (index < visibleGroups.size) {
+            "g:" + visibleGroups[index].name
+        } else {
+            activeProjects.getOrNull(index - visibleGroups.size)?.let { "p:" + it.id }
+        }
+    val dragSelected = remember(selectedGroupNames, selected) {
+        selectedGroupNames.mapTo(HashSet()) { "g:$it" } + selected.mapTo(HashSet()) { "p:$it" }
+    }
     val drag = rememberDragSelect(
-        itemCount = activeProjects.size,
-        selectedIds = selected,
-        idAt = { activeProjects.getOrNull(it)?.id },
-        onSelection = { selectedProjects = it },
+        itemCount = visibleRowCount,
+        selectedIds = dragSelected,
+        idAt = { rowKeyAt(it) },
+        onSelection = { keys ->
+            selectedGroups = keys.filter { it.startsWith("g:") }
+                .mapTo(HashSet()) { it.removePrefix("g:") }
+            selectedProjects = keys.filter { it.startsWith("p:") }
+                .mapTo(HashSet()) { it.removePrefix("p:") }
+        },
         scrollBy = { pageScroll.scrollBy(it) },
     )
 
@@ -278,14 +346,46 @@ fun StartScreen(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Projects", style = LemonType.title, color = colors.foreground)
+                    Row(
+                        modifier = Modifier.heightIn(min = 30.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (insideGroup) {
+                            GhostIconButton(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                "Back to projects",
+                                size = 30,
+                                tint = colors.mutedForeground,
+                                onClick = vm::closeGroup,
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            if (insideGroup) literalText(currentGroup?.name.orEmpty()) else "Projects",
+                            style = LemonType.title,
+                            color = colors.foreground,
+                            maxLines = 1,
+                            overflow = TextOverflow.MiddleEllipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                         Spacer(Modifier.width(8.dp))
-                        CountPill((if (searchActive) activeProjects.size else projects.size).toString())
+                        val countLabel = when {
+                            searchActive -> visibleGroups.size + activeProjects.size
+                            insideGroup -> activeProjects.size
+                            else -> projects.size
+                        }
+                        CountPill(countLabel.toString())
                     }
+                    // Both title rows share the 30 dp minimum height, so the
+                    // back button cannot make the group header taller than the
+                    // root header and shift the card below (1.484).
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Open an existing project or create a new project.",
+                        if (insideGroup) {
+                            "New projects and imports land in this group."
+                        } else {
+                            "Open an existing project or create a new project."
+                        },
                         style = LemonType.body,
                         color = colors.mutedForeground,
                     )
@@ -424,11 +524,13 @@ fun StartScreen(
                                     searchActive = false
                                     name = ""
                                     selectedProjects = emptySet()
+                                    selectedGroups = emptySet()
                                     selectedArchived = emptySet()
                                     selectedTrash = emptySet()
                                 } else {
                                     searchActive = true
                                     selectedProjects = emptySet()
+                                    selectedGroups = emptySet()
                                     selectedArchived = emptySet()
                                     selectedTrash = emptySet()
                                 }
@@ -462,14 +564,14 @@ fun StartScreen(
                         PrimaryButton(
                             text = "Export",
                             icon = Icons.Filled.IosShare,
-                            enabled = selected.isNotEmpty(),
+                            enabled = expandedTargetIds.isNotEmpty(),
                             modifier = Modifier.weight(1f),
                             onClick = { showExport = true },
                         )
                         PrimaryButton(
                             text = "Run...",
                             icon = Icons.Filled.PlayArrow,
-                            enabled = selected.isNotEmpty() && state.stages.isNotEmpty(),
+                            enabled = expandedTargetIds.isNotEmpty() && state.stages.isNotEmpty(),
                             modifier = Modifier.weight(1f),
                             onClick = { showRunSheet = true },
                         )
@@ -505,7 +607,7 @@ fun StartScreen(
                 ) {
                     // Sort and Select stay in place, dimmed when there are no
                     // projects, so the header never shifts (1.374).
-                    val hasProjects = projects.isNotEmpty()
+                    val hasProjects = visibleGroups.isNotEmpty() || activeProjects.isNotEmpty()
                     Text("Sort", style = LemonType.tiny, color = colors.mutedForeground)
                     Spacer(Modifier.width(6.dp))
                     SortMenu(
@@ -517,8 +619,8 @@ fun StartScreen(
                         },
                     )
                     Spacer(Modifier.weight(1f))
-                    if (selected.isNotEmpty()) {
-                        Text("${selected.size} selected", style = LemonType.tiny, color = colors.mutedForeground)
+                    if (totalSelected > 0) {
+                        Text("$totalSelected selected", style = LemonType.tiny, color = colors.mutedForeground)
                         Spacer(Modifier.width(8.dp))
                     }
                     // The same entry point as the pages rail: select all /
@@ -552,9 +654,9 @@ fun StartScreen(
                     )
                 }
 
-                val hasVisible = activeProjects.isNotEmpty() ||
-                    archivedMatches.isNotEmpty() || trashMatches.isNotEmpty()
-                if (!searchActive && projects.isEmpty()) {
+                val hasVisible = visibleGroups.isNotEmpty() ||
+                    activeProjects.isNotEmpty() || archivedMatches.isNotEmpty() || trashMatches.isNotEmpty()
+                if (!searchActive && visibleGroups.isEmpty() && activeProjects.isEmpty()) {
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -571,9 +673,17 @@ fun StartScreen(
                             Icon(Icons.Filled.Folder, contentDescription = null, tint = colors.mutedForeground, modifier = Modifier.size(20.dp))
                         }
                         Spacer(Modifier.height(10.dp))
-                        Text("No projects yet", style = LemonType.body, color = colors.foreground)
                         Text(
-                            "Create your first project to start importing pages.",
+                            if (insideGroup) "No projects in this group" else "No projects yet",
+                            style = LemonType.body,
+                            color = colors.foreground,
+                        )
+                        Text(
+                            if (insideGroup) {
+                                "Create a project or import pages while this group is open."
+                            } else {
+                                "Create your first project to start importing pages."
+                            },
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -600,16 +710,132 @@ fun StartScreen(
                         Modifier
                             .fillMaxWidth(),
                     ) {
+                        visibleGroups.forEachIndexed { groupIndex, group ->
+                            key("group-" + group.name) {
+                                val groupTicked = group.name in selectedGroupNames
+                                val action = if (groupTicked) {
+                                    tickedEntries
+                                } else {
+                                    TickedEntries(listOf(group), emptyList())
+                                }
+                                val actionExpanded = action.expandedProjectIds
+                                val actionAllTranslated = action.allTranslated
+                                val memberProjects = group.projectIds.mapNotNull { id ->
+                                    projects.firstOrNull { it.id == id }
+                                }
+                                val languageSummary = groupLanguageSummary(
+                                    memberProjects.map {
+                                        it.languages(settings.sourceLanguage, settings.targetLanguage).second
+                                    },
+                                )
+                                val lockedChild = actionExpanded.firstOrNull {
+                                    it in state.readOnlyProjects
+                                }
+                                GroupRow(
+                                    group = group,
+                                    position = groupIndex + 1,
+                                    ticked = groupTicked,
+                                    language = languageSummary,
+                                    dragModifier = Modifier.dragSelectItem(drag, groupIndex),
+                                    isLast = groupIndex == visibleGroups.lastIndex &&
+                                        activeProjects.isEmpty() &&
+                                        archivedMatches.isEmpty() && trashMatches.isEmpty(),
+                                    selectionMode = groupTicked,
+                                    selectionMany = action.label,
+                                    disbandMany = pluralize(action.groups.size, "group", "groups"),
+                                    selectionTranslated = if (groupTicked) {
+                                        actionAllTranslated
+                                    } else {
+                                        group.translated
+                                    },
+                                    clickMuted = drag.clickMuted,
+                                    onOpen = {
+                                        if (!drag.clickMuted) {
+                                            if (searchActive) {
+                                                searchActive = false
+                                                name = ""
+                                            }
+                                            vm.openGroup(group.name)
+                                        }
+                                    },
+                                    onTick = {
+                                        if (!drag.clickMuted) {
+                                            selectedGroups = if (groupTicked) {
+                                                selectedGroupNames - group.name
+                                            } else {
+                                                selectedGroupNames + group.name
+                                            }
+                                        }
+                                    },
+                                    onDelete = {
+                                        if (lockedChild != null) {
+                                            vm.warnReadOnly(lockedChild)
+                                        } else if (action.projects.isEmpty()) {
+                                            pendingGroupDelete = action.groups
+                                        } else {
+                                            pendingMixedDelete = action
+                                        }
+                                    },
+                                    onArchive = {
+                                        if (lockedChild != null) {
+                                            vm.warnReadOnly(lockedChild)
+                                        } else if (action.projects.isEmpty()) {
+                                            pendingGroupArchive = action.groups
+                                        } else {
+                                            pendingMixedArchive = action
+                                        }
+                                    },
+                                    onToggleTranslated = {
+                                        val next = if (groupTicked) {
+                                            !actionAllTranslated
+                                        } else {
+                                            !group.translated
+                                        }
+                                        if (action.projects.isEmpty()) {
+                                            vm.setGroupsTranslated(action.groupNames, next)
+                                        } else {
+                                            vm.setEntriesTranslated(
+                                                action.groups,
+                                                action.projectIds,
+                                                next,
+                                            )
+                                        }
+                                    },
+                                    onFindReplace = {
+                                        if (actionExpanded.isNotEmpty()) {
+                                            findReplaceIds = actionExpanded
+                                        }
+                                    },
+                                    onDuplicate = { vm.duplicateGroup(group) },
+                                    onRename = {
+                                        groupRenameText = group.name
+                                        pendingGroupRename = group
+                                    },
+                                    onDisband = {
+                                        if (lockedChild != null) {
+                                            vm.warnReadOnly(lockedChild)
+                                        } else {
+                                            confirmingDisband = action.groups
+                                        }
+                                    },
+                                )
+                            }
+                        }
                         activeProjects.forEachIndexed { index, project ->
                             key(project.id) {
+                                val rowIndex = visibleGroups.size + index
                                 // A row's menu acts on the ticked projects only
                                 // when this row itself is ticked; otherwise it
                                 // acts on this row alone.
                                 val selectionMode = project.id in selected
-                                val targets = if (selectionMode) selected else setOf(project.id)
-                                val targetProjects = projects.filter { it.id in targets }
-                                val allTranslated =
-                                    targetProjects.isNotEmpty() && targetProjects.all { it.translated }
+                                val moveTargets = if (selectionMode) selected else setOf(project.id)
+                                val action = if (selectionMode) {
+                                    tickedEntries
+                                } else {
+                                    TickedEntries(emptyList(), listOf(project))
+                                }
+                                val actionExpanded = action.expandedProjectIds
+                                val allTranslated = action.allTranslated
                                 val bringIntoView = remember { BringIntoViewRequester() }
                                 val revealed = state.revealProjectId == project.id
                                 LaunchedEffect(revealed) {
@@ -618,9 +844,17 @@ fun StartScreen(
                                         vm.revealHandled()
                                     }
                                 }
+                                val groupActionLabel = when {
+                                    insideGroup && moveTargets.size > 1 ->
+                                        "Ungroup ${pluralize(moveTargets.size, "project", "projects")}"
+                                    insideGroup -> "Ungroup"
+                                    moveTargets.size > 1 ->
+                                        "Move ${pluralize(moveTargets.size, "project", "projects")} to a group"
+                                    else -> "Move to a group"
+                                }
                                 ProjectRow(
                                     project = project,
-                                    position = index + 1,
+                                    position = rowIndex + 1,
                                     ticked = project.id in selected,
                                     runStatus = state.runIndicators[project.id],
                                     language = project.languages(
@@ -628,13 +862,13 @@ fun StartScreen(
                                         settings.targetLanguage,
                                     ).second,
                                     dragModifier = Modifier
-                                        .dragSelectItem(drag, index)
+                                        .dragSelectItem(drag, rowIndex)
                                         .bringIntoViewRequester(bringIntoView),
                                     showLastOpen = settings.projectSort == ProjectSort.LAST_OPEN,
                                     isLast = index == activeProjects.lastIndex &&
                                         archivedMatches.isEmpty() && trashMatches.isEmpty(),
                                     selectionMode = selectionMode,
-                                    selectionCount = targets.size,
+                                    selectionMany = action.label,
                                     selectionTranslated = allTranslated,
                                     clickMuted = drag.clickMuted,
                                     onOpen = { if (!drag.clickMuted) onOpen(project) },
@@ -648,13 +882,19 @@ fun StartScreen(
                                         }
                                     },
                                     onDelete = {
-                                        val locked = targets.firstOrNull { it in state.readOnlyProjects }
+                                        val locked = actionExpanded.firstOrNull {
+                                            it in state.readOnlyProjects
+                                        }
                                         if (locked != null) {
                                             vm.warnReadOnly(locked)
                                         } else if (!selectionMode) {
                                             pendingDelete = project
+                                        } else if (action.groups.isEmpty()) {
+                                            confirmingDeleteIds = action.projectIds
+                                        } else if (action.projects.isEmpty()) {
+                                            pendingGroupDelete = action.groups
                                         } else {
-                                            confirmingDeleteIds = targets
+                                            pendingMixedDelete = action
                                         }
                                     },
                                     onRename = {
@@ -671,21 +911,57 @@ fun StartScreen(
                                                 project.id, project.name, !project.translated,
                                             )
                                         } else {
-                                            vm.setProjectsTranslated(targets, !allTranslated)
+                                            val next = !allTranslated
+                                            if (action.groups.isEmpty()) {
+                                                vm.setProjectsTranslated(action.projectIds, next)
+                                            } else if (action.projects.isEmpty()) {
+                                                vm.setGroupsTranslated(action.groupNames, next)
+                                            } else {
+                                                vm.setEntriesTranslated(
+                                                    action.groups,
+                                                    action.projectIds,
+                                                    next,
+                                                )
+                                            }
                                         }
                                     },
                                     onArchive = {
-                                        val locked = targets.firstOrNull { it in state.readOnlyProjects }
+                                        val locked = actionExpanded.firstOrNull {
+                                            it in state.readOnlyProjects
+                                        }
                                         if (locked != null) {
                                             vm.warnReadOnly(locked)
                                         } else if (!selectionMode) {
                                             vm.archiveProject(project)
+                                        } else if (action.groups.isEmpty()) {
+                                            confirmingArchiveIds = action.projectIds
+                                        } else if (action.projects.isEmpty()) {
+                                            pendingGroupArchive = action.groups
                                         } else {
-                                            confirmingArchiveIds = targets
+                                            pendingMixedArchive = action
                                         }
                                     },
-                                    onFindReplace = { findReplaceIds = targets },
+                                    onFindReplace = {
+                                        if (actionExpanded.isNotEmpty()) {
+                                            findReplaceIds = actionExpanded
+                                        }
+                                    },
                                     onDuplicate = { vm.duplicateProject(project) },
+                                    groupActionLabel = groupActionLabel,
+                                    onGroupAction = {
+                                        val locked = moveTargets.firstOrNull {
+                                            it in state.readOnlyProjects
+                                        }
+                                        if (locked != null) {
+                                            vm.warnReadOnly(locked)
+                                        } else if (insideGroup) {
+                                            vm.ungroupProjects(moveTargets)
+                                        } else {
+                                            groupMoveIds = moveTargets
+                                            groupPickerOpen = true
+                                            groupCreateFor = null
+                                        }
+                                    },
                                     readOnly = project.id in state.readOnlyProjects,
                                 )
                             }
@@ -702,9 +978,15 @@ fun StartScreen(
                                 SearchResultRow(
                                     name = entry.name,
                                     pages = entry.pages,
-                                    language = entry.language(settings.sourceLanguage, settings.targetLanguage),
+                                    language = if (entry.isGroup) {
+                                        entry.groupLanguage(settings.sourceLanguage, settings.targetLanguage)
+                                    } else {
+                                        entry.language(settings.sourceLanguage, settings.targetLanguage)
+                                    },
                                     indicator = "Archived",
                                     translated = entry.translated,
+                                    isGroup = entry.isGroup,
+                                    projectCount = entry.projectCount,
                                     ticked = ticked,
                                     onToggle = {
                                         selectedArchived = if (ticked) selectedArchived - path else selectedArchived + path
@@ -731,9 +1013,15 @@ fun StartScreen(
                                 SearchResultRow(
                                     name = entry.name,
                                     pages = entry.pages,
-                                    language = entry.language(settings.sourceLanguage, settings.targetLanguage),
+                                    language = if (entry.isGroup) {
+                                        entry.groupLanguage(settings.sourceLanguage, settings.targetLanguage)
+                                    } else {
+                                        entry.language(settings.sourceLanguage, settings.targetLanguage)
+                                    },
                                     indicator = "Recycle bin",
                                     translated = entry.translated,
+                                    isGroup = entry.isGroup,
+                                    projectCount = entry.projectCount,
                                     ticked = ticked,
                                     onToggle = {
                                         selectedTrash = if (ticked) selectedTrash - path else selectedTrash + path
@@ -842,21 +1130,35 @@ fun StartScreen(
     }
 
     if (selectingProjects) {
+        val rowKeys = visibleGroups.map { "g:${it.name}" } + activeProjects.map { "p:${it.id}" }
+        val selectedKeys = selectedGroupNames.map { "g:$it" }.toSet() + selected.map { "p:$it" }.toSet()
         SelectRangeDialog(
-            title = "Select projects",
-            unit = "project",
-            total = projects.size,
-            selectedCount = projects.count { it.id in selected },
-            onAll = { selectedProjects = selected + projects.map { it.id } },
-            onNone = { selectedProjects = emptySet() },
-            onInvert = { selectedProjects = projects.map { it.id }.toSet() - selected },
+            title = if (visibleGroups.isEmpty()) "Select projects" else "Select projects and groups",
+            unit = if (visibleGroups.isEmpty()) "project" else "row",
+            total = rowKeys.size,
+            selectedCount = totalSelected,
+            onAll = {
+                selectedGroups = visibleGroupNames
+                selectedProjects = visibleIds
+            },
+            onNone = {
+                selectedGroups = emptySet()
+                selectedProjects = emptySet()
+            },
+            onInvert = {
+                selectedGroups = visibleGroupNames - selectedGroupNames
+                selectedProjects = visibleIds - selected
+            },
             onRange = { positions ->
                 val (next, added) = ListSelection.addRange(
-                    selected,
-                    projects.map { it.id },
+                    selectedKeys,
+                    rowKeys,
                     positions,
                 )
-                selectedProjects = next
+                selectedGroups = next.filter { it.startsWith("g:") }
+                    .mapTo(HashSet()) { it.removePrefix("g:") }
+                selectedProjects = next.filter { it.startsWith("p:") }
+                    .mapTo(HashSet()) { it.removePrefix("p:") }
                 added
             },
             onDismiss = { selectingProjects = false },
@@ -1041,8 +1343,14 @@ fun StartScreen(
                 title = { Text("Delete forever?", style = LemonType.heading) },
                 text = {
                     Text(
-                        "Deleting removes **${literalText(entry.name)}** and all of its pages from this " +
-                            "device. This cannot be undone.",
+                        if (entry.isGroup) {
+                            "Deleting removes the group **${literalText(entry.name)}**, its " +
+                                "${pluralize(entry.projectCount, "project")} and all their pages from this " +
+                                "device. This cannot be undone."
+                        } else {
+                            "Deleting removes **${literalText(entry.name)}** and all of its pages from this " +
+                                "device. This cannot be undone."
+                        },
                         style = LemonType.body,
                     )
                 },
@@ -1060,9 +1368,18 @@ fun StartScreen(
                 containerColor = colors.popover,
             )
         } else {
+            val anyGroup = targets.any { it.isGroup }
             DeleteSelectedDialog(
-                title = "Delete ${pluralize(targets.size, "project", "projects")} forever?",
-                note = "These folders and all their pages are removed from this device. This cannot be undone.",
+                title = if (anyGroup) {
+                    "Delete ${pluralize(targets.size, "entry", "entries")} forever?"
+                } else {
+                    "Delete ${pluralize(targets.size, "project", "projects")} forever?"
+                },
+                note = if (anyGroup) {
+                    "These groups and project folders and all their pages are removed from this device. This cannot be undone."
+                } else {
+                    "These folders and all their pages are removed from this device. This cannot be undone."
+                },
                 items = targets.map { it.name },
                 confirmLabel = "Delete forever",
                 destructive = true,
@@ -1073,6 +1390,386 @@ fun StartScreen(
                     confirmingForgetTrash = null
                 },
                 onDismiss = { confirmingForgetTrash = null },
+            )
+        }
+    }
+
+    pendingMixedDelete?.let { action ->
+        DeleteSelectedDialog(
+            title = "Move ${action.label} to the recycle bin?",
+            note = "These groups and projects move to the **Recycle bin**; a group keeps its projects " +
+                "inside and restores as one entry. Restore them from the **Recycle bin** in the project list.",
+            confirmLabel = "Move to recycle bin",
+            items = action.names,
+            onConfirm = {
+                pendingMixedDelete = null
+                vm.deleteEntries(action.groups, action.projectIds)
+                selectedGroups = selectedGroups - action.groupNames
+                selectedProjects = selectedProjects - action.projectIds
+            },
+            onDismiss = { pendingMixedDelete = null },
+        )
+    }
+
+    pendingMixedArchive?.let { action ->
+        DeleteSelectedDialog(
+            title = "Archive ${action.label}?",
+            note = "These groups and projects move to **Lemon MTL/Archived** and leave this list; a group " +
+                "keeps its projects inside. Restore them from **Archived…** beside **New project**.",
+            confirmLabel = "Archive",
+            destructive = false,
+            items = action.names,
+            onConfirm = {
+                pendingMixedArchive = null
+                vm.archiveEntries(action.groups, action.projectIds)
+                selectedGroups = selectedGroups - action.groupNames
+                selectedProjects = selectedProjects - action.projectIds
+            },
+            onDismiss = { pendingMixedArchive = null },
+        )
+    }
+
+    pendingGroupDelete?.let { targets ->
+        val single = targets.singleOrNull()
+        if (single != null) {
+            AlertDialog(
+                onDismissRequest = { pendingGroupDelete = null },
+                title = { Text("Delete group?", style = LemonType.heading) },
+                text = {
+                    Text(
+                        "The group **${literalText(single.name)}**, its " +
+                            "${pluralize(single.projectIds.size, "project")} and all their pages move to the " +
+                            "**Recycle bin**. Restore the group from there to bring them all back.",
+                        style = LemonType.body,
+                    )
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        vm.deleteGroups(targets)
+                        selectedGroups = selectedGroups - single.name
+                        pendingGroupDelete = null
+                    }) { Text("Move to recycle bin", color = colors.destructive) }
+                },
+                confirmButton = {
+                    TextButton(onClick = { pendingGroupDelete = null }) { Text("Cancel") }
+                },
+                containerColor = colors.popover,
+            )
+        } else {
+            DeleteSelectedDialog(
+                title = "Move ${pluralize(targets.size, "group", "groups")} to the recycle bin?",
+                note = "These group folders and every project inside move to the **Recycle bin** as " +
+                    "group entries. Restore a group there to bring its projects back.",
+                confirmLabel = "Move to recycle bin",
+                items = targets.map { it.name },
+                onConfirm = {
+                    vm.deleteGroups(targets)
+                    selectedGroups = selectedGroups - targets.map { it.name }.toSet()
+                    pendingGroupDelete = null
+                },
+                onDismiss = { pendingGroupDelete = null },
+            )
+        }
+    }
+
+    pendingGroupArchive?.let { targets ->
+        val single = targets.singleOrNull()
+        if (single != null) {
+            AlertDialog(
+                onDismissRequest = { pendingGroupArchive = null },
+                title = { Text("Archive group?", style = LemonType.heading) },
+                text = {
+                    Text(
+                        "The group **${literalText(single.name)}**, its " +
+                            "${pluralize(single.projectIds.size, "project")} and all their pages move to " +
+                            "**Lemon MTL/Archived** and leave this list. Restore the group from " +
+                            "**Archived…** beside **New project**.",
+                        style = LemonType.body,
+                    )
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        vm.archiveGroups(targets)
+                        selectedGroups = selectedGroups - single.name
+                        pendingGroupArchive = null
+                    }) { Text("Archive", color = colors.primary) }
+                },
+                confirmButton = {
+                    TextButton(onClick = { pendingGroupArchive = null }) { Text("Cancel") }
+                },
+                containerColor = colors.popover,
+            )
+        } else {
+            DeleteSelectedDialog(
+                title = "Archive ${pluralize(targets.size, "group", "groups")}?",
+                note = "These group folders and every project inside move to **Lemon MTL/Archived** and " +
+                    "leave this list. Restore them from **Archived…** beside **New project**.",
+                confirmLabel = "Archive",
+                destructive = false,
+                items = targets.map { it.name },
+                onConfirm = {
+                    vm.archiveGroups(targets)
+                    selectedGroups = selectedGroups - targets.map { it.name }.toSet()
+                    pendingGroupArchive = null
+                },
+                onDismiss = { pendingGroupArchive = null },
+            )
+        }
+    }
+
+    confirmingDisband?.let { targets ->
+        val single = targets.singleOrNull()
+        AlertDialog(
+            onDismissRequest = { confirmingDisband = null },
+            title = {
+                Text(
+                    if (single != null) "Disband group?" else "Disband ${pluralize(targets.size, "group", "groups")}?",
+                    style = LemonType.heading,
+                )
+            },
+            text = {
+                Text(
+                    if (single != null) {
+                        "The group folder **${literalText(single.name)}** is removed. Its " +
+                            "${pluralize(single.projectIds.size, "project")} move back to **Projects** and " +
+                            "nothing is deleted."
+                    } else {
+                        "These group folders are removed. Every project inside moves back to **Projects** " +
+                            "and nothing is deleted."
+                    },
+                    style = LemonType.body,
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    vm.disbandGroups(targets)
+                    selectedGroups = selectedGroups - targets.map { it.name }.toSet()
+                    confirmingDisband = null
+                }) { Text("Disband", color = colors.destructive) }
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmingDisband = null }) { Text("Cancel") }
+            },
+            containerColor = colors.popover,
+        )
+    }
+
+    pendingGroupRename?.let { group ->
+        val renameFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            kotlinx.coroutines.delay(150)
+            renameFocus.requestFocus()
+        }
+        AlertDialog(
+            onDismissRequest = {
+                pendingGroupRename = null
+                groupRenameText = ""
+            },
+            title = { Text("Rename group", style = LemonType.heading) },
+            text = {
+                Column {
+                    Text(
+                        "The folder in phone storage is renamed to match.",
+                        style = LemonType.small,
+                        color = colors.mutedForeground,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LemonTextField(
+                        value = groupRenameText,
+                        onValueChange = { groupRenameText = it },
+                        placeholder = "Group name",
+                        modifier = Modifier.fillMaxWidth(),
+                        focusRequester = renameFocus,
+                        selectAll = true,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        vm.renameGroup(group.name, groupRenameText)
+                        pendingGroupRename = null
+                        groupRenameText = ""
+                    },
+                    enabled = groupRenameText.isNotBlank(),
+                ) { Text("Rename", color = colors.primary) }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingGroupRename = null
+                    groupRenameText = ""
+                }) { Text("Cancel") }
+            },
+            containerColor = colors.popover,
+        )
+    }
+
+    groupMoveIds?.let { ids ->
+        if (groupCreateFor != null) {
+            val createFocus = remember { FocusRequester() }
+            LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(150)
+                createFocus.requestFocus()
+            }
+            AlertDialog(
+                onDismissRequest = {
+                    groupCreateFor = null
+                    groupCreateText = ""
+                },
+                title = { Text("Create group", style = LemonType.heading) },
+                text = {
+                    Column {
+                        Text(
+                            "The new group folder is created in **Lemon MTL/Projects** and the " +
+                                "${pluralize(ids.size, "project")} move into it.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        LemonTextField(
+                            value = groupCreateText,
+                            onValueChange = { groupCreateText = it },
+                            placeholder = "Group name",
+                            modifier = Modifier.fillMaxWidth(),
+                            focusRequester = createFocus,
+                            selectAll = true,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            val clean = groupCreateText.trim()
+                            val targetIds = groupCreateFor.orEmpty()
+                            groupCreateFor = null
+                            groupMoveIds = null
+                            groupPickerOpen = false
+                            groupCreateText = ""
+                            if (clean.isNotEmpty()) {
+                                vm.createGroupAndMoveProjects(targetIds, clean)
+                            }
+                        },
+                        enabled = groupCreateText.isNotBlank(),
+                    ) { Text("Create", color = colors.primary) }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        groupCreateFor = null
+                        groupCreateText = ""
+                    }) { Text("Back") }
+                },
+                containerColor = colors.popover,
+            )
+        } else if (groupPickerOpen) {
+            AlertDialog(
+                onDismissRequest = {
+                    groupMoveIds = null
+                    groupPickerOpen = false
+                },
+                title = { Text("Move to a group", style = LemonType.heading) },
+                text = {
+                    Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
+                        Text(
+                            "Choose a group, or create a new one for the " +
+                                "${pluralize(ids.size, "project")}.",
+                            style = LemonType.small,
+                            color = colors.mutedForeground,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Column(
+                            Modifier
+                                .weight(1f, fill = false)
+                                .scrollIndicator(groupPickerScroll)
+                                .verticalScroll(groupPickerScroll),
+                        ) {
+                            state.groups.forEach { group ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            val target = group.name
+                                            groupMoveIds = null
+                                            groupPickerOpen = false
+                                            groupCreateFor = null
+                                            vm.moveProjectsToGroup(ids, target)
+                                        }
+                                        .padding(vertical = 9.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(colors.accent),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Folder,
+                                            contentDescription = null,
+                                            tint = colors.accentForeground,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            literalText(group.name),
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.MiddleEllipsis,
+                                        )
+                                        Text(
+                                            pluralize(group.projectIds.size, "project"),
+                                            style = LemonType.tiny,
+                                            color = colors.mutedForeground,
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.groups.isEmpty()) {
+                                Text(
+                                    "No groups yet.",
+                                    style = LemonType.small,
+                                    color = colors.mutedForeground,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                            }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        groupCreateFor = ids
+                                        groupCreateText = ""
+                                    }
+                                    .padding(vertical = 9.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Filled.Add,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "Create new group",
+                                    style = LemonType.body,
+                                    color = colors.primary,
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        groupMoveIds = null
+                        groupPickerOpen = false
+                    }) { Text("Cancel") }
+                },
+                containerColor = colors.popover,
             )
         }
     }
@@ -1123,7 +1820,7 @@ fun StartScreen(
     }
 
     if (showExport) {
-        val chosen = projects.filter { it.id in selected }
+        val chosen = projects.filter { it.id in expandedTargetIds }
         ProjectExportSheet(
             projectCount = chosen.size,
             pageCount = chosen.sumOf { it.pages.size },
@@ -1132,7 +1829,7 @@ fun StartScreen(
             onPickFolder = { folderPicker.launch(null) },
             onResetFolder = onResetExportFolder,
             onExport = { format, imageFormat, quality, includeHistory ->
-                onExportProjects(selected, format, imageFormat, quality, includeHistory)
+                onExportProjects(expandedTargetIds, format, imageFormat, quality, includeHistory)
                 showExport = false
             },
         )
@@ -1144,9 +1841,9 @@ fun StartScreen(
             settings = settings,
             onDismiss = { showRunSheet = false },
             forProjects = true,
-            projectCount = selected.size,
-            onRun = { vm.runProjects(selected) },
-            onRunStage = { stage -> vm.runProjects(selected, stagesOverride = setOf(stage)) },
+            projectCount = expandedTargetIds.size,
+            onRun = { vm.runProjects(expandedTargetIds) },
+            onRunStage = { stage -> vm.runProjects(expandedTargetIds, stagesOverride = setOf(stage)) },
         )
     }
 }
@@ -1172,6 +1869,35 @@ private data class FindReplaceRequest(
 )
 
 /**
+ * The ticked rows a row menu acts on when its own row is ticked (1.480):
+ * groups and projects are ticked separately, but the action covers every
+ * ticked row and names the count "entries" when both kinds are present.
+ */
+private data class TickedEntries(
+    val groups: List<ProjectGroup>,
+    val projects: List<Project>,
+) {
+    val count: Int get() = groups.size + projects.size
+    val expandedProjectIds: Set<String>
+        get() = buildSet {
+            projects.forEach { add(it.id) }
+            groups.forEach { addAll(it.projectIds) }
+        }
+    val allTranslated: Boolean
+        get() = count > 0 && groups.all { it.translated } && projects.all { it.translated }
+    val nouns: Pair<String, String>
+        get() = when {
+            groups.isNotEmpty() && projects.isNotEmpty() -> "entry" to "entries"
+            groups.isNotEmpty() -> "group" to "groups"
+            else -> "project" to "projects"
+        }
+    val label: String get() = pluralize(count, nouns.first, nouns.second)
+    val names: List<String> get() = groups.map { it.name } + projects.map { it.name }
+    val projectIds: Set<String> get() = projects.mapTo(HashSet()) { it.id }
+    val groupNames: Set<String> get() = groups.mapTo(HashSet()) { it.name }
+}
+
+/**
  * One archived or recycled project in the search results: tick, name, page
  * count, category and Translated mark, then the three-dot menu. A ticked row's
  * menu acts on every ticked entry of its category; an unticked row acts on
@@ -1189,11 +1915,17 @@ private fun SearchResultRow(
     selectionCount: Int,
     onRestore: () -> Unit,
     onDelete: (() -> Unit)?,
+    isGroup: Boolean = false,
+    projectCount: Int = 0,
 ) {
     val colors = LocalLemon.current
     var menuOpen by remember { mutableStateOf(false) }
     val several = ticked && selectionCount > 1
-    val many = pluralize(selectionCount, "project", "projects")
+    val many = if (isGroup) {
+        pluralize(selectionCount, "entry", "entries")
+    } else {
+        pluralize(selectionCount, "project", "projects")
+    }
     // Archived reads blue and Recycle bin red, so the category is visible at a
     // glance even beside the Translated mark (1.444).
     val indicatorColor = if (indicator == "Archived") colors.info else colors.destructive
@@ -1229,7 +1961,11 @@ private fun SearchResultRow(
             )
             Text(
                 buildAnnotatedString {
-                    append(pluralize(pages, "page"))
+                    if (isGroup) {
+                        append(pluralize(projectCount, "project"))
+                    } else {
+                        append(pluralize(pages, "page"))
+                    }
                     if (language.isNotBlank()) {
                         append(" · ")
                         append(language)
@@ -1402,6 +2138,225 @@ private fun ModelBanner(
     }
 }
 
+/**
+ * One group row in the project list (1.480): groups sit first at the root,
+ * show their contained project count and distinct target-language summary, and
+ * keep their own Translated mark apart from the projects inside.
+ */
+@Composable
+private fun GroupRow(
+    group: ProjectGroup,
+    position: Int,
+    ticked: Boolean,
+    language: String,
+    isLast: Boolean = false,
+    dragModifier: Modifier = Modifier,
+    /** True when this row is ticked, so its menu acts on the ticks. */
+    selectionMode: Boolean = false,
+    /** How many ticked entries the menu acts on, with its noun (`3 entries`, `2 groups`). */
+    selectionMany: String = "1 group",
+    /** The group-only subset for Disband (`2 groups`). */
+    disbandMany: String = "1 group",
+    /** Every target entry already carries the translated mark. */
+    selectionTranslated: Boolean = false,
+    clickMuted: Boolean = false,
+    onOpen: () -> Unit,
+    onTick: () -> Unit,
+    onDelete: () -> Unit,
+    onArchive: () -> Unit,
+    onToggleTranslated: () -> Unit,
+    onFindReplace: () -> Unit,
+    onDuplicate: () -> Unit,
+    onRename: () -> Unit,
+    onDisband: () -> Unit,
+) {
+    val colors = LocalLemon.current
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(dragModifier)
+                .background(if (ticked) colors.foreground.copy(alpha = 0.07f) else androidx.compose.ui.graphics.Color.Transparent)
+                .clickable { onOpen() }
+                .padding(
+                    start = 12.dp,
+                    top = 8.dp,
+                    end = 12.dp,
+                    bottom = if (isLast) 10.dp else 8.dp,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "$position",
+                style = LemonType.tiny,
+                color = colors.mutedForeground,
+                textAlign = TextAlign.End,
+                modifier = Modifier.width(22.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.FolderOpen,
+                    contentDescription = null,
+                    tint = colors.accentForeground,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    literalText(group.name),
+                    style = LemonType.label,
+                    color = colors.foreground,
+                    maxLines = 1,
+                    overflow = TextOverflow.MiddleEllipsis,
+                )
+                Text(
+                    buildAnnotatedString {
+                        append(pluralize(group.projectIds.size, "project"))
+                        if (language.isNotBlank()) {
+                            append(" · ")
+                            append(language)
+                        }
+                        if (group.translated) {
+                            withStyle(SpanStyle(color = colors.primary)) {
+                                append(" · Translated")
+                            }
+                        }
+                    },
+                    style = LemonType.tiny,
+                    color = colors.mutedForeground,
+                )
+            }
+            RowTick(
+                selected = ticked,
+                contentDescription = if (ticked) "Deselect group" else "Select group",
+                onToggle = onTick,
+            )
+            val several = selectionMode
+            val many = selectionMany
+            Box {
+                GhostIconButton(
+                    Icons.Filled.MoreVert,
+                    "Group actions",
+                    size = 32,
+                    tint = colors.mutedForeground,
+                ) { if (!clickMuted) menuOpen = true }
+                if (menuOpen) {
+                    Popup(
+                        popupPositionProvider = DropUpOrDownPosition,
+                        onDismissRequest = { menuOpen = false },
+                        properties = PopupProperties(focusable = true),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = colors.popover,
+                            shadowElevation = 8.dp,
+                            modifier = Modifier
+                                .width(206.dp)
+                                .border(1.dp, colors.border, RoundedCornerShape(8.dp)),
+                        ) {
+                            Column {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (several) "Delete $many" else "Delete",
+                                            style = LemonType.body,
+                                            color = colors.destructive,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onDelete()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (several) "Archive $many" else "Archive",
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onArchive()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (several) "Disband $disbandMany" else "Disband",
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onDisband()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            when {
+                                                several && selectionTranslated -> "Set $many as not translated"
+                                                several -> "Set $many as translated"
+                                                group.translated -> "Set as not translated"
+                                                else -> "Set as translated"
+                                            },
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onToggleTranslated()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (several) "Find & replace $many" else "Find & replace",
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        onFindReplace()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Duplicate", style = LemonType.body, color = colors.foreground) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onDuplicate()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Rename", style = LemonType.body, color = colors.foreground) },
+                                    onClick = {
+                                        menuOpen = false
+                                        onRename()
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ProjectRow(
     project: Project,
@@ -1417,8 +2372,8 @@ private fun ProjectRow(
     dragModifier: Modifier = Modifier,
     /** True when this row is ticked, so its menu acts on the ticks. */
     selectionMode: Boolean = false,
-    /** How many projects the menu acts on (the ticks or this row alone). */
-    selectionCount: Int = 1,
+    /** How many ticked entries the menu acts on, with its noun (`3 entries`, `2 groups`). */
+    selectionMany: String = "1 project",
     /** Every target project already carries the translated mark. */
     selectionTranslated: Boolean = false,
     /** A slide-select just ended; its release must not open the row menu. */
@@ -1431,6 +2386,9 @@ private fun ProjectRow(
     onArchive: () -> Unit,
     onFindReplace: () -> Unit = {},
     onDuplicate: () -> Unit = {},
+    /** The group action for this row: `Move to a group` at root, `Ungroup` inside a group (1.480). */
+    groupActionLabel: String? = null,
+    onGroupAction: () -> Unit = {},
     readOnly: Boolean,
 ) {
     val colors = LocalLemon.current
@@ -1549,14 +2507,15 @@ private fun ProjectRow(
                 contentDescription = if (ticked) "Deselect project" else "Select project",
                 onToggle = onTick,
             )
-            // Delete, Archive, Translated, Find & replace, Duplicate and Rename
-            // live here: a row that is read one-handed has no room for more
-            // buttons, and the menu is also where the batch jobs live. The popup is anchored to this
+            // Delete, Archive, Move to a group / Ungroup, Translated,
+            // Find & replace, Duplicate and Rename live here: a row that is
+            // read one-handed has no room for more buttons, and the menu is
+            // also where the batch jobs live. The popup is anchored to this
             // button alone and opens upward from it - emitted beside the row, a
             // DropdownMenu took the row's start edge and appeared at the far
             // left of the screen.
             val several = selectionMode
-            val many = pluralize(selectionCount, "project", "projects")
+            val many = selectionMany
             Box {
                 GhostIconButton(
                     Icons.Filled.MoreVert,
@@ -1611,6 +2570,21 @@ private fun ProjectRow(
                                         onArchive()
                                     },
                                 )
+                                if (groupActionLabel != null) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                groupActionLabel,
+                                                style = LemonType.body,
+                                                color = colors.foreground,
+                                            )
+                                        },
+                                        onClick = {
+                                            menuOpen = false
+                                            onGroupAction()
+                                        },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = {
                                         Text(

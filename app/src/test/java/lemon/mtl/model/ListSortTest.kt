@@ -106,4 +106,33 @@ class ListSortTest {
             FontSort.NEWLY_ADDED.sorted(fonts, setOf("1")).map { it.id },
         )
     }
+
+    @Test
+    fun `project sort orders groups by their own dates, names and total pages`() {
+        fun group(
+            name: String,
+            createdAt: Long,
+            lastUsedAt: Long = 0,
+            pages: Int,
+        ) = ProjectGroup(
+            folder = File(name),
+            name = name,
+            translated = false,
+            createdAt = createdAt,
+            lastUsedAt = lastUsedAt,
+            projectIds = emptyList(),
+            pages = pages,
+        )
+        val a = group("alpha", 100, pages = 1)
+        val b = group("Bravo", 200, lastUsedAt = 500, pages = 3)
+        val c = group("charlie", 300, lastUsedAt = 400, pages = 2)
+        val list = listOf(b, a, c)
+        assertEquals(listOf(c, b, a), ProjectSort.NEWEST.sortedGroups(list))
+        assertEquals(listOf(a, b, c), ProjectSort.OLDEST.sortedGroups(list))
+        assertEquals(listOf(b, c, a), ProjectSort.LAST_OPEN.sortedGroups(list))
+        assertEquals(listOf(a, b, c), ProjectSort.NAME_ASC.sortedGroups(list))
+        assertEquals(listOf(c, b, a), ProjectSort.NAME_DESC.sortedGroups(list))
+        assertEquals(listOf(b, c, a), ProjectSort.PAGES_DESC.sortedGroups(list))
+        assertEquals(listOf(a, c, b), ProjectSort.PAGES_ASC.sortedGroups(list))
+    }
 }

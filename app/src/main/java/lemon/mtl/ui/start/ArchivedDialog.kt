@@ -96,8 +96,8 @@ internal fun ArchivedDialog(
             // The explanation stays; only the archived projects scroll (1.247).
             Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                 Text(
-                    "Finished projects in this list are hidden from the project list. " +
-                        "Restore a project to keep working on the project.",
+                    "Finished projects and groups in this list are hidden from the project list. " +
+                        "Restore a project or group to keep working on it.",
                     style = LemonType.small,
                     color = colors.mutedForeground,
                     modifier = Modifier.padding(start = 14.dp),
@@ -199,13 +199,20 @@ internal fun ArchivedDialog(
                                             // than clipping it under the Restore button.
                                             overflow = TextOverflow.MiddleEllipsis,
                                         )
+                                        val groupLanguage = if (entry.isGroup) {
+                                            entry.groupLanguage(defaultSource, defaultTarget)
+                                        } else {
+                                            entry.language(defaultSource, defaultTarget)
+                                        }
                                         ProjectMeta(
                                             pages = entry.pages,
-                                            language = entry.language(defaultSource, defaultTarget),
+                                            language = groupLanguage,
                                             verb = "archived",
                                             at = entry.archivedAt,
                                             translated = entry.translated,
                                             showDate = sort == ArchiveSort.LAST_ARCHIVED,
+                                            isGroup = entry.isGroup,
+                                            projectCount = entry.projectCount,
                                         )
                                     }
                                 }
@@ -217,7 +224,12 @@ internal fun ArchivedDialog(
                                     actions = listOf(
                                         RowMenuItem(
                                             label = if (rowSelected && targets.size > 1) {
-                                                "Restore ${pluralize(targets.size, "project", "projects")}"
+                                                val unit = if (targets.any { it.isGroup }) {
+                                                    "entry" to "entries"
+                                                } else {
+                                                    "project" to "projects"
+                                                }
+                                                "Restore ${pluralize(targets.size, unit.first, unit.second)}"
                                             } else {
                                                 "Restore"
                                             },

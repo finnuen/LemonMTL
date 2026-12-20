@@ -75,6 +75,8 @@ import lemon.mtl.domain.replaceOccurrences
 import lemon.mtl.domain.replaceProjectText
 import lemon.mtl.domain.wordCount
 import lemon.mtl.export.CsvImportMode
+import lemon.mtl.export.csvNameMatchesProject
+import lemon.mtl.export.csvProjectBaseName
 import lemon.mtl.export.ExportFormat
 import lemon.mtl.export.ExportScope
 import lemon.mtl.export.ExportSelection
@@ -94,6 +96,9 @@ import lemon.mtl.model.LocalFont
 import lemon.mtl.model.Page
 import lemon.mtl.model.PageStatus
 import lemon.mtl.model.Project
+import lemon.mtl.model.ProjectGroup
+import lemon.mtl.model.ProjectSort
+import lemon.mtl.model.sortedGroups
 import lemon.mtl.model.RegionKind
 import lemon.mtl.model.RunChoices
 import lemon.mtl.model.Scope
@@ -675,23 +680,79 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun refreshProjects(also: List<Project>) {
         viewModelScope.launch {
-            val list = runCatching { withContext(Dispatchers.IO) { projects.list() } }
+            val loaded = runCatching {
+                withContext(Dispatchers.IO) {
+                    val list = projects.list()
+                    val groups = projects.groups()
+                    // FUSE can also miss a just-imported child folder in the
+                    // group listing; merge `also` into its group so the row is
+                    // visible at once instead of after another refresh (1.485).
+                    val adjustedGroups = if (also.isEmpty()) {
+                        groups
+                    } else {
+                        val uniqueAlso = also.distinctBy { it.id }
+                        val membership = uniqueAlso.associate { it.id to projects.groupOf(it.id) }
+                        groups.map { group ->
+                            val additions = uniqueAlso.filter {
+                                membership[it.id] == group.name && it.id !in group.projectIds
+                            }
+                            if (additions.isEmpty()) {
+                                group
+                            } else {
+                                group.copy(
+                                    projectIds = group.projectIds + additions.map { it.id },
+                                    pages = group.pages + additions.sumOf { it.pages.size },
+                                )
+                            }
+                        }
+                    }
+                    list to adjustedGroups
+                }
+            }
             _state.update { state ->
-                val loaded = list.getOrElse { state.projects }
+                val outcome = loaded.getOrNull()
+                val base = outcome?.first ?: state.projects
+                val knownGroups = outcome?.second ?: state.groups
+                val sort = _settings.value.projectSort
                 val merged = if (also.isEmpty()) {
-                    loaded
+                    base
                 } else {
                     val ids = also.mapTo(HashSet()) { it.id }
-                    loaded.filterNot { it.id in ids } + also
+                    base.filterNot { it.id in ids } + also
                 }
                 state.copy(
-                    projects = _settings.value.projectSort.sorted(merged),
+                    projects = sort.sorted(merged),
+                    groups = sort.sortedGroups(knownGroups),
+                    openGroup = state.openGroup?.takeIf { name -> knownGroups.any { it.name == name } },
                     loading = false,
-                    error = list.exceptionOrNull()?.let { Notice("Could not read the project list: ${it.message}. Check that **All files access** is granted.") }
+                    error = loaded.exceptionOrNull()?.let { Notice("Could not read the project list: ${it.message}. Check that **All files access** is granted.") }
                         ?: state.error,
                 )
             }
         }
+    }
+
+    /** Opens a group's row list in the project list. */
+    fun openGroup(name: String) {
+        val now = System.currentTimeMillis()
+        val group = _state.value.groups.firstOrNull { it.name == name } ?: return
+        _state.update { state ->
+            val groups = state.groups.map {
+                if (it.name == group.name) it.copy(lastUsedAt = now) else it
+            }
+            val sort = _settings.value.projectSort
+            state.copy(
+                openGroup = group.name,
+                groups = sort.sortedGroups(groups),
+                projects = sort.sorted(state.projects),
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { projects.touchGroup(group.name, now) } }
+    }
+
+    /** Returns from a group to the root project list. */
+    fun closeGroup() {
+        if (_state.value.openGroup != null) _state.value = _state.value.copy(openGroup = null)
     }
 
     /** The list has scrolled to the project it was asked to reveal. */
@@ -702,8 +763,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun createProject(name: String) {
+        val groupName = _state.value.openGroup
         viewModelScope.launch {
-            val project = runCatching { withContext(Dispatchers.IO) { projects.create(name, settings.targetLanguage) } }
+            val project = runCatching {
+                withContext(Dispatchers.IO) { projects.create(name, settings.targetLanguage, groupName) }
+            }
             val created = project.getOrElse {
                 _state.update { state ->
                     state.copy(error = Notice("Could not create the project: ${it.message}. Check that phone storage is writable and try again."))
@@ -717,10 +781,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // from a re-read: a listing of shared storage right after the write
             // can still miss the new folder (1.187).
             _state.update { state ->
+                val nextGroups = if (groupName == null) {
+                    state.groups
+                } else {
+                    state.groups.map { group ->
+                        if (group.name == groupName) {
+                            group.copy(
+                                projectIds = (group.projectIds + created.id).distinct(),
+                                pages = group.pages + created.pages.size,
+                            )
+                        } else {
+                            group
+                        }
+                    }
+                }
                 state.copy(
                     projects = _settings.value.projectSort.sorted(
                         state.projects.filterNot { it.id == created.id } + created,
                     ),
+                    groups = nextGroups,
                     revealProjectId = created.id,
                 )
             }
@@ -729,17 +808,401 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * True and shows a notice when a move or disband would touch a project
+     * whose run is currently executing. Archive and delete stop runs first as
+     * their single-project paths do; moving a folder under a live run does not.
+     */
+    private fun blockActiveRuns(ids: Set<String>, action: String): Boolean {
+        val runningIds = synchronized(sessions) {
+            sessions
+                .filter { it.job?.isActive == true && !it.stopped && !it.paused }
+                .flatMap { session -> session.plans.map { it.projectId } }
+                .toSet()
+        }
+        val busyId = ids.firstOrNull { it in runningIds } ?: return false
+        val name = _state.value.projects.firstOrNull { it.id == busyId }?.name ?: busyId
+        _state.value = _state.value.copy(
+            error = Notice(
+                "A run is still active on **${literalText(name)}**. Pause or stop it before $action.",
+            ),
+        )
+        return true
+    }
+
+    /** Settings → Project list: creates a group at Projects/ root (1.480). */
+    fun createGroupAndMoveProjects(ids: Set<String>, name: String) {
+        val clean = name.trim()
+        if (ids.isEmpty() || clean.isEmpty()) return
+        if (blockReadOnly(*ids.toTypedArray())) return
+        if (blockActiveRuns(ids, "creating a group")) return
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val group = projects.createGroup(clean) ?: return@withContext null
+                    val moved = ArrayList<String>()
+                    val failed = ArrayList<String>()
+                    for (project in _state.value.projects.filter { it.id in ids }) {
+                        if (projects.moveToGroup(project, group.name) != null) {
+                            moved += project.name
+                        } else {
+                            failed += project.name
+                        }
+                    }
+                    group.name to (moved to failed)
+                }
+            }.getOrNull()
+            if (result == null) {
+                _state.value = _state.value.copy(error = Notice("Could not create the group. Check free space and try again."))
+                return@launch
+            }
+            val (groupName, outcome) = result
+            val (moved, failed) = outcome
+            refreshProjects()
+            if (failed.isNotEmpty()) {
+                _state.value = _state.value.copy(
+                    error = Notice(
+                        "Created **${literalText(groupName)}**, but ${pluralize(failed.size, "project")} could not be moved: " +
+                            failed.joinToString(", ") { "**${literalText(it)}**" },
+                    ),
+                )
+            } else {
+                addNote("Moved ${pluralize(moved.size, "project")} to **${literalText(groupName)}**")
+            }
+        }
+    }
+
+    /** Moves selected projects into an existing group (1.480). */
+    fun moveProjectsToGroup(ids: Set<String>, groupName: String) {
+        if (ids.isEmpty()) return
+        if (blockReadOnly(*ids.toTypedArray())) return
+        if (blockActiveRuns(ids, "moving them")) return
+        viewModelScope.launch {
+            val failed = withContext(Dispatchers.IO) {
+                var count = 0
+                for (project in _state.value.projects.filter { it.id in ids }) {
+                    if (projects.moveToGroup(project, groupName) == null) count++
+                }
+                count
+            }
+            refreshProjects()
+            if (failed > 0) {
+                _state.value = _state.value.copy(
+                    error = Notice("${pluralize(failed, "project")} could not be moved into **${literalText(groupName)}**."),
+                )
+            } else {
+                addNote("Moved ${pluralize(ids.size, "project")} to **${literalText(groupName)}**")
+            }
+        }
+    }
+
+    /** Moves selected projects out of their group back into Projects/ (1.480). */
+    fun ungroupProjects(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        if (blockReadOnly(*ids.toTypedArray())) return
+        if (blockActiveRuns(ids, "ungrouping them")) return
+        viewModelScope.launch {
+            val failed = withContext(Dispatchers.IO) {
+                var count = 0
+                for (project in _state.value.projects.filter { it.id in ids }) {
+                    if (projects.ungroupProject(project) == null) count++
+                }
+                count
+            }
+            refreshProjects()
+            if (failed > 0) {
+                _state.value = _state.value.copy(
+                    error = Notice("${pluralize(failed, "project")} could not be moved out of the group."),
+                )
+            } else {
+                addNote("Moved ${pluralize(ids.size, "project")} back to **Projects**")
+            }
+        }
+    }
+
+    fun renameGroup(name: String, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val actual = withContext(Dispatchers.IO) { projects.renameGroup(name, clean) }
+            if (actual == null) {
+                _state.value = _state.value.copy(
+                    error = Notice("Could not rename the group to **${literalText(clean)}**."),
+                )
+                return@launch
+            }
+            if (_state.value.openGroup == name) {
+                _state.value = _state.value.copy(openGroup = actual)
+            }
+            refreshProjects()
+            addNote("Renamed group to **${literalText(actual)}**")
+        }
+    }
+
+    fun setGroupsTranslated(names: Set<String>, translated: Boolean) {
+        if (names.isEmpty()) return
+        viewModelScope.launch {
+            var failed = 0
+            withContext(Dispatchers.IO) {
+                for (name in names) if (!projects.setGroupTranslated(name, translated)) failed++
+            }
+            refreshProjects()
+            addNote(
+                if (failed > 0) "Could not change ${pluralize(failed, "group")} translated mark."
+                else if (translated) "Marked ${pluralize(names.size, "group")} as translated"
+                else "Marked ${pluralize(names.size, "group")} as not translated",
+                failed = failed > 0,
+            )
+        }
+    }
+
+    fun duplicateGroup(group: ProjectGroup) {
+        viewModelScope.launch {
+            val copy = runCatching {
+                withContext(Dispatchers.IO) { projects.duplicateGroup(group.name) }
+            }.getOrNull()
+            if (copy == null) {
+                _state.value = _state.value.copy(
+                    error = Notice("Could not duplicate **${literalText(group.name)}**."),
+                )
+                return@launch
+            }
+            refreshProjects()
+            addNote("Duplicated group **${literalText(group.name)}** as **${literalText(copy.name)}**")
+        }
+    }
+
+    fun archiveGroups(groups: List<ProjectGroup>) {
+        if (groups.isEmpty()) return
+        val childIds = groups.flatMap { it.projectIds }.toSet()
+        if (blockReadOnly(*childIds.toTypedArray())) return
+        viewModelScope.launch {
+            for (id in childIds) sessionFor(id)?.let { stopRun(it.id) }
+            val failed = withContext(Dispatchers.IO) {
+                var count = 0
+                for (group in groups) {
+                    if (runCatching { projects.archiveGroup(group) }.isFailure) count++
+                }
+                count
+            }
+            refreshProjects()
+            refreshArchived()
+            if (_state.value.project?.id in childIds) closeProject()
+            addNote(
+                if (failed == 0) "Archived ${pluralize(groups.size, "group")}"
+                else "Archived ${groups.size - failed} of ${groups.size} groups; $failed could not be moved",
+                failed = failed > 0,
+            )
+        }
+    }
+
+    fun deleteGroups(groups: List<ProjectGroup>) {
+        if (groups.isEmpty()) return
+        val childIds = groups.flatMap { it.projectIds }.toSet()
+        if (blockReadOnly(*childIds.toTypedArray())) return
+        viewModelScope.launch {
+            for (id in childIds) sessionFor(id)?.let { stopRun(it.id) }
+            val failed = withContext(Dispatchers.IO) {
+                var count = 0
+                for (group in groups) {
+                    if (runCatching { projects.deleteGroup(group) }.isFailure) count++
+                }
+                count
+            }
+            refreshProjects()
+            refreshTrash()
+            if (_state.value.project?.id in childIds) closeProject()
+            addNote(
+                if (failed == 0) "Moved ${pluralize(groups.size, "group")} to the **Recycle bin**"
+                else "Moved ${groups.size - failed} of ${groups.size} groups to the **Recycle bin**; $failed could not be moved",
+                failed = failed > 0,
+            )
+        }
+    }
+
+    /**
+     * Moves a mixed ticked selection of groups and projects to the Recycle bin
+     * (1.481): one refresh and one note, with groups keeping their contents as
+     * whole entries and projects becoming ordinary project entries.
+     */
+    fun deleteEntries(groups: List<ProjectGroup>, projectIds: Set<String>) {
+        if (groups.isEmpty() && projectIds.isEmpty()) return
+        val groupChildIds = groups.flatMap { it.projectIds }.toSet()
+        val allIds = groupChildIds + projectIds
+        if (blockReadOnly(*allIds.toTypedArray())) return
+        val chosenProjects = _state.value.projects.filter { it.id in projectIds }
+        viewModelScope.launch {
+            for (id in allIds) sessionFor(id)?.let { stopRun(it.id) }
+            var failed = 0
+            withContext(Dispatchers.IO) {
+                for (group in groups) {
+                    if (runCatching { projects.deleteGroup(group) }.isFailure) failed++
+                }
+                for (project in chosenProjects) {
+                    val result = runCatching { projects.delete(project) }
+                    if (result.isFailure) {
+                        failed++
+                        PipelineLog.line("delete: ${project.name} failed (${result.exceptionOrNull()?.message})")
+                    }
+                }
+            }
+            if (_state.value.project?.id in allIds) closeProject()
+            refreshProjects()
+            refreshTrash()
+            val total = groups.size + chosenProjects.size
+            if (total == 0) return@launch
+            val mixed = groups.isNotEmpty() && chosenProjects.isNotEmpty()
+            val unit = when {
+                mixed -> "entry" to "entries"
+                groups.isNotEmpty() -> "group" to "groups"
+                else -> "project" to "projects"
+            }
+            addNote(
+                if (failed == 0) {
+                    "Moved ${pluralize(total, unit.first, unit.second)} to the **Recycle bin**"
+                } else {
+                    "Moved ${total - failed} of $total ${unit.second} to the **Recycle bin**; " +
+                        "$failed could not be moved"
+                },
+                failed = failed > 0,
+            )
+        }
+    }
+
+    /** Archives a mixed ticked selection of groups and projects in one pass (1.481). */
+    fun archiveEntries(groups: List<ProjectGroup>, projectIds: Set<String>) {
+        if (groups.isEmpty() && projectIds.isEmpty()) return
+        val groupChildIds = groups.flatMap { it.projectIds }.toSet()
+        val allIds = groupChildIds + projectIds
+        if (blockReadOnly(*allIds.toTypedArray())) return
+        val chosenProjects = _state.value.projects.filter { it.id in projectIds }
+        viewModelScope.launch {
+            for (id in allIds) sessionFor(id)?.let { stopRun(it.id) }
+            var failed = 0
+            withContext(Dispatchers.IO) {
+                for (group in groups) {
+                    if (runCatching { projects.archiveGroup(group) }.isFailure) failed++
+                }
+                for (project in chosenProjects) {
+                    val result = runCatching { projects.archive(project) }
+                    if (result.isFailure) {
+                        failed++
+                        PipelineLog.line("archive: ${project.name} failed (${result.exceptionOrNull()?.message})")
+                    }
+                }
+            }
+            if (_state.value.project?.id in allIds) closeProject()
+            refreshProjects()
+            refreshArchived()
+            val total = groups.size + chosenProjects.size
+            if (total == 0) return@launch
+            val mixed = groups.isNotEmpty() && chosenProjects.isNotEmpty()
+            val unit = when {
+                mixed -> "entry" to "entries"
+                groups.isNotEmpty() -> "group" to "groups"
+                else -> "project" to "projects"
+            }
+            addNote(
+                if (failed == 0) {
+                    "Archived ${pluralize(total, unit.first, unit.second)}"
+                } else {
+                    "Archived ${total - failed} of $total ${unit.second}; $failed could not be moved"
+                },
+                failed = failed > 0,
+            )
+        }
+    }
+
+    /** Marks a mixed ticked selection of groups and projects translated (or not) in one pass (1.481). */
+    fun setEntriesTranslated(
+        groups: List<ProjectGroup>,
+        projectIds: Set<String>,
+        translated: Boolean,
+    ) {
+        if (groups.isEmpty() && projectIds.isEmpty()) return
+        if (blockReadOnly(*projectIds.toTypedArray())) return
+        val chosenProjects = _state.value.projects.filter { it.id in projectIds }
+        val groupNames = groups.mapTo(HashSet()) { it.name }
+        viewModelScope.launch {
+            var failed = 0
+            withContext(Dispatchers.IO) {
+                for (name in groupNames) {
+                    val ok = runCatching { projects.setGroupTranslated(name, translated) }
+                        .getOrDefault(false)
+                    if (!ok) failed++
+                }
+                for (project in chosenProjects) {
+                    val ok = runCatching { projects.setTranslated(project.id, translated) }
+                        .getOrDefault(false)
+                    if (!ok) failed++
+                }
+            }
+            refreshProjects()
+            val total = groupNames.size + chosenProjects.size
+            if (total == 0) return@launch
+            val mixed = groupNames.isNotEmpty() && chosenProjects.isNotEmpty()
+            val unit = when {
+                mixed -> "entry" to "entries"
+                groupNames.isNotEmpty() -> "group" to "groups"
+                else -> "project" to "projects"
+            }
+            addNote(
+                when {
+                    failed > 0 && translated ->
+                        "Marked ${total - failed} of $total ${unit.second} as translated; " +
+                            "$failed could not be updated"
+                    failed > 0 ->
+                        "Marked ${total - failed} of $total ${unit.second} as not translated; " +
+                            "$failed could not be updated"
+                    translated ->
+                        "Marked ${pluralize(total, unit.first, unit.second)} as translated"
+                    else ->
+                        "Marked ${pluralize(total, unit.first, unit.second)} as not translated"
+                },
+                failed = failed > 0,
+            )
+        }
+    }
+
+    fun disbandGroups(groups: List<ProjectGroup>) {
+        if (groups.isEmpty()) return
+        val childIds = groups.flatMap { it.projectIds }.toSet()
+        if (blockReadOnly(*childIds.toTypedArray())) return
+        if (blockActiveRuns(childIds, "disbanding the group")) return
+        viewModelScope.launch {
+            val failed = withContext(Dispatchers.IO) {
+                var count = 0
+                for (group in groups) {
+                    if (!projects.disbandGroup(group.name)) count++
+                }
+                count
+            }
+            refreshProjects()
+            if (failed > 0) {
+                _state.value = _state.value.copy(
+                    error = Notice("Could not disband ${pluralize(failed, "group")}; projects still inside were kept."),
+                )
+            } else if (groups.size == 1) {
+                addNote("Disbanded **${literalText(groups.single().name)}**")
+            } else {
+                addNote("Disbanded ${pluralize(groups.size, "group")}")
+            }
+        }
+    }
+
+    /**
      * Imports from the project list, one file or a whole batch.
      *
      * A CSV is not a project: its file name (`<project> translated.csv`, the
-     * older `<project>_translated.csv`, or `<project>.csv`) picks the project
-     * it belongs to. Its guidance rows are ignored: a returned sheet carries
+     * older `<project>_translated.csv`, or `<project>.csv`, or the grouped
+     * `<group> -- <project>` form) picks the project it belongs to within the
+     * open list level. Its guidance rows are ignored: a returned sheet carries
      * old guidance, and importing it must not change a profile. A single image
      * or archive opens as before; a batch imports everything and stays on the
      * list, which is what makes “import ch1, ch2, ch3, then select them” work.
      */
     fun importProject(uris: List<Uri>) {
         if (uris.isEmpty()) return
+        val groupName = _state.value.openGroup
         // A run saves a whole project after each page; importing into one while
         // it is being written would lose the import or the page.
         if (pipelineBusy()) {
@@ -752,7 +1215,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // Ask before the activity entry or any write exists: cancelling the
             // choice must leave no import running.
             val promptNames = runCatching {
-                withContext(Dispatchers.IO) { csvTargetsWithTranslations(uris) }
+                withContext(Dispatchers.IO) { csvTargetsWithTranslations(uris, groupName) }
             }.getOrDefault(emptyList())
             val csvMode = if (promptNames.isNotEmpty()) {
                 askCsvImportMode(promptNames) ?: return@launch
@@ -773,7 +1236,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             importing = true
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    val known = projects.list().toMutableList()
+                    // Imports are scoped to the list level being viewed: root
+                    // import cannot pick a project hidden inside a group (1.480).
+                    val known = (if (groupName == null) {
+                        projects.rootProjects()
+                    } else {
+                        projects.projectsInGroup(groupName)
+                    }).toMutableList()
+                    val outsideProjects: List<Pair<String?, Project>> = if (groupName == null) {
+                        emptyList()
+                    } else {
+                        projects.rootProjects().map { null to it } +
+                            projects.groups()
+                                .filter { it.name != groupName }
+                                .flatMap { group ->
+                                    projects.projectsInGroup(group.name).map { group.name to it }
+                                }
+                    }
                     // What this batch created, for the refresh: a listing right
                     // after the write can miss the new folders (1.187).
                     val added = mutableListOf<Project>()
@@ -783,6 +1262,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     val images = ArrayList<Uri>()
                     var skipped = 0
                     var sheetSkipped = 0
+                    var sheetHint: String? = null
                     val fontStack = settings.fonts()
                     val textDefaults = settings.textDefaults()
                     for ((index, uri) in uris.withIndex()) {
@@ -791,16 +1271,33 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         if (imports.isCsv(uri)) {
                             val name = TranslationCsv.projectNameOf(imports.displayName(uri))
-                            // The exported file name is the project name with
-                            // characters a file system refuses replaced, so
-                            // compare in that same form.
-                            val wanted = fileSafeName(name)
+                            // Compare in file-safe form, with the current
+                            // group's prefixed name or the legacy bare name.
                             val target = known.firstOrNull {
-                                fileSafeName(it.name).equals(wanted, ignoreCase = true)
+                                csvNameMatchesProject(name, it.name, groupName)
                             }
-                            // A sheet that names no project here is a sheet with
-                            // nowhere to go, not a skipped file (1.270).
+                            // A sheet that names no project here has nowhere to
+                            // go. If the name exists at another level, say it
+                            // may be inside a group instead of guessing (1.480).
                             if (target == null) {
+                                val anywhere = if (groupName == null) {
+                                    projects.groups().any { group ->
+                                        projects.projectsInGroup(group.name).any { project ->
+                                            csvNameMatchesProject(name, project.name, group.name)
+                                        }
+                                    }
+                                } else {
+                                    outsideProjects.any { (scopeGroup, project) ->
+                                        csvNameMatchesProject(name, project.name, scopeGroup)
+                                    }
+                                }
+                                if (anywhere) {
+                                    sheetHint = if (groupName == null) {
+                                        "Can't find the project. It might be inside a group."
+                                    } else {
+                                        "Can't find the project in this group. It might be in the project list or another group."
+                                    }
+                                }
                                 skipped++
                                 sheetSkipped++
                                 continue
@@ -827,7 +1324,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             }
                             continue
                         }
-                        val archive = imports.importProject(uri)
+                        val archive = imports.importProject(uri, groupName)
                         if (archive != null) {
                             imported++
                             // A failed profile write keeps the guidance in the
@@ -850,7 +1347,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     // delete never reuses a number.
                     if (images.isNotEmpty()) {
                         val label = "untitled ${settings.nextUntitled(Untitled.highest(known.map { it.name }))}"
-                        val project = projects.create(label, settings.targetLanguage)
+                        val project = projects.create(label, settings.targetLanguage, groupName)
                         val pageResult = imports.import(project, images)
                         if (pageResult.added == 0) {
                             // Not readable images at all: do not leave an empty
@@ -870,6 +1367,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         skipped = skipped,
                         sheetSkipped = sheetSkipped,
                         added = added,
+                        sheetHint = sheetHint,
                     )
                 }
             }
@@ -910,8 +1408,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 when {
                     result.isFailure -> failure
                     nothing && outcome != null && outcome.sheetSkipped > 0 ->
-                        "${pluralize(outcome.sheetSkipped, "sheet")} skipped: no project " +
-                            "with that name."
+                        outcome.sheetHint ?: (
+                            "${pluralize(outcome.sheetSkipped, "sheet")} skipped: no project " +
+                                "with that name."
+                            )
                     nothing && outcome != null && outcome.skipped > 0 ->
                         "${pluralize(outcome.skipped, "file")} skipped: not a project, " +
                             "readable page or translation sheet."
@@ -990,11 +1490,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val skipped: Int,
         /** Part of [skipped] that is sheets with no project, not files (1.270). */
         val sheetSkipped: Int = 0,
+        /** Hint when a skipped sheet's project exists at another list level (1.480). */
+        val sheetHint: String? = null,
     )
-
-    /** The name a file for [name] carries: what a file system accepts, as the exporter writes it. */
-    private fun fileSafeName(name: String): String =
-        name.trim().map { if (it in "<>:\"/\\|?*") '_' else it }.joinToString("").ifBlank { "Lemon MTL" }
 
     /**
      * Replaces the open scene after a background run finished. The snapshot
@@ -1825,15 +2323,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * at least one translation. Empty means no prompt is needed: an empty
      * project fills every row whichever option is chosen (1.475).
      */
-    private fun csvTargetsWithTranslations(uris: List<Uri>): List<String> {
-        val known = projects.list()
+    private fun csvTargetsWithTranslations(uris: List<Uri>, groupName: String?): List<String> {
+        val known = if (groupName == null) projects.rootProjects() else projects.projectsInGroup(groupName)
         val names = LinkedHashSet<String>()
         for (uri in uris) {
             if (!imports.isCsv(uri)) continue
             val name = TranslationCsv.projectNameOf(imports.displayName(uri))
-            val wanted = fileSafeName(name)
             val target = known.firstOrNull {
-                fileSafeName(it.name).equals(wanted, ignoreCase = true)
+                csvNameMatchesProject(name, it.name, groupName)
             } ?: continue
             if (target.hasAnyTranslation()) names += target.name
         }
@@ -2342,6 +2839,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     var affected = emptyMap<String, Set<String>>()
                     val fontStack = settings.fonts()
                     val textDefaults = settings.textDefaults()
+                    val newProjectGroup = projects.groupOf(current.id)
                     for ((index, uri) in uris.withIndex()) {
                         when {
                             // A chatbot's translation sheet.
@@ -2365,7 +2863,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             }
 
                             imports.isKoharu(uri) -> {
-                                val created = imports.importProject(uri)
+                                val created = imports.importProject(uri, newProjectGroup)
                                 if (created != null) {
                                     opened = created
                                     break
@@ -2376,7 +2874,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             imports.isArchive(uri) -> {
                                 // A project archive opens as a new project; a
                                 // page archive adds pages to this one.
-                                val created = imports.importProject(uri)
+                                val created = imports.importProject(uri, newProjectGroup)
                                 if (created != null) {
                                     opened = created
                                     break
@@ -7168,8 +7666,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     HistorySnapshot()
                 }
+                val exportName = if (format == ExportFormat.CSV) {
+                    withContext(Dispatchers.IO) {
+                        csvProjectBaseName(project.name, projects.groupOf(project.id))
+                    }
+                } else {
+                    project.name
+                }
                 val result = runCatching {
-                    exports.export(project, pages, format, imageFormat, quality, archiveHistory) { fraction ->
+                    exports.export(project, pages, format, imageFormat, quality, archiveHistory, exportName) { fraction ->
                         updateActivity(entry.id) { it.copy(progress = fraction) }
                         notifyProgress(
                             title = "Lemon MTL · Export",
@@ -7315,10 +7820,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val written = ArrayList<String>()
         var destination = ""
         var done = 0
+        val usedExportNames = HashSet<String>()
         for (id in ids) {
             val project = projects.read(id) ?: continue
             if (project.pages.isEmpty()) continue
             val before = done
+            val baseName = if (format == ExportFormat.CSV) {
+                csvProjectBaseName(project.name, projects.groupOf(id))
+            } else {
+                project.name
+            }
+            val exportName = lemon.mtl.export.uniqueProjectExportName(baseName, usedExportNames)
             // These projects are closed. The folder is the copy that survives a
             // restart; a project left in this session may have its stacks only
             // in memory (persistence off), so that copy is preferred.
@@ -7329,7 +7841,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 HistorySnapshot()
             }
-            val summary = exports.export(project, project.pages, format, imageFormat, quality, stored) { fraction ->
+            val summary = exports.export(
+                project,
+                project.pages,
+                format,
+                imageFormat,
+                quality,
+                stored,
+                exportName,
+            ) { fraction ->
                 onProgress((before + fraction) / ids.size)
             }
             written += summary.files
@@ -7517,7 +8037,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             settings.projectSortName = next.projectSort.name
             // Re-order what is already in hand: a trip to disk would only read
             // the same projects back, and the list would jump a frame later.
-            _state.update { it.copy(projects = next.projectSort.sorted(it.projects)) }
+            _state.update {
+                it.copy(
+                    projects = next.projectSort.sorted(it.projects),
+                    groups = next.projectSort.sortedGroups(it.groups),
+                )
+            }
         }
         if (next.archiveSort != previous.archiveSort) settings.archiveSortName = next.archiveSort.name
         if (next.trashSort != previous.trashSort) settings.trashSortName = next.trashSort.name

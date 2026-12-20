@@ -1,5 +1,7 @@
 package lemon.mtl.export
 
+import lemon.mtl.domain.uniqueName
+
 /** The smallest and largest prefix width Settings → Pipeline offers. */
 const val MIN_EXPORT_DIGITS = 0
 const val MAX_EXPORT_DIGITS = 4
@@ -62,4 +64,19 @@ fun safeExportLabel(label: String): String {
     val trimmed = label.trim().trimEnd('.')
     val cleaned = trimmed.map { if (it in "<>:\"/\\|?*") '_' else it }.joinToString("")
     return cleaned.ifBlank { "page" }
+}
+
+/**
+ * A unique output name for one exported project in a batch (1.480): projects
+ * that would otherwise share a destination name (root or non-CSV exports of
+ * same-named projects in different groups, or a CSV name collision after the
+ * group prefix) get ` (2)` before their extension/folder, just as a project
+ * folder does. CSV grouped exports pass their `<group> -- <project>` base through
+ * this helper after `csvProjectBaseName` (1.486). The name is case-insensitive
+ * like the file systems the export lands on.
+ */
+fun uniqueProjectExportName(name: String, used: MutableSet<String>): String {
+    val chosen = uniqueName(safeExportLabel(name), used, 60)
+    used += chosen
+    return chosen
 }

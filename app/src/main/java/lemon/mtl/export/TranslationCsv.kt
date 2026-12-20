@@ -51,6 +51,8 @@ object TranslationCsv {
         project: Project,
         pages: List<Page>,
         instructions: String = project.instructions,
+        /** The CSV file base the user should name the returned sheet after. */
+        exportName: String = project.name,
     ): String {
         val out = StringBuilder()
         // The one-line prompt makes the sheet self-describing; the user's own
@@ -60,7 +62,7 @@ object TranslationCsv {
                 "# Lemon MTL translation sheet: fill `translation` from `source` " +
                     "(${project.sourceLanguage} -> ${project.targetLanguage}). " +
                     "Keep `key` unchanged; leave a row blank when you cannot read it. " +
-                    "Then give the user the file back, named `${project.name} translated.csv`.",
+                    "Then give the user the file back, named `$exportName translated.csv`.",
             ),
         ).append("\r\n")
         for (line in instructions.lines()) {
@@ -147,9 +149,10 @@ object TranslationCsv {
 
     /**
      * The project a returned sheet belongs to, from its file name. The sheet
-     * asks the chatbot for `<project> translated.csv`; the older
-     * `<project>_translated.csv` and a plain `<project>.csv` name the same
-     * project. A file named for nothing else is its own name.
+     * asks the chatbot for `<project> translated.csv` (or `<group> -- <project>
+     * translated.csv` for a grouped project); the older `<project>_translated.csv`
+     * and a plain `<project>.csv` name the same project. A file named for
+     * nothing else is its own name.
      */
     fun projectNameOf(fileName: String): String {
         val base = fileName.substringAfterLast('/').substringAfterLast('\\')

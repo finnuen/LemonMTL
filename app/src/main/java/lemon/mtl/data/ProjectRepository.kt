@@ -8,14 +8,16 @@ import android.graphics.BitmapFactory
 import android.media.MediaScannerConnection
 import android.provider.MediaStore
 import android.util.LruCache
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import lemon.mtl.model.Page
+import lemon.mtl.model.ProjectGroup
 import lemon.mtl.ai.PipelineLog
 import lemon.mtl.domain.InstructionMigrationAction
 import lemon.mtl.domain.StageMerge
+import lemon.mtl.domain.groupLanguageSummary
 import lemon.mtl.domain.instructionMigrationAction
 import lemon.mtl.domain.uniqueName
-import lemon.mtl.domain.uniqueSharedName
 import lemon.mtl.domain.wordCount
 import lemon.mtl.model.Project
 import lemon.mtl.model.RunChoices
@@ -29,8 +31,22 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+/** Resolves the distinct target languages of a group entry for display. */
+private fun groupLanguageSummaryOf(
+    languages: List<ProjectRepository.GroupLanguage>,
+    defaultSource: String,
+    defaultTarget: String,
+): String = groupLanguageSummary(
+    languages.map { item ->
+        resolveLanguages(item.chosen, "", item.targetLanguage, defaultSource, defaultTarget).second
+    },
+)
+
 /**
- * Projects live in phone storage under `Lemon MTL/Projects/<Project Name>/`:
+ * Projects live in phone storage under `Lemon MTL/Projects/<Project Name>/`, or
+ * inside a one-level group folder at `Projects/<group>/<Project Name>/` whose
+ * `.group.json` holds the group's `translated`, `createdAt` and `lastUsedAt`
+ * (1.480):
  *   project.json            the editable scene
  *   pages/<file>            imported artwork
  *   cleanup/<pageId>-<t>.png inpainting overlay
@@ -43,7 +59,8 @@ import java.util.concurrent.ConcurrentHashMap
  * the first time access is available.
  *
  * The folder is named after the project, so renaming a project renames its
- * folder; a clash gets " (2)".
+ * folder; a clash gets " (2)". Names are unique within the project's parent
+ * folder, so the same name can exist in different groups.
  */
 class ProjectRepository(private val context: Context) {
 
@@ -89,6 +106,251 @@ class ProjectRepository(private val context: Context) {
 
     private val imageCache = object : LruCache<String, Bitmap>(64 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    @Serializable
+    private data class GroupMeta(
+        val translated: Boolean = false,
+        val createdAt: Long = 0L,
+        val lastUsedAt: Long = 0L,
+    )
+
+    private fun isProjectFolder(dir: File): Boolean = File(dir, "project.json").isFile
+
+    private fun isGroupFolder(dir: File): Boolean =
+        dir.isDirectory && !isProjectFolder(dir) &&
+            (File(dir, GROUP_META).isFile ||
+                dir.listFiles()?.any { it.isDirectory && isProjectFolder(it) } == true)
+
+    private fun groupMetaFile(dir: File): File = File(dir, GROUP_META)
+
+    private fun readGroupMeta(dir: File): GroupMeta {
+        val modified = dir.lastModified()
+        val fallback = GroupMeta(
+            createdAt = modified,
+            lastUsedAt = modified,
+        )
+        val file = groupMetaFile(dir)
+        if (!file.isFile) return fallback
+        return runCatching {
+            json.decodeFromString(GroupMeta.serializer(), file.readText().removePrefix("\uFEFF"))
+        }.getOrNull()?.let { meta ->
+            meta.copy(
+                createdAt = meta.createdAt.takeIf { it > 0 } ?: fallback.createdAt,
+                lastUsedAt = meta.lastUsedAt.takeIf { it > 0 } ?: meta.createdAt.takeIf { it > 0 } ?: fallback.lastUsedAt,
+            )
+        } ?: fallback
+    }
+
+    private fun writeGroupMeta(dir: File, meta: GroupMeta) {
+        dir.mkdirs()
+        replaceFile(
+            groupMetaFile(dir),
+            json.encodeToString(GroupMeta.serializer(), meta).toByteArray(),
+        )
+    }
+
+    /** A trashed or archived group folder's original name (its folder name without the stamp). */
+    private fun groupNameOf(dir: File): String =
+        dir.name.replace(TRASH_STAMP, "").trim().ifBlank { dir.name }
+
+    private fun childProjects(dir: File): List<Project> =
+        dir.listFiles()
+            ?.filter { it.isDirectory && isProjectFolder(it) }
+            ?.mapNotNull { read(it) }
+            .orEmpty()
+
+    /** All root project folders, then direct child projects of one-level groups. */
+    private fun allProjectDirs(): List<File> = buildList {
+        root().listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+            if (isProjectFolder(dir)) {
+                add(dir)
+            } else if (isGroupFolder(dir)) {
+                dir.listFiles()
+                    ?.filter { it.isDirectory && isProjectFolder(it) }
+                    ?.let(::addAll)
+            }
+        }
+    }
+
+    /** Ungrouped projects only; groups live beside these in Projects. */
+    fun rootProjects(): List<Project> = root().listFiles()
+        ?.filter { it.isDirectory && isProjectFolder(it) }
+        ?.mapNotNull { read(it) }
+        ?.distinctBy { it.id }
+        ?.sortedByDescending { it.createdAt }
+        ?: emptyList()
+
+    fun projectsInGroup(name: String): List<Project> =
+        groupDirectory(name)?.let { dir -> childProjects(dir).distinctBy { it.id }.sortedByDescending { it.createdAt } }
+            ?: emptyList()
+
+    fun groups(): List<ProjectGroup> = root().listFiles()
+        ?.filter { isGroupFolder(it) }
+        ?.mapNotNull { dir ->
+            val meta = readGroupMeta(dir)
+            val projects = childProjects(dir).distinctBy { it.id }
+            ProjectGroup(
+                folder = dir,
+                name = dir.name,
+                translated = meta.translated,
+                createdAt = meta.createdAt,
+                lastUsedAt = meta.lastUsedAt,
+                projectIds = projects.map { it.id },
+                pages = projects.sumOf { it.pages.size },
+            )
+        }
+        ?.sortedByDescending { it.createdAt }
+        ?: emptyList()
+
+    fun groupOf(projectId: String): String? {
+        val dir = folders[projectId]?.takeIf { it.isDirectory } ?: run { scan(); folders[projectId] }
+            ?: return null
+        val parent = dir.parentFile ?: return null
+        return if (parent.parentFile?.absolutePath == root().absolutePath) parent.name else null
+    }
+
+    private fun groupDirectory(name: String): File? =
+        root().listFiles()?.firstOrNull { isGroupFolder(it) && it.name == name }
+
+    fun createGroup(name: String): ProjectGroup? = synchronized(this) {
+        val clean = safeName(name)
+        val dir = uniqueFolder(root(), clean)
+        val now = System.currentTimeMillis()
+        writeGroupMeta(dir, GroupMeta(translated = false, createdAt = now, lastUsedAt = now))
+        groups().firstOrNull { it.folder.absolutePath == dir.absolutePath }
+    }
+
+    fun setGroupTranslated(name: String, translated: Boolean): Boolean = synchronized(this) {
+        val dir = groupDirectory(name) ?: return@synchronized false
+        val meta = readGroupMeta(dir)
+        writeGroupMeta(dir, meta.copy(translated = translated))
+        true
+    }
+
+    fun touchGroup(name: String, at: Long = System.currentTimeMillis()): Boolean = synchronized(this) {
+        val dir = groupDirectory(name) ?: return@synchronized false
+        writeGroupMeta(dir, readGroupMeta(dir).copy(lastUsedAt = at))
+        true
+    }
+
+    fun renameGroup(name: String, newName: String): String? = synchronized(this) {
+        val dir = groupDirectory(name) ?: return@synchronized null
+        val clean = safeName(newName)
+        if (clean == dir.name) return@synchronized dir.name
+        val target = uniqueChild(root(), clean, dir)
+        if (!moveFolder(dir, target)) return@synchronized null
+        val oldParent = dir.absolutePath + File.separator
+        folders.entries.forEach { entry ->
+            if (entry.value.absolutePath.startsWith(oldParent)) {
+                folders[entry.key] = File(target, entry.value.name)
+            }
+        }
+        target.name
+    }
+
+    /**
+     * Moves a project into [groupName] (or back to Projects with null), keeping
+     * its folder name unless the destination already has that name. A clash
+     * gets " (2)" and the scene's name follows its folder (1.480).
+     */
+    fun moveToGroup(project: Project, groupName: String?): Project? = synchronized(this) {
+        if (project.id in deleting) return@synchronized null
+        val source = folders[project.id]?.takeIf { it.isDirectory } ?: directory(project.id)
+        val targetParent = if (groupName == null) root() else groupDirectory(groupName) ?: return@synchronized null
+        if (source.parentFile?.absolutePath == targetParent.absolutePath) {
+            return@synchronized read(source) ?: project
+        }
+        if (!deleting.add(project.id)) return@synchronized null
+        val target = try {
+            val dest = uniqueChild(targetParent, source.name, source)
+            if (!moveFolder(source, dest)) return@synchronized null
+            folders[project.id] = dest
+            dest
+        } finally {
+            deleting.remove(project.id)
+        }
+        val scene = read(target) ?: project
+        if (scene.name != target.name) writeScene(target, scene.copy(name = target.name))
+        imageCache.evictAll()
+        read(target)
+    }
+
+    fun ungroupProject(project: Project): Project? = moveToGroup(project, null)
+
+    fun disbandGroup(name: String): Boolean = synchronized(this) {
+        val dir = groupDirectory(name) ?: return@synchronized false
+        val childDirs = dir.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }.orEmpty()
+        for (child in childDirs) {
+            val scene = read(child) ?: return@synchronized false
+            if (!deleting.add(scene.id)) return@synchronized false
+            try {
+                val target = uniqueChild(root(), child.name, child)
+                if (!moveFolder(child, target)) {
+                    deleting.remove(scene.id)
+                    return@synchronized false
+                }
+                folders[scene.id] = target
+                if (scene.name != target.name) writeScene(target, scene.copy(name = target.name))
+            } finally {
+                deleting.remove(scene.id)
+            }
+        }
+        groupMetaFile(dir).delete()
+        // Keep any foreign leftover; only an empty shell disappears.
+        if (dir.listFiles().orEmpty().isEmpty()) dir.delete()
+        imageCache.evictAll()
+        true
+    }
+
+    fun duplicateGroup(name: String): ProjectGroup? = synchronized(this) {
+        val sourceDir = groupDirectory(name) ?: return@synchronized null
+        val base = safeName(sourceDir.name)
+        val originals = childProjects(sourceDir).distinctBy { it.id }
+        var index = 2
+        var targetDir: File
+        while (true) {
+            val suffix = "-$index"
+            val candidate = base.take((60 - suffix.length).coerceAtLeast(1)) + suffix
+            targetDir = File(root(), candidate)
+            if (!targetDir.exists()) break
+            index++
+        }
+        if (!runCatching { sourceDir.copyRecursively(targetDir, overwrite = false) }.getOrDefault(false)) {
+            return@synchronized null
+        }
+        val now = System.currentTimeMillis()
+        try {
+            val copiedChildren = targetDir.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }.orEmpty()
+            for (child in copiedChildren) {
+                val oldScene = originals.firstOrNull { it.name == child.name }
+                    ?: read(child) ?: continue
+                val history = runCatching { HistoryStore(this).read(oldScene) }.getOrNull()
+                val newId = newId("p")
+                val scene = oldScene.copy(id = newId, name = child.name, createdAt = now, lastUsedAt = now)
+                File(child, HistoryStore.FOLDER).deleteRecursively()
+                writeScene(child, scene)
+                folders[newId] = child
+                history?.snapshot?.let { snapshot ->
+                    if (!snapshot.isEmpty) {
+                        val rewritten = lemon.mtl.domain.HistorySnapshot(
+                            undo = snapshot.undo.map { it.copy(project = it.project.copy(id = newId, name = child.name)) },
+                            redo = snapshot.redo.map { it.copy(project = it.project.copy(id = newId, name = child.name)) },
+                        )
+                        runCatching { HistoryStore(this).write(scene, rewritten) }
+                    }
+                }
+            }
+            val oldMeta = readGroupMeta(targetDir)
+            writeGroupMeta(
+                targetDir,
+                oldMeta.copy(createdAt = now, lastUsedAt = now),
+            )
+        } catch (error: Throwable) {
+            targetDir.deleteRecursively()
+            return@synchronized null
+        }
+        groups().firstOrNull { it.folder.absolutePath == targetDir.absolutePath }
     }
 
     fun hasPublicAccess(): Boolean = PhoneStorage.hasAccess(context)
@@ -646,13 +908,22 @@ class ProjectRepository(private val context: Context) {
             // A copied backup must not resurrect a project the user deleted or
             // archived after the grant: the Projects folder is gone, but the
             // private copy would come back as a new row on every start.
-            val hiddenIds = (trashRoot().listFiles()?.toList().orEmpty() +
+            val hiddenIds = HashSet<String>()
+            fun collectHidden(dir: File) {
+                if (isProjectFolder(dir)) {
+                    decodeScene(File(dir, "project.json"))?.id?.let(hiddenIds::add)
+                } else if (isGroupFolder(dir)) {
+                    dir.listFiles()
+                        ?.filter { it.isDirectory && isProjectFolder(it) }
+                        ?.forEach { child ->
+                            decodeScene(File(child, "project.json"))?.id?.let(hiddenIds::add)
+                        }
+                }
+            }
+            (trashRoot().listFiles()?.toList().orEmpty() +
                 archivedRoot().listFiles()?.toList().orEmpty())
                 .filter { it.isDirectory }
-                .mapNotNull { dir ->
-                    File(dir, "project.json").takeIf { it.isFile }?.let { decodeScene(it)?.id }
-                }
-                .toHashSet()
+                .forEach(::collectHidden)
             val targetPath = target.absolutePath + File.separator
             if (legacy.isDirectory) {
                 legacy.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
@@ -677,6 +948,70 @@ class ProjectRepository(private val context: Context) {
                         PipelineLog.line("storage: copied ${project.name} into phone storage")
                     }
                 }
+                // A group created while the app was still in private storage
+                // copies across once (1.480, deduplicated in 1.485): only its
+                // missing child projects are copied, so relaunching does not
+                // create Group (2), Group (3) ... copies and a project already
+                // in public storage keeps its folder.
+                legacy.listFiles()
+                    ?.filter { it.isDirectory && !isProjectFolder(it) && isGroupFolder(it) }
+                    ?.forEach { groupDir ->
+                        val children = groupDir.listFiles()
+                            ?.filter { it.isDirectory && isProjectFolder(it) }
+                            ?.mapNotNull { child -> read(child)?.let { child to it } }
+                            .orEmpty()
+                        fun alreadyPublic(projectId: String): Boolean {
+                            val existing = folders[projectId]
+                            return existing != null && existing.isDirectory &&
+                                existing.absolutePath.startsWith(targetPath)
+                        }
+                        val missing = children.filter { (_, scene) ->
+                            scene.id !in hiddenIds && !alreadyPublic(scene.id)
+                        }
+                        val matchingPublic = target.listFiles()
+                            ?.filter { isGroupFolder(it) }
+                            ?.firstOrNull { it.name == safeName(groupDir.name) }
+                        val destination = when {
+                            matchingPublic != null -> matchingPublic
+                            missing.isEmpty() && children.isNotEmpty() -> return@forEach
+                            else -> {
+                                val dest = uniqueFolder(target, safeName(groupDir.name))
+                                val meta = groupMetaFile(groupDir)
+                                if (meta.isFile) {
+                                    runCatching { meta.copyTo(groupMetaFile(dest), overwrite = true) }
+                                }
+                                dest
+                            }
+                        }
+                        if (missing.isEmpty()) {
+                            PipelineLog.line("storage: copied group ${groupDir.name} into phone storage")
+                            return@forEach
+                        }
+                        var copiedAny = false
+                        for ((source, scene) in missing) {
+                            val childDest = uniqueFolder(destination, source.name)
+                            val copied = runCatching {
+                                source.copyRecursively(childDest, overwrite = false)
+                            }.getOrDefault(false)
+                            if (copied) {
+                                folders[scene.id] = childDest
+                                read(childDest)?.let { copiedScene ->
+                                    if (copiedScene.name != childDest.name) {
+                                        writeScene(childDest, copiedScene.copy(name = childDest.name))
+                                    }
+                                }
+                                copiedAny = true
+                            } else {
+                                childDest.deleteRecursively()
+                            }
+                        }
+                        if (!groupMetaFile(destination).isFile) {
+                            writeGroupMeta(destination, readGroupMeta(groupDir))
+                        }
+                        if (copiedAny) {
+                            PipelineLog.line("storage: copied group ${groupDir.name} into phone storage")
+                        }
+                    }
             }
             // A mapping that still points into the private tree now resolves to
             // a project the public list cannot see; drop it so `directory`
@@ -703,26 +1038,34 @@ class ProjectRepository(private val context: Context) {
 
     private fun scanInto(dir: File) {
         dir.listFiles()?.filter { it.isDirectory }?.forEach { folder ->
-            val file = File(folder, "project.json")
-            if (!file.isFile) return@forEach
-            val project = decodeScene(file) ?: return@forEach
-            // Two folders can share an id after a hand copy; keep the first
-            // live mapping, which is the row `list()` shows first, so a delete
-            // or save acts on the same folder the user sees. A mapping whose
-            // folder no longer exists is stale and must be replaced.
-            val existing = folders[project.id]
-            if (existing == null || !existing.isDirectory) folders[project.id] = folder
+            if (isProjectFolder(folder)) {
+                registerScanned(folder)
+            } else if (isGroupFolder(folder)) {
+                folder.listFiles()
+                    ?.filter { it.isDirectory && isProjectFolder(it) }
+                    ?.forEach { child -> registerScanned(child) }
+            }
         }
     }
 
-    fun list(): List<Project> = root().listFiles()
-        ?.filter { it.isDirectory }
-        ?.mapNotNull { dir -> read(dir) }
+    private fun registerScanned(folder: File) {
+        val file = File(folder, "project.json")
+        if (!file.isFile) return
+        val project = decodeScene(file) ?: return
+        // Two folders can share an id after a hand copy; keep the first
+        // live mapping, which is the row `list()` shows first, so a delete
+        // or save acts on the same folder the user sees. A mapping whose
+        // folder no longer exists is stale and must be replaced.
+        val existing = folders[project.id]
+        if (existing == null || !existing.isDirectory) folders[project.id] = folder
+    }
+
+    fun list(): List<Project> = allProjectDirs()
+        .mapNotNull { dir -> read(dir) }
         // Two folders can share an id only if an older build duplicated them;
         // showing both would break list keys, so keep one.
-        ?.distinctBy { it.id }
-        ?.sortedByDescending { it.createdAt }
-        ?: emptyList()
+        .distinctBy { it.id }
+        .sortedByDescending { it.createdAt }
 
     fun read(dir: File): Project? {
         val file = File(dir, "project.json")
@@ -766,6 +1109,11 @@ class ProjectRepository(private val context: Context) {
         val stored = read(folder) ?: return@synchronized
         if (stored.lastUsedAt >= at) return@synchronized
         save(stored.copy(lastUsedAt = at))
+        // A grouped project's open time is its group's open time too.
+        val parent = folder.parentFile
+        if (parent != null && parent.parentFile?.absolutePath == root().absolutePath && isGroupFolder(parent)) {
+            runCatching { writeGroupMeta(parent, readGroupMeta(parent).copy(lastUsedAt = at)) }
+        }
     }
 
     /**
@@ -914,11 +1262,17 @@ class ProjectRepository(private val context: Context) {
             )
         }
 
-    fun create(name: String, targetLanguage: String = "English"): Project {
+    fun create(
+        name: String,
+        targetLanguage: String = "English",
+        groupName: String? = null,
+    ): Project {
         // The folder name is the project's name, so a clash gets " (2)" in both
         // places; two projects with the same display name were otherwise
-        // indistinguishable in the list.
-        val dir = uniqueFolder(root(), safeName(name.ifBlank { "Untitled" }))
+        // indistinguishable in the list. Inside a group the clash is only among
+        // that group's projects (1.480).
+        val parent = if (groupName == null) root() else groupDirectory(groupName) ?: root()
+        val dir = uniqueFolder(parent, safeName(name.ifBlank { "Untitled" }))
         val now = System.currentTimeMillis()
         val project = Project(
             id = newId("p"),
@@ -948,6 +1302,7 @@ class ProjectRepository(private val context: Context) {
         val sourceDir = directory(project.id)
         if (!sourceDir.isDirectory) return@synchronized null
         val source = read(sourceDir) ?: project
+        val parent = sourceDir.parentFile ?: root()
         val base = safeName(source.name)
         var index = 2
         fun candidateName(n: Int): String {
@@ -955,11 +1310,11 @@ class ProjectRepository(private val context: Context) {
             return base.take((60 - suffix.length).coerceAtLeast(1)) + suffix
         }
         var targetName = candidateName(index)
-        while (File(root(), targetName).exists()) {
+        while (File(parent, targetName).exists()) {
             index++
             targetName = candidateName(index)
         }
-        val targetDir = File(root(), targetName)
+        val targetDir = File(parent, targetName)
         val copied = runCatching {
             sourceDir.copyRecursively(targetDir, overwrite = false)
         }.getOrDefault(false)
@@ -1004,23 +1359,18 @@ class ProjectRepository(private val context: Context) {
     }
 
     /**
-     * An empty folder for an imported project. With [reserveProfile] the name
-     * must be free in both `Projects/` and `Instructions/`, so guidance filed
-     * from the import can use the project's exact name without a suffix of its
-     * own (1.451).
+     * An empty folder for an imported project. The name is unique only within
+     * its parent folder (Projects/ or one group), so the same chapter name can
+     * live in two groups; guidance filed for an import gets its own numbered
+     * profile name instead (1.480).
      */
-    fun newFolder(name: String, reserveProfile: Boolean = false): File {
+    fun newFolder(
+        name: String,
+        groupName: String? = null,
+    ): File {
         val base = safeName(name)
-        if (!reserveProfile) return uniqueFolder(root(), base)
-        val root = root()
-        val chosen = uniqueSharedName(
-            base,
-            root.list()?.toList().orEmpty(),
-            instructionProfiles(),
-            MAX_PROFILE_NAME,
-        )
-        val dir = File(root, chosen).apply { mkdirs() }
-        return dir
+        val parent = if (groupName == null) root() else groupDirectory(groupName) ?: root()
+        return uniqueFolder(parent, base)
     }
 
     /**
@@ -1035,6 +1385,13 @@ class ProjectRepository(private val context: Context) {
 
     fun register(project: Project, dir: File) {
         folders[project.id] = dir
+    }
+
+    private fun writeScene(dir: File, project: Project) {
+        replaceFile(
+            File(dir, "project.json"),
+            json.encodeToString(Project.serializer(), project).toByteArray(),
+        )
     }
 
     fun save(project: Project) {
@@ -1057,7 +1414,7 @@ class ProjectRepository(private val context: Context) {
         val dir = directory(project.id)
         val desired = safeName(project.name)
         if (dir.name == desired) return dir
-        val target = uniqueFolder(root(), desired, dir)
+        val target = uniqueFolder(dir.parentFile ?: root(), desired, dir)
         if (runCatching { dir.renameTo(target) }.getOrDefault(false)) {
             folders[project.id] = target
             return target
@@ -1069,6 +1426,9 @@ class ProjectRepository(private val context: Context) {
      * A project moved out of Projects, with the name it had and when it went.
      * [folder] is the folder inside [trashRoot]. 
      */
+    /** One project's saved target-language choice, for a group summary. */
+    data class GroupLanguage(val chosen: Boolean, val targetLanguage: String)
+
     data class Trashed(
         val folder: File,
         val name: String,
@@ -1079,6 +1439,9 @@ class ProjectRepository(private val context: Context) {
         val sourceLanguage: String = "",
         val targetLanguage: String = "English",
         val languagesChosen: Boolean = false,
+        val isGroup: Boolean = false,
+        val projectCount: Int = 0,
+        val targetLanguages: List<GroupLanguage> = emptyList(),
     ) {
         fun language(defaultSource: String, defaultTarget: String): String =
             resolveLanguages(
@@ -1088,6 +1451,9 @@ class ProjectRepository(private val context: Context) {
                 defaultSource,
                 defaultTarget,
             ).second
+
+        fun groupLanguage(defaultSource: String, defaultTarget: String): String =
+            groupLanguageSummaryOf(targetLanguages, defaultSource, defaultTarget)
     }
 
     /**
@@ -1181,21 +1547,72 @@ class ProjectRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Moves a whole group and its contents into `Trash/Projects`, as one entry.
+     * Every child project is marked deleting so a late page save cannot
+     * recreate a folder inside Projects while the group is moving (1.480).
+     */
+    fun deleteGroup(group: ProjectGroup) {
+        val dir = groupDirectory(group.name) ?: return
+        val children = childProjects(dir)
+        val marked = ArrayList<String>()
+        for (project in children) {
+            if (deleting.add(project.id)) marked += project.id
+        }
+        try {
+            synchronized(this) {
+                val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
+                var target = File(trashRoot(), "${dir.name} $stamp")
+                var index = 2
+                while (target.exists()) {
+                    target = File(trashRoot(), "${dir.name} $stamp ($index)")
+                    index++
+                }
+                if (!moveFolder(dir, target)) {
+                    error("Could not move the group **${literalText(group.name)}** into the **Recycle bin**. Check free space and try again.")
+                }
+                for (project in children) folders.remove(project.id)
+                imageCache.evictAll()
+            }
+        } catch (error: Throwable) {
+            deleting.removeAll(marked.toSet())
+            throw error
+        }
+    }
+
     /** The projects waiting in Trash, newest first. */
     fun trash(): List<Trashed> = trashRoot().listFiles()
         ?.filter { it.isDirectory }
         ?.mapNotNull { dir ->
-            val project = read(dir) ?: return@mapNotNull null
-            Trashed(
-                folder = dir,
-                name = project.name,
-                deletedAt = deletedAtOf(dir),
-                pages = project.pages.size,
-                translated = project.translated,
-                sourceLanguage = project.sourceLanguage,
-                targetLanguage = project.targetLanguage,
-                languagesChosen = project.run.languagesChosen,
-            )
+            val project = read(dir)
+            if (project != null) {
+                Trashed(
+                    folder = dir,
+                    name = project.name,
+                    deletedAt = deletedAtOf(dir),
+                    pages = project.pages.size,
+                    translated = project.translated,
+                    sourceLanguage = project.sourceLanguage,
+                    targetLanguage = project.targetLanguage,
+                    languagesChosen = project.run.languagesChosen,
+                )
+            } else if (isGroupFolder(dir)) {
+                val children = childProjects(dir)
+                Trashed(
+                    folder = dir,
+                    name = groupNameOf(dir),
+                    deletedAt = deletedAtOf(dir),
+                    pages = children.sumOf { it.pages.size },
+                    translated = readGroupMeta(dir).translated,
+                    isGroup = true,
+                    projectCount = children.size,
+                    targetLanguages = children.map {
+                        GroupLanguage(it.run.languagesChosen, it.targetLanguage)
+                    },
+                )
+            } else {
+                null
+            }
         }
         ?.sortedByDescending { it.deletedAt }
         ?: emptyList()
@@ -1218,28 +1635,16 @@ class ProjectRepository(private val context: Context) {
     /** Puts a trashed folder back under Projects, unique-named like a create. */
     fun restore(trashed: Trashed): Boolean {
         if (!trashed.folder.isDirectory) return false
+        if (trashed.isGroup) return restoreGroupFolder(trashed.folder, trashed.name)
         // A folder whose scene cannot be read is not a project to put back;
         // moving it would leave an unsavable project and block its id.
         val restored = read(trashed.folder) ?: return false
-        val desired = safeName(trashed.name)
-        var target = File(root(), desired)
-        var index = 2
-        while (target.exists()) {
-            target = File(root(), "$desired ($index)")
-            index++
-        }
-        val moved = runCatching { trashed.folder.renameTo(target) }.getOrDefault(false)
-        if (!moved) {
-            if (!runCatching { trashed.folder.copyRecursively(target, overwrite = true) }
-                    .getOrDefault(false)
-            ) {
-                return false
-            }
-            trashed.folder.deleteRecursively()
-        }
+        val target = uniqueChild(root(), safeName(trashed.name), trashed.folder)
+        if (!moveFolder(trashed.folder, target)) return false
         imageCache.evictAll()
         deleting.remove(restored.id)
         folders[restored.id] = target
+        if (restored.name != target.name) writeScene(target, restored.copy(name = target.name))
         // Restoring is using it: put it back at the top of a last-used list.
         touch(restored.id)
         return true
@@ -1269,6 +1674,9 @@ class ProjectRepository(private val context: Context) {
         val sourceLanguage: String = "",
         val targetLanguage: String = "English",
         val languagesChosen: Boolean = false,
+        val isGroup: Boolean = false,
+        val projectCount: Int = 0,
+        val targetLanguages: List<GroupLanguage> = emptyList(),
     ) {
         fun language(defaultSource: String, defaultTarget: String): String =
             resolveLanguages(
@@ -1278,6 +1686,9 @@ class ProjectRepository(private val context: Context) {
                 defaultSource,
                 defaultTarget,
             ).second
+
+        fun groupLanguage(defaultSource: String, defaultTarget: String): String =
+            groupLanguageSummaryOf(targetLanguages, defaultSource, defaultTarget)
     }
 
     /** Where finished projects wait, beside Projects in the app's tree. */
@@ -1319,22 +1730,70 @@ class ProjectRepository(private val context: Context) {
         }
     }
 
-    /** The finished projects waiting in Archived, newest first. */
+    /** Moves a whole group and its contents into `Archived/`, as one entry. */
+    fun archiveGroup(group: ProjectGroup) {
+        val dir = groupDirectory(group.name) ?: return
+        val children = childProjects(dir)
+        val marked = ArrayList<String>()
+        for (project in children) {
+            if (deleting.add(project.id)) marked += project.id
+        }
+        try {
+            synchronized(this) {
+                val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
+                var target = File(archivedRoot(), "${dir.name} $stamp")
+                var index = 2
+                while (target.exists()) {
+                    target = File(archivedRoot(), "${dir.name} $stamp ($index)")
+                    index++
+                }
+                if (!moveFolder(dir, target)) {
+                    error("Could not move the group **${literalText(group.name)}** into **Archived**. Check free space and try again.")
+                }
+                for (project in children) folders.remove(project.id)
+                imageCache.evictAll()
+            }
+        } catch (error: Throwable) {
+            deleting.removeAll(marked.toSet())
+            throw error
+        }
+    }
+
+    /** The finished projects and groups waiting in Archived, newest first. */
     fun archived(): List<Archived> = archivedRoot().listFiles()
         ?.filter { it.isDirectory }
         ?.mapNotNull { dir ->
-            val project = read(dir) ?: return@mapNotNull null
-            Archived(
-                folder = dir,
-                name = project.name,
-                archivedAt = deletedAtOf(dir),
-                pages = project.pages.size,
-                translated = project.translated,
-                createdAt = project.createdAt,
-                sourceLanguage = project.sourceLanguage,
-                targetLanguage = project.targetLanguage,
-                languagesChosen = project.run.languagesChosen,
-            )
+            val project = read(dir)
+            if (project != null) {
+                Archived(
+                    folder = dir,
+                    name = project.name,
+                    archivedAt = deletedAtOf(dir),
+                    pages = project.pages.size,
+                    translated = project.translated,
+                    createdAt = project.createdAt,
+                    sourceLanguage = project.sourceLanguage,
+                    targetLanguage = project.targetLanguage,
+                    languagesChosen = project.run.languagesChosen,
+                )
+            } else if (isGroupFolder(dir)) {
+                val children = childProjects(dir)
+                Archived(
+                    folder = dir,
+                    name = groupNameOf(dir),
+                    archivedAt = deletedAtOf(dir),
+                    pages = children.sumOf { it.pages.size },
+                    translated = readGroupMeta(dir).translated,
+                    createdAt = readGroupMeta(dir).createdAt,
+                    isGroup = true,
+                    projectCount = children.size,
+                    targetLanguages = children.map {
+                        GroupLanguage(it.run.languagesChosen, it.targetLanguage)
+                    },
+                )
+            } else {
+                null
+            }
         }
         ?.sortedByDescending { it.archivedAt }
         ?: emptyList()
@@ -1365,43 +1824,59 @@ class ProjectRepository(private val context: Context) {
                 failed = true
                 continue
             }
-            children.forEach { dir ->
-                if (!dir.isDirectory) return@forEach
+            fun clearProject(dir: File) {
                 val history = File(dir, HistoryStore.FOLDER)
-                if (!history.isDirectory) return@forEach
+                if (!history.isDirectory) return
                 if (history.deleteRecursively()) {
                     removed++
                 } else {
                     failed = true
                 }
             }
+            children.forEach { dir ->
+                if (!dir.isDirectory) return@forEach
+                if (isProjectFolder(dir)) {
+                    clearProject(dir)
+                } else {
+                    // One group level: clear each contained project's history.
+                    dir.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }?.forEach(::clearProject)
+                }
+            }
         }
         return if (failed) -1 else removed
+    }
+
+    /**
+     * Moves a folder back to Projects under a unique name and registers every
+     * contained project. Group metadata keeps the actual restored folder name.
+     */
+    private fun restoreGroupFolder(folder: File, originalName: String): Boolean {
+        val target = uniqueChild(root(), safeName(originalName), folder)
+        if (!moveFolder(folder, target)) return false
+        val children = target.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }.orEmpty()
+        val now = System.currentTimeMillis()
+        for (child in children) {
+            val project = read(child) ?: continue
+            deleting.remove(project.id)
+            folders[project.id] = child
+        }
+        val meta = readGroupMeta(target)
+        writeGroupMeta(target, meta.copy(lastUsedAt = now))
+        imageCache.evictAll()
+        return true
     }
 
     /** Puts an archived folder back under Projects, unique-named like a create. */
     fun restoreArchived(entry: Archived): Boolean {
         if (!entry.folder.isDirectory) return false
+        if (entry.isGroup) return restoreGroupFolder(entry.folder, entry.name)
         val restored = read(entry.folder) ?: return false
-        val desired = safeName(entry.name)
-        var target = File(root(), desired)
-        var index = 2
-        while (target.exists()) {
-            target = File(root(), "$desired ($index)")
-            index++
-        }
-        val moved = runCatching { entry.folder.renameTo(target) }.getOrDefault(false)
-        if (!moved) {
-            if (!runCatching { entry.folder.copyRecursively(target, overwrite = true) }
-                    .getOrDefault(false)
-            ) {
-                return false
-            }
-            entry.folder.deleteRecursively()
-        }
+        val target = uniqueChild(root(), safeName(entry.name), entry.folder)
+        if (!moveFolder(entry.folder, target)) return false
         imageCache.evictAll()
         deleting.remove(restored.id)
         folders[restored.id] = target
+        if (restored.name != target.name) writeScene(target, restored.copy(name = target.name))
         // Restoring is using it: put it back at the top of a last-used list.
         touch(restored.id)
         return true
@@ -1650,18 +2125,31 @@ class ProjectRepository(private val context: Context) {
         }.getOrNull()
     }
 
-    private fun uniqueFolder(root: File, name: String, except: File? = null): File {
-        var candidate = File(root, name)
+    private fun uniqueChild(parent: File, name: String, except: File? = null): File {
+        var candidate = File(parent, name)
         var index = 2
         while (candidate.exists() && candidate.absolutePath != except?.absolutePath) {
-            candidate = File(root, "$name ($index)")
+            candidate = File(parent, "$name ($index)")
             index++
         }
+        return candidate
+    }
+
+    private fun uniqueFolder(root: File, name: String, except: File? = null): File {
+        val candidate = uniqueChild(root, name, except)
         candidate.mkdirs()
         return candidate
     }
 
+    private fun moveFolder(source: File, target: File): Boolean {
+        if (runCatching { source.renameTo(target) }.getOrDefault(false)) return true
+        return runCatching {
+            source.copyRecursively(target, overwrite = false) && source.deleteRecursively()
+        }.getOrDefault(false)
+    }
+
     companion object {
+        private const val GROUP_META = ".group.json"
         private const val FONT_MANIFEST = "fonts.txt"
         private const val PROJECTS = "Projects"
         private const val TRASH = "Trash"

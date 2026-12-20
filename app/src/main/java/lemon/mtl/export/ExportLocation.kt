@@ -12,7 +12,7 @@ package lemon.mtl.export
  * Lemon MTL/Exports/Comic Archive/<project>.cbz
  * Lemon MTL/Exports/Koharu desktop/<project>.khr
  * Lemon MTL/Exports/Lemon MTL project/<project>.zip
- * Lemon MTL/Exports/OCR texts/<project>.csv
+ * Lemon MTL/Exports/OCR texts/<project>.csv   (<group> -- <project>.csv in a group)
  * ```
  *
  * A folder chosen in the sheet is a persisted SAF tree and receives the same

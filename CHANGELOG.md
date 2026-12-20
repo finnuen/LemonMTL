@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.488
+
+- **added grouping**
+Projects can now be moved into one-level groups from the project menu (`Move to a group`, or `Move N projects to a group` for several). Groups appear first in the project list, show their project count, language summary and own `Translated` mark, open into a group view, and have `Disband` on their menu. Archive or Delete on a group moves the whole group as one entry; single projects inside keep restoring to the project list. Ticked groups and projects act together as entries, and Export/Run expand groups to their projects. Creating or importing inside a group puts the new project there, and the group view header stays aligned with the root list.
+
+- **added group name when exporting OCR text**
+A grouped project now exports as `<group> -- <project>.csv` (root projects stay `<project>.csv`), the CSV prompt asks for `<group> -- <project> translated.csv`, and the OCR texts export description warns not to alter the group, project or CSV file name because the chatbot's `translated` suffix is correct. Importing inside that group accepts both the prefixed name and the older bare project name; another group's prefix is rejected.
+
 ## Lemon MTL v1.479
 
 - **About licence paragraph matches the card's body text**
