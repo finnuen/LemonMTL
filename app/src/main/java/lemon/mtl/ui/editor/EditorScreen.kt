@@ -91,6 +91,7 @@ import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.BackgroundRuns
 import lemon.mtl.vm.LemonViewModel
+import lemon.mtl.vm.ReadOnlySource
 import lemon.mtl.vm.RunStatus
 import lemon.mtl.vm.SettingsState
 import lemon.mtl.vm.Tool
@@ -110,9 +111,9 @@ fun EditorScreen(
 ) {
     val colors = LocalLemon.current
     val context = LocalContext.current
-    // A background run is writing this project's pages; the editor is view-only
-    // until it finishes.
-    val readOnly = state.project?.id in state.readOnlyProjects
+    // A background run is writing this project's pages, or the project is
+    // being previewed from Archived / the Recycle bin; the editor is view-only.
+    val readOnly = state.project?.id in state.readOnlyProjects || state.openedReadOnly != null
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val coroutineScope = rememberCoroutineScope()
 
@@ -419,12 +420,13 @@ fun EditorScreen(
             )
 
             if (readOnly) {
-                // The detached run owns its sessions, so the strip has no entry
-                // for it; its progress is read from those sessions and polled,
-                // since nothing publishes into this view model (1.277).
+                // A background run's progress comes from BackgroundRuns; an
+                // archived or Recycle bin preview is a static read-only view
+                // with no run controls (1.490).
+                val readOnlyPlace = state.openedReadOnly
                 var runProgress by remember { mutableStateOf<BackgroundRuns.RunProgress?>(null) }
-                LaunchedEffect(state.project?.id, readOnly) {
-                    if (!readOnly) {
+                LaunchedEffect(state.project?.id, readOnly, readOnlyPlace) {
+                    if (!readOnly || readOnlyPlace != null) {
                         runProgress = null
                         return@LaunchedEffect
                     }
@@ -450,60 +452,72 @@ fun EditorScreen(
                         // button (1.276).
                         Column(Modifier.weight(1f)) {
                             Text(
-                                // Which page the run is on, once there is more
-                                // than one to name (1.280).
-                                runProgress?.takeIf { it.pages > 1 }
-                                    ?.let { "Run in progress (page ${it.page} of ${it.pages})" }
-                                    ?: "Run in progress",
+                                when (readOnlyPlace) {
+                                    ReadOnlySource.ARCHIVED -> "Archived project"
+                                    ReadOnlySource.RECYCLE_BIN -> "Project in Recycle bin"
+                                    null -> runProgress?.takeIf { it.pages > 1 }
+                                        ?.let { "Run in progress (page ${it.page} of ${it.pages})" }
+                                        ?: "Run in progress"
+                                },
                                 style = LemonType.body,
                                 color = colors.foreground,
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                "This project is read-only until the run finishes.",
+                                when (readOnlyPlace) {
+                                    ReadOnlySource.ARCHIVED ->
+                                        "This project is read-only. Restore it from **Archived** to edit it."
+                                    ReadOnlySource.RECYCLE_BIN ->
+                                        "This project is read-only. Restore it from the **Recycle bin** to edit it."
+                                    null -> "This project is read-only until the run finishes."
+                                },
                                 style = LemonType.small,
                                 color = colors.mutedForeground,
                             )
                         }
-                        runProgress?.let { progress ->
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                "${(progress.fraction.coerceIn(0f, 1f) * 100).toInt()}%",
-                                style = LemonType.tiny,
-                                color = colors.mutedForeground,
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        // A button, not a text link: it is the only way out of a
-                        // read-only project, and it sat smaller than the label it
-                        // undoes (1.276).
-                        Box(
-                            Modifier
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(colors.destructive.copy(alpha = 0.85f))
-                                .clickable(onClick = vm::requestStopBackgroundRun)
-                                .padding(horizontal = 16.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("Stop run", style = LemonType.label, color = Color.White)
+                        if (readOnlyPlace == null) {
+                            runProgress?.let { progress ->
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "${(progress.fraction.coerceIn(0f, 1f) * 100).toInt()}%",
+                                    style = LemonType.tiny,
+                                    color = colors.mutedForeground,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            // A button, not a text link: it is the only way out of a
+                            // read-only project, and it sat smaller than the label it
+                            // undoes (1.276).
+                            Box(
+                                Modifier
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(colors.destructive.copy(alpha = 0.85f))
+                                    .clickable(onClick = vm::requestStopBackgroundRun)
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("Stop run", style = LemonType.label, color = Color.White)
+                            }
                         }
                     }
                     // The hairline rule a strip row draws, on the banner's own
                     // bottom edge: a run in flight has a progress bar.
-                    runProgress?.let { progress ->
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(colors.muted),
-                        ) {
+                    if (readOnlyPlace == null) {
+                        runProgress?.let { progress ->
                             Box(
                                 Modifier
-                                    .fillMaxWidth(progress.fraction.coerceIn(0f, 1f))
+                                    .fillMaxWidth()
                                     .height(2.dp)
-                                    .background(colors.primary),
-                            )
+                                    .background(colors.muted),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth(progress.fraction.coerceIn(0f, 1f))
+                                        .height(2.dp)
+                                        .background(colors.primary),
+                                )
+                            }
                         }
                     }
                 }

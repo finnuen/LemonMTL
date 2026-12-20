@@ -54,6 +54,10 @@ fun AlertDialog(
                 .fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             color = if (containerColor == Color.Unspecified) colors.popover else containerColor,
+            // Dialog content is a separate composition, so it does not inherit
+            // the root Surface's content color; without this the default black
+            // text is unreadable on the dark popover (1.491).
+            contentColor = colors.foreground,
             tonalElevation = 6.dp,
             shadowElevation = 6.dp,
         ) {

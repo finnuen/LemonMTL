@@ -118,6 +118,13 @@ fun StartScreen(
     settings: SettingsState,
     vm: LemonViewModel,
     state: UiState,
+    archivedDialogState: ArchivedDialogState,
+    trashDialogState: TrashDialogState,
+    /** The project list's name/search field and mode, kept above the list (1.494). */
+    listField: String,
+    onListFieldChange: (String) -> Unit,
+    listSearching: Boolean,
+    onListSearchingChange: (Boolean) -> Unit,
     onOpen: (Project) -> Unit,
     onCreate: (String) -> Unit,
     onImportProject: (List<Uri>) -> Unit,
@@ -145,8 +152,8 @@ fun StartScreen(
     onDismissModelBanner: () -> Unit = {},
 ) {
     val colors = LocalLemon.current
-    var name by remember { mutableStateOf("") }
-    var searchActive by remember { mutableStateOf(false) }
+    val name = listField
+    val searchActive = listSearching
     var pendingDelete by remember { mutableStateOf<Project?>(null) }
     var pendingRename by remember { mutableStateOf<Project?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -163,8 +170,6 @@ fun StartScreen(
     var pendingMixedDelete by remember { mutableStateOf<TickedEntries?>(null) }
     var pendingMixedArchive by remember { mutableStateOf<TickedEntries?>(null) }
     var selectingProjects by remember { mutableStateOf(false) }
-    var showTrash by remember { mutableStateOf(false) }
-    var showArchived by remember { mutableStateOf(false) }
     var findReplaceIds by remember { mutableStateOf<Set<String>?>(null) }
     var confirmingFindReplace by remember {
         mutableStateOf<FindReplaceRequest?>(null)
@@ -211,6 +216,11 @@ fun StartScreen(
     val groupedIds = remember(state.groups) {
         state.groups.flatMapTo(HashSet()) { it.projectIds }
     }
+    // Which group holds each project: a search result at the root lists a
+    // grouped project too, and says where it lives (1.493).
+    val groupNameOfProject = remember(state.groups) {
+        buildMap { state.groups.forEach { group -> group.projectIds.forEach { put(it, group.name) } } }
+    }
     val levelProjects = remember(projects, insideGroup, currentGroup, groupedIds) {
         if (insideGroup && currentGroup != null) {
             projects.filter { it.id in currentGroup.projectIds }
@@ -220,10 +230,15 @@ fun StartScreen(
     }
     val sortedLevelProjects = settings.projectSort.sorted(levelProjects)
     val levelGroups = if (insideGroup) emptyList() else settings.projectSort.sortedGroups(state.groups)
-    val activeProjects = if (searchActive) {
-        sortedLevelProjects.filter { it.name.contains(searchQuery, ignoreCase = true) }
-    } else {
-        sortedLevelProjects
+    // A search at the root looks through every project, grouped or not: a
+    // chapter moved into a group must stay findable by its own name. Inside a
+    // group it keeps looking at that group's projects only (1.493).
+    val activeProjects = when {
+        !searchActive -> sortedLevelProjects
+        insideGroup -> sortedLevelProjects.filter { it.name.contains(searchQuery, ignoreCase = true) }
+        else -> settings.projectSort.sorted(
+            projects.filter { it.name.contains(searchQuery, ignoreCase = true) },
+        )
     }
     val visibleGroups = if (searchActive) {
         levelGroups.filter { it.name.contains(searchQuery, ignoreCase = true) }
@@ -494,7 +509,7 @@ fun StartScreen(
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable(enabled = archivedReady) {
                                     vm.refreshArchived()
-                                    showArchived = true
+                                    archivedDialogState.prepareOpen()
                                 }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         )
@@ -510,7 +525,7 @@ fun StartScreen(
                     Spacer(Modifier.height(6.dp))
                     LemonTextField(
                         value = name,
-                        onValueChange = { name = it },
+                        onValueChange = { onListFieldChange(it) },
                         placeholder = if (searchActive) "Search by project name" else "Chapter 1",
                         modifier = Modifier.fillMaxWidth(),
                         trailing = {
@@ -521,14 +536,16 @@ fun StartScreen(
                                 tint = colors.mutedForeground,
                             ) {
                                 if (searchActive) {
-                                    searchActive = false
-                                    name = ""
+                                    // Only the X ends a search (1.494): opening a
+                                    // project keeps the query for the return.
+                                    onListSearchingChange(false)
+                                    onListFieldChange("")
                                     selectedProjects = emptySet()
                                     selectedGroups = emptySet()
                                     selectedArchived = emptySet()
                                     selectedTrash = emptySet()
                                 } else {
-                                    searchActive = true
+                                    onListSearchingChange(true)
                                     selectedProjects = emptySet()
                                     selectedGroups = emptySet()
                                     selectedArchived = emptySet()
@@ -548,8 +565,8 @@ fun StartScreen(
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 onCreate(name.trim())
-                                name = ""
-                                searchActive = false
+                                onListFieldChange("")
+                                onListSearchingChange(false)
                             },
                         )
                         PrimaryButton(
@@ -648,7 +665,7 @@ fun StartScreen(
                             .clip(RoundedCornerShape(6.dp))
                             .clickable(enabled = trashReady) {
                                 vm.refreshTrash()
-                                showTrash = true
+                                trashDialogState.prepareOpen()
                             }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     )
@@ -697,7 +714,7 @@ fun StartScreen(
                     ) {
                         Text("No matching projects", style = LemonType.body, color = colors.foreground)
                         Text(
-                            "Archived and Recycle bin projects are included in the search.",
+                            "Projects inside groups and in Archived or the Recycle bin are included in the search.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -751,10 +768,7 @@ fun StartScreen(
                                     clickMuted = drag.clickMuted,
                                     onOpen = {
                                         if (!drag.clickMuted) {
-                                            if (searchActive) {
-                                                searchActive = false
-                                                name = ""
-                                            }
+                                            // The search stays: only its X ends it (1.494).
                                             vm.openGroup(group.name)
                                         }
                                     },
@@ -844,13 +858,10 @@ fun StartScreen(
                                         vm.revealHandled()
                                     }
                                 }
-                                val groupActionLabel = when {
-                                    insideGroup && moveTargets.size > 1 ->
-                                        "Ungroup ${pluralize(moveTargets.size, "project", "projects")}"
-                                    insideGroup -> "Ungroup"
-                                    moveTargets.size > 1 ->
-                                        "Move ${pluralize(moveTargets.size, "project", "projects")} to a group"
-                                    else -> "Move to a group"
+                                val groupActionLabel = if (moveTargets.size > 1) {
+                                    "Move ${pluralize(moveTargets.size, "project", "projects")} to a group"
+                                } else {
+                                    "Move to a group"
                                 }
                                 ProjectRow(
                                     project = project,
@@ -947,6 +958,7 @@ fun StartScreen(
                                         }
                                     },
                                     onDuplicate = { vm.duplicateProject(project) },
+                                    groupLabel = if (insideGroup) null else groupNameOfProject[project.id],
                                     groupActionLabel = groupActionLabel,
                                     onGroupAction = {
                                         val locked = moveTargets.firstOrNull {
@@ -954,9 +966,8 @@ fun StartScreen(
                                         }
                                         if (locked != null) {
                                             vm.warnReadOnly(locked)
-                                        } else if (insideGroup) {
-                                            vm.ungroupProjects(moveTargets)
                                         } else {
+                                            vm.refreshArchived()
                                             groupMoveIds = moveTargets
                                             groupPickerOpen = true
                                             groupCreateFor = null
@@ -998,6 +1009,14 @@ fun StartScreen(
                                         }
                                     },
                                     onDelete = null,
+                                    onOpen = if (entry.isGroup) {
+                                        {
+                                            vm.refreshArchived()
+                                            archivedDialogState.openGroup(entry.folder.absolutePath)
+                                        }
+                                    } else {
+                                        { vm.openArchivedReadOnly(entry) }
+                                    },
                                 )
                             }
                         }
@@ -1033,6 +1052,14 @@ fun StartScreen(
                                         }
                                     },
                                     onDelete = { confirmingForgetTrash = targets },
+                                    onOpen = if (entry.isGroup) {
+                                        {
+                                            vm.refreshTrash()
+                                            trashDialogState.openGroup(entry.folder.absolutePath)
+                                        }
+                                    } else {
+                                        { vm.openTrashedReadOnly(entry) }
+                                    },
                                 )
                             }
                         }
@@ -1189,33 +1216,39 @@ fun StartScreen(
         )
     }
 
-    if (showTrash) {
+    if (trashDialogState.open) {
         TrashDialog(
+            state = trashDialogState,
             entries = state.trash,
             defaultSource = settings.sourceLanguage,
             defaultTarget = settings.targetLanguage,
             sort = settings.trashSort,
             onSort = { sort -> vm.updateSettings { it.copy(trashSort = sort) } },
+            loadChildren = vm::trashGroupChildren,
+            onOpen = vm::openTrashedReadOnly,
             onRestore = { entries, onRestored -> vm.restoreTrash(entries, onRestored) },
             onForget = { entries, onForgotten -> vm.forgetTrash(entries, onForgotten) },
             onEmpty = vm::emptyTrash,
             onDismiss = {
-                showTrash = false
+                trashDialogState.close()
                 vm.refreshTrash()
             },
         )
     }
 
-    if (showArchived) {
+    if (archivedDialogState.open) {
         ArchivedDialog(
+            state = archivedDialogState,
             entries = state.archived,
             defaultSource = settings.sourceLanguage,
             defaultTarget = settings.targetLanguage,
             sort = settings.archiveSort,
             onSort = { sort -> vm.updateSettings { it.copy(archiveSort = sort) } },
+            loadChildren = vm::archivedGroupChildren,
+            onOpen = vm::openArchivedReadOnly,
             onRestore = { entries, onRestored -> vm.restoreArchived(entries, onRestored) },
             onDismiss = {
-                showArchived = false
+                archivedDialogState.close()
                 vm.refreshArchived()
             },
         )
@@ -1661,6 +1694,12 @@ fun StartScreen(
                 containerColor = colors.popover,
             )
         } else if (groupPickerOpen) {
+            val activeGroups = if (insideGroup) {
+                state.groups.filterNot { it.name == currentGroup?.name }
+            } else {
+                state.groups
+            }
+            val archivedGroups = state.archived.filter { it.isGroup }
             AlertDialog(
                 onDismissRequest = {
                     groupMoveIds = null
@@ -1682,7 +1721,7 @@ fun StartScreen(
                                 .scrollIndicator(groupPickerScroll)
                                 .verticalScroll(groupPickerScroll),
                         ) {
-                            state.groups.forEach { group ->
+                            activeGroups.forEach { group ->
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
@@ -1728,13 +1767,104 @@ fun StartScreen(
                                     }
                                 }
                             }
-                            if (state.groups.isEmpty()) {
+                            archivedGroups.forEach { group ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            groupMoveIds = null
+                                            groupPickerOpen = false
+                                            groupCreateFor = null
+                                            vm.moveProjectsToArchivedGroup(ids, group)
+                                        }
+                                        .padding(vertical = 9.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(30.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(colors.accent),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Folder,
+                                            contentDescription = null,
+                                            tint = colors.accentForeground,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            literalText(group.name),
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.MiddleEllipsis,
+                                        )
+                                        Text(
+                                            pluralize(group.projectCount, "project"),
+                                            style = LemonType.tiny,
+                                            color = colors.mutedForeground,
+                                        )
+                                    }
+                                    Text(
+                                        "Archived",
+                                        style = LemonType.tiny,
+                                        color = colors.info,
+                                        modifier = Modifier.padding(start = 8.dp),
+                                    )
+                                }
+                            }
+                            if (activeGroups.isEmpty() && archivedGroups.isEmpty()) {
                                 Text(
-                                    "No groups yet.",
+                                    if (insideGroup) "No other groups yet." else "No groups yet.",
                                     style = LemonType.small,
                                     color = colors.mutedForeground,
                                     modifier = Modifier.padding(vertical = 8.dp),
                                 )
+                            }
+                            if (insideGroup) {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            groupMoveIds = null
+                                            groupPickerOpen = false
+                                            groupCreateFor = null
+                                            vm.ungroupProjects(ids)
+                                        }
+                                        .padding(vertical = 9.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        Modifier.size(30.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ArrowBack,
+                                            contentDescription = null,
+                                            tint = colors.mutedForeground,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "Ungroup",
+                                            style = LemonType.body,
+                                            color = colors.foreground,
+                                        )
+                                        Text(
+                                            "Move back to Projects",
+                                            style = LemonType.tiny,
+                                            color = colors.mutedForeground,
+                                        )
+                                    }
+                                }
                             }
                             Row(
                                 Modifier
@@ -1915,6 +2045,8 @@ private fun SearchResultRow(
     selectionCount: Int,
     onRestore: () -> Unit,
     onDelete: (() -> Unit)?,
+    /** Opens a project read-only, or a group's window, from a search result (1.492, 1.493). */
+    onOpen: (() -> Unit)? = null,
     isGroup: Boolean = false,
     projectCount: Int = 0,
 ) {
@@ -1932,6 +2064,7 @@ private fun SearchResultRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(onOpen?.let { action -> Modifier.clickable(onClick = action) } ?: Modifier)
             .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2386,7 +2519,9 @@ private fun ProjectRow(
     onArchive: () -> Unit,
     onFindReplace: () -> Unit = {},
     onDuplicate: () -> Unit = {},
-    /** The group action for this row: `Move to a group` at root, `Ungroup` inside a group (1.480). */
+    /** The group a searched project sits in, shown after its language (1.493). */
+    groupLabel: String? = null,
+    /** The project row's group action: `Move to a group`, or `Move N projects to a group` for a batch. */
     groupActionLabel: String? = null,
     onGroupAction: () -> Unit = {},
     readOnly: Boolean,
@@ -2466,6 +2601,12 @@ private fun ProjectRow(
                         append(pluralize(project.pages.size, "page"))
                         append(" · ")
                         append(language)
+                        if (groupLabel != null) {
+                            withStyle(SpanStyle(color = colors.info)) {
+                                append(" · in ")
+                                append(literalText(groupLabel))
+                            }
+                        }
                         if (project.translated) {
                             withStyle(SpanStyle(color = colors.primary)) {
                                 append(" · Translated")
@@ -2507,7 +2648,7 @@ private fun ProjectRow(
                 contentDescription = if (ticked) "Deselect project" else "Select project",
                 onToggle = onTick,
             )
-            // Delete, Archive, Move to a group / Ungroup, Translated,
+            // Delete, Archive, Move to a group, Translated,
             // Find & replace, Duplicate and Rename live here: a row that is
             // read one-handed has no room for more buttons, and the menu is
             // also where the batch jobs live. The popup is anchored to this

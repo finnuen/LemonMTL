@@ -2,6 +2,32 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.495
+
+- **A read-only preview no longer clears the project's undo history**
+Closing the app while an archived or Recycle bin project was open read-only could delete that project's saved undo history. It is now left alone, like a background run's project.
+
+- **The project search stays after opening a project**
+The query and the search mode now survive opening a project and returning to the list, and entering a group; only the X in the field ends the search.
+
+- **Search finds projects inside groups**
+The project search at the root now lists projects that live in a group, with `in <group>` after their language, so a chapter can be found by its own name without opening its group first. Inside a group the search still filters that group's projects.
+
+- **An archived or trashed group opens from the search result**
+Tapping an `Archived` or `Recycle bin` group in the search results now opens its window inside that group, where its projects can be restored or deleted one at a time, instead of doing nothing.
+
+- **Archived and Recycle bin projects open read-only**
+Tap a project in `Archived…` or `Recycle bin…`, or in a project search result, to open it in the editor without restoring it. You can browse its pages, select text boxes, zoom and pan, while editing shows a read-only warning and the banner names where the project came from. Closing the preview returns to the same `Archived…` or `Recycle bin…` window with the entered group, scroll position and ticks intact. Restore the project to edit it.
+
+- **`Move to a group` includes archived groups**
+`Move to a group` now lists archived groups below the active ones with an `Archived` marker, so an active project can be moved straight into a finished group without restoring and archiving the group again.
+
+- **`Ungroup` sits inside the group picker**
+The project menu inside a group keeps the `Move to a group` label instead of changing to `Ungroup`; the picker shows `Ungroup` only when the project is inside a group.
+
+- **Archived and Recycle bin groups open to their projects**
+Tap a group row in `Archived…` or `Recycle bin…` to enter the group and work on its projects one at a time. Each child project can be restored, and in the Recycle bin deleted forever, while the group keeps its own group-level `Restore` and `Delete forever` actions. A failed group read shows an error instead of an empty list, and a project moved into an archived group later keeps its own archive date.
+
 ## Lemon MTL v1.488
 
 - **added grouping**

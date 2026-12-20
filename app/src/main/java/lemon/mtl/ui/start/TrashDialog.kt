@@ -1,5 +1,6 @@
 package lemon.mtl.ui.start
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Column
@@ -10,9 +11,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Stable
+import lemon.mtl.ai.PipelineLog
 import lemon.mtl.ui.components.AlertDialog
 import lemon.mtl.ui.components.DialogContentMaxHeight
 import androidx.compose.material3.TextButton
@@ -49,6 +51,61 @@ import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 
 /**
+ * State of the Recycle bin window kept in `LemonApp` so a read-only project
+ * preview can open over it and leave the dialog, entered group, scroll and
+ * ticks in place when Back returns (1.492).
+ */
+@Stable
+class TrashDialogState {
+    var open by mutableStateOf(false)
+    var openedGroupPath by mutableStateOf<String?>(null)
+    var loadedGroupPath by mutableStateOf<String?>(null)
+    var children by mutableStateOf<List<ProjectRepository.Trashed>>(emptyList())
+    var loadingGroup by mutableStateOf(false)
+    var groupError by mutableStateOf(false)
+    var selected by mutableStateOf<Set<String>>(emptySet())
+    var selecting by mutableStateOf(false)
+    var scroll by mutableStateOf(ScrollState(0))
+        private set
+
+    /** Starts a fresh opening: root list, no ticks, top scroll. */
+    fun prepareOpen() {
+        open = true
+        openedGroupPath = null
+        loadedGroupPath = null
+        children = emptyList()
+        loadingGroup = false
+        groupError = false
+        selected = emptySet()
+        selecting = false
+        scroll = ScrollState(0)
+    }
+
+    /** Opens the window directly inside the group at [path], from a search result (1.493). */
+    fun openGroup(path: String) {
+        prepareOpen()
+        openedGroupPath = path
+        loadingGroup = true
+    }
+
+    /** Returns from an entered group to the root list. */
+    fun leaveGroup() {
+        openedGroupPath = null
+        loadedGroupPath = null
+        children = emptyList()
+        loadingGroup = false
+        groupError = false
+        selected = emptySet()
+        selecting = false
+    }
+
+    fun close() {
+        open = false
+        leaveGroup()
+    }
+}
+
+/**
  * The projects waiting in `Lemon MTL/Trash/Projects`, with a way back.
  *
  * Android's own recycle bin covers media through MediaStore; a project is a
@@ -60,12 +117,17 @@ import lemon.mtl.ui.theme.LocalLemon
  */
 @Composable
 internal fun TrashDialog(
+    state: TrashDialogState,
     entries: List<ProjectRepository.Trashed>,
     /** App language defaults for a chapter that follows Settings. */
     defaultSource: String,
     defaultTarget: String,
     sort: TrashSort,
     onSort: (TrashSort) -> Unit,
+    /** Reads the projects inside a trashed group when its row is opened (1.489). */
+    loadChildren: suspend (ProjectRepository.Trashed) -> List<ProjectRepository.Trashed>,
+    /** Opens a project in the read-only editor without restoring it (1.490). */
+    onOpen: (ProjectRepository.Trashed) -> Unit,
     /** Restores the targets; the callback gets the folder paths that succeeded. */
     onRestore: (List<ProjectRepository.Trashed>, (Set<String>) -> Unit) -> Unit,
     /** Permanently deletes the targets; the callback gets the folder paths removed. */
@@ -74,38 +136,99 @@ internal fun TrashDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
-    val scroll = rememberScrollState()
-    var selected by remember { mutableStateOf(emptySet<String>()) }
-    var selecting by remember { mutableStateOf(false) }
+    val scroll = state.scroll
     var confirmEmpty by remember { mutableStateOf(false) }
     var confirmForget by remember { mutableStateOf<List<ProjectRepository.Trashed>?>(null) }
-    val sorted = remember(entries, sort) { sort.sorted(entries) }
-    val selectedEntries = sorted.filter { it.folder.absolutePath in selected }
-    LaunchedEffect(entries) {
-        val paths = entries.mapTo(HashSet()) { it.folder.absolutePath }
-        selected = selected intersect paths
+    val openedGroupPath = state.openedGroupPath
+    val openedGroup = openedGroupPath?.let { path ->
+        entries.firstOrNull { it.isGroup && it.folder.absolutePath == path }
+    }
+    LaunchedEffect(openedGroupPath) {
+        val path = openedGroupPath
+        val group = openedGroup
+        if (path == null || group == null) return@LaunchedEffect
+        if (state.loadedGroupPath == path) return@LaunchedEffect
+        state.loadingGroup = true
+        state.groupError = false
+        try {
+            state.children = loadChildren(group)
+            state.loadedGroupPath = path
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            PipelineLog.line("trash group ${group.name}: could not read projects: ${error.message}")
+            state.children = emptyList()
+            state.groupError = true
+        } finally {
+            state.loadingGroup = false
+        }
+    }
+    LaunchedEffect(entries, openedGroupPath) {
+        val path = openedGroupPath ?: return@LaunchedEffect
+        if (entries.none { it.isGroup && it.folder.absolutePath == path }) {
+            state.leaveGroup()
+        }
+    }
+    val sourceEntries = if (openedGroupPath == null) entries else state.children
+    val sorted = remember(sourceEntries, sort) { sort.sorted(sourceEntries) }
+    val selectedEntries = sorted.filter { it.folder.absolutePath in state.selected }
+    LaunchedEffect(sorted) {
+        val paths = sorted.mapTo(HashSet()) { it.folder.absolutePath }
+        state.selected = state.selected intersect paths
     }
     val drag = rememberDragSelect(
         itemCount = sorted.size,
-        selectedIds = selected,
+        selectedIds = state.selected,
         idAt = { index -> sorted.getOrNull(index)?.folder?.absolutePath },
-        onSelection = { selected = it },
+        onSelection = { state.selected = it },
         scrollBy = { scroll.scrollBy(it) },
     )
 
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Recycle bin", style = LemonType.heading) },
+        onDismissRequest = {
+            if (openedGroupPath != null) {
+                state.leaveGroup()
+            } else {
+                onDismiss()
+            }
+        },
+        title = {
+            Text(
+                if (openedGroupPath == null) "Recycle bin" else literalText(openedGroup?.name.orEmpty()),
+                style = LemonType.heading,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
+            )
+        },
         text = {
             Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
-                Text(
-                    "A deleted project or group waits here instead of being removed, so a mistaken " +
-                        "delete can be undone.",
-                    style = LemonType.small,
-                    color = colors.mutedForeground,
-                    modifier = Modifier.padding(start = 14.dp),
-                )
-                Spacer(Modifier.height(6.dp))
+                if (openedGroupPath == null) {
+                    Text(
+                        "A deleted project or group waits here instead of being removed, so a mistaken " +
+                            "delete can be undone. Tap a project to open it read-only, or restore it to edit.",
+                        style = LemonType.small,
+                        color = colors.mutedForeground,
+                        modifier = Modifier.padding(start = 14.dp),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                } else {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "\u2190 Recycle bin",
+                            style = LemonType.small,
+                            color = colors.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { state.leaveGroup() }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -136,7 +259,7 @@ internal fun TrashDialog(
                         color = if (hasEntries) colors.primary else colors.mutedForeground.copy(alpha = 0.45f),
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable(enabled = hasEntries) { selecting = true }
+                            .clickable(enabled = hasEntries) { state.selecting = true }
                             .padding(horizontal = 6.dp, vertical = 4.dp),
                     )
                 }
@@ -150,112 +273,153 @@ internal fun TrashDialog(
                         .verticalScroll(scroll, enabled = !drag.active),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
-                        if (sorted.isEmpty()) {
+                        if (state.loadingGroup) {
                             Text(
-                                "Recycle bin is empty.",
+                                "Reading projects\u2026",
                                 style = LemonType.body,
                                 color = colors.mutedForeground,
                             )
-                        }
-                        sorted.forEachIndexed { index, entry ->
-                            val path = entry.folder.absolutePath
-                            val ticked = path in selected
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .dragSelectItem(drag, index)
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                RowTickAndNumber(
-                                    position = index + 1,
-                                    selected = ticked,
-                                    contentDescription = if (ticked) {
-                                        "Deselect ${entry.name}"
-                                    } else {
-                                        "Select ${entry.name}"
-                                    },
-                                    onToggle = {
-                                        if (!drag.clickMuted) {
-                                            selected = if (ticked) selected - path else selected + path
-                                        }
-                                    },
+                        } else if (state.groupError) {
+                            Text(
+                                "Could not read the projects in this group. Check phone storage and try again.",
+                                style = LemonType.body,
+                                color = colors.destructive,
+                            )
+                        } else {
+                            if (sorted.isEmpty()) {
+                                Text(
+                                    if (openedGroupPath == null) "Recycle bin is empty." else "No projects in this group.",
+                                    style = LemonType.body,
+                                    color = colors.mutedForeground,
                                 )
-                                ReservedHeightBox(
-                                    modifier = Modifier.weight(1f),
-                                    reserve = {
-                                        Column {
-                                            Text("M", style = LemonType.body, maxLines = 1)
-                                            Text("M", style = LemonType.tiny, maxLines = 1)
-                                            Text("M", style = LemonType.tiny, maxLines = 1)
-                                        }
-                                    },
+                            }
+                            sorted.forEachIndexed { index, entry ->
+                                val path = entry.folder.absolutePath
+                                val ticked = path in state.selected
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .dragSelectItem(drag, index)
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Column(Modifier.fillMaxWidth()) {
-                                        Text(
-                                            literalText(entry.name),
-                                            style = LemonType.body,
-                                            color = colors.foreground,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.MiddleEllipsis,
-                                        )
-                                        val groupLanguage = if (entry.isGroup) {
-                                            entry.groupLanguage(defaultSource, defaultTarget)
+                                    RowTickAndNumber(
+                                        position = index + 1,
+                                        selected = ticked,
+                                        contentDescription = if (ticked) {
+                                            "Deselect ${entry.name}"
                                         } else {
-                                            entry.language(defaultSource, defaultTarget)
-                                        }
-                                        ProjectMeta(
-                                            pages = entry.pages,
-                                            language = groupLanguage,
-                                            verb = "deleted",
-                                            at = entry.deletedAt,
-                                            translated = entry.translated,
-                                            showDate = sort == TrashSort.NEWEST_DELETED ||
-                                                sort == TrashSort.OLDEST_DELETED,
-                                            isGroup = entry.isGroup,
-                                            projectCount = entry.projectCount,
-                                        )
-                                    }
-                                }
-                                val rowSelected = path in selected
-                                val targets = if (rowSelected) selectedEntries else listOf(entry)
-                                RowActionMenu(
-                                    contentDescription = "Project actions",
-                                    enabled = !drag.clickMuted,
-                                    actions = listOf(
-                                        RowMenuItem(
-                                            label = if (rowSelected && targets.size > 1) {
-                                                val unit = if (targets.any { it.isGroup }) {
-                                                    "entry" to "entries"
+                                            "Select ${entry.name}"
+                                        },
+                                        onToggle = {
+                                            if (!drag.clickMuted) {
+                                                state.selected = if (ticked) {
+                                                    state.selected - path
                                                 } else {
-                                                    "project" to "projects"
+                                                    state.selected + path
                                                 }
-                                                "Restore ${pluralize(targets.size, unit.first, unit.second)}"
-                                            } else {
-                                                "Restore"
-                                            },
-                                        ) {
-                                            onRestore(targets) { restored ->
-                                                selected = selected - restored
                                             }
                                         },
-                                        RowMenuItem(
-                                            label = if (rowSelected && targets.size > 1) {
-                                                val unit = if (targets.any { it.isGroup }) {
-                                                    "entry" to "entries"
+                                    )
+                                    ReservedHeightBox(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable(
+                                                enabled = !drag.clickMuted &&
+                                                    (if (entry.isGroup) openedGroupPath == null else true),
+                                            ) {
+                                                if (entry.isGroup) {
+                                                    state.openedGroupPath = path
+                                                    state.loadedGroupPath = null
+                                                    state.children = emptyList()
+                                                    state.loadingGroup = true
+                                                    state.groupError = false
+                                                    state.selected = emptySet()
+                                                    state.selecting = false
                                                 } else {
-                                                    "project" to "projects"
+                                                    onOpen(entry)
                                                 }
-                                                "Delete ${pluralize(targets.size, unit.first, unit.second)} forever"
-                                            } else {
-                                                "Delete forever"
                                             },
-                                            destructive = true,
-                                        ) {
-                                            confirmForget = targets
+                                        reserve = {
+                                            Column {
+                                                Text("M", style = LemonType.body, maxLines = 1)
+                                                Text("M", style = LemonType.tiny, maxLines = 1)
+                                                Text("M", style = LemonType.tiny, maxLines = 1)
+                                            }
                                         },
-                                    ),
-                                )
+                                    ) {
+                                        Column(Modifier.fillMaxWidth()) {
+                                            Text(
+                                                literalText(entry.name),
+                                                style = LemonType.body,
+                                                color = colors.foreground,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.MiddleEllipsis,
+                                            )
+                                            val groupLanguage = if (entry.isGroup) {
+                                                entry.groupLanguage(defaultSource, defaultTarget)
+                                            } else {
+                                                entry.language(defaultSource, defaultTarget)
+                                            }
+                                            ProjectMeta(
+                                                pages = entry.pages,
+                                                language = groupLanguage,
+                                                verb = "deleted",
+                                                at = entry.deletedAt,
+                                                translated = entry.translated,
+                                                showDate = sort == TrashSort.NEWEST_DELETED ||
+                                                    sort == TrashSort.OLDEST_DELETED,
+                                                isGroup = entry.isGroup,
+                                                projectCount = entry.projectCount,
+                                            )
+                                        }
+                                    }
+                                    val rowSelected = path in state.selected
+                                    val targets = if (rowSelected) selectedEntries else listOf(entry)
+                                    RowActionMenu(
+                                        contentDescription = "Project actions",
+                                        enabled = !drag.clickMuted,
+                                        actions = listOf(
+                                            RowMenuItem(
+                                                label = if (rowSelected && targets.size > 1) {
+                                                    val unit = if (targets.any { it.isGroup }) {
+                                                        "entry" to "entries"
+                                                    } else {
+                                                        "project" to "projects"
+                                                    }
+                                                    "Restore ${pluralize(targets.size, unit.first, unit.second)}"
+                                                } else {
+                                                    "Restore"
+                                                },
+                                            ) {
+                                                onRestore(targets) { restored ->
+                                                    state.selected = state.selected - restored
+                                                    if (openedGroupPath != null) {
+                                                        state.children = state.children.filterNot {
+                                                            it.folder.absolutePath in restored
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            RowMenuItem(
+                                                label = if (rowSelected && targets.size > 1) {
+                                                    val unit = if (targets.any { it.isGroup }) {
+                                                        "entry" to "entries"
+                                                    } else {
+                                                        "project" to "projects"
+                                                    }
+                                                    "Delete ${pluralize(targets.size, unit.first, unit.second)} forever"
+                                                } else {
+                                                    "Delete forever"
+                                                },
+                                                destructive = true,
+                                            ) {
+                                                confirmForget = targets
+                                            },
+                                        ),
+                                    )
+                                }
                             }
                         }
                     }
@@ -265,31 +429,35 @@ internal fun TrashDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Close", color = colors.primary) }
         },
-        dismissButton = {
-            TextButton(
-                enabled = entries.isNotEmpty(),
-                onClick = { confirmEmpty = true },
-            ) {
-                Text(
-                    "Empty bin",
-                    color = if (entries.isEmpty()) colors.mutedForeground else colors.destructive,
-                )
+        dismissButton = if (openedGroupPath == null) {
+            {
+                TextButton(
+                    enabled = entries.isNotEmpty(),
+                    onClick = { confirmEmpty = true },
+                ) {
+                    Text(
+                        "Empty bin",
+                        color = if (entries.isEmpty()) colors.mutedForeground else colors.destructive,
+                    )
+                }
             }
+        } else {
+            null
         },
         containerColor = colors.popover,
     )
 
-    if (selecting) {
+    if (state.selecting) {
         SelectRangeDialog(
             title = "Select trashed projects",
             unit = "project",
             total = sorted.size,
             selectedCount = selectedEntries.size,
-            onAll = { selected = sorted.mapTo(HashSet()) { it.folder.absolutePath } },
-            onNone = { selected = emptySet() },
+            onAll = { state.selected = sorted.mapTo(HashSet()) { it.folder.absolutePath } },
+            onNone = { state.selected = emptySet() },
             onInvert = {
                 val all = sorted.mapTo(HashSet()) { it.folder.absolutePath }
-                selected = all - (selected intersect all)
+                state.selected = all - (state.selected intersect all)
             },
             onRange = { positions ->
                 val before = selectedEntries.mapTo(HashSet()) { it.folder.absolutePath }
@@ -298,10 +466,10 @@ internal fun TrashDialog(
                     sorted.map { it.folder.absolutePath },
                     positions,
                 )
-                selected = next
+                state.selected = next
                 added
             },
-            onDismiss = { selecting = false },
+            onDismiss = { state.selecting = false },
         )
     }
 
@@ -356,7 +524,14 @@ internal fun TrashDialog(
                 },
                 dismissButton = {
                     TextButton(onClick = {
-                        onForget(targets) { forgotten -> selected = selected - forgotten }
+                        onForget(targets) { forgotten ->
+                            state.selected = state.selected - forgotten
+                            if (openedGroupPath != null) {
+                                state.children = state.children.filterNot {
+                                    it.folder.absolutePath in forgotten
+                                }
+                            }
+                        }
                         confirmForget = null
                     }) { Text("Delete forever", color = colors.destructive) }
                 },
@@ -382,7 +557,14 @@ internal fun TrashDialog(
                 confirmLabel = "Delete forever",
                 destructive = true,
                 onConfirm = {
-                    onForget(targets) { forgotten -> selected = selected - forgotten }
+                    onForget(targets) { forgotten ->
+                        state.selected = state.selected - forgotten
+                        if (openedGroupPath != null) {
+                            state.children = state.children.filterNot {
+                                it.folder.absolutePath in forgotten
+                            }
+                        }
+                    }
                     confirmForget = null
                 },
                 onDismiss = { confirmForget = null },

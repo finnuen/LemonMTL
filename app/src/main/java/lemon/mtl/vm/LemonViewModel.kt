@@ -895,6 +895,40 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Moves selected projects into an archived group (1.489). The project
+     * becomes part of that archived group and leaves the active list.
+     */
+    fun moveProjectsToArchivedGroup(ids: Set<String>, group: ProjectRepository.Archived) {
+        if (ids.isEmpty() || !group.isGroup) return
+        if (blockReadOnly(*ids.toTypedArray())) return
+        if (blockActiveRuns(ids, "moving them")) return
+        viewModelScope.launch {
+            val failed = withContext(Dispatchers.IO) {
+                var count = 0
+                for (project in _state.value.projects.filter { it.id in ids }) {
+                    if (projects.moveToArchivedGroup(project, group) == null) count++
+                }
+                count
+            }
+            refreshProjects()
+            refreshArchived()
+            if (failed > 0) {
+                _state.value = _state.value.copy(
+                    error = Notice(
+                        "${pluralize(failed, "project")} could not be moved into archived group " +
+                            "**${literalText(group.name)}**.",
+                    ),
+                )
+            } else {
+                addNote(
+                    "Moved ${pluralize(ids.size, "project")} to archived group " +
+                        "**${literalText(group.name)}**",
+                )
+            }
+        }
+    }
+
     /** Moves selected projects out of their group back into Projects/ (1.480). */
     fun ungroupProjects(ids: Set<String>) {
         if (ids.isEmpty()) return
@@ -1542,16 +1576,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         ensurePageFonts(current)
     }
 
-    /** True when [projectId] belongs to a run still writing it. */
-    private fun isReadOnly(projectId: String?): Boolean =
-        projectId != null && projectId in _state.value.readOnlyProjects
+    /** True when [projectId] is the background run's project or an archived/trash preview (1.490). */
+    private fun isReadOnly(projectId: String?): Boolean {
+        if (projectId == null) return false
+        val state = _state.value
+        return projectId in state.readOnlyProjects ||
+            (state.openedReadOnly != null && state.project?.id == projectId)
+    }
 
     /**
      * Refuses an edit to a read-only project and asks for the warning. Returns
      * true when it did (the caller must stop).
      */
     private fun blockReadOnly(vararg projectIds: String?): Boolean {
-        val hit = projectIds.any { it != null && it in _state.value.readOnlyProjects }
+        val hit = projectIds.any(::isReadOnly)
         if (hit) _state.update { it.copy(readOnlyPrompt = true) }
         return hit
     }
@@ -1570,19 +1608,50 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.readOnlyPrompt) _state.update { it.copy(readOnlyPrompt = false) }
     }
 
-    fun openProject(project: Project) {
+    /** Opens an archived project in the editor without restoring it (1.490). */
+    fun openArchivedReadOnly(entry: ProjectRepository.Archived) {
+        openReadOnlyFolder(entry.folder, ReadOnlySource.ARCHIVED, entry.name)
+    }
+
+    /** Opens a project in the Recycle bin in the editor without restoring it (1.490). */
+    fun openTrashedReadOnly(entry: ProjectRepository.Trashed) {
+        openReadOnlyFolder(entry.folder, ReadOnlySource.RECYCLE_BIN, entry.name)
+    }
+
+    private fun openReadOnlyFolder(folder: java.io.File, source: ReadOnlySource, name: String) {
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) { projects.openReadOnly(folder) }
+            if (loaded == null) {
+                projects.closeReadOnly()
+                _state.value = _state.value.copy(
+                    error = Notice(
+                        "Could not open **${literalText(name)}**. It may have been moved or deleted.",
+                    ),
+                )
+                return@launch
+            }
+            openProject(loaded, readOnlySource = source)
+        }
+    }
+
+    fun openProject(project: Project, readOnlySource: ReadOnlySource? = null) {
         // Opening another project straight from one (not through the list)
         // must not lose the one that was on screen. Opening the one already
         // there is a no-op, not a reason to clear its stacks.
-        _state.value.project?.let { open ->
-            if (open.id == project.id) return
+        val previous = _state.value.project
+        if (previous != null) {
+            if (previous.id == project.id && readOnlySource == _state.value.openedReadOnly) return
             // A read-only project's stack belongs to the background run; do
             // not keep a stale copy for a later reopen.
-            if (!isReadOnly(open.id)) keepSessionHistory(open)
+            if (!isReadOnly(previous.id)) keepSessionHistory(previous)
+            if (previous.id != project.id && _state.value.openedReadOnly != null) {
+                projects.closeReadOnly(previous.id)
+            }
         }
-        // A background run owns this project's scene: opening it is a read,
-        // and stamping `lastUsedAt` would be a write into the file it saves.
-        val readOnlyOpen = isReadOnly(project.id)
+        // A background run owns this project's scene, and an archived/trash
+        // preview must stay read-only: opening either is a read, and stamping
+        // `lastUsedAt` would be a write into that folder.
+        val readOnlyOpen = readOnlySource != null || isReadOnly(project.id)
         val openedAt = System.currentTimeMillis()
         val opened = project.copy(lastUsedAt = openedAt)
         if (!readOnlyOpen) {
@@ -1605,6 +1674,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val pageIds = opened.pages.mapTo(HashSet()) { it.id }
         _state.value = _state.value.copy(
             project = opened,
+            openedReadOnly = readOnlySource,
             switchProfilePrompt = null,
             // Back on the page this project was left on, so a 30-page chapter
             // resumes where the reading stopped. A page deleted since then
@@ -1618,6 +1688,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             selectedPages = opened.run.selectedPages.filterTo(HashSet()) { it in pageIds },
             selectedTexts = emptySet(),
             sizeEditing = false,
+            readOnlyPrompt = false,
             error = null,
         )
         // A run for another project keeps going; starting a run pauses it and
@@ -1762,6 +1833,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A read-only project's stack is the run's to replace; keeping it would
         // let a later reopen undo pages the run wrote.
         val open = _state.value.project
+        val externalReadOnly = open?.id?.takeIf { _state.value.openedReadOnly != null }
         if (!isReadOnly(open?.id)) {
             open?.let { keepSessionHistory(it) }
             if (_settings.value.persistHistory) {
@@ -1770,6 +1842,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         _state.value = _state.value.copy(
             project = null,
+            openedReadOnly = null,
             activePageId = null,
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
@@ -1789,6 +1862,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         publishRuns()
         history.clear()
         syncHistory()
+        if (externalReadOnly != null) projects.closeReadOnly(externalReadOnly)
         refreshProjects()
         // Back to Settings' models for the list's banner (1.210).
         refreshModelState()
@@ -1925,6 +1999,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Reads the projects inside a trashed group (1.489), off the main thread. */
+    suspend fun trashGroupChildren(group: ProjectRepository.Trashed): List<ProjectRepository.Trashed> =
+        withContext(Dispatchers.IO) { projects.trashChildren(group) }
+
     /**
      * Restores [entries] from the project Recycle bin, one refresh for the lot.
      * The callback receives the restored folder paths so a ticked selection
@@ -2056,6 +2134,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(archived = entries) }
         }
     }
+
+    /** Reads the projects inside an archived group (1.489), off the main thread. */
+    suspend fun archivedGroupChildren(group: ProjectRepository.Archived): List<ProjectRepository.Archived> =
+        withContext(Dispatchers.IO) { projects.archivedChildren(group) }
 
     /**
      * Restores [entries] from Archived, one refresh for the lot (1.368). One
@@ -8596,6 +8678,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun scheduleSave(project: Project) {
+        if (isReadOnly(project.id)) return
         val id = project.id
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
@@ -8609,6 +8692,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveNow() {
         val project = _state.value.project ?: return
+        if (isReadOnly(project.id)) return
         saveJob?.cancel()
         saveProject(project)
     }
@@ -8619,9 +8703,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Writes the scene; a failure is reported once instead of crashing. */
     private suspend fun writeProject(project: Project) {
-        // The background run owns the read-only project's scene. Saving our
-        // pre-run snapshot would overwrite the pages it has just written.
-        if (project.id in _state.value.readOnlyProjects) return
+        // A background run owns its read-only project's scene, and an
+        // archived/trash preview belongs to its source folder (1.490): saving
+        // this process's snapshot would overwrite one or write into the other.
+        if (isReadOnly(project.id)) return
         withContext(Dispatchers.IO) {
             runCatching { projects.save(project) }.onFailure { error ->
                 PipelineLog.line("save ${project.name} failed: ${error.message}")
@@ -9097,7 +9182,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // history back over it (1.400).
         if (!clearingHistory) {
             if (!_settings.value.persistHistory) {
-                val ids = sessionHistory.keys.toSet() + listOfNotNull(_state.value.project?.id)
+                // A read-only project's history belongs to the background run,
+                // or to the archived/trashed folder a preview opened: clearing
+                // it here would delete that project's saved undo steps
+                // (1.492, fixed in 1.495).
+                val ids = sessionHistory.keys.toSet() +
+                    listOfNotNull(_state.value.project?.takeIf { !isReadOnly(it.id) }?.id)
                 for (id in ids) runCatching { historyStore.clear(id) }
             } else {
                 for (kept in sessionHistory.values) {

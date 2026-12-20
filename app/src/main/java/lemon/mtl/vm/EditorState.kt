@@ -40,6 +40,9 @@ enum class Tool(val label: String) {
 /** A run's state for the open project, or for a project row on the list. */
 enum class RunStatus { IDLE, QUEUED, RUNNING, PAUSED }
 
+/** Where a project opened read-only was inspected from (1.490). */
+enum class ReadOnlySource { ARCHIVED, RECYCLE_BIN }
+
 /** Everything the editor screen draws from. */
 data class UiState(
     val loading: Boolean = true,
@@ -60,6 +63,8 @@ data class UiState(
     val archived: List<ProjectRepository.Archived> = emptyList(),
     /** Projects a background run is writing; the editor is view-only for them. */
     val readOnlyProjects: Set<String> = emptySet(),
+    /** Set while the open project is being previewed from Archived or the Recycle bin (1.490). */
+    val openedReadOnly: ReadOnlySource? = null,
     /** An edit was attempted on a read-only project; show the warning. */
     val readOnlyPrompt: Boolean = false,
     /**

@@ -46,10 +46,13 @@ import lemon.mtl.export.CsvImportMode
 import lemon.mtl.model.ActivityState
 import lemon.mtl.ui.editor.EditorScreen
 import lemon.mtl.ui.settings.SettingsScreen
+import lemon.mtl.ui.start.ArchivedDialogState
 import lemon.mtl.ui.start.StartScreen
+import lemon.mtl.ui.start.TrashDialogState
 import lemon.mtl.ui.theme.LemonTheme
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
+import lemon.mtl.vm.ReadOnlySource
 import lemon.mtl.vm.Tool
 import lemon.mtl.vm.LemonViewModel
 
@@ -65,6 +68,15 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
     val update by vm.update.collectAsStateWithLifecycle()
     var settingsOpen by remember { mutableStateOf(false) }
     var banner by remember { mutableStateOf(BannerState()) }
+    // Kept here so a read-only project preview leaves the Archived/Recycle bin
+    // dialog, entered group, scroll and ticks intact when Back returns (1.492).
+    val archivedDialogState = remember { ArchivedDialogState() }
+    val trashDialogState = remember { TrashDialogState() }
+    // The project list's field and search mode live here, above the list, so
+    // opening a project from a search result and closing it comes back to the
+    // same query. Only the field's X ends the search (1.494).
+    var listField by remember { mutableStateOf("") }
+    var listSearching by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -175,6 +187,12 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         settings = settings,
                         vm = vm,
                         state = state,
+                        archivedDialogState = archivedDialogState,
+                        trashDialogState = trashDialogState,
+                        listField = listField,
+                        onListFieldChange = { listField = it },
+                        listSearching = listSearching,
+                        onListSearchingChange = { listSearching = it },
                         onOpen = { vm.openProject(it) },
                         onCreate = { vm.createProject(it) },
                         onImportProject = { uris -> vm.importProject(uris) },
@@ -306,9 +324,18 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                 title = { Text("Read-only project", style = LemonType.heading) },
                 text = {
                     Text(
-                        "This project is still being processed in the background. Editing is " +
-                            "disabled until the run finishes; use **Stop run** in the banner if you " +
-                            "want to edit now. Other projects stay editable.",
+                        when (state.openedReadOnly) {
+                            ReadOnlySource.ARCHIVED ->
+                                "This project is in **Archived**. You can browse its pages and text, " +
+                                    "but editing is disabled. Restore the project to the project list to edit it."
+                            ReadOnlySource.RECYCLE_BIN ->
+                                "This project is in the **Recycle bin**. You can browse its pages and text, " +
+                                    "but editing is disabled. Restore the project to the project list to edit it."
+                            null ->
+                                "This project is still being processed in the background. Editing is " +
+                                    "disabled until the run finishes; use **Stop run** in the banner if you " +
+                                    "want to edit now. Other projects stay editable."
+                        },
                         style = LemonType.body,
                     )
                 },

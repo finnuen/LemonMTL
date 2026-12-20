@@ -14,6 +14,7 @@ import lemon.mtl.model.Page
 import lemon.mtl.model.ProjectGroup
 import lemon.mtl.ai.PipelineLog
 import lemon.mtl.domain.InstructionMigrationAction
+import lemon.mtl.domain.NaturalOrder
 import lemon.mtl.domain.StageMerge
 import lemon.mtl.domain.groupLanguageSummary
 import lemon.mtl.domain.instructionMigrationAction
@@ -104,6 +105,10 @@ class ProjectRepository(private val context: Context) {
     @Volatile
     private var noMediaEnsured = false
 
+    /** The project folder shown read-only from Archived or the Recycle bin (1.490). */
+    @Volatile
+    private var readOnlyFolder: Pair<String, File>? = null
+
     private val imageCache = object : LruCache<String, Bitmap>(64 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
@@ -113,6 +118,8 @@ class ProjectRepository(private val context: Context) {
         val translated: Boolean = false,
         val createdAt: Long = 0L,
         val lastUsedAt: Long = 0L,
+        /** Child project folder name -> when it was moved into an archived group (1.492). */
+        val childArchivedAt: Map<String, Long> = emptyMap(),
     )
 
     private fun isProjectFolder(dir: File): Boolean = File(dir, "project.json").isFile
@@ -255,16 +262,49 @@ class ProjectRepository(private val context: Context) {
      * gets " (2)" and the scene's name follows its folder (1.480).
      */
     fun moveToGroup(project: Project, groupName: String?): Project? = synchronized(this) {
-        if (project.id in deleting) return@synchronized null
-        val source = folders[project.id]?.takeIf { it.isDirectory } ?: directory(project.id)
         val targetParent = if (groupName == null) root() else groupDirectory(groupName) ?: return@synchronized null
-        if (source.parentFile?.absolutePath == targetParent.absolutePath) {
-            return@synchronized read(source) ?: project
+        moveProjectToParent(project, targetParent)
+    }
+
+    /**
+     * Moves an active project straight into an archived group (1.489), so a
+     * finished project can join a finished group without restoring and
+     * archiving the group again. The moved project becomes part of that
+     * archived group and leaves the active project list.
+     */
+    fun moveToArchivedGroup(project: Project, group: Archived): Project? = synchronized(this) {
+        if (!group.isGroup || !group.folder.isDirectory || !isGroupFolder(group.folder)) {
+            return@synchronized null
         }
-        if (!deleting.add(project.id)) return@synchronized null
+        val moved = moveProjectToParent(project, group.folder) ?: return@synchronized null
+        val destination = folders[moved.id]
+        if (destination != null) {
+            val now = System.currentTimeMillis()
+            runCatching {
+                val meta = readGroupMeta(group.folder)
+                writeGroupMeta(
+                    group.folder,
+                    meta.copy(childArchivedAt = meta.childArchivedAt + (destination.name to now)),
+                )
+            }.onFailure { error ->
+                PipelineLog.line(
+                    "archived group ${group.name}: could not record ${destination.name} as archived: ${error.message}",
+                )
+            }
+        }
+        moved
+    }
+
+    private fun moveProjectToParent(project: Project, targetParent: File): Project? {
+        if (project.id in deleting) return null
+        val source = folders[project.id]?.takeIf { it.isDirectory } ?: directory(project.id)
+        if (source.parentFile?.absolutePath == targetParent.absolutePath) {
+            return read(source) ?: project
+        }
+        if (!deleting.add(project.id)) return null
         val target = try {
             val dest = uniqueChild(targetParent, source.name, source)
-            if (!moveFolder(source, dest)) return@synchronized null
+            if (!moveFolder(source, dest)) return null
             folders[project.id] = dest
             dest
         } finally {
@@ -273,7 +313,7 @@ class ProjectRepository(private val context: Context) {
         val scene = read(target) ?: project
         if (scene.name != target.name) writeScene(target, scene.copy(name = target.name))
         imageCache.evictAll()
-        read(target)
+        return read(target)
     }
 
     fun ungroupProject(project: Project): Project? = moveToGroup(project, null)
@@ -1024,7 +1064,28 @@ class ProjectRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Registers [folder] as the source of a project opened read-only from
+     * Archived or the Recycle bin (1.490), without moving it back into
+     * Projects. Reads resolve through the usual directory lookup; the view
+     * model blocks edits and scene saves while this is active.
+     */
+    fun openReadOnly(folder: File): Project? = synchronized(this) {
+        val project = read(folder) ?: return@synchronized null
+        readOnlyFolder = project.id to folder
+        project
+    }
+
+    /** Ends a read-only open started by [openReadOnly]. */
+    fun closeReadOnly(projectId: String? = null) = synchronized(this) {
+        val current = readOnlyFolder ?: return@synchronized
+        if (projectId == null || current.first == projectId) readOnlyFolder = null
+    }
+
     fun directory(projectId: String): File {
+        readOnlyFolder?.let { (id, folder) ->
+            if (id == projectId && folder.isDirectory) return folder
+        }
         folders[projectId]?.let { if (it.isDirectory) return it }
         // A project in Trash or Archived must not be given a fresh folder in
         // Projects by a late read or save; restore() puts it back.
@@ -1632,6 +1693,52 @@ class ProjectRepository(private val context: Context) {
         }.getOrNull()
     }
 
+    /** The projects inside an archived group, for entering the group window (1.489). */
+    fun archivedChildren(group: Archived): List<Archived> {
+        if (!group.isGroup || !group.folder.isDirectory) return emptyList()
+        val archivedAtByChild = readGroupMeta(group.folder).childArchivedAt
+        return group.folder.listFiles()
+            ?.filter { it.isDirectory && isProjectFolder(it) }
+            ?.mapNotNull { dir ->
+                val project = read(dir) ?: return@mapNotNull null
+                Archived(
+                    folder = dir,
+                    name = project.name,
+                    archivedAt = archivedAtByChild[dir.name] ?: group.archivedAt,
+                    pages = project.pages.size,
+                    translated = project.translated,
+                    createdAt = project.createdAt,
+                    sourceLanguage = project.sourceLanguage,
+                    targetLanguage = project.targetLanguage,
+                    languagesChosen = project.run.languagesChosen,
+                )
+            }
+            ?.sortedBy { NaturalOrder.key(it.name) }
+            ?: emptyList()
+    }
+
+    /** The projects inside a trashed group, for entering the Recycle bin group (1.489). */
+    fun trashChildren(group: Trashed): List<Trashed> {
+        if (!group.isGroup || !group.folder.isDirectory) return emptyList()
+        return group.folder.listFiles()
+            ?.filter { it.isDirectory && isProjectFolder(it) }
+            ?.mapNotNull { dir ->
+                val project = read(dir) ?: return@mapNotNull null
+                Trashed(
+                    folder = dir,
+                    name = project.name,
+                    deletedAt = group.deletedAt,
+                    pages = project.pages.size,
+                    translated = project.translated,
+                    sourceLanguage = project.sourceLanguage,
+                    targetLanguage = project.targetLanguage,
+                    languagesChosen = project.run.languagesChosen,
+                )
+            }
+            ?.sortedBy { NaturalOrder.key(it.name) }
+            ?: emptyList()
+    }
+
     /** Puts a trashed folder back under Projects, unique-named like a create. */
     fun restore(trashed: Trashed): Boolean {
         if (!trashed.folder.isDirectory) return false
@@ -1749,6 +1856,13 @@ class ProjectRepository(private val context: Context) {
                 }
                 if (!moveFolder(dir, target)) {
                     error("Could not move the group **${literalText(group.name)}** into **Archived**. Check free space and try again.")
+                }
+                // Every child is archived now; old per-child move-in stamps no
+                // longer describe this archive (1.492).
+                runCatching {
+                    writeGroupMeta(target, readGroupMeta(target).copy(childArchivedAt = emptyMap()))
+                }.onFailure { error ->
+                    PipelineLog.line("archived group ${group.name}: could not reset child archive dates: ${error.message}")
                 }
                 for (project in children) folders.remove(project.id)
                 imageCache.evictAll()
