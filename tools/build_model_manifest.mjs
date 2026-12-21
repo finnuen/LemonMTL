@@ -4,8 +4,11 @@
 // The index is hand-maintained. Each entry names the file, label, stage, size
 // and SHA-256, and may name its own Hugging Face `repo` (with a `path` inside it
 // when the local name differs), or a full `base` URL for a mirror that is not
-// Hugging Face; an entry with neither uses the manifest's shared `base`. This
-// script does not rewrite the file.
+// Hugging Face; an entry with neither uses the manifest's shared `base`. An
+// entry may also list `fallbacks`, tried in order after its primary source when
+// a download fails or fails verification; each fallback is a `{repo, path}` or
+// `{base, path}` source that must serve the same bytes (same size and SHA-256,
+// checked by the app on every attempt). This script does not rewrite the file.
 //
 //   node tools/build_model_manifest.mjs
 import { readFileSync } from "node:fs";
@@ -14,6 +17,12 @@ import { basename, dirname, join } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FILE = join(HERE, "..", "app", "src", "main", "assets", "models_remote.json");
+
+const encodePath = (path) =>
+  path
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/");
 
 let manifest;
 try {
@@ -54,16 +63,49 @@ for (const entry of manifest.models) {
     process.exit(1);
   }
   total += entry.bytes;
-  const source = entry.base
-    ? `${entry.base}${entry.path || entry.file}`
-    : entry.repo
-      ? `https://huggingface.co/${entry.repo}/resolve/main/${entry.path || entry.file}`
-      : `${manifest.base || "(no base)"}${entry.file}`;
+  const sourceUrl = (source, fallback = false) => {
+    const path = source.path || entry.file;
+    if (source.repo && source.base) {
+      console.error(`${where}: ${fallback ? "fallback" : "entry"} names both repo and base`);
+      process.exit(1);
+    }
+    if (fallback && !source.repo && !source.base) {
+      console.error(`${where}: fallback needs a repo or base`);
+      process.exit(1);
+    }
+    const raw = source.base
+      ? `${String(source.base).replace(/\/+$/, "")}/${encodePath(path)}`
+      : source.repo
+        ? `https://huggingface.co/${String(source.repo).replace(/^\/+|\/+$/g, "")}/resolve/main/${encodePath(path)}`
+        : `${String(manifest.base || "(no base)").replace(/\/+$/, "")}/${encodePath(path)}`;
+    return path.toLowerCase().endsWith(".json") ? `${raw}?download=true` : raw;
+  };
+  if (entry.fallbacks !== undefined) {
+    if (!Array.isArray(entry.fallbacks)) {
+      console.error(`${where}: fallbacks must be an array`);
+      process.exit(1);
+    }
+    for (const [index, fallback] of entry.fallbacks.entries()) {
+      if (!fallback || typeof fallback !== "object") {
+        console.error(`${where}: fallback ${index + 1} must be an object`);
+        process.exit(1);
+      }
+      for (const key of Object.keys(fallback)) {
+        if (!["repo", "path", "base"].includes(key)) {
+          console.error(`${where}: fallback ${index + 1} has unknown field ${key}`);
+          process.exit(1);
+        }
+      }
+    }
+  }
+  const primary = sourceUrl(entry);
+  const fallbacks = (entry.fallbacks || []).map((fallback) => sourceUrl(fallback, true));
   console.log(
     `  ${entry.file.padEnd(28)} ${(entry.bytes / 1048576)
       .toFixed(1)
-      .padStart(7)} MiB  ${entry.label.padEnd(10)} ${source}`,
+      .padStart(7)} MiB  ${entry.label.padEnd(10)} ${primary}`,
   );
+  for (const fallback of fallbacks) console.log(`${" ".repeat(62)}↳ ${fallback}`);
 }
 
 if (typeof manifest.total === "number" && manifest.total !== total) {

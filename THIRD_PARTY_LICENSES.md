@@ -8,9 +8,13 @@ nothing in this project's licence changes those terms.
 
 **No model ships inside the APK.** Every weight is downloaded from
 [finnuen/lemon-mtl-models](https://huggingface.co/finnuen/lemon-mtl-models) (or
-from the source named below) the first time a run needs it. Hosting a model
-there is distribution too, so the terms below cover that copy as well. The
-`assets/models_remote.json` index records each file's size and SHA-256.
+from the source named below) the first time a run needs it. When the mirror
+fails, a file falls back to a byte-identical upstream source, and every entry
+also names release copies of the same files on GitHub and GitLab; each source
+is kept only after the same size and SHA-256 check. Hosting a model on any of
+those hosts is distribution too, so the terms below cover those copies as
+well. The `assets/models_remote.json` index records each file's size and
+SHA-256.
 
 | Model | Source | Licence |
 |---|---|---|
@@ -64,8 +68,13 @@ project neither ships nor licenses them.
   OpenCode Go, DeepL, or a custom endpoint), using the key they supply. Each
   provider's terms govern that call, not this repository. A custom or local
   endpoint may be plain HTTP on the LAN, at the user's choice.
-* **Hugging Face** — the model and font downloads above, anonymously.
-* **GitHub** — the update check, one GET of the releases page.
+* **Hugging Face** — the model and font downloads above and their fallback
+  mirrors, anonymously.
+* **ModelScope** — the `AnimeText` model downloads when the Hugging Face mirror
+  fails, anonymously.
+* **GitHub** — the update check, one GET of the releases page, and the model
+  release copies, anonymously.
+* **GitLab** — the model release copies, anonymously.
 
 ## Datasets
 

@@ -10,7 +10,17 @@
         "detection"
       ],
       "bytes": 137355292,
-      "sha256": "97745889d02c92e3b538d16ecefc5ab7db4b5b2afb93048ab0e6fa3a414175d9"
+      "sha256": "97745889d02c92e3b538d16ecefc5ab7db4b5b2afb93048ab0e6fa3a414175d9",
+      "fallbacks": [
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "layout.tflite"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "layout.tflite"
+        }
+      ]
     },
     {
       "file": "animetext_yolo12x.onnx",
@@ -19,7 +29,21 @@
         "detection"
       ],
       "bytes": 236662175,
-      "sha256": "5dd2bb9f3bd1562d4a2207e38ccbfa4c81b8161552b3120cd0f7936399fe1fdd"
+      "sha256": "5dd2bb9f3bd1562d4a2207e38ccbfa4c81b8161552b3120cd0f7936399fe1fdd",
+      "fallbacks": [
+        {
+          "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
+          "path": "yolo12x_animetext/model.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "animetext_yolo12x.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "animetext_yolo12x.onnx"
+        }
+      ]
     },
     {
       "file": "animetext_yolo12l.onnx",
@@ -28,7 +52,21 @@
         "detection"
       ],
       "bytes": 105843236,
-      "sha256": "a5bf575476d244bd5e7f31fe3a4bfa94f7188c89befda104f0c878b98b31cc24"
+      "sha256": "a5bf575476d244bd5e7f31fe3a4bfa94f7188c89befda104f0c878b98b31cc24",
+      "fallbacks": [
+        {
+          "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
+          "path": "yolo12l_animetext/model.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "animetext_yolo12l.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "animetext_yolo12l.onnx"
+        }
+      ]
     },
     {
       "file": "animetext_yolo12m.onnx",
@@ -37,7 +75,21 @@
         "detection"
       ],
       "bytes": 80709725,
-      "sha256": "c1ab3098b067ffa0368d9a52520e5e5b20faacd25a780aa9405e743f788b29db"
+      "sha256": "c1ab3098b067ffa0368d9a52520e5e5b20faacd25a780aa9405e743f788b29db",
+      "fallbacks": [
+        {
+          "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
+          "path": "yolo12m_animetext/model.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "animetext_yolo12m.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "animetext_yolo12m.onnx"
+        }
+      ]
     },
     {
       "file": "animetext_yolo12s.onnx",
@@ -46,7 +98,21 @@
         "detection"
       ],
       "bytes": 37199730,
-      "sha256": "836da98a0fb1bc5f9b3ce38812cebe59e9bf11bfbeb22aefdc01ea10060a36b1"
+      "sha256": "836da98a0fb1bc5f9b3ce38812cebe59e9bf11bfbeb22aefdc01ea10060a36b1",
+      "fallbacks": [
+        {
+          "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
+          "path": "yolo12s_animetext/model.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "animetext_yolo12s.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "animetext_yolo12s.onnx"
+        }
+      ]
     },
     {
       "file": "animetext_yolo12n.onnx",
@@ -55,7 +121,21 @@
         "detection"
       ],
       "bytes": 10502045,
-      "sha256": "1964b71a8ff4f12920ac4fba9abde57ed7b0ef5c41bd50a78df85b7dc19c2e14"
+      "sha256": "1964b71a8ff4f12920ac4fba9abde57ed7b0ef5c41bd50a78df85b7dc19c2e14",
+      "fallbacks": [
+        {
+          "base": "https://modelscope.cn/models/deepghs/AnimeText_yolo/resolve/master/",
+          "path": "yolo12n_animetext/model.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "animetext_yolo12n.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "animetext_yolo12n.onnx"
+        }
+      ]
     },
     {
       "file": "comic_text_bubble_detector_int8.onnx",
@@ -64,7 +144,21 @@
         "detection"
       ],
       "bytes": 11120765,
-      "sha256": "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79"
+      "sha256": "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79",
+      "fallbacks": [
+        {
+          "repo": "ogkalu/comic-text-and-bubble-detector",
+          "path": "detector-v4-s_int8.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "comic_text_bubble_detector_int8.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "comic_text_bubble_detector_int8.onnx"
+        }
+      ]
     },
     {
       "file": "speech_bubble_yolo11n.onnx",
@@ -73,7 +167,21 @@
         "detection"
       ],
       "bytes": 12509314,
-      "sha256": "760146a01c3e9f547bc271751bedacd30ae973bfa043dd7761069be7ae0b1336"
+      "sha256": "760146a01c3e9f547bc271751bedacd30ae973bfa043dd7761069be7ae0b1336",
+      "fallbacks": [
+        {
+          "repo": "NeuronCState/manga109-segmentation-bubble-onnx",
+          "path": "best.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "speech_bubble_yolo11n.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "speech_bubble_yolo11n.onnx"
+        }
+      ]
     },
     {
       "file": "hayai_prefill_int4.onnx",
@@ -82,7 +190,21 @@
         "ocr"
       ],
       "bytes": 112231104,
-      "sha256": "bd20e4da252c473cff866669c336bbb65918db5abea467c03fb5ebfb32eaa91d"
+      "sha256": "bd20e4da252c473cff866669c336bbb65918db5abea467c03fb5ebfb32eaa91d",
+      "fallbacks": [
+        {
+          "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx",
+          "path": "hayai_prefill_int4.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "hayai_prefill_int4.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "hayai_prefill_int4.onnx"
+        }
+      ]
     },
     {
       "file": "hayai_decode_int8.onnx",
@@ -91,7 +213,21 @@
         "ocr"
       ],
       "bytes": 87780429,
-      "sha256": "912ac589f2e537295be6a57b84dce64950a2f67b2c92125b665aea9bf543a930"
+      "sha256": "912ac589f2e537295be6a57b84dce64950a2f67b2c92125b665aea9bf543a930",
+      "fallbacks": [
+        {
+          "repo": "JustANormalTinkerer/hayai-ocr-v2.7-supernova-onnx",
+          "path": "hayai_decode_int8.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "hayai_decode_int8.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "hayai_decode_int8.onnx"
+        }
+      ]
     },
     {
       "file": "charspot_small.onnx",
@@ -100,7 +236,21 @@
         "ocr"
       ],
       "bytes": 43992111,
-      "sha256": "05fb79760f8e3dbc989b61f23a34c46b511818a2166573ce7e41d994f4403843"
+      "sha256": "05fb79760f8e3dbc989b61f23a34c46b511818a2166573ce7e41d994f4403843",
+      "fallbacks": [
+        {
+          "repo": "muscgab/manga-ocr-charspot-small",
+          "path": "model.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "charspot_small.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "charspot_small.onnx"
+        }
+      ]
     },
     {
       "file": "charspot_small_vocab.json",
@@ -109,7 +259,21 @@
         "ocr"
       ],
       "bytes": 62244,
-      "sha256": "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5"
+      "sha256": "9f72fc7852b1432bcb61b3b94b2e4cd8abef52b01e9051550a6a3070e2b314d5",
+      "fallbacks": [
+        {
+          "repo": "muscgab/manga-ocr-charspot-small",
+          "path": "vocab.json"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "charspot_small_vocab.json"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "charspot_small_vocab.json"
+        }
+      ]
     },
     {
       "file": "charspot_nano.onnx",
@@ -118,7 +282,21 @@
         "ocr"
       ],
       "bytes": 6926056,
-      "sha256": "f4fc3f4d59f982f050dd4f57bde0e8d7335041a224c3813a5dfbc20c34b0e28c"
+      "sha256": "f4fc3f4d59f982f050dd4f57bde0e8d7335041a224c3813a5dfbc20c34b0e28c",
+      "fallbacks": [
+        {
+          "repo": "muscgab/manga-ocr-charspot-nano",
+          "path": "model.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "charspot_nano.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "charspot_nano.onnx"
+        }
+      ]
     },
     {
       "file": "charspot_nano_vocab.json",
@@ -127,7 +305,21 @@
         "ocr"
       ],
       "bytes": 48538,
-      "sha256": "9f1059427b54216c869dbf1244157f86bef74b1a0061c46a6001402c6f0c1dbf"
+      "sha256": "9f1059427b54216c869dbf1244157f86bef74b1a0061c46a6001402c6f0c1dbf",
+      "fallbacks": [
+        {
+          "repo": "muscgab/manga-ocr-charspot-nano",
+          "path": "vocab.json"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "charspot_nano_vocab.json"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "charspot_nano_vocab.json"
+        }
+      ]
     },
     {
       "file": "lama_512_int8.onnx",
@@ -136,7 +328,21 @@
         "inpainting"
       ],
       "bytes": 62074990,
-      "sha256": "cab19978adc306622fe37ef60d4a52103b99c98141d499c2a2366a7ed1255dbe"
+      "sha256": "cab19978adc306622fe37ef60d4a52103b99c98141d499c2a2366a7ed1255dbe",
+      "fallbacks": [
+        {
+          "repo": "g-ronimo/lama",
+          "path": "lama_512_int8.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "lama_512_int8.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "lama_512_int8.onnx"
+        }
+      ]
     },
     {
       "file": "hayai_inpaint_nano_512.onnx",
@@ -145,7 +351,21 @@
         "inpainting"
       ],
       "bytes": 9198267,
-      "sha256": "77780a305b84485df69eac2405fff715efd3ba36bef94ccec552dcda44197f4e"
+      "sha256": "77780a305b84485df69eac2405fff715efd3ba36bef94ccec552dcda44197f4e",
+      "fallbacks": [
+        {
+          "repo": "JustANormalTinkerer/hayai-inpaint-nano",
+          "path": "hayai_inpaint_nano_512.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "hayai_inpaint_nano_512.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "hayai_inpaint_nano_512.onnx"
+        }
+      ]
     },
     {
       "file": "comic_text_mask_384.onnx",
@@ -154,7 +374,17 @@
         "detection"
       ],
       "bytes": 57312337,
-      "sha256": "469b99ecd238ed576137c29b2830f73a28663b6bde65d7845fa4baaee65f9cc2"
+      "sha256": "469b99ecd238ed576137c29b2830f73a28663b6bde65d7845fa4baaee65f9cc2",
+      "fallbacks": [
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "comic_text_mask_384.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "comic_text_mask_384.onnx"
+        }
+      ]
     },
     {
       "file": "paddle_v6_small_det.onnx",
@@ -163,7 +393,21 @@
         "ocr"
       ],
       "bytes": 9880512,
-      "sha256": "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e"
+      "sha256": "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e",
+      "fallbacks": [
+        {
+          "repo": "PaddlePaddle/PP-OCRv6_small_det_onnx",
+          "path": "inference.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "paddle_v6_small_det.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "paddle_v6_small_det.onnx"
+        }
+      ]
     },
     {
       "file": "paddle_v6_small_rec.onnx",
@@ -172,7 +416,21 @@
         "ocr"
       ],
       "bytes": 21159378,
-      "sha256": "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634"
+      "sha256": "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634",
+      "fallbacks": [
+        {
+          "repo": "PaddlePaddle/PP-OCRv6_small_rec_onnx",
+          "path": "inference.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "paddle_v6_small_rec.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "paddle_v6_small_rec.onnx"
+        }
+      ]
     },
     {
       "file": "paddle_v6_medium_det.onnx",
@@ -181,7 +439,21 @@
         "ocr"
       ],
       "bytes": 62032837,
-      "sha256": "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1"
+      "sha256": "eb13b44b25bb36f89528b68720af8a61d9cf381176107f465db1757b65d086e1",
+      "fallbacks": [
+        {
+          "repo": "PaddlePaddle/PP-OCRv6_medium_det_onnx",
+          "path": "inference.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "paddle_v6_medium_det.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "paddle_v6_medium_det.onnx"
+        }
+      ]
     },
     {
       "file": "paddle_v6_medium_rec.onnx",
@@ -190,7 +462,21 @@
         "ocr"
       ],
       "bytes": 76554979,
-      "sha256": "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba"
+      "sha256": "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba",
+      "fallbacks": [
+        {
+          "repo": "PaddlePaddle/PP-OCRv6_medium_rec_onnx",
+          "path": "inference.onnx"
+        },
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "paddle_v6_medium_rec.onnx"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "paddle_v6_medium_rec.onnx"
+        }
+      ]
     },
     {
       "file": "paddle_v6_dict_18708.json",
@@ -199,7 +485,17 @@
         "ocr"
       ],
       "bytes": 131073,
-      "sha256": "46f800890c516f8a4e9e9d690f1ef9dc8d36782333463363d80307d572acb8be"
+      "sha256": "46f800890c516f8a4e9e9d690f1ef9dc8d36782333463363d80307d572acb8be",
+      "fallbacks": [
+        {
+          "base": "https://github.com/finnuen/lemon-mtl-models/releases/download/models/",
+          "path": "paddle_v6_dict_18708.json"
+        },
+        {
+          "base": "https://gitlab.com/finnuen/lemon-mtl-models/-/releases/models/downloads/",
+          "path": "paddle_v6_dict_18708.json"
+        }
+      ]
     }
   ]
 }

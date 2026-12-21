@@ -2,6 +2,26 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.499
+
+- **Models have two more fallback copies**
+  `finnuen/lemon-mtl-models` is now also published as release assets on GitHub and GitLab, and every entry in `models_remote.json` lists them as its last two sources, so even the three project-derived files with no upstream are covered. Each copy is checked by size and SHA-256 like every other source.
+
+## Lemon MTL v1.498
+
+- **One URL path encoder for models and fonts**
+  The model downloader and the font library each carried an identical private copy of the path encoder; the app side is now one shared function in `model/UrlPath.kt`, so the two cannot drift apart. The model downloader's comments also now say the full truth about a local test server: an entry's own `repo`/`base`/`path` is ignored along with its fallbacks.
+
+## Lemon MTL v1.497
+
+- **A local model server is never mixed with the real hosts**
+  A debug build pointed at a local copy with `-PmodelBaseUrl` now downloads only from it: an entry's own `repo`/`base` and its fallback sources are ignored, so a file missing from the local folder fails instead of quietly arriving from Hugging Face or ModelScope.
+
+## Lemon MTL v1.496
+
+- **A model download falls back to upstream when the main source fails**
+  Each model file in `models_remote.json` can name fallback sources tried in order after the main source, and a file is kept only when its size and SHA-256 match. The five `AnimeText` sizes fall back to `ModelScope`, and `CharSpot`, `PaddleOCR`, `Hayai`, `LaMa` and the bubble detectors fall back to their upstream Hugging Face repositories. The three project-derived files (`layout.tflite`, `comic_text_mask_384.onnx`, `paddle_v6_dict_18708.json`) have no byte-identical upstream and still download from the mirror alone.
+
 ## Lemon MTL v1.495
 
 - **A read-only preview no longer clears the project's undo history**

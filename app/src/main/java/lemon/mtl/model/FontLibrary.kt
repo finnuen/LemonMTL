@@ -11,7 +11,6 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
@@ -293,7 +292,7 @@ object FontLibrary {
         onProgress: (Float) -> Unit = {},
         validate: (File) -> Boolean = { it.length() > 0 },
     ): Boolean {
-        val encoded = encodePath(path)
+        val encoded = encodeUrlPath(path)
         val count = BASES.size
         for ((index, base) in BASES.withIndex()) {
             target.delete()
@@ -353,12 +352,6 @@ object FontLibrary {
             connection.disconnect()
         }
     }.getOrDefault(false)
-
-    /** Spaces become `%20`, not `+`, which HF answers with a 404. */
-    private fun encodePath(path: String): String =
-        path.split('/').joinToString("/") { part ->
-            URLEncoder.encode(part, "UTF-8").replace("+", "%20")
-        }
 
     private fun fileName(entry: Entry): String = "hf-" + entry.file
 }

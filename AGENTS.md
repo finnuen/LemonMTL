@@ -20,7 +20,7 @@ $env:JAVA_HOME="$env:LOCALAPPDATA\Programs\jdk21"
 $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
 
 .\gradlew.bat :app:testDebugUnitTest           # pure-logic tests, seconds
-.\gradlew.bat -PnoGeminiKey :app:connectedDebugAndroidTest # inpainting on a device, ~30 s
+.\gradlew.bat -PnoGeminiKey :app:connectedDebugAndroidTest # instrumented tests on a device: inpainting, model fallback, text layout
 .\gradlew.bat -PnoGeminiKey :app:assembleDebug # no credential in the APK
 ```
 
@@ -55,13 +55,26 @@ usually enough to get one more install.
 `assets/models` carries no weights: LaMa, the detection graphs, the OCR graphs and
 the comic text mask are all downloads. Its only files are the Hayai reader's
 tokenizer and position table (2 MB, bundled). The
-index is `assets/models_remote.json`; every entry uses the shared `base`,
+index is `assets/models_remote.json`; its shared `base` is
 [huggingface.co/finnuen/lemon-mtl-models](https://huggingface.co/finnuen/lemon-mtl-models)
-- the five AnimeText sizes, both CharSpot readers, the layout model, LaMa, Hayai
-Inpaint Nano and `comic_text_mask_384.onnx` were mirrored there (same bytes, same
-SHA-256), so a release does not depend on ModelScope or another author's branch
-moving. `tools/build_model_manifest.mjs` validates the catalogue and prints the
-sizes; it does not rewrite it.
+- the five AnimeText sizes, both CharSpot readers, the PaddleOCR tiers, the
+bubble detectors, the layout model, LaMa, Hayai inpainting and
+`comic_text_mask_384.onnx` were mirrored there (same bytes, same SHA-256), so a
+release does not depend on ModelScope or another author's branch moving. An
+entry may also carry `fallbacks` (a list of `{repo, path}` or `{base, path}`
+sources tried in order after its primary when a download fails or fails
+verification), and only byte-identical upstreams may be listed. The AnimeText
+sizes fall back to ModelScope `deepghs/AnimeText_yolo`; CharSpot, PaddleOCR,
+Hayai, LaMa and the bubble detectors fall back to their upstream Hugging Face
+repositories; `layout.tflite`, `comic_text_mask_384.onnx` and
+`paddle_v6_dict_18708.json` have no byte-identical upstream and fall back only
+to the release copies. Every entry ends its list with the release assets of
+`finnuen/lemon-mtl-models` on GitHub and then GitLab, so a lost mirror or
+upstream still has a copy under finnuen's own accounts. `ModelSources.kt`
+resolves each entry's ordered URLs and
+`ModelLibrary` checks size and SHA-256 on every source before keeping it;
+`tools/build_model_manifest.mjs` validates the catalogue and prints the
+sources and sizes; it does not rewrite the file.
 `hf` comes from `uv tool install huggingface_hub`
 (`%USERPROFILE%\.local\bin`), and `hf auth login` uses the browser device flow.
 
@@ -74,7 +87,10 @@ node tools/model_server.mjs "$env:USERPROFILE\Models"   # :8080
 ```
 
 `10.0.2.2` is the host from inside the emulator. The downloaded files are named
-by hash, so switching the base URL does not invalidate them.
+by hash, so switching the base URL does not invalidate them. With a local base
+the app stays local: an entry's own `repo`/`base` and its `fallbacks` are
+ignored, so a file missing from the local folder fails instead of quietly
+arriving from Hugging Face or ModelScope.
 
 ### Release signing
 
@@ -143,7 +159,7 @@ on the release page and are not part of the changelog section.
 |---|---|
 | `app/build.gradle.kts` | version (both fields), Gemini key injection, output name, `noCompress` for any embedded weight or font asset |
 | `assets/models` | no weights: every model is a download, resolved through `ModelLibrary` and checked by size and SHA-256; only the Hayai tokenizer and position table live here |
-| `assets/models_remote.json` | the downloaded files' names, sizes and SHA-256, validated by `tools/build_model_manifest.mjs`; each entry may name its own Hugging Face repo (`repo` + `path`) or a mirror (`base`) |
+| `assets/models_remote.json` | the downloaded files' names, sizes and SHA-256, validated by `tools/build_model_manifest.mjs`; each entry may name its own Hugging Face repo (`repo` + `path`), a mirror (`base`), and a `fallbacks` list (`repo`+`path` or `base`+`path`) tried in order by `ModelSources.kt`, each checked by size and SHA-256 |
 | `model/ModelLibrary.kt` | downloads those models into `Lemon MTL/Models`, verifies size and hash, reports what is missing |
 | `ai/StageModels.kt` | the selectable detection, bubble, OCR, inpainting and masking models: id, stage, engine kind, files, note, licence; the Settings pickers and the download check read it |
 | `ai/PageDetector.kt`, `ai/PageOcr.kt` | the two seams `Pipeline` builds against, and the result types they return |
@@ -176,6 +192,7 @@ on the release page and are not part of the changelog section.
 | `assets/koharu_meta.json` | koharu's `meta` block (per-kernel, per-script faces), copied from a real project and written verbatim into an export |
 | `tools/inpaint_lab.ps1` | pushes a page, a mask and a model into the app's private files for `InpaintModelsTest`; the way an inpainting model is judged |
 | `app/src/androidTest/.../InpaintModelsTest.kt` | runs every selectable inpainter over that page and mask and writes `out-<model>.png` |
+| `app/src/androidTest/.../ModelFallbackTest.kt` | the download loop against a local socket: a 404 source, then a complete file with the wrong hash, then the good bytes; checks that only the verified file is kept and progress never goes backwards |
 | `service/ProcessingService.kt` | foreground service + progress notification + wake lock |
 | `service/CompletionSound.kt` | the completion chime (`MediaPlayer`, chosen system sound and volume) |
 | `vm/LemonViewModel.kt` | every command; `vm/EditorState.kt` holds `UiState`, `SettingsState`, `Tool` |
@@ -287,8 +304,14 @@ on the release page and are not part of the changelog section.
   226 MB, CharSpot small 42 MB). Auto-fit to bubble adds 11 MB for the comic
   bubble detector or 12 MB for YOLO11n, and only while the toggle is on and
   detection is part of the run. `assets/models_remote.json` is the index - name,
-  label, size, SHA-256, stages, and where it comes from - and `ModelLibrary`
-  downloads the missing files the first time a run needs them. Files are named by
+  label, size, SHA-256, stages, where it comes from and any fallback sources -
+  and `ModelLibrary` downloads the missing files the first time a run needs
+  them, trying each source in order and verifying size and SHA-256 before
+  moving on. `ModelSources.kt` builds those URLs from `base`/`repo`/`path` and
+  `fallbacks`, appending `?download=true` only for `.json`. A source that
+  serves a complete file with the wrong hash has its `.part` deleted before the
+  next source is tried; a network failure keeps the `.part` so the next source
+  resumes with `Range`. Files are named by
   content (`animetext_yolo12l-a5bf5754.onnx`), so a newer model is a different
   name and nothing silently overwrites. **A file counts as present only when its
   length matches the index**: a transfer cut off mid-way used to be accepted by
@@ -2696,7 +2719,10 @@ on the release page and are not part of the changelog section.
   fires only when bytes really need fetching, so opening a project never shows
   a fake `Downloading` line for a face already on disk (1.418). Every downloadable asset comes from finnuen's
   own accounts: fonts from this dataset, models from `finnuen/lemon-mtl-models`,
-  APK updates from `finnuen/LemonMTL` on GitHub (1.375). The font dropdown (`FontPicker`) lists the whole
+  APK updates from `finnuen/LemonMTL` on GitHub (1.375) - except a model's
+  fallback sources, which are byte-identical copies from ModelScope or the
+  upstream Hugging Face repository, checked by size and SHA-256 like the mirror.
+  The font dropdown (`FontPicker`) lists the whole
   library plus the imported faces, with a star and search; **Settings → Fonts**
   keeps only the imported `.ttf`/`.otf` files, at the bottom of the tab, where
   they can be added, starred, sorted and removed. **The custom-font list has a
@@ -3885,8 +3911,9 @@ implementing `Translator` and a branch in `Translation.create`.
 
 **A new selectable model** — three steps, in this order:
 1. its manifest entry (or entries) in `assets/models_remote.json`, with size and
-   SHA-256 read from the file itself, then `node tools/build_model_manifest.mjs`
-   — it fails if `StageModels.kt` names a file the index does not have;
+   SHA-256 read from the file itself, plus any byte-identical `fallbacks`,
+   then `node tools/build_model_manifest.mjs` — it fails if `StageModels.kt`
+   names a file the index does not have;
 2. a `ModelChoice` in `ai/StageModels.kt`: id, stage, `kind`, name, the files, a
    note that says what it is good at *and what it lacks*, and the licence;
 3. a branch on the new `ModelKind` where that stage builds its engine —
@@ -4127,6 +4154,30 @@ new request:
 - **`childArchivedAt` is keyed by a child's folder name.** Renaming a project inside an archived group leaves the old key, so its row falls back to the group's archive date; a later project that reuses that folder name inherits the old stamp.
 - **An entered group's child list is cached while its window is open** (`loadedGroupPath`). A change made elsewhere - a background action, another window - shows only after the back link and re-entering the group.
 - **Search-result group taps have no automated test.** The 1.493 behaviour (a group result opens its window inside the group, a project result opens the read-only preview) is verified by compilation and device checks.
+
+### Caveats from the 1.496 audit (recorded 1.496)
+
+Recorded, not scheduled: fix one only when its area is next touched. The
+fallback source list itself is guarded by the size and SHA-256 check on every
+attempt, so a wrong fallback is rejected rather than installed.
+
+- **The fallback loop is tested only end to end on a device.** `ModelFallbackTest` covers the 404 → wrong hash → good source path and monotonic progress on an emulator, and `ModelSourcesTest` covers URL resolution. Resuming across sources and cancelling between them are still verified by reasoning only.
+- **Progress can stall after a source switch.** The reported percentage is monotonic, but `done + written` restarts at the failed source's length, so the bar waits at the old value until the new host passes it. Because `total` counts each entry once, a retried entry can also make it jump ahead. It is a hint, not a measure.
+- **The `.part` file is shared between hosts, deliberately.** Resuming on the next source is what makes fallbacks worth having, so do not delete the part on a host switch; the final SHA-256 is the guard. If a fallback ever drifted to different bytes under the same name, the resumed file would mix hosts and be rejected at the end, costing a full re-download. A host serving a complete but wrong file also discards the previous host's partial.
+- **Two path encoders can drift.** The app encodes with Kotlin's `URLEncoder` (`+` turned into `%20`), the manifest validator with `encodeURIComponent`, and the two disagree on `! ' ( ) ~ *`. Every current path is plain ASCII, so they agree today; a future path with those characters would make the validator's printed URL differ from the requested one.
+- **A fallback `{repo}` without `path` reuses the primary's file name.** The validator accepts it, which is only correct when the upstream happens to use the same name.
+- **An HTTP error is not retried on the same host.** `fetch` returns on any non-2xx (a 429 or a 503 included) and the next source is tried; if every source is unhealthy the download fails without a second attempt at the mirror. Network exceptions are still retried with backoff.
+
+### Caveats from the 1.496-1.497 audit (recorded 1.497)
+
+- **A local base drops an entry's `path` as well as its host.** The local branch builds an empty source, so the file is looked up as `entry.file` under the local base; no entry has a top-level `path` today. The drop is deliberate (a flat local folder is the common layout), but the local-test paragraph in the build section names only `repo`/`base`.
+- **The local model server cannot exercise resume.** `tools/model_server.mjs` always answers 200 with the whole file and never a 206, so the "keep the part and resume on the next source" path cannot be tested through `-PmodelBaseUrl`; it needs a Range-aware server.
+
+### Caveats from the 1.496-1.499 audit (recorded 1.499)
+
+- **A dead network costs more now that one file has four sources.** `fetch` retries network exceptions three times per source with backoff, and each attempt can wait out the 20 s connect timeout, so with nothing reachable one file can take minutes to report failure instead of about a minute. Nothing is wrong when a source answers; it is the offline worst case.
+- **The GitHub and GitLab release copies are kept by hand.** A model add or update must be re-uploaded to both `models` releases, and the GitLab project (README included) is mirrored manually. A stale copy simply fails its hash check and is skipped, but nothing keeps the copies in step with Hugging Face or with each other.
+- **The models repository's README is a summary, not a copy, of the attribution table here.** It keeps each upstream and licence, but notes like the Manga109 training-data terms on the layout model live only in this repository.
 
 ### Accepted for now (reviewed 1.225)
 
