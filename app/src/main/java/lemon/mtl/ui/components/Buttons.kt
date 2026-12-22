@@ -3,6 +3,7 @@ package lemon.mtl.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -103,6 +104,11 @@ fun OutlineButton(
      * against the canvas (1.245).
      */
     borderColor: Color? = null,
+    /**
+     * An optional hold action. Set, the button answers a 500 ms hold with it
+     * instead of the tap, which is how `Deselect all` clears every level.
+     */
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -111,7 +117,17 @@ fun OutlineButton(
             .height(34.dp)
             .clip(RoundedCornerShape(8.dp))
             .border(1.dp, borderColor ?: colors.border, RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled) { onClick() }
+            .then(
+                if (onLongClick == null) {
+                    Modifier.clickable(enabled = enabled) { onClick() }
+                } else {
+                    Modifier.combinedClickable(
+                        enabled = enabled,
+                        onClick = { onClick() },
+                        onLongClick = { onLongClick() },
+                    )
+                },
+            )
             .padding(horizontal = if (compact) 8.dp else 12.dp),
         contentAlignment = Alignment.Center,
     ) {

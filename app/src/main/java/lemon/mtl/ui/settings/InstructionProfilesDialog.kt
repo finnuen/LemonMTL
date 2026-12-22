@@ -390,7 +390,7 @@ internal fun InstructionProfilesDialog(
         val all = visible.toSet()
         SelectRangeDialog(
             title = "Select profiles",
-            unit = "profile",
+            nouns = "profile" to "profiles",
             total = visible.size,
             selectedCount = visible.count { it in ticked },
             onAll = { selected = all },

@@ -2,6 +2,7 @@ package lemon.mtl.model
 
 import java.io.File
 import lemon.mtl.data.ArchiveSort
+import lemon.mtl.data.TrashSort
 import lemon.mtl.data.ProjectRepository
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -48,6 +49,28 @@ class ListSortTest {
     fun `translated first then newest archived`() {
         val list = listOf(c, a, b)
         assertEquals(listOf(b, a, c), ArchiveSort.TRANSLATED_FIRST.sorted(list))
+    }
+
+    @Test
+    fun `translated last then newest archived`() {
+        val list = listOf(b, a, c)
+        assertEquals(listOf(a, c, b), ArchiveSort.TRANSLATED_LAST.sorted(list))
+    }
+
+    @Test
+    fun `trashed translated last then newest deleted`() {
+        fun trashed(name: String, deletedAt: Long, translated: Boolean = false) =
+            ProjectRepository.Trashed(
+                folder = File(name),
+                name = name,
+                deletedAt = deletedAt,
+                pages = 1,
+                translated = translated,
+            )
+        val x = trashed("x", 100)
+        val y = trashed("y", 300, translated = true)
+        val z = trashed("z", 200)
+        assertEquals(listOf(z, x, y), TrashSort.TRANSLATED_LAST.sorted(listOf(y, x, z)))
     }
 
     @Test
@@ -114,10 +137,11 @@ class ListSortTest {
             createdAt: Long,
             lastUsedAt: Long = 0,
             pages: Int,
+            translated: Boolean = false,
         ) = ProjectGroup(
             folder = File(name),
             name = name,
-            translated = false,
+            translated = translated,
             createdAt = createdAt,
             lastUsedAt = lastUsedAt,
             projectIds = emptyList(),
@@ -134,5 +158,14 @@ class ListSortTest {
         assertEquals(listOf(c, b, a), ProjectSort.NAME_DESC.sortedGroups(list))
         assertEquals(listOf(b, c, a), ProjectSort.PAGES_DESC.sortedGroups(list))
         assertEquals(listOf(a, c, b), ProjectSort.PAGES_ASC.sortedGroups(list))
+        val done = group("done", 500, pages = 2, translated = true)
+        assertEquals(
+            listOf(done, c, b, a),
+            ProjectSort.TRANSLATED_FIRST.sortedGroups(listOf(b, a, c, done)),
+        )
+        assertEquals(
+            listOf(c, b, a, done),
+            ProjectSort.TRANSLATED_LAST.sortedGroups(listOf(done, b, a, c)),
+        )
     }
 }

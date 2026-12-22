@@ -1231,6 +1231,8 @@ fun SettingsScreen(
                             "Tap and hold a text box" to "open its menu: Select/Deselect, Process, Copy, Hide and Delete (500 ms while an inline editor is open, 200 ms otherwise)",
                             "Tap and hold a list row, then slide" to
                                 "tick every row between the start and the finger",
+                            "Tap and hold **Deselect all** in a **Select…** window" to
+                                "hold 500 ms to clear every tick, including ones kept in another group; a tap clears only the rows on this level",
                             "Tap and hold the page bar's eye" to
                                 "show the cleanup and mask opacity sliders",
                             "Tap and hold the zoom percentage" to

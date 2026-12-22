@@ -2,6 +2,45 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.505
+
+- **`Translated first` in the project list sort**
+  The project list gains the order Archived and the Recycle bin already had, so the finished chapters can be brought to the top as well as pushed to the bottom.
+
+## Lemon MTL v1.504
+
+- **A tick no longer drops the ticks kept in another group**
+  Ticking a row, dragging, or using `Select all`, `Invert selection` or a range used to rebuild the selection from the visible rows, so ticks kept at another level vanished on the next action. Each action now changes only the rows it covers.
+
+## Lemon MTL v1.503
+
+- **`Deselect all` can clear every level**
+  A tap in a `Select…` window clears the ticks on the level in front of you; holding it for 500 ms clears every tick, including ones kept in other groups. The Gestures card in `Settings → About` lists the hold.
+
+## Lemon MTL v1.502
+
+- **Ticks persist until you clear them**
+  In the project list, Archived and Recycle bin, ticks now survive entering and leaving groups and searching; they are cleared when you untick them, open a project, close the Archived or Recycle bin window, or close the app. The three-dot menu still acts only on the visible level, so a tick kept in another group is never acted on from here.
+
+- **`Select…` clears as soon as anything is ticked**
+  Its left button reads `Deselect all` whenever at least one row is ticked, instead of only when every row is, and `Select all (n)` when nothing is.
+
+## Lemon MTL v1.501
+
+- **Ticks are one level at a time**
+  While anything is ticked, rows at another level are locked: entering a group with ticks at the root shows its rows unticked and dimmed, and ticking inside a group locks the root until those ticks are cleared. Ticks stay on the level they were made in, so entering and leaving a group never resets them.
+
+## Lemon MTL v1.500
+
+- **Group ticks are named as groups**
+  In the Archived window and the Recycle bin a ticked group was counted as an `entry`, and the `Select…` line called every row a `project`. Both now follow the project list's rule - `projects`, `groups`, or `entries` only when both kinds are ticked - and the `Select…` title names projects and groups when the window holds both.
+
+- **Ticks stay when you enter or leave a group**
+  Entering a group cleared the ticks of the list you came from, and leaving it cleared everything. Ticks now survive both: only a fresh opening starts clean, and a restored entry still loses its tick.
+
+- **Translated last**
+  The project list, Archived and the Recycle bin gain a `Translated last` sort, so finished chapters can be pushed to the bottom instead of the top; within each block the newest stays first.
+
 ## Lemon MTL v1.499
 
 - **Models have two more fallback copies**

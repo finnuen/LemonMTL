@@ -16,6 +16,7 @@ enum class TrashSort(val label: String) {
     PAGES_DESC("Most pages"),
     PAGES_ASC("Fewest pages"),
     TRANSLATED_FIRST("Translated first"),
+    TRANSLATED_LAST("Translated last"),
     ;
 
     /** [entries] in this order; ties keep their incoming (newest deleted) order. */
@@ -32,6 +33,9 @@ enum class TrashSort(val label: String) {
         )
         TRANSLATED_FIRST -> entries.sortedWith(
             compareByDescending<Trashed> { it.translated }.thenByDescending { it.deletedAt },
+        )
+        TRANSLATED_LAST -> entries.sortedWith(
+            compareBy<Trashed> { it.translated }.thenByDescending { it.deletedAt },
         )
     }
 }

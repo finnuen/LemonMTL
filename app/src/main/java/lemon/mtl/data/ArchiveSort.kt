@@ -18,6 +18,7 @@ enum class ArchiveSort(val label: String) {
     PAGES_DESC("Most pages"),
     PAGES_ASC("Fewest pages"),
     TRANSLATED_FIRST("Translated first"),
+    TRANSLATED_LAST("Translated last"),
     ;
 
     /** [entries] in this order; ties keep their incoming (newest archived) order. */
@@ -35,6 +36,9 @@ enum class ArchiveSort(val label: String) {
         )
         TRANSLATED_FIRST -> entries.sortedWith(
             compareByDescending<Archived> { it.translated }.thenByDescending { it.archivedAt },
+        )
+        TRANSLATED_LAST -> entries.sortedWith(
+            compareBy<Archived> { it.translated }.thenByDescending { it.archivedAt },
         )
     }
 }

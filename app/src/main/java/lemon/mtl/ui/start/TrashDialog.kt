@@ -34,6 +34,7 @@ import lemon.mtl.data.TrashSort
 import lemon.mtl.domain.ListSelection
 import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
+import lemon.mtl.domain.selectionNoun
 import lemon.mtl.ui.components.DeleteSelectedDialog
 import lemon.mtl.ui.components.ProjectMeta
 import lemon.mtl.ui.components.ReservedHeightBox
@@ -81,6 +82,21 @@ class TrashDialogState {
         scroll = ScrollState(0)
     }
 
+    /** Ticks or unticks one row; ticks persist across levels until cleared. */
+    fun toggleTick(path: String) {
+        selected = if (path in selected) selected - path else selected + path
+    }
+
+    /** Drops ticks the caller knows are gone (restored, deleted). */
+    fun untick(paths: Set<String>) {
+        selected = selected - paths
+    }
+
+    /** Replaces the ticks from the `Select…` dialog. */
+    fun setTicks(paths: Set<String>) {
+        selected = paths
+    }
+
     /** Opens the window directly inside the group at [path], from a search result (1.493). */
     fun openGroup(path: String) {
         prepareOpen()
@@ -88,20 +104,20 @@ class TrashDialogState {
         loadingGroup = true
     }
 
-    /** Returns from an entered group to the root list. */
+    /** Returns from an entered group to the root list; the ticks stay. */
     fun leaveGroup() {
         openedGroupPath = null
         loadedGroupPath = null
         children = emptyList()
         loadingGroup = false
         groupError = false
-        selected = emptySet()
         selecting = false
     }
 
     fun close() {
         open = false
         leaveGroup()
+        selected = emptySet()
     }
 }
 
@@ -171,10 +187,9 @@ internal fun TrashDialog(
     val sourceEntries = if (openedGroupPath == null) entries else state.children
     val sorted = remember(sourceEntries, sort) { sort.sorted(sourceEntries) }
     val selectedEntries = sorted.filter { it.folder.absolutePath in state.selected }
-    LaunchedEffect(sorted) {
-        val paths = sorted.mapTo(HashSet()) { it.folder.absolutePath }
-        state.selected = state.selected intersect paths
-    }
+    // Ticks persist across entering and leaving a group - they belong to no
+    // level - and are cleared only by the user, a restore/delete callback, or
+    // closing the window. The row menu still acts on this visible level only.
     val drag = rememberDragSelect(
         itemCount = sorted.size,
         selectedIds = state.selected,
@@ -254,7 +269,7 @@ internal fun TrashDialog(
                         Spacer(Modifier.width(6.dp))
                     }
                     Text(
-                        "Select.",
+                        "Select…",
                         style = LemonType.tiny,
                         color = if (hasEntries) colors.primary else colors.mutedForeground.copy(alpha = 0.45f),
                         modifier = Modifier
@@ -313,11 +328,7 @@ internal fun TrashDialog(
                                         },
                                         onToggle = {
                                             if (!drag.clickMuted) {
-                                                state.selected = if (ticked) {
-                                                    state.selected - path
-                                                } else {
-                                                    state.selected + path
-                                                }
+                                                state.toggleTick(path)
                                             }
                                         },
                                     )
@@ -335,7 +346,6 @@ internal fun TrashDialog(
                                                     state.children = emptyList()
                                                     state.loadingGroup = true
                                                     state.groupError = false
-                                                    state.selected = emptySet()
                                                     state.selecting = false
                                                 } else {
                                                     onOpen(entry)
@@ -383,18 +393,17 @@ internal fun TrashDialog(
                                         actions = listOf(
                                             RowMenuItem(
                                                 label = if (rowSelected && targets.size > 1) {
-                                                    val unit = if (targets.any { it.isGroup }) {
-                                                        "entry" to "entries"
-                                                    } else {
-                                                        "project" to "projects"
-                                                    }
-                                                    "Restore ${pluralize(targets.size, unit.first, unit.second)}"
+                                                    val noun = selectionNoun(
+                                                        targets.count { it.isGroup },
+                                                        targets.count { !it.isGroup },
+                                                    )
+                                                    "Restore ${pluralize(targets.size, noun.first, noun.second)}"
                                                 } else {
                                                     "Restore"
                                                 },
                                             ) {
                                                 onRestore(targets) { restored ->
-                                                    state.selected = state.selected - restored
+                                                    state.untick(restored)
                                                     if (openedGroupPath != null) {
                                                         state.children = state.children.filterNot {
                                                             it.folder.absolutePath in restored
@@ -404,12 +413,11 @@ internal fun TrashDialog(
                                             },
                                             RowMenuItem(
                                                 label = if (rowSelected && targets.size > 1) {
-                                                    val unit = if (targets.any { it.isGroup }) {
-                                                        "entry" to "entries"
-                                                    } else {
-                                                        "project" to "projects"
-                                                    }
-                                                    "Delete ${pluralize(targets.size, unit.first, unit.second)} forever"
+                                                    val noun = selectionNoun(
+                                                        targets.count { it.isGroup },
+                                                        targets.count { !it.isGroup },
+                                                    )
+                                                    "Delete ${pluralize(targets.size, noun.first, noun.second)} forever"
                                                 } else {
                                                     "Delete forever"
                                                 },
@@ -449,24 +457,35 @@ internal fun TrashDialog(
 
     if (state.selecting) {
         SelectRangeDialog(
-            title = "Select trashed projects",
-            unit = "project",
+            title = if (sorted.any { it.isGroup }) {
+                "Select trashed projects and groups"
+            } else {
+                "Select trashed projects"
+            },
+            nouns = selectionNoun(
+                selectedEntries.count { it.isGroup },
+                selectedEntries.count { !it.isGroup },
+            ),
+            allNouns = selectionNoun(
+                sorted.count { it.isGroup },
+                sorted.count { !it.isGroup },
+            ),
             total = sorted.size,
             selectedCount = selectedEntries.size,
-            onAll = { state.selected = sorted.mapTo(HashSet()) { it.folder.absolutePath } },
-            onNone = { state.selected = emptySet() },
+            onAll = { state.setTicks(state.selected + sorted.map { it.folder.absolutePath }) },
+            onNone = { state.setTicks(state.selected - sorted.map { it.folder.absolutePath }.toSet()) },
+            onNoneAll = { state.setTicks(emptySet()) },
             onInvert = {
                 val all = sorted.mapTo(HashSet()) { it.folder.absolutePath }
-                state.selected = all - (state.selected intersect all)
+                state.setTicks(all - (state.selected intersect all))
             },
             onRange = { positions ->
+                val all = sorted.map { it.folder.absolutePath }
+                // Rows kept at another level are not part of this range.
+                val hidden = state.selected - all.toSet()
                 val before = selectedEntries.mapTo(HashSet()) { it.folder.absolutePath }
-                val (next, added) = ListSelection.addRange(
-                    before,
-                    sorted.map { it.folder.absolutePath },
-                    positions,
-                )
-                state.selected = next
+                val (next, added) = ListSelection.addRange(before, all, positions)
+                state.setTicks(hidden + next)
                 added
             },
             onDismiss = { state.selecting = false },
@@ -525,7 +544,7 @@ internal fun TrashDialog(
                 dismissButton = {
                     TextButton(onClick = {
                         onForget(targets) { forgotten ->
-                            state.selected = state.selected - forgotten
+                            state.untick(forgotten)
                             if (openedGroupPath != null) {
                                 state.children = state.children.filterNot {
                                     it.folder.absolutePath in forgotten
@@ -542,12 +561,9 @@ internal fun TrashDialog(
             )
         } else {
             val anyGroup = targets.any { it.isGroup }
+            val noun = selectionNoun(targets.count { it.isGroup }, targets.count { !it.isGroup })
             DeleteSelectedDialog(
-                title = if (anyGroup) {
-                    "Delete ${pluralize(targets.size, "entry", "entries")} forever?"
-                } else {
-                    "Delete ${pluralize(targets.size, "project", "projects")} forever?"
-                },
+                title = "Delete ${pluralize(targets.size, noun.first, noun.second)} forever?",
                 note = if (anyGroup) {
                     "These groups and project folders and all their pages are removed from this device. This cannot be undone."
                 } else {
@@ -558,7 +574,7 @@ internal fun TrashDialog(
                 destructive = true,
                 onConfirm = {
                     onForget(targets) { forgotten ->
-                        state.selected = state.selected - forgotten
+                        state.untick(forgotten)
                         if (openedGroupPath != null) {
                             state.children = state.children.filterNot {
                                 it.folder.absolutePath in forgotten

@@ -479,7 +479,7 @@ fun PropertiesSheet(
         val allIds = layers.mapTo(HashSet()) { it.id }
         SelectRangeDialog(
             title = "Select text layers",
-            unit = "text layer",
+            nouns = "text layer" to "text layers",
             total = layers.size,
             selectedCount = layers.count { it.id in state.selectedTexts },
             onAll = { vm.selectTexts(allIds) },

@@ -16,6 +16,8 @@ enum class ProjectSort(val label: String) {
     NAME_DESC("Z \u2192 A"),
     PAGES_DESC("Most pages"),
     PAGES_ASC("Fewest pages"),
+    TRANSLATED_FIRST("Translated first"),
+    TRANSLATED_LAST("Translated last"),
     ;
 
     /** [projects] in this order; ties keep their incoming (newest) order. */
@@ -35,6 +37,13 @@ enum class ProjectSort(val label: String) {
         )
         PAGES_ASC -> projects.sortedWith(
             compareBy<Project> { it.pages.size }.thenBy { NaturalOrder.key(it.name) },
+        )
+
+        TRANSLATED_FIRST -> projects.sortedWith(
+            compareByDescending<Project> { it.translated }.thenByDescending { it.createdAt },
+        )
+        TRANSLATED_LAST -> projects.sortedWith(
+            compareBy<Project> { it.translated }.thenByDescending { it.createdAt },
         )
     }
 }

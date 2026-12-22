@@ -11,11 +11,13 @@ class ProjectSortTest {
         createdAt: Long,
         pages: Int = 0,
         lastUsedAt: Long = 0,
+        translated: Boolean = false,
     ) = Project(
         id = id,
         name = name,
         createdAt = createdAt,
         lastUsedAt = lastUsedAt,
+        translated = translated,
         pages = (1..pages).map { Page("$id-$it", "$it", "$it.png", 100, 200) },
     )
 
@@ -79,10 +81,32 @@ class ProjectSortTest {
     }
 
     @Test
+    fun `translated first puts the finished newest first`() {
+        val done = project("d", "done", 500, translated = true)
+        val oldOpen = project("o", "open", 100)
+        val newOpen = project("n", "new", 300)
+        assertEquals(
+            listOf(done, newOpen, oldOpen),
+            ProjectSort.TRANSLATED_FIRST.sorted(listOf(oldOpen, done, newOpen)),
+        )
+    }
+
+    @Test
+    fun `translated last puts the untranslated newest first`() {
+        val done = project("d", "done", 500, translated = true)
+        val oldOpen = project("o", "open", 100)
+        val newOpen = project("n", "new", 300)
+        assertEquals(
+            listOf(newOpen, oldOpen, done),
+            ProjectSort.TRANSLATED_LAST.sorted(listOf(done, oldOpen, newOpen)),
+        )
+    }
+
+    @Test
     fun `a stored order name still resolves`() {
         // SettingsRepository keeps the name; the enum is the contract.
         assertEquals(ProjectSort.NEWEST, ProjectSort.valueOf(ProjectSort.NEWEST.name))
         assertEquals(ProjectSort.LAST_OPEN, ProjectSort.valueOf(ProjectSort.LAST_OPEN.name))
-        assertEquals(ProjectSort.entries.size, 7)
+        assertEquals(ProjectSort.entries.size, 9)
     }
 }

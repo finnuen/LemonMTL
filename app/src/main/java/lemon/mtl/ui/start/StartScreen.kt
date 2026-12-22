@@ -105,6 +105,7 @@ import lemon.mtl.domain.ReplaceScope
 import lemon.mtl.domain.groupLanguageSummary
 import lemon.mtl.domain.literalText
 import lemon.mtl.domain.pluralize
+import lemon.mtl.domain.selectionNoun
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
 import lemon.mtl.vm.LemonViewModel
@@ -213,6 +214,14 @@ fun StartScreen(
     val searchQuery = name.trim()
     val currentGroup = state.openGroup?.let { open -> state.groups.firstOrNull { it.name == open } }
     val insideGroup = state.openGroup != null && currentGroup != null
+    // Ticks persist across levels (a group can be ticked while its contents are
+    // inspected) and actions always filter to the visible list, so one level is
+    // acted on at a time. Only an explicit action or leaving the project clears
+    // them; see the project row's onOpen below.
+    fun setTicks(groups: Set<String>, projectIds: Set<String>) {
+        selectedGroups = groups
+        selectedProjects = projectIds
+    }
     val groupedIds = remember(state.groups) {
         state.groups.flatMapTo(HashSet()) { it.projectIds }
     }
@@ -266,12 +275,9 @@ fun StartScreen(
     val expandedTargetIds = tickedEntries.expandedProjectIds
     val totalSelected = tickedEntries.count
     LaunchedEffect(searchActive, searchQuery, projects, state.groups, state.archived, state.trash, state.openGroup) {
-        if (selectedProjects.any { it !in visibleIds }) {
-            selectedProjects = selectedProjects intersect visibleIds
-        }
-        if (selectedGroups.any { it !in visibleGroupNames }) {
-            selectedGroups = selectedGroups intersect visibleGroupNames
-        }
+        // The project and group ticks are deliberately not pruned to the visible
+        // list: they persist across levels and a search, and every action
+        // intersects them with what is visible before using them.
         val archivedPaths = archivedMatches.mapTo(HashSet()) { it.folder.absolutePath }
         if (selectedArchived.any { it !in archivedPaths }) {
             selectedArchived = selectedArchived intersect archivedPaths
@@ -307,10 +313,14 @@ fun StartScreen(
         selectedIds = dragSelected,
         idAt = { rowKeyAt(it) },
         onSelection = { keys ->
-            selectedGroups = keys.filter { it.startsWith("g:") }
-                .mapTo(HashSet()) { it.removePrefix("g:") }
-            selectedProjects = keys.filter { it.startsWith("p:") }
-                .mapTo(HashSet()) { it.removePrefix("p:") }
+            // The drag rebuilds the visible range from a snapshot; ticks kept
+            // at another level are not part of it and must survive.
+            setTicks(
+                (selectedGroups - visibleGroupNames) +
+                    keys.filter { it.startsWith("g:") }.map { it.removePrefix("g:") },
+                (selectedProjects - visibleIds) +
+                    keys.filter { it.startsWith("p:") }.map { it.removePrefix("p:") },
+            )
         },
         scrollBy = { pageScroll.scrollBy(it) },
     )
@@ -774,11 +784,14 @@ fun StartScreen(
                                     },
                                     onTick = {
                                         if (!drag.clickMuted) {
-                                            selectedGroups = if (groupTicked) {
-                                                selectedGroupNames - group.name
-                                            } else {
-                                                selectedGroupNames + group.name
-                                            }
+                                            setTicks(
+                                                if (group.name in selectedGroups) {
+                                                    selectedGroups - group.name
+                                                } else {
+                                                    selectedGroups + group.name
+                                                },
+                                                selectedProjects,
+                                            )
                                         }
                                     },
                                     onDelete = {
@@ -882,14 +895,24 @@ fun StartScreen(
                                     selectionMany = action.label,
                                     selectionTranslated = allTranslated,
                                     clickMuted = drag.clickMuted,
-                                    onOpen = { if (!drag.clickMuted) onOpen(project) },
+                                    onOpen = {
+                                        if (!drag.clickMuted) {
+                                            // A real project replaces the list:
+                                            // its ticks are for it no more.
+                                            setTicks(emptySet(), emptySet())
+                                            onOpen(project)
+                                        }
+                                    },
                                     onTick = {
                                         if (!drag.clickMuted) {
-                                            selectedProjects = if (project.id in selected) {
-                                                selected - project.id
-                                            } else {
-                                                selected + project.id
-                                            }
+                                            setTicks(
+                                                selectedGroups,
+                                                if (project.id in selectedProjects) {
+                                                    selectedProjects - project.id
+                                                } else {
+                                                    selectedProjects + project.id
+                                                },
+                                            )
                                         }
                                     },
                                     onDelete = {
@@ -1161,20 +1184,18 @@ fun StartScreen(
         val selectedKeys = selectedGroupNames.map { "g:$it" }.toSet() + selected.map { "p:$it" }.toSet()
         SelectRangeDialog(
             title = if (visibleGroups.isEmpty()) "Select projects" else "Select projects and groups",
-            unit = if (visibleGroups.isEmpty()) "project" else "row",
+            nouns = tickedEntries.nouns,
+            allNouns = selectionNoun(visibleGroupNames.size, visibleIds.size),
             total = rowKeys.size,
             selectedCount = totalSelected,
-            onAll = {
-                selectedGroups = visibleGroupNames
-                selectedProjects = visibleIds
-            },
-            onNone = {
-                selectedGroups = emptySet()
-                selectedProjects = emptySet()
-            },
+            onAll = { setTicks(selectedGroups + visibleGroupNames, selectedProjects + visibleIds) },
+            onNone = { setTicks(selectedGroups - visibleGroupNames, selectedProjects - visibleIds) },
+            onNoneAll = { setTicks(emptySet(), emptySet()) },
             onInvert = {
-                selectedGroups = visibleGroupNames - selectedGroupNames
-                selectedProjects = visibleIds - selected
+                setTicks(
+                    (selectedGroups - visibleGroupNames) + (visibleGroupNames - selectedGroupNames),
+                    (selectedProjects - visibleIds) + (visibleIds - selected),
+                )
             },
             onRange = { positions ->
                 val (next, added) = ListSelection.addRange(
@@ -1182,10 +1203,12 @@ fun StartScreen(
                     rowKeys,
                     positions,
                 )
-                selectedGroups = next.filter { it.startsWith("g:") }
-                    .mapTo(HashSet()) { it.removePrefix("g:") }
-                selectedProjects = next.filter { it.startsWith("p:") }
-                    .mapTo(HashSet()) { it.removePrefix("p:") }
+                setTicks(
+                    (selectedGroups - visibleGroupNames) +
+                        next.filter { it.startsWith("g:") }.map { it.removePrefix("g:") },
+                    (selectedProjects - visibleIds) +
+                        next.filter { it.startsWith("p:") }.map { it.removePrefix("p:") },
+                )
                 added
             },
             onDismiss = { selectingProjects = false },
@@ -1402,12 +1425,9 @@ fun StartScreen(
             )
         } else {
             val anyGroup = targets.any { it.isGroup }
+            val noun = selectionNoun(targets.count { it.isGroup }, targets.count { !it.isGroup })
             DeleteSelectedDialog(
-                title = if (anyGroup) {
-                    "Delete ${pluralize(targets.size, "entry", "entries")} forever?"
-                } else {
-                    "Delete ${pluralize(targets.size, "project", "projects")} forever?"
-                },
+                title = "Delete ${pluralize(targets.size, noun.first, noun.second)} forever?",
                 note = if (anyGroup) {
                     "These groups and project folders and all their pages are removed from this device. This cannot be undone."
                 } else {
@@ -2016,11 +2036,7 @@ private data class TickedEntries(
     val allTranslated: Boolean
         get() = count > 0 && groups.all { it.translated } && projects.all { it.translated }
     val nouns: Pair<String, String>
-        get() = when {
-            groups.isNotEmpty() && projects.isNotEmpty() -> "entry" to "entries"
-            groups.isNotEmpty() -> "group" to "groups"
-            else -> "project" to "projects"
-        }
+        get() = selectionNoun(groups.size, projects.size)
     val label: String get() = pluralize(count, nouns.first, nouns.second)
     val names: List<String> get() = groups.map { it.name } + projects.map { it.name }
     val projectIds: Set<String> get() = projects.mapTo(HashSet()) { it.id }

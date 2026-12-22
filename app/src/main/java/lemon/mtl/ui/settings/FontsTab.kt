@@ -380,7 +380,7 @@ fun FontsTab(
         val all = custom.mapTo(HashSet()) { it.id }
         SelectRangeDialog(
             title = "Select fonts",
-            unit = "font",
+            nouns = "font" to "fonts",
             total = custom.size,
             selectedCount = ticked.size,
             onAll = { selected = all },

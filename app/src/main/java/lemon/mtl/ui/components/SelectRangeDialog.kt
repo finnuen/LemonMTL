@@ -31,8 +31,10 @@ import lemon.mtl.ui.theme.LocalLemon
  * all ticked already), the inverse of what is ticked, or a range of positions.
  *
  * The left button toggles the lot the way the text layer's old Select all /
- * Deselect all link did: everything not ticked -> tick all, all ticked -> clear
- * them. The right button inverts the ticks. A range only ever **adds** to the
+ * Deselect all link did: anything ticked -> clear them, nothing ticked -> tick
+ * all. The tap clears what is ticked on this level; a 500 ms hold clears every
+ * tick, including ones kept at another level. The right button inverts the
+ * ticks. A range only ever **adds** to the
  * ticks already there — a user who ticked pages 1, 2 and 3 by hand and then asks
  * for 10-20 ends up with all six — so a range can never quietly undo a
  * hand-made selection (1.366).
@@ -44,12 +46,17 @@ import lemon.mtl.ui.theme.LocalLemon
 @Composable
 fun SelectRangeDialog(
     title: String,
-    /** What a row is called: "page", "project", "text layer". */
-    unit: String,
+    /** What a ticked row is called, singular and plural: "page" to "pages". */
+    nouns: Pair<String, String>,
+    /** What ticking every row yields, when that differs from the current ticks. */
+    allNouns: Pair<String, String> = nouns,
     total: Int,
     selectedCount: Int,
     onAll: () -> Unit,
+    /** Clears this level's ticks; the left button's tap. */
     onNone: () -> Unit,
+    /** Clears every tick, every level; a 500 ms hold on the left button. */
+    onNoneAll: () -> Unit = onNone,
     /** Flip every row: ticked become unticked and the rest ticked. */
     onInvert: () -> Unit,
     /** Applies the positions; returns how many rows were newly added (1.388). */
@@ -64,8 +71,9 @@ fun SelectRangeDialog(
     // have to guess whether the list is 20, 38 or 42 long. A range starts at 1.
     val rangeHint = if (total > 0) "1-$total" else "None"
     // The one button both selects everything and clears it, like the text
-    // layer's old link: all ticked -> the next press is Deselect all.
-    val allSelected = total > 0 && selectedCount >= total
+    // layer's old link: anything ticked -> the next press is Deselect all,
+    // which is also what clears ticks kept from another level.
+    val anySelected = selectedCount > 0
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -76,7 +84,7 @@ fun SelectRangeDialog(
                     if (selectedCount == 0) {
                         "Nothing ticked yet."
                     } else {
-                        "${pluralize(selectedCount, unit, unit + "s")} ticked."
+                        "${pluralize(selectedCount, nouns.first, nouns.second)} ticked."
                     },
                     style = LemonType.body,
                     color = colors.foreground,
@@ -84,19 +92,27 @@ fun SelectRangeDialog(
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlineButton(
-                        text = if (allSelected) "Deselect all" else "Select all ($total)",
+                        text = if (anySelected) "Deselect all" else "Select all ($total)",
                         modifier = Modifier.weight(1f),
                         enabled = total > 0,
                         compact = true,
+                        onLongClick = if (anySelected) {
+                            {
+                                onNoneAll()
+                                Toast.makeText(context, "All ticks cleared", Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            null
+                        },
                         onClick = {
-                            if (allSelected) {
+                            if (anySelected) {
                                 onNone()
                                 Toast.makeText(context, "Selection cleared", Toast.LENGTH_SHORT).show()
                             } else {
                                 onAll()
                                 Toast.makeText(
                                     context,
-                                    "Selected ${pluralize(total, unit, unit + "s")}",
+                                    "Selected ${pluralize(total, allNouns.first, allNouns.second)}",
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             }
@@ -140,7 +156,7 @@ fun SelectRangeDialog(
                                 if (added == 0) {
                                     "Nothing added"
                                 } else {
-                                    "Added ${pluralize(added, unit, unit + "s")}"
+                                    "Added ${pluralize(added, nouns.first, nouns.second)}"
                                 },
                                 Toast.LENGTH_SHORT,
                             ).show()

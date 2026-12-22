@@ -71,6 +71,7 @@ import lemon.mtl.domain.RunScope
 import lemon.mtl.domain.Untitled
 import lemon.mtl.domain.ReplaceScope
 import lemon.mtl.domain.pluralize
+import lemon.mtl.domain.selectionNoun
 import lemon.mtl.domain.replaceOccurrences
 import lemon.mtl.domain.replaceProjectText
 import lemon.mtl.domain.wordCount
@@ -1084,12 +1085,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshTrash()
             val total = groups.size + chosenProjects.size
             if (total == 0) return@launch
-            val mixed = groups.isNotEmpty() && chosenProjects.isNotEmpty()
-            val unit = when {
-                mixed -> "entry" to "entries"
-                groups.isNotEmpty() -> "group" to "groups"
-                else -> "project" to "projects"
-            }
+            val unit = selectionNoun(groups.size, chosenProjects.size)
             addNote(
                 if (failed == 0) {
                     "Moved ${pluralize(total, unit.first, unit.second)} to the **Recycle bin**"
@@ -1129,12 +1125,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshArchived()
             val total = groups.size + chosenProjects.size
             if (total == 0) return@launch
-            val mixed = groups.isNotEmpty() && chosenProjects.isNotEmpty()
-            val unit = when {
-                mixed -> "entry" to "entries"
-                groups.isNotEmpty() -> "group" to "groups"
-                else -> "project" to "projects"
-            }
+            val unit = selectionNoun(groups.size, chosenProjects.size)
             addNote(
                 if (failed == 0) {
                     "Archived ${pluralize(total, unit.first, unit.second)}"
@@ -1173,12 +1164,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshProjects()
             val total = groupNames.size + chosenProjects.size
             if (total == 0) return@launch
-            val mixed = groupNames.isNotEmpty() && chosenProjects.isNotEmpty()
-            val unit = when {
-                mixed -> "entry" to "entries"
-                groupNames.isNotEmpty() -> "group" to "groups"
-                else -> "project" to "projects"
-            }
+            val unit = selectionNoun(groupNames.size, chosenProjects.size)
             addNote(
                 when {
                     failed > 0 && translated ->

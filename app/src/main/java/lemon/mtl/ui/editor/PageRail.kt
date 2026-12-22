@@ -280,7 +280,7 @@ fun PageRailContent(
     if (selecting) {
         SelectRangeDialog(
             title = "Select pages",
-            unit = "page",
+            nouns = "page" to "pages",
             total = project.pages.size,
             selectedCount = project.pages.count { it.id in state.selectedPages },
             onAll = { vm.selectPages(project.pages.map { it.id }.toSet()) },

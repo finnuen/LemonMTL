@@ -30,4 +30,10 @@ fun ProjectSort.sortedGroups(groups: List<ProjectGroup>): List<ProjectGroup> = w
     ProjectSort.PAGES_ASC -> groups.sortedWith(
         compareBy<ProjectGroup> { it.pages }.thenBy { NaturalOrder.key(it.name) },
     )
+    ProjectSort.TRANSLATED_FIRST -> groups.sortedWith(
+        compareByDescending<ProjectGroup> { it.translated }.thenByDescending { it.createdAt },
+    )
+    ProjectSort.TRANSLATED_LAST -> groups.sortedWith(
+        compareBy<ProjectGroup> { it.translated }.thenByDescending { it.createdAt },
+    )
 }

@@ -250,7 +250,7 @@ internal fun InstructionTrashDialog(
     if (selecting) {
         SelectRangeDialog(
             title = "Select trashed profiles",
-            unit = "profile",
+            nouns = "profile" to "profiles",
             total = sorted.size,
             selectedCount = selectedEntries.size,
             onAll = { selected = sorted.mapTo(HashSet()) { it.file.absolutePath } },

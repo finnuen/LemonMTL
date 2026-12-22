@@ -714,7 +714,7 @@ on the release page and are not part of the changelog section.
   is its own order list (`archive_sort`, default **Last archived** - newest
   archived first, the window's old order): *Newest created* / *Oldest created*
   by project creation (renamed from Newest/Oldest first in 1.389), last
-  archived, name A-Z/Z-A, most/fewest pages, and **Translated first**; the UI
+  archived, name A-Z/Z-A, most/fewest pages, and **Translated first** / **Translated last**; the UI
   chip is `SortMenu`. Each entry starts with `RowTickAndNumber` (tick, 1-based
   position) and the window has a `Select…` dialog; a row's *Restore* restores its
   own entry when nothing is ticked, or every ticked entry when there are ticks
@@ -730,7 +730,7 @@ on the release page and are not part of the changelog section.
   before its IO block, because that mutates the session list and UI state.
   **The project list's order is a setting** (1.87): `model/ProjectSort.kt` is the
   one list of orders (newest/oldest, last open, name A-Z/Z-A, most/fewest
-  pages), stored in `project_sort` and read through
+  pages, translated first/last), stored in `project_sort` and read through
   `SettingsRepository.projectSort()`.
   `refreshProjects` sorts what it reads and `updateSettings` re-sorts the list
   in hand when the choice changes, so the order applies without a disk reload.
@@ -2385,9 +2385,9 @@ on the release page and are not part of the changelog section.
   nothing the user sees (the boxes are placed, not flowed), so the layer row
   ends at the eye and the trash; the old Move up/Move down buttons,
   `vm.reorderLayer` and `LayerEdits.reorder` are gone. **Select…** in the layer list opens the shared
-  select dialog (1.366): its left button means "all not ticked -> tick
-  everything, all ticked -> clear", so a partial selection is completed rather
-  than cleared, and *Invert selection* flips the ticks.
+  select dialog (1.366): its left button ticks everything when nothing is
+  ticked, and clears the ticks as soon as anything is, and *Invert selection*
+  flips the ticks.
   The sheet is one scroll sized by its content:
   type controls above, layer list below, capped with the **same 72 % of the
   window** as the Processing sheet (`heightIn(max = 0.72 * container height)` in
@@ -2418,15 +2418,16 @@ on the release page and are not part of the changelog section.
   list, the text-layer list (1.366), the Archived window (1.368), the
   instruction-profile window and the custom-font list (1.370) show *Select…*.
   It opens
-  `ui/components/SelectRangeDialog`: a left button that selects everything, or
-  clears the ticks when every row is already ticked (the text layer's old
-  Select all / Deselect all link, now shared); *Invert selection* on the right,
+  `ui/components/SelectRangeDialog`: a left button that ticks everything when
+  nothing is ticked, or clears the ticks when anything is (the text layer's old
+  Select all / Deselect all link, now shared), with a 500 ms hold on it
+  clearing the ticks kept at every level; *Invert selection* on the right,
   which flips every row; and a range field parsed by `domain/parsePositions` -
   "10-20", "3", "1-3, 7"; a backwards range is the same range, a number past
   the end is clamped, and a junk token is skipped without losing the rest. **A
   range adds to the tick, it never replaces it** (tick pages 1-3 by hand, ask
-  for 10-20, all six are ticked); the left button clears only when all are
-  ticked, and *Invert selection* flips the set (1.366). **An action keeps the
+  for 10-20, all six are ticked); the left button clears as soon as anything
+  is ticked, and *Invert selection* flips the set (1.366). **An action keeps the
   dialog open** (1.367): `Select all`, `Deselect all`, `Invert selection` and
   `Add` update the count and the left button's label in place and show an
   Android toast (`Selected 5 pages`, `Selection cleared`, `Selection inverted`,
@@ -2482,7 +2483,7 @@ on the release page and are not part of the changelog section.
   - a `DropdownMenu` beside the row anchors to the row's start
   edge and appeared at the far left of the screen, and a popup's constraints
   are the window's, so a minimum width alone let the menu stretch across it.
-  **The menu is the row's whole action set** (1.167): *Delete*, *Archive*, *Set as translated* / *Set as not translated*, *Find & replace*, *Duplicate* and *Rename*, in that order (1.435 added Find & replace and Duplicate) - the destructive one first, then the filing decisions, then the quiet actions. Three icon buttons beside the tick left no room for a long name, and the batch jobs had to live somewhere; the row keeps the tick and the three-dot alone. A row's menu acts on the ticked projects only when that row itself is ticked; otherwise it acts on that row alone. Rename and Duplicate stay the row's own; Delete, Archive, Set as translated and Find & replace follow the ticked-row rule. `selectionMode`, `selectionCount` and `selectionTranslated` are what the labels read. Find & replace searches across its targets with a case-sensitive toggle, a `Replace word only` toggle (on by default; spaces, symbols or the text edge must surround a match, and the description shows `M → N` not changing `Member → Nenber`) and a `Source | Translation | Both` scope pill (default `Translation`); `Replace` is dimmed when find and replace text are identical, and a confirmation follows before saving, with a red warning not to close `Lemon MTL` while `Find & replace` is running or some targets will be left unreplaced (1.473, 1.474). It auto-trims only boxes whose translation actually changed (1.464), and an operation estimated over five seconds (from pre-scanned matched boxes) appears in the activity bar while it runs. Before any project is written, it downloads missing library fonts needed by translation boxes that will be trimmed, checks the fallback stack face when the layer font lacks glyph coverage, and treats a missing fallback face as unavailable for trimming; if a font cannot be used, a prompt offers `Continue with fallback font` or `Cancel`, and `Cancel` leaves every project unchanged. Continuing skips trimming only for the boxes whose font is unavailable (1.465, refined 1.466). Duplicate copies the folder immediately as `<name>-2`, `<name>-3`, … with a fresh project id and rewritten history. The search icon inside the project name field filters the list case-insensitively. At the root it looks through every project, grouped or not, and a grouped match shows `· in <group>` after its language (`groupNameOfProject`, 1.493); inside a group it filters that group's projects. It also shows matching `Archived` and `Recycle bin` projects and groups with indicators. Both categories use `SearchResultRow` with a `RowTick` and a three-dot menu: Archived offers Restore only; Recycle bin offers Restore and Delete forever. A project row opens the read-only preview, and a group row opens its Archived/Recycle bin window inside that group (`ArchivedDialogState.openGroup`/`TrashDialogState.openGroup`, 1.490, 1.493). The field text and the search mode are hoisted to `LemonApp` (`listField`, `listSearching`), so opening a project, or entering a group, and coming back keeps the same query; only the X ends the search (1.494). A ticked row's menu acts on all ticked entries of its category, and hidden ticks are pruned with the query. `Create` is disabled while search is active, and `selectedProjects` is pruned to the visible search results whenever the query changes so hidden projects cannot be batch-acted on.
+  **The menu is the row's whole action set** (1.167): *Delete*, *Archive*, *Set as translated* / *Set as not translated*, *Find & replace*, *Duplicate* and *Rename*, in that order (1.435 added Find & replace and Duplicate) - the destructive one first, then the filing decisions, then the quiet actions. Three icon buttons beside the tick left no room for a long name, and the batch jobs had to live somewhere; the row keeps the tick and the three-dot alone. A row's menu acts on the ticked projects only when that row itself is ticked; otherwise it acts on that row alone. Rename and Duplicate stay the row's own; Delete, Archive, Set as translated and Find & replace follow the ticked-row rule. `selectionMode`, `selectionCount` and `selectionTranslated` are what the labels read. Find & replace searches across its targets with a case-sensitive toggle, a `Replace word only` toggle (on by default; spaces, symbols or the text edge must surround a match, and the description shows `M → N` not changing `Member → Nenber`) and a `Source | Translation | Both` scope pill (default `Translation`); `Replace` is dimmed when find and replace text are identical, and a confirmation follows before saving, with a red warning not to close `Lemon MTL` while `Find & replace` is running or some targets will be left unreplaced (1.473, 1.474). It auto-trims only boxes whose translation actually changed (1.464), and an operation estimated over five seconds (from pre-scanned matched boxes) appears in the activity bar while it runs. Before any project is written, it downloads missing library fonts needed by translation boxes that will be trimmed, checks the fallback stack face when the layer font lacks glyph coverage, and treats a missing fallback face as unavailable for trimming; if a font cannot be used, a prompt offers `Continue with fallback font` or `Cancel`, and `Cancel` leaves every project unchanged. Continuing skips trimming only for the boxes whose font is unavailable (1.465, refined 1.466). Duplicate copies the folder immediately as `<name>-2`, `<name>-3`, … with a fresh project id and rewritten history. The search icon inside the project name field filters the list case-insensitively. At the root it looks through every project, grouped or not, and a grouped match shows `· in <group>` after its language (`groupNameOfProject`, 1.493); inside a group it filters that group's projects. It also shows matching `Archived` and `Recycle bin` projects and groups with indicators. Both categories use `SearchResultRow` with a `RowTick` and a three-dot menu: Archived offers Restore only; Recycle bin offers Restore and Delete forever. A project row opens the read-only preview, and a group row opens its Archived/Recycle bin window inside that group (`ArchivedDialogState.openGroup`/`TrashDialogState.openGroup`, 1.490, 1.493). The field text and the search mode are hoisted to `LemonApp` (`listField`, `listSearching`), so opening a project, or entering a group, and coming back keeps the same query; only the X ends the search (1.494). A ticked row's menu acts on all ticked entries of its category. `Create` is disabled while search is active. The project and group ticks are not pruned to the visible list - they persist across a search and across entering a group - and every action intersects them with what is visible before acting, so hidden projects are never batch-acted on.
 - **A second tap on a paint tool returns to Select.** `vm.setTool` switches to
   `Tool.SELECT` when the tapped tool is the one already active and is not
   Select itself; Select stays Select. **Leaving a project drops the tool**
@@ -4178,6 +4179,10 @@ attempt, so a wrong fallback is rejected rather than installed.
 - **A dead network costs more now that one file has four sources.** `fetch` retries network exceptions three times per source with backoff, and each attempt can wait out the 20 s connect timeout, so with nothing reachable one file can take minutes to report failure instead of about a minute. Nothing is wrong when a source answers; it is the offline worst case.
 - **The GitHub and GitLab release copies are kept by hand.** A model add or update must be re-uploaded to both `models` releases, and the GitLab project (README included) is mirrored manually. A stale copy simply fails its hash check and is skipped, but nothing keeps the copies in step with Hugging Face or with each other.
 - **The models repository's README is a summary, not a copy, of the attribution table here.** It keeps each upstream and licence, but notes like the Manga109 training-data terms on the layout model live only in this repository.
+
+### Caveats from the 1.500-1.503 audit (recorded 1.504)
+
+- **`Deselect all`'s 500 ms hold is only reachable while a row here is ticked.** The button reads `Deselect all` only when the current level has a tick, so ticks kept in another group cannot be cleared from here with the hold; go back to their level. Accepted: the hold is a convenience, and a global clear would need a count across levels.
 
 ### Accepted for now (reviewed 1.225)
 
