@@ -70,6 +70,8 @@ data class UiState(
     val readOnlyProjects: Set<String> = emptySet(),
     /** Set while the open project is being previewed from Archived or the Recycle bin (1.490). */
     val openedReadOnly: ReadOnlySource? = null,
+    /** The group a previewed project came from, for the export card (1.524). */
+    val openedReadOnlyGroup: String? = null,
     /** An edit was attempted on a read-only project; show the warning. */
     val readOnlyPrompt: Boolean = false,
     /**

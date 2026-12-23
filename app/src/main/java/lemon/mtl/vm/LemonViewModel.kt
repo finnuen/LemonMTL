@@ -1714,7 +1714,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         ensurePageFonts(current)
     }
 
-    /** True when [projectId] is the background run's project or an archived/trash preview (1.490). */
+    /**
+     * True when [projectId] is the background run's project or an archived/trash preview (1.490).
+     *
+     * Exports may run on a preview but never on a project a run is writing
+     * (1.522); every edit entry point blocks both.
+     */
     private fun isReadOnly(projectId: String?): Boolean {
         if (projectId == null) return false
         val state = _state.value
@@ -1813,6 +1818,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = _state.value.copy(
             project = opened,
             openedReadOnly = readOnlySource,
+            // A preview's export lands under the group it came from; the card
+            // has no active group to read it from (1.524).
+            openedReadOnlyGroup = if (readOnlySource != null) {
+                projects.groupOfPreview(opened.id)
+            } else {
+                null
+            },
             switchProfilePrompt = null,
             // Back on the page this project was left on, so a 30-page chapter
             // resumes where the reading stopped. A page deleted since then
@@ -1981,6 +1993,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         _state.value = _state.value.copy(
             project = null,
             openedReadOnly = null,
+            openedReadOnlyGroup = null,
             activePageId = null,
             selectedPages = emptySet(),
             selectedTexts = emptySet(),
@@ -7873,7 +7886,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         includeHistory: Boolean = false,
     ) {
         val project = _state.value.project ?: return
-        if (blockReadOnly(project.id)) return
+        // A preview (archived, recycle bin) only reads the project, and an
+        // export only reads it too: allowed there. A run writing the project
+        // is not - that would race the export against its page saves.
+        if (project.id in _state.value.readOnlyProjects) {
+            _state.update { it.copy(readOnlyPrompt = true) }
+            return
+        }
         if (exportJob?.isActive == true || exportWriting) {
             _state.value = _state.value.copy(error = Notice("An export is running; wait for it to finish."))
             return
@@ -7926,7 +7945,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     HistorySnapshot()
                 }
-                val group = withContext(Dispatchers.IO) { projects.groupOf(project.id) }
+                val group = withContext(Dispatchers.IO) {
+                    // A preview's project lives under Archived/ or Trash/, where
+                    // the ordinary lookup finds no group; its parent folder
+                    // still names one (1.523).
+                    projects.groupOf(project.id) ?: projects.groupOfPreview(project.id)
+                }
                 val exportName = if (format == ExportFormat.CSV) {
                     csvProjectBaseName(project.name, group)
                 } else {

@@ -2,6 +2,21 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.524
+
+- **The export card names a preview's group too**
+  The `Save location` card in the editor's export sheet shows the group of an archived or recycled preview, so it matches where the files actually land.
+
+## Lemon MTL v1.523
+
+- **A preview export carries its group folder**
+  An archived or recycled project that sits inside a group exports to `Exports/<format>/<group>/<project>`; the group is read from the folder it was stored in.
+
+## Lemon MTL v1.522
+
+- **A read-only preview can export**
+  Archived and Recycle bin previews export like any open project - an export only reads the project and writes under `Exports/` - while a project a background run is writing still refuses it. The preview's export carries no group folder, since the archived folder does not know its group.
+
 ## Lemon MTL v1.521
 
 - **The advanced renamer opens over any screen, and its CSV hand-off is documented**

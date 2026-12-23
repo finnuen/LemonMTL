@@ -1258,6 +1258,21 @@ class ProjectRepository(private val context: Context) {
         if (projectId == null || current.first == projectId) readOnlyFolder = null
     }
 
+    /**
+     * The group a previewed project came from (1.523): an archived or trashed
+     * project sits in `Archived/<group> <stamp>/` or
+     * `Trash/Projects/<group> <stamp>/`, so its parent is the group's folder.
+     * Null for an entry that was not archived or trashed as part of a group.
+     */
+    fun groupOfPreview(projectId: String): String? = synchronized(this) {
+        val dir = directory(projectId)
+        val parent = dir.parentFile ?: return@synchronized null
+        val grand = parent.parentFile ?: return@synchronized null
+        val underRoot = grand.absolutePath == archivedRoot().absolutePath ||
+            grand.absolutePath == trashRoot().absolutePath
+        if (underRoot && isGroupFolder(parent)) groupNameOf(parent) else null
+    }
+
     fun directory(projectId: String): File {
         readOnlyFolder?.let { (id, folder) ->
             if (id == projectId && folder.isDirectory) return folder

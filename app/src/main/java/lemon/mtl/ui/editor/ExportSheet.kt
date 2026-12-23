@@ -78,9 +78,9 @@ fun ExportSheet(
     onExport: (ExportFormat, ExportScope, ExportImageFormat, Int, Boolean) -> Unit,
 ) {
     val colors = LocalLemon.current
-    // The open project's group: the card names it because this export is one
-    // project, wherever it lives.
-    val group = state.project?.let { project ->
+    // The open project's group - or, for an archived or recycled preview, the
+    // group it came from - so the card names where the export really lands.
+    val group = state.openedReadOnlyGroup ?: state.project?.let { project ->
         state.groups.firstOrNull { project.id in it.projectIds }?.name
     }
     // A step starts from the number in the box, not from a draft the field is
