@@ -1,6 +1,7 @@
 package lemon.mtl
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A recreated activity gets its intent again; only a fresh launch
+        // should act on the CSV it carries.
+        if (savedInstanceState == null) handleCsvIntent(intent)
         // A mirrored screen stays useful while the API key is typed. The key is
         // censored by the field itself; no window in this app blocks screen
         // capture, and this clears a secure flag a device or library may have
@@ -45,6 +49,24 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppVisibility.visible = true
+    }
+
+    /** singleTop: an "Open with" while the app is running arrives here. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleCsvIntent(intent)
+    }
+
+    /**
+     * Hands a VIEWed CSV to the view model once: the data is cleared so a
+     * recreation cannot import it twice.
+     */
+    private fun handleCsvIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val uri = intent.data ?: return
+        intent.data = null
+        viewModel.openCsv(uri)
     }
 
     /**

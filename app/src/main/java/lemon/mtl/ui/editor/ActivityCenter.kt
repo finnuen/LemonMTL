@@ -108,15 +108,20 @@ fun ProcessingPanel(
 
 /**
  * One thin line above the project list's entries: the estimated time left of
- * the running run, or the finished duration while its result row is still up.
+ * the running job, or the finished duration while its result row is still up.
  * It stays out of the way until progress makes an estimate meaningful.
  */
 @Composable
 private fun RunProgressHeader(entries: List<ActivityEntry>) {
-    val active = entries.firstOrNull { it.pausable && it.state == ActivityState.RUNNING }
+    // Any running job that reports progress gets the estimate, not only a run:
+    // an export reports a fraction per page and a batch import one per file, so
+    // the same maths applies to all of them (1.512).
+    val active = entries.firstOrNull {
+        it.state == ActivityState.RUNNING && it.progress > 0.01f
+    }
     val finished = if (active == null) {
         entries.filter {
-            it.pausable && it.finishedAt > 0L &&
+            it.durationMs > 0L && it.finishedAt > 0L &&
                 (it.state == ActivityState.DONE ||
                     it.state == ActivityState.FAILED ||
                     it.state == ActivityState.STOPPED)
@@ -249,7 +254,7 @@ private fun ProcessingRow(
                     entry.detail,
                     style = LemonType.tiny,
                     color = colors.mutedForeground,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

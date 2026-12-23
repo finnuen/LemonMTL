@@ -19,6 +19,9 @@ object SceneFiles {
      */
     const val MAX_PAGE_EDGE = 6000
 
+    /** What counts as a page image, wherever a folder is read for them. */
+    val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
+
     fun clampEdge(value: Int): Int = value.coerceIn(1, MAX_PAGE_EDGE)
 
     /**

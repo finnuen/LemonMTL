@@ -2,6 +2,86 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.521
+
+- **The advanced renamer opens over any screen, and its CSV hand-off is documented**
+  A name-map CSV opened from another app now reaches the renamer even while the editor is showing, because its state moved up to `LemonApp`. The `Open with` path, the `matchAcrossGroups` exception and `adopt()`'s stranded count are written down in `AGENTS.md`, and `TranslationCsv.records` has its own test.
+
+## Lemon MTL v1.520
+
+- **Adopt reports images it could not move**
+  A container's own images move with a copy fallback now, and any left behind are counted in the activity note instead of silently dropping out of the list.
+
+- **A sheet that names several projects is refused**
+  When a bare project name exists in more than one group, the import no longer takes the first: it names the groups and asks you to import inside the project.
+
+- **The CSV intent reads quoted rows**
+  The header sniff and the rename map use the sheet's own RFC 4180 reader, so a quoted name holding a comma stays one cell.
+
+- **The bulk rename note names groups as groups**
+  `Renamed 2 groups` instead of always `entries`.
+
+## Lemon MTL v1.519
+
+- **More room around the advanced rename fields**
+  The prefix/suffix row sits further from the field above it and the two fields are spaced apart.
+
+## Lemon MTL v1.518
+
+- **`QuickCSV` is gone from the About card and the docs**
+  The `Download QuickCSV` button and its mentions are removed; `QuickRename` leaves the docs too. Older changelog and audit entries keep them as history.
+
+## Lemon MTL v1.517
+
+- **`Open with` brings Lemon MTL up in its own window**
+  The main activity is no longer resizeable, so the system cannot place it inside the caller's window (Gemini's, a file manager's): it opens full screen in its own task, or delivers the CSV to the running instance. The trade is that Lemon MTL can no longer be used in split screen.
+
+## Lemon MTL v1.516
+
+- **A sheet opened with the app finds a project inside a group**
+  `Open with Lemon MTL` has no list level to be scoped to, so a grouped project is matched by its group-prefixed name instead of being refused with a hint.
+
+- **An activity detail wraps to two lines**
+  A long reason - an import's hint, an export's destination - is no longer cut after one line.
+
+## Lemon MTL v1.515
+
+- **A returned translation sheet is recognised when opened with the app**
+  Its header sits below the quoted `#` prompt rows, so the sniff looks for `source`/`translation` anywhere in the sheet instead of only on the first line - the sheet now goes to the normal import instead of being read as a rename list.
+
+## Lemon MTL v1.514
+
+- **`Duplicate` follows the ticked-row rule**
+  Like `Delete` and `Archive`, a ticked row's `Duplicate` copies every ticked entry - groups included - while an unticked row copies itself.
+
+- **The advanced rename window is labelled**
+  Every field carries its name (find & replace, remove words, prefix, suffix, start, step, digits), so a filled field cannot be mistaken for a placeholder, and the scroll bar no longer draws over the content.
+
+- **`Open with Lemon MTL` waits for the list**
+  A CSV opened while the project list is still loading is held until the list arrives, and only then matched or refused.
+
+## Lemon MTL v1.513
+
+- **`Adopt…` reaches into existing groups, sorts, and slide-selects**
+  A folder of images moved into an existing group is listed there (`in <group>`) and adopts in place, and the window has the usual `Sort` menu and long-press slide selection.
+
+- **Pull the project list down to refresh**
+  Projects, groups, adoptable folders and both recycle windows are re-read from storage.
+
+- **Advanced rename**
+  The Rename window's `Advanced…` link opens a rule stack applied to the ticked entries (or the row): keep or clear the original name, find & replace, remove words, prefix/suffix and numbering, with a live old → new preview and an optional CSV name map. Nothing is renamed until `Rename` is pressed.
+
+- **Open with Lemon MTL**
+  A CSV opened from a chatbot or file manager now comes straight in: a returned translation sheet goes through the normal import, and a two-column name map opens the advanced renamer with it loaded.
+
+## Lemon MTL v1.512
+
+- **`Adopt…` turns folders dropped into `Projects/` into projects**
+  The window beside `Archived…` lists every folder in `Lemon MTL/Projects` that is not a project yet, with the pages it holds. Tick and import from the row menu, or `Import all`: an image folder becomes a project in place, and a folder of image subfolders becomes a group with one project per subfolder. Nothing is copied.
+
+- **The ETA line covers exports and imports too**
+  The thin line above the project list's process rows now estimates the time left for any running job that reports progress, not only a run, and shows `Finished in …` for a finished export or import as well.
+
 ## Lemon MTL v1.511
 
 - **A group named `Lemon MTL` no longer shares the root's export names**

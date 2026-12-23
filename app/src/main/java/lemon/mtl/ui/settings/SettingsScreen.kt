@@ -1156,8 +1156,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(2.dp))
                         Text(
                             "Export **OCR texts** as **.csv**, give the file to a free chatbot to translate, " +
-                                "then import the returned **.csv** back. Use **QuickCSV** if the chatbot cannot " +
-                                "provide a `.csv` download.",
+                                "then import the returned **.csv** back.",
                             style = LemonType.small,
                             color = colors.mutedForeground,
                         )
@@ -1191,20 +1190,6 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlineButton(
-                                text = "Download QuickCSV",
-                                modifier = Modifier.weight(1f),
-                                compact = true,
-                            ) {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Intent.ACTION_VIEW,
-                                            Uri.parse("https://github.com/finnuen/QuickCSV"),
-                                        ),
-                                    )
-                                }
-                            }
                             OutlineButton(
                                 text = "Download Translate Server",
                                 modifier = Modifier.weight(1f),

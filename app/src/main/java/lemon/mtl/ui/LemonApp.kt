@@ -42,10 +42,12 @@ import kotlinx.coroutines.delay
 import lemon.mtl.BuildConfig
 import lemon.mtl.domain.BannerSource
 import lemon.mtl.domain.BannerState
+import lemon.mtl.domain.RenameTarget
 import lemon.mtl.export.CsvImportMode
 import lemon.mtl.model.ActivityState
 import lemon.mtl.ui.editor.EditorScreen
 import lemon.mtl.ui.settings.SettingsScreen
+import lemon.mtl.ui.start.AdvancedRenameDialog
 import lemon.mtl.ui.start.ArchivedDialogState
 import lemon.mtl.ui.start.StartScreen
 import lemon.mtl.ui.start.TrashDialogState
@@ -72,6 +74,10 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
     // dialog, entered group, scroll and ticks intact when Back returns (1.492).
     val archivedDialogState = remember { ArchivedDialogState() }
     val trashDialogState = remember { TrashDialogState() }
+    // The advanced renamer lives here, above the screens: a CSV opened from
+    // another app must reach it even while the editor is showing (1.521).
+    var advancedTargets by remember { mutableStateOf<List<RenameTarget>?>(null) }
+    var advancedOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     // The project list's field and search mode live here, above the list, so
     // opening a project from a search result and closing it comes back to the
     // same query. Only the field's X ends the search (1.494).
@@ -157,6 +163,24 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
         vm.consumeError(notice)
     }
 
+    // A CSV opened with the app (1.513): the advanced renamer takes it over.
+    // It waits for the project list, which may still be loading when the
+    // intent arrives.
+    LaunchedEffect(state.renameCsv, state.projects, state.groups) {
+        val csv = state.renameCsv ?: return@LaunchedEffect
+        val targets =
+            state.groups.filter { it.name in csv }.map { RenameTarget(it.name) } +
+                state.projects.filter { it.name in csv }.map { RenameTarget(it.name, it.id) }
+        if (targets.isEmpty()) {
+            if (state.loading) return@LaunchedEffect
+            vm.rejectRenameCsv()
+            return@LaunchedEffect
+        }
+        vm.clearRenameCsv()
+        advancedOverrides = csv
+        advancedTargets = targets
+    }
+
     LemonTheme(settings.theme, settings.palette) {
         val colors = LocalLemon.current
         // Settings draws over the screen and owns Back while it is open: its
@@ -189,6 +213,10 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         state = state,
                         archivedDialogState = archivedDialogState,
                         trashDialogState = trashDialogState,
+                        onAdvancedRename = { targets, overrides ->
+                            advancedOverrides = overrides
+                            advancedTargets = targets
+                        },
                         listField = listField,
                         onListFieldChange = { listField = it },
                         listSearching = listSearching,
@@ -241,6 +269,24 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         onDownloadModels = { settingsOpen = true },
                         onCancelModelDownload = vm::cancelModelDownload,
                         onDismissModelBanner = vm::dismissModelBanner,
+                    )
+                }
+
+                // The advanced renamer sits above every screen, so a CSV
+                // opened from another app reaches it even mid-edit (1.521).
+                advancedTargets?.let { targets ->
+                    AdvancedRenameDialog(
+                        targets = targets,
+                        overrides = advancedOverrides,
+                        onDismiss = {
+                            advancedTargets = null
+                            advancedOverrides = emptyMap()
+                        },
+                        onApply = { plan ->
+                            vm.renameTargets(plan)
+                            advancedTargets = null
+                            advancedOverrides = emptyMap()
+                        },
                     )
                 }
 

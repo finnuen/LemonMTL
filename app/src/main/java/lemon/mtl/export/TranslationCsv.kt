@@ -171,6 +171,14 @@ object TranslationCsv {
 
     private val DEFAULT_COLUMNS = listOf("key", "page", "index", "source", "translation")
 
+    /**
+     * The sheet's raw records, header row included, read by the same RFC 4180
+     * rule as [parse]. A caller that has to tell a translation sheet from some
+     * other CSV - the `Open with` intent - uses this instead of splitting on
+     * commas itself.
+     */
+    fun records(text: String): List<List<String>> = parseRecords(text.removePrefix("\uFEFF"))
+
     fun parse(text: String): List<Row> {
         val records = parseRecords(text.removePrefix("\uFEFF"))
         if (records.isEmpty()) return emptyList()

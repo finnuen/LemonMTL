@@ -70,6 +70,7 @@ import lemon.mtl.domain.PageSort
 import lemon.mtl.domain.RunScope
 import lemon.mtl.domain.Untitled
 import lemon.mtl.domain.ReplaceScope
+import lemon.mtl.domain.RenameTarget
 import lemon.mtl.domain.pluralize
 import lemon.mtl.domain.selectionNoun
 import lemon.mtl.domain.replaceOccurrences
@@ -585,6 +586,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             palette = settings.palette,
             projectSort = settings.projectSort(),
             archiveSort = settings.archiveSort(),
+            adoptSort = settings.adoptSort(),
             trashSort = settings.trashSort(),
             instructionTrashSort = settings.instructionTrashSort(),
             instructionSort = settings.instructionSort(),
@@ -685,6 +687,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) {
                     val list = projects.list()
                     val groups = projects.groups()
+                    val strays = projects.strays()
                     // FUSE can also miss a just-imported child folder in the
                     // group listing; merge `also` into its group so the row is
                     // visible at once instead of after another refresh (1.485).
@@ -707,13 +710,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                     }
-                    list to adjustedGroups
+                    Triple(list, adjustedGroups, strays)
                 }
             }
             _state.update { state ->
                 val outcome = loaded.getOrNull()
                 val base = outcome?.first ?: state.projects
                 val knownGroups = outcome?.second ?: state.groups
+                val knownStrays = outcome?.third ?: state.strays
                 val sort = _settings.value.projectSort
                 val merged = if (also.isEmpty()) {
                     base
@@ -724,6 +728,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(
                     projects = sort.sorted(merged),
                     groups = sort.sortedGroups(knownGroups),
+                    strays = knownStrays,
                     openGroup = state.openGroup?.takeIf { name -> knownGroups.any { it.name == name } },
                     loading = false,
                     error = loaded.exceptionOrNull()?.let { Notice("Could not read the project list: ${it.message}. Check that **All files access** is granted.") }
@@ -951,6 +956,123 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 addNote("Moved ${pluralize(ids.size, "project")} back to **Projects**")
             }
+        }
+    }
+
+    /**
+     * Renames the advanced renamer's targets in one pass (1.513): a project
+     * through its folder, a group through renameGroup. A clash dedupes as
+     * usual, and only the rows the preview listed are touched.
+     */
+    fun renameTargets(plan: List<Pair<RenameTarget, String>>) {
+        if (plan.isEmpty()) return
+        val readOnly = _state.value.readOnlyProjects
+        viewModelScope.launch {
+            var done = 0
+            var failed = 0
+            withContext(Dispatchers.IO) {
+                for ((target, newName) in plan) {
+                    val clean = newName.trim()
+                    if (clean.isEmpty() || clean == target.name) continue
+                    if (target.projectId != null) {
+                        if (target.projectId in readOnly) {
+                            failed++
+                            continue
+                        }
+                        val project = projects.read(target.projectId)
+                        if (project == null) {
+                            failed++
+                            continue
+                        }
+                        runCatching { projects.save(project.copy(name = clean)) }
+                            .onSuccess { done++ }
+                            .onFailure { failed++ }
+                    } else if (projects.renameGroup(target.name, clean) != null) {
+                        done++
+                    } else {
+                        failed++
+                    }
+                }
+            }
+            refreshProjects()
+            val groups = plan.count { it.first.projectId == null }
+            val noun = selectionNoun(groups, plan.size - groups)
+            addNote(
+                if (failed > 0) {
+                    "Renamed $done, $failed could not be renamed"
+                } else {
+                    "Renamed ${pluralize(done, noun.first, noun.second)}"
+                },
+                failed = failed > 0,
+            )
+        }
+    }
+
+    /**
+     * A CSV handed to the app by "Open with Lemon MTL" (1.513): a returned
+     * translation sheet goes through the normal import; any other two-column
+     * sheet is read as old name -> new name and the advanced renamer opens
+     * with it.
+     */
+    fun openCsv(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use {
+                        it.bufferedReader().readText()
+                    }
+                }.getOrNull()
+            }
+            if (text == null) {
+                _state.value = _state.value.copy(
+                    error = Notice("Could not read that CSV. Check the file and try again."),
+                )
+                return@launch
+            }
+            // The sheet's own reader, so a quoted name holding a comma is one
+            // cell here too (1.520).
+            val rows = TranslationCsv.records(text)
+            // A returned translation sheet starts with the quoted `#` prompt
+            // rows, so the header is found anywhere, by its cells - the same
+            // rule `TranslationCsv.parse` uses.
+            val isTranslationSheet = rows.any { row ->
+                val cells = row.map { it.trim().lowercase() }
+                "source" in cells && "translation" in cells
+            }
+            if (isTranslationSheet) {
+                importProject(listOf(uri), matchAcrossGroups = true)
+                return@launch
+            }
+            val pairs = rows
+                .filter {
+                    it.size >= 2 && !it[0].trim().startsWith("#") &&
+                        it[0].isNotBlank() && it[1].isNotBlank()
+                }
+                .associate { it[0].trim() to it[1].trim() }
+                .filterKeys { it.lowercase() !in setOf("old", "name", "from") }
+            if (pairs.isEmpty()) {
+                _state.value = _state.value.copy(
+                    error = Notice("That CSV holds no names to use."),
+                )
+                return@launch
+            }
+            // The list decides what matches: it may still be loading here.
+            _state.value = _state.value.copy(renameCsv = pairs)
+        }
+    }
+
+    /** The renamer took the CSV opened with the app. */
+    fun clearRenameCsv() {
+        _state.update { it.copy(renameCsv = null) }
+    }
+
+    /** Nothing in the list carries a name from the CSV. */
+    fun rejectRenameCsv() {
+        _state.update {
+            it.copy(
+                renameCsv = null,
+                error = Notice("No project or group is named in that CSV."),
+            )
         }
     }
 
@@ -1219,8 +1341,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * old guidance, and importing it must not change a profile. A single image
      * or archive opens as before; a batch imports everything and stays on the
      * list, which is what makes “import ch1, ch2, ch3, then select them” work.
+     *
+     * [matchAcrossGroups] is for a sheet the app was opened on (`Open with`):
+     * there is no list level to be scoped to, so a project inside a group is
+     * matched by its group-prefixed name too (1.516).
      */
-    fun importProject(uris: List<Uri>) {
+    fun importProject(uris: List<Uri>, matchAcrossGroups: Boolean = false) {
         if (uris.isEmpty()) return
         val groupName = _state.value.openGroup
         // A run saves a whole project after each page; importing into one while
@@ -1256,8 +1382,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             importing = true
             val result = runCatching {
                 withContext(Dispatchers.IO) {
-                    // Imports are scoped to the list level being viewed: root
-                    // import cannot pick a project hidden inside a group (1.480).
+                    // Imports are scoped to the list level being viewed: a root
+                    // import cannot pick a project hidden inside a group
+                    // (1.480) - unless the sheet was opened from another app,
+                    // where there is no level to be scoped to (matchAcrossGroups,
+                    // 1.516).
                     val known = (if (groupName == null) {
                         projects.rootProjects()
                     } else {
@@ -1293,9 +1422,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             val name = TranslationCsv.projectNameOf(imports.displayName(uri))
                             // Compare in file-safe form, with the current
                             // group's prefixed name or the legacy bare name.
+                            val across = if (matchAcrossGroups && groupName == null) {
+                                // No level to be scoped to (a sheet opened from
+                                // another app): a grouped project matches by
+                                // its own group's prefixed name (1.516).
+                                projects.groups().flatMap { group ->
+                                    projects.projectsInGroup(group.name)
+                                        .filter { csvNameMatchesProject(name, it.name, group.name) }
+                                        .map { group.name to it }
+                                }
+                            } else {
+                                emptyList()
+                            }
                             val target = known.firstOrNull {
                                 csvNameMatchesProject(name, it.name, groupName)
-                            }
+                            } ?: across.singleOrNull()?.second
                             // A sheet that names no project here has nowhere to
                             // go. If the name exists at another level, say it
                             // may be inside a group instead of guessing (1.480).
@@ -1311,12 +1452,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                         csvNameMatchesProject(name, project.name, scopeGroup)
                                     }
                                 }
-                                if (anywhere) {
-                                    sheetHint = if (groupName == null) {
-                                        "Can't find the project. It might be inside a group."
-                                    } else {
-                                        "Can't find the project in this group. It might be in the project list or another group."
-                                    }
+                                if (across.map { it.first }.distinct().size > 1) {
+                                    // Guessing here would put one group's answers
+                                    // into another's project (1.520).
+                                    sheetHint = "That name is in more than one group (" +
+                                        across.map { it.first }.distinct().sorted().joinToString(", ") +
+                                        "). Open the project and import the sheet there."
+                                } else if (anywhere && groupName == null) {
+                                    sheetHint = "Can't find the project. It might be inside a group; " +
+                                        "open the project and import the sheet there."
+                                } else if (anywhere) {
+                                    sheetHint = "Can't find the project in this group. It might be in the " +
+                                        "project list or another group; open the project and import the sheet there."
+                                } else if (groupName == null) {
+                                    sheetHint = "Can't find the project. Open the project and import the sheet there."
+                                } else {
+                                    sheetHint = "Can't find the project in this group. Open the project and " +
+                                        "import the sheet there."
                                 }
                                 skipped++
                                 sheetSkipped++
@@ -2309,7 +2461,47 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Copies a project as `<name>-2`, `<name>-3`, … immediately. */
+    /**
+     * Adopts the folders ticked in the Adopt window (1.512): an image folder
+     * becomes a project in place, a folder of image subfolders becomes a group
+     * with one project per subfolder. Nothing is copied.
+     */
+    fun adoptFolders(entries: List<ProjectRepository.Adoptable>) {
+        if (entries.isEmpty()) return
+        viewModelScope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    var projectsAdded = 0
+                    var groupsAdded = 0
+                    var stranded = 0
+                    for (entry in entries) {
+                        val done = projects.adopt(entry, settings.targetLanguage)
+                        projectsAdded += done.projects
+                        groupsAdded += done.groups
+                        stranded += done.stranded
+                    }
+                    Triple(projectsAdded, groupsAdded, stranded)
+                }
+            }
+            val (projectsAdded, groupsAdded, stranded) = result.getOrNull()
+                ?: Triple(0, 0, 0)
+            if (result.isFailure) {
+                _state.value = _state.value.copy(
+                    error = Notice("Could not adopt the folders. Check phone storage and try again."),
+                )
+                return@launch
+            }
+            refreshProjects()
+            addNote(
+                "Adopted " +
+                    pluralize(projectsAdded, "project") +
+                    (if (groupsAdded > 0) " and ${pluralize(groupsAdded, "group")}" else "") +
+                    (if (stranded > 0) ", ${pluralize(stranded, "image")} left behind" else ""),
+                failed = stranded > 0,
+            )
+        }
+    }
+
     fun duplicateProject(project: Project) {
         if (blockReadOnly(project.id)) return
         viewModelScope.launch {
@@ -8127,6 +8319,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         if (next.archiveSort != previous.archiveSort) settings.archiveSortName = next.archiveSort.name
+        if (next.adoptSort != previous.adoptSort) settings.adoptSortName = next.adoptSort.name
         if (next.trashSort != previous.trashSort) settings.trashSortName = next.trashSort.name
         if (next.instructionTrashSort != previous.instructionTrashSort) {
             settings.instructionTrashSortName = next.instructionTrashSort.name

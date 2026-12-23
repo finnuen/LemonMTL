@@ -6,8 +6,6 @@ Android        :  https://github.com/finnuen/LemonMTL/releases/latest/download/L
 
 Lemon MTL is a native Android app based on [Koharu](https://koharu.rs), the desktop manga translation editor. The editor, font library and renderer all run on the phone, and translation goes to the provider you choose. No account, companion server or desktop app is needed.
 
-Two optional companions: [QuickCSV](https://github.com/finnuen/QuickCSV) turns a chatbot's table into the `.csv` this app imports, and [QuickRename](https://github.com/finnuen/QuickRename) bulk-renames images or folders.
-
 ## Runs on modest phones
 
 The smallest models download first, so a fresh install is the lightest and fastest setup.
@@ -72,9 +70,9 @@ The project list's `Run...` button opens the batch run sheet, which also carries
 
 **Import** - images, ZIP/CBZ page archives, a Lemon MTL `.zip`, a koharu `.khr`, or a translated `.csv`. The project list can import a whole batch; plain images in one batch become one project, and a returned `.csv` is matched to its project by file name and auto-trims the boxes it fills. When a target project already has translations, importing a `.csv` asks whether to `Only fill empty translation` or `Overwrite existing translation`; a project with no translations at all fills immediately.
 
-Project names are unique within their parent folder (`Projects/` or one group); the same project name can exist in different groups, and an imported project with guidance files its guidance under a numbered profile name when the name is taken. A root-list `.csv` matches only ungrouped projects (a project inside a group is reported with a hint), while a `.csv` imported inside a group matches only that group's projects. CSV exports from a group are named `<group> -- <project>.csv` (root projects stay `<project>.csv`), and importing inside that group accepts both the prefixed name and the older bare project name; another group's prefix is rejected. The OCR texts export description warns not to alter the group, project or CSV file name, and that the chatbot's `translated` suffix before `.csv` is correct. Guidance rows above the `.csv` header are ignored, so an old sheet cannot overwrite an `Instructions profile`.
+Project names are unique within their parent folder (`Projects/` or one group); the same project name can exist in different groups, and an imported project with guidance files its guidance under a numbered profile name when the name is taken. A root-list `.csv` matches only ungrouped projects (a project inside a group is reported with a hint), while a `.csv` imported inside a group matches only that group's projects - except a sheet opened with `Open with Lemon MTL`, which has no level to be scoped to and finds a grouped project by its prefixed name. CSV exports from a group are named `<group> -- <project>.csv` (root projects stay `<project>.csv`), and importing inside that group accepts both the prefixed name and the older bare project name; another group's prefix is rejected. The OCR texts export description warns not to alter the group, project or CSV file name, and that the chatbot's `translated` suffix before `.csv` is correct. Guidance rows above the `.csv` header are ignored, so an old sheet cannot overwrite an `Instructions profile`.
 
-**Chatbot without a `.csv` download** — if a translation table comes back as chat text, [QuickCSV](https://github.com/finnuen/QuickCSV) turns it into the file this app imports. `Settings → About` puts `Recommended workflow` above `Translation service`: run stages 1-4 in the background, then choose free chatbot via CSV (best quality), a provider API key, or local `Translate Server` (private), with a proofreading reminder and `Download QuickCSV` / `Download Translate Server` buttons.
+**Chatbot workflow** - `Settings → About` puts `Recommended workflow` above `Translation service`: run stages 1-4 in the background, then choose free chatbot via CSV (best quality), a provider API key, or local `Translate Server` (private), with a proofreading reminder and a `Download Translate Server` button.
 
 ## Models
 

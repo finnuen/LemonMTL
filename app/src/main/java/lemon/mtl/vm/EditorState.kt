@@ -6,6 +6,7 @@ import lemon.mtl.ai.ProviderCandidate
 import lemon.mtl.ai.ProviderFallback
 import lemon.mtl.ai.Providers
 import lemon.mtl.ai.ThreadMode
+import lemon.mtl.data.AdoptSort
 import lemon.mtl.data.ArchiveSort
 import lemon.mtl.data.ProjectRepository
 import lemon.mtl.data.InstructionTrashSort
@@ -61,6 +62,10 @@ data class UiState(
     val trash: List<ProjectRepository.Trashed> = emptyList(),
     /** Finished projects kept in Archived, newest first; see ArchivedDialog. */
     val archived: List<ProjectRepository.Archived> = emptyList(),
+    /** Folders in `Projects/` that are not projects yet; see AdoptDialog. */
+    val strays: List<ProjectRepository.Adoptable> = emptyList(),
+    /** A CSV opened with the app, waiting for the renamer (1.513). */
+    val renameCsv: Map<String, String>? = null,
     /** Projects a background run is writing; the editor is view-only for them. */
     val readOnlyProjects: Set<String> = emptySet(),
     /** Set while the open project is being previewed from Archived or the Recycle bin (1.490). */
@@ -165,6 +170,8 @@ data class SettingsState(
     val projectSort: ProjectSort = ProjectSort.NEWEST,
     /** How the Archived window is ordered; see [ArchiveSort]. */
     val archiveSort: ArchiveSort = ArchiveSort.LAST_ARCHIVED,
+    /** How the Adopt window is ordered; see [AdoptSort]. */
+    val adoptSort: AdoptSort = AdoptSort.NAME_ASC,
     /** How the project Recycle bin is ordered; see [TrashSort]. */
     val trashSort: TrashSort = TrashSort.NEWEST_DELETED,
     /** How the instruction-profile Recycle bin is ordered; see [InstructionTrashSort]. */

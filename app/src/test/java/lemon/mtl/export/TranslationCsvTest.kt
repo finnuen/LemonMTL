@@ -273,4 +273,15 @@ class TranslationCsvTest {
         assertEquals("Hello", rows[0].translation)
         assertEquals("second line", rows[1].source)
     }
+
+    @Test
+    fun `records keep a quoted comma in one cell`() {
+        // The Open with intent sniffs and maps with these raw records.
+        val records = TranslationCsv.records(
+            "\uFEFF\"# note, with a comma\",x\r\nkey,source,translation\r\nk1,\"a, b\",c\r\n",
+        )
+        assertEquals(listOf("# note, with a comma", "x"), records[0])
+        assertEquals(listOf("key", "source", "translation"), records[1])
+        assertEquals(listOf("k1", "a, b", "c"), records[2])
+    }
 }

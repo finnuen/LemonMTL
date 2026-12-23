@@ -37,7 +37,7 @@ class ImportRepository(
 
     data class ImportResult(val project: Project, val added: Int, val skipped: Int)
 
-    private val imageExtensions = setOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
+    private val imageExtensions = SceneFiles.IMAGE_EXTENSIONS
     private val json = Json { ignoreUnknownKeys = true }
     private val koharu = KoharuImport(context, projects)
 

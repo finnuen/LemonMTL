@@ -49,6 +49,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import lemon.mtl.ui.components.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,6 +102,7 @@ import lemon.mtl.ui.editor.InferenceSheet
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.editor.ProcessingPanel
 import lemon.mtl.domain.ListSelection
+import lemon.mtl.domain.RenameTarget
 import lemon.mtl.domain.ReplaceScope
 import lemon.mtl.domain.groupLanguageSummary
 import lemon.mtl.domain.literalText
@@ -121,6 +123,9 @@ fun StartScreen(
     state: UiState,
     archivedDialogState: ArchivedDialogState,
     trashDialogState: TrashDialogState,
+    /** Opens the advanced renamer; it is drawn by [LemonApp] so a CSV opened
+     * from another app reaches it on any screen (1.521). */
+    onAdvancedRename: (targets: List<RenameTarget>, overrides: Map<String, String>) -> Unit,
     /** The project list's name/search field and mode, kept above the list (1.494). */
     listField: String,
     onListFieldChange: (String) -> Unit,
@@ -171,6 +176,7 @@ fun StartScreen(
     var pendingMixedDelete by remember { mutableStateOf<TickedEntries?>(null) }
     var pendingMixedArchive by remember { mutableStateOf<TickedEntries?>(null) }
     var selectingProjects by remember { mutableStateOf(false) }
+    val adoptDialogState = remember { AdoptDialogState() }
     var findReplaceIds by remember { mutableStateOf<Set<String>?>(null) }
     var confirmingFindReplace by remember {
         mutableStateOf<FindReplaceRequest?>(null)
@@ -274,6 +280,12 @@ fun StartScreen(
     val tickedEntries = TickedEntries(selectedGroupObjects, projects.filter { it.id in selected })
     val expandedTargetIds = tickedEntries.expandedProjectIds
     val totalSelected = tickedEntries.count
+    // Duplicate follows the ticked-row rule like Delete: a ticked row acts on
+    // every ticked entry, an unticked one on itself.
+    fun duplicateTicked() {
+        tickedEntries.groups.forEach { vm.duplicateGroup(it) }
+        tickedEntries.projects.forEach { vm.duplicateProject(it) }
+    }
     LaunchedEffect(searchActive, searchQuery, projects, state.groups, state.archived, state.trash, state.openGroup) {
         // The project and group ticks are deliberately not pruned to the visible
         // list: they persist across levels and a search, and every action
@@ -333,6 +345,17 @@ fun StartScreen(
             .fillMaxSize()
             .background(colors.canvas),
     ) {
+        // Pull down at the top to re-read the list, the groups, the strays and
+        // both recycle windows (1.513).
+        PullToRefreshBox(
+            isRefreshing = state.loading,
+            onRefresh = {
+                vm.refreshProjects()
+                vm.refreshArchived()
+                vm.refreshTrash()
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -502,6 +525,26 @@ fun StartScreen(
                         Spacer(Modifier.width(10.dp))
                         Text("New project", style = LemonType.heading, color = colors.foreground)
                         Spacer(Modifier.weight(1f))
+                        // Folders copied in by a file manager wait here until
+                        // they are adopted; the window is the explicit way to
+                        // turn them into projects (1.512).
+                        val adoptable = state.strays.isNotEmpty()
+                        Text(
+                            "Adopt\u2026",
+                            style = LemonType.tiny,
+                            color = if (adoptable) {
+                                colors.primary
+                            } else {
+                                colors.mutedForeground.copy(alpha = 0.45f)
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(enabled = adoptable) {
+                                    adoptDialogState.prepareOpen()
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
                         // Finished projects leave the working list for Archived,
                         // which sits where the old empty space was. Dimmed and
                         // disabled while it is empty, like the recycle bin
@@ -833,7 +876,13 @@ fun StartScreen(
                                             findReplaceIds = actionExpanded
                                         }
                                     },
-                                    onDuplicate = { vm.duplicateGroup(group) },
+                                    onDuplicate = {
+                                        if (group.name in selectedGroupNames) {
+                                            duplicateTicked()
+                                        } else {
+                                            vm.duplicateGroup(group)
+                                        }
+                                    },
                                     onRename = {
                                         groupRenameText = group.name
                                         pendingGroupRename = group
@@ -980,7 +1029,13 @@ fun StartScreen(
                                             findReplaceIds = actionExpanded
                                         }
                                     },
-                                    onDuplicate = { vm.duplicateProject(project) },
+                                    onDuplicate = {
+                                        if (project.id in selected) {
+                                            duplicateTicked()
+                                        } else {
+                                            vm.duplicateProject(project)
+                                        }
+                                    },
                                     groupLabel = if (insideGroup) null else groupNameOfProject[project.id],
                                     groupActionLabel = groupActionLabel,
                                     onGroupAction = {
@@ -1089,6 +1144,7 @@ fun StartScreen(
                     }
                 }
             }
+        }
         }
 
         // The way out, and the only one that ends the process. Closing a run
@@ -1274,6 +1330,17 @@ fun StartScreen(
                 archivedDialogState.close()
                 vm.refreshArchived()
             },
+        )
+    }
+
+    if (adoptDialogState.open) {
+        AdoptDialog(
+            state = adoptDialogState,
+            entries = state.strays,
+            sort = settings.adoptSort,
+            onSort = { sort -> vm.updateSettings { it.copy(adoptSort = sort) } },
+            onAdopt = { entries -> vm.adoptFolders(entries) },
+            onDismiss = { adoptDialogState.close() },
         )
     }
 
@@ -1635,6 +1702,20 @@ fun StartScreen(
                         focusRequester = renameFocus,
                         selectAll = true,
                     )
+                    Spacer(Modifier.height(6.dp))
+                    AdvancedRenameLink {
+                        onAdvancedRename(
+                            if (group.name in selectedGroupNames) {
+                                tickedEntries.groups.map { RenameTarget(it.name) } +
+                                    tickedEntries.projects.map { RenameTarget(it.name, it.id) }
+                            } else {
+                                listOf(RenameTarget(group.name))
+                            },
+                            emptyMap(),
+                        )
+                        pendingGroupRename = null
+                        groupRenameText = ""
+                    }
                 }
             },
             dismissButton = {
@@ -1951,6 +2032,19 @@ fun StartScreen(
                         focusRequester = renameFocus,
                         selectAll = true,
                     )
+                    Spacer(Modifier.height(6.dp))
+                    AdvancedRenameLink {
+                        onAdvancedRename(
+                            if (project.id in selected) {
+                                tickedEntries.groups.map { RenameTarget(it.name) } +
+                                    tickedEntries.projects.map { RenameTarget(it.name, it.id) }
+                            } else {
+                                listOf(RenameTarget(project.name, project.id))
+                            },
+                            emptyMap(),
+                        )
+                        pendingRename = null
+                    }
                 }
             },
             dismissButton = {
@@ -2492,7 +2586,7 @@ private fun GroupRow(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Duplicate", style = LemonType.body, color = colors.foreground) },
+                                    text = { Text(if (several) "Duplicate $many" else "Duplicate", style = LemonType.body, color = colors.foreground) },
                                     onClick = {
                                         menuOpen = false
                                         onDuplicate()
@@ -2782,7 +2876,7 @@ private fun ProjectRow(
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Duplicate", style = LemonType.body, color = colors.foreground) },
+                                    text = { Text(if (several) "Duplicate $many" else "Duplicate", style = LemonType.body, color = colors.foreground) },
                                     onClick = {
                                         menuOpen = false
                                         onDuplicate()

@@ -113,6 +113,14 @@ class SettingsRepository(context: Context) {
     fun archiveSort(): ArchiveSort =
         runCatching { ArchiveSort.valueOf(archiveSortName) }.getOrDefault(ArchiveSort.LAST_ARCHIVED)
 
+    /** How the Adopt window is ordered; falls back to A → Z. */
+    var adoptSortName: String
+        get() = prefs.getString("adopt_sort", AdoptSort.NAME_ASC.name) ?: AdoptSort.NAME_ASC.name
+        set(value) = prefs.edit().putString("adopt_sort", value).apply()
+
+    fun adoptSort(): AdoptSort =
+        runCatching { AdoptSort.valueOf(adoptSortName) }.getOrDefault(AdoptSort.NAME_ASC)
+
     /** How the project Recycle bin is ordered; falls back to newest deleted. */
     var trashSortName: String
         get() = prefs.getString("trash_sort", TrashSort.NEWEST_DELETED.name)

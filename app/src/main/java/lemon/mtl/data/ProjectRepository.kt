@@ -235,6 +235,182 @@ class ProjectRepository(private val context: Context) {
         true
     }
 
+    /**
+     * A folder in `Projects/` that is not a project yet, as the Adopt window
+     * lists it: the images it holds itself (they would become one project) and
+     * its subfolders that hold images (each one more project, inside a group
+     * named after it).
+     */
+    data class Adoptable(
+        val folder: File,
+        val name: String,
+        val pages: Int,
+        val children: List<File>,
+        /** The group the folder already sits in, when it is not at the root. */
+        val group: String? = null,
+    ) {
+        val isGroup: Boolean get() = children.isNotEmpty()
+    }
+
+    /** What one Adopt import did: projects and groups added, images left behind. */
+    data class AdoptResult(
+        val projects: Int,
+        val groups: Int,
+        /** Images a failed move could not take out of their old folder. */
+        val stranded: Int = 0,
+    )
+
+    /**
+     * The folders waiting to be adopted: direct children of `Projects/` that
+     * are neither projects nor groups - what a folder copied in by a file
+     * manager looks like - and image folders kept inside an existing group,
+     * which adopt in place. Images inside a nested project are not counted:
+     * only what the folder holds itself.
+     */
+    fun strays(): List<Adoptable> {
+        val entries = ArrayList<Adoptable>()
+        root().listFiles()
+            ?.filter { it.isDirectory && !isProjectFolder(it) && !isGroupFolder(it) }
+            ?.sortedBy { NaturalOrder.key(it.name) }
+            ?.forEach { dir -> adoptable(dir)?.let(entries::add) }
+        groups().sortedBy { NaturalOrder.key(it.name) }.forEach { group ->
+            group.folder.listFiles()
+                ?.filter { it.isDirectory && !isProjectFolder(it) }
+                ?.sortedBy { NaturalOrder.key(it.name) }
+                ?.forEach { dir ->
+                    // Inside a group only image folders are adoptable: a nested
+                    // group is not allowed, so subfolders of a subfolder are not.
+                    val pages = imageFiles(dir).size
+                    if (pages > 0) {
+                        entries += Adoptable(dir, dir.name, pages, emptyList(), group.name)
+                    }
+                }
+        }
+        return entries
+    }
+
+    /** One candidate folder: its own images and the subfolders that could be projects. */
+    private fun adoptable(dir: File): Adoptable? {
+        val children = dir.listFiles()
+            ?.filter { it.isDirectory && imageFiles(it).isNotEmpty() }
+            ?.sortedBy { NaturalOrder.key(it.name) }
+            .orEmpty()
+        val pages = imageFiles(dir).size
+        return if (pages == 0 && children.isEmpty()) {
+            null
+        } else {
+            Adoptable(dir, dir.name, pages, children)
+        }
+    }
+
+    private fun imageFiles(dir: File): List<File> = dir.listFiles()
+        ?.filter { it.isFile && it.extension.lowercase() in SceneFiles.IMAGE_EXTENSIONS }
+        ?.sortedBy { NaturalOrder.key(it.name) }
+        .orEmpty()
+
+    /**
+     * Takes [entry] as a project, or as a group when it holds subfolders of
+     * images: the group keeps the folder's name, every subfolder becomes a
+     * project inside it, and the folder's own images become one more project
+     * named after it. Nothing is duplicated - the images are moved, by a copy
+     * and delete only when a rename across volumes fails - and folders move
+     * only when a group of that name already exists elsewhere. [AdoptResult]
+     * counts what was adopted and how many images a failed move left behind.
+     */
+    fun adopt(entry: Adoptable, targetLanguage: String): AdoptResult = synchronized(this) {
+        var projectsAdded = 0
+        var groupsAdded = 0
+        var stranded = 0
+        if (entry.group != null) {
+            // Already inside its group: only the project metadata is missing.
+            if (adoptImages(entry.folder, entry.folder.name, targetLanguage) != null) projectsAdded++
+            imageCache.evictAll()
+            return@synchronized AdoptResult(projectsAdded, groupsAdded)
+        }
+        if (entry.children.isEmpty()) {
+            if (adoptImages(entry.folder, entry.folder.name, targetLanguage) != null) projectsAdded++
+            return@synchronized AdoptResult(projectsAdded, groupsAdded)
+        }
+        var groupDir = groupDirectory(entry.name)
+        if (groupDir == null) {
+            groupDir = entry.folder
+            if (!File(groupDir, GROUP_META).isFile) {
+                val now = System.currentTimeMillis()
+                writeGroupMeta(
+                    groupDir,
+                    GroupMeta(
+                        translated = false,
+                        createdAt = groupDir.lastModified().takeIf { it > 0 } ?: now,
+                        lastUsedAt = now,
+                    ),
+                )
+            }
+            groupsAdded++
+        }
+        for (child in entry.children) {
+            val target = if (child.parentFile?.absolutePath == groupDir.absolutePath) {
+                child
+            } else {
+                val moved = uniqueFolder(groupDir, child.name)
+                if (!moveFolder(child, moved)) continue
+                moved
+            }
+            if (adoptImages(target, target.name, targetLanguage) != null) projectsAdded++
+        }
+        if (entry.pages > 0) {
+            // The container's own images need a folder of their own inside the group.
+            val folder = uniqueFolder(groupDir, entry.name)
+            folder.mkdirs()
+            for (image in imageFiles(entry.folder)) {
+                if (!moveFile(image, File(folder, image.name))) stranded++
+            }
+            if (adoptImages(folder, folder.name, targetLanguage) != null) projectsAdded++
+        }
+        imageCache.evictAll()
+        AdoptResult(projectsAdded, groupsAdded, stranded)
+    }
+
+    /** Moves one file, falling back to copy + delete across volumes. */
+    private fun moveFile(from: File, to: File): Boolean =
+        from.renameTo(to) || runCatching {
+            from.copyTo(to, overwrite = true)
+            from.delete()
+        }.getOrDefault(false)
+
+    /**
+     * One folder of images becomes a project in place: its files are the pages,
+     * nothing is copied, and `project.json` is the only file written.
+     */
+    private fun adoptImages(folder: File, name: String, targetLanguage: String): Project? {
+        val images = imageFiles(folder)
+        if (images.isEmpty()) return null
+        val pages = images.mapIndexedNotNull { index, file ->
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@mapIndexedNotNull null
+            Page(
+                id = newId("pg"),
+                label = file.name.substringBeforeLast('.').ifBlank { "Page ${index + 1}" },
+                imageFile = file.name,
+                width = SceneFiles.clampEdge(bounds.outWidth),
+                height = SceneFiles.clampEdge(bounds.outHeight),
+            )
+        }
+        if (pages.isEmpty()) return null
+        val now = System.currentTimeMillis()
+        val project = Project(
+            id = newId("p"),
+            name = name,
+            createdAt = now,
+            lastUsedAt = now,
+            targetLanguage = targetLanguage,
+            pages = pages,
+        )
+        folders[project.id] = folder
+        save(project)
+        return project
+    }
+
     fun touchGroup(name: String, at: Long = System.currentTimeMillis()): Boolean = synchronized(this) {
         val dir = groupDirectory(name) ?: return@synchronized false
         writeGroupMeta(dir, readGroupMeta(dir).copy(lastUsedAt = at))
