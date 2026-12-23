@@ -9,14 +9,17 @@ package lemon.mtl.export
  *
  * ```
  * Lemon MTL/Exports/Images/<project>/001_01.png
+ * Lemon MTL/Exports/Images/<group>/<project>/001_01.png
  * Lemon MTL/Exports/Comic Archive/<project>.cbz
+ * Lemon MTL/Exports/Comic Archive/<group>/<project>.cbz
  * Lemon MTL/Exports/Koharu desktop/<project>.khr
  * Lemon MTL/Exports/Lemon MTL project/<project>.zip
- * Lemon MTL/Exports/OCR texts/<project>.csv   (<group> -- <project>.csv in a group)
+ * Lemon MTL/Exports/OCR texts/<project>.csv   (<group>/<group> -- <project>.csv in a group)
  * ```
  *
- * A folder chosen in the sheet is a persisted SAF tree and receives the same
- * shape inside it, so the rule is one rule wherever the files go.
+ * A project in a group lands under the group's folder, the same shape it is
+ * stored in. A folder chosen in the sheet is a persisted SAF tree and receives
+ * the same shape inside it, so the rule is one rule wherever the files go.
  *
  * The label is worked out from the URI's text rather than `android.net.Uri`, so
  * it is pure and can be unit-tested.
@@ -28,17 +31,28 @@ object ExportLocation {
 
     /**
      * What the sheet shows under *Save location*: the default tree, or the
-     * chosen folder, followed by the format's own folder. Passing the format
-     * makes the card say where this export will actually land.
+     * chosen folder, followed by the format's own folder and - when the export
+     * is a project that lives in a group - the group's folder. A group export
+     * passes no group: its projects already carry it in their own paths, so
+     * naming it here would read as a second nesting.
      */
-    fun label(treeUri: String, format: ExportFormat? = null): String {
+    fun label(treeUri: String, format: ExportFormat? = null, group: String? = null): String {
         val base = if (treeUri.isBlank()) DEFAULT_LABEL else treeLabel(treeUri)
-        return if (format == null) base else "$base / ${format.folder}"
+        val formatPart = if (format == null) "" else " / ${format.folder}"
+        val groupPart = if (group.isNullOrBlank()) "" else " / $group"
+        return base + formatPart + groupPart
     }
 
     /** The whole destination, for the activity card and the completion banner. */
-    fun describe(treeUri: String, format: ExportFormat, projectName: String): String =
-        "${label(treeUri, format)} / $projectName"
+    fun describe(
+        treeUri: String,
+        format: ExportFormat,
+        projectName: String,
+        group: String? = null,
+    ): String {
+        val prefix = if (group.isNullOrBlank()) "" else "$group / "
+        return "${label(treeUri, format)} / $prefix$projectName"
+    }
 
     private fun treeLabel(treeUri: String): String {
         val raw: String = treeUri.substringAfterLast("/tree/", treeUri).substringBefore('/')

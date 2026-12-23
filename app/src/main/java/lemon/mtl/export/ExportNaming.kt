@@ -68,15 +68,47 @@ fun safeExportLabel(label: String): String {
 
 /**
  * A unique output name for one exported project in a batch (1.480): projects
- * that would otherwise share a destination name (root or non-CSV exports of
- * same-named projects in different groups, or a CSV name collision after the
- * group prefix) get ` (2)` before their extension/folder, just as a project
- * folder does. CSV grouped exports pass their `<group> -- <project>` base through
- * this helper after `csvProjectBaseName` (1.486). The name is case-insensitive
- * like the file systems the export lands on.
+ * that would otherwise share a destination name (a CSV name collision after
+ * the group prefix, or two chapters with the same name inside one group) get
+ * ` (2)` before their extension/folder, just as a project folder does. The
+ * caller keeps one used-name set per destination folder, because a grouped
+ * export has its own folder (1.507). CSV grouped exports pass their
+ * `<group> -- <project>` base through this helper after `csvProjectBaseName`
+ * (1.486). The name is case-insensitive like the file systems the export lands
+ * on.
  */
 fun uniqueProjectExportName(name: String, used: MutableSet<String>): String {
     val chosen = uniqueName(safeExportLabel(name), used, 60)
     used += chosen
     return chosen
+}
+
+/**
+ * A project or group name as a folder name: the characters Windows and Android
+ * refuse become `_`, and a blank name becomes `Lemon MTL`.
+ *
+ * One rule for the export tree and for the key a batch dedupes its output names
+ * by: two groups that differ only in such a character share a folder, so they
+ * must share the dedupe key too (1.509).
+ */
+fun safeFolderName(name: String): String =
+    name.map { if (it in "<>:\"/\\|?*") '_' else it }.joinToString("").ifBlank { "Lemon MTL" }
+
+/**
+ * The folder path one exported project is written under, inside the export
+ * tree: the format's folder, the project's group when it has one, and - for
+ * formats that write a folder of files per project - the project itself.
+ *
+ * The group is carried so `Projects/<group>/<project>` exports as
+ * `Exports/<format>/<group>/<project>`, the same shape it is stored in. Names
+ * arrive already sanitised by the caller; a blank group is no group.
+ */
+fun exportFolderPath(
+    formatFolder: String,
+    group: String?,
+    projectFolder: String? = null,
+): List<String> = buildList {
+    add(formatFolder)
+    if (!group.isNullOrBlank()) add(group)
+    if (!projectFolder.isNullOrBlank()) add(projectFolder)
 }

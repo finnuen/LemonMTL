@@ -20,16 +20,22 @@ enum class ProjectSort(val label: String) {
     TRANSLATED_LAST("Translated last"),
     ;
 
-    /** [projects] in this order; ties keep their incoming (newest) order. */
+    /** [projects] in this order; a tie sorts A → Z by name. */
     fun sorted(projects: List<Project>): List<Project> = when (this) {
         // A scene written before the stamp existed falls back to its creation
         // time, so an old project is not dumped at the bottom.
-        LAST_OPEN -> projects.sortedByDescending {
-            if (it.lastUsedAt > 0) it.lastUsedAt else it.createdAt
-        }
+        LAST_OPEN -> projects.sortedWith(
+            compareByDescending<Project> {
+                if (it.lastUsedAt > 0) it.lastUsedAt else it.createdAt
+            }.thenBy { NaturalOrder.key(it.name) },
+        )
 
-        NEWEST -> projects.sortedByDescending { it.createdAt }
-        OLDEST -> projects.sortedBy { it.createdAt }
+        NEWEST -> projects.sortedWith(
+            compareByDescending<Project> { it.createdAt }.thenBy { NaturalOrder.key(it.name) },
+        )
+        OLDEST -> projects.sortedWith(
+            compareBy<Project> { it.createdAt }.thenBy { NaturalOrder.key(it.name) },
+        )
         NAME_ASC -> projects.sortedBy { NaturalOrder.key(it.name) }
         NAME_DESC -> projects.sortedByDescending { NaturalOrder.key(it.name) }
         PAGES_DESC -> projects.sortedWith(
@@ -40,10 +46,10 @@ enum class ProjectSort(val label: String) {
         )
 
         TRANSLATED_FIRST -> projects.sortedWith(
-            compareByDescending<Project> { it.translated }.thenByDescending { it.createdAt },
+            compareByDescending<Project> { it.translated }.thenBy { NaturalOrder.key(it.name) },
         )
         TRANSLATED_LAST -> projects.sortedWith(
-            compareBy<Project> { it.translated }.thenByDescending { it.createdAt },
+            compareBy<Project> { it.translated }.thenBy { NaturalOrder.key(it.name) },
         )
     }
 }

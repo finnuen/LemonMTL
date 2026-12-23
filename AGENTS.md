@@ -747,7 +747,7 @@ on the release page and are not part of the changelog section.
   `LAST_USED` (before 1.126) and `LAST_MODIFIED` (1.169-1.178) are both read as
   `LAST_OPEN`, so an install keeps the choice it made.
   Names compare case-insensitively with embedded numbers by value, so
-  "Chapter 2" precedes "Chapter 10"; ties keep the incoming newest-first order.
+  "Chapter 2" precedes "Chapter 10"; every other order ties A → Z by name.
   **A project can be marked translated.** `Project.translated` is a manual
   flag, set from the project list with the row's three-dot menu → *Set as
   translated* /
@@ -1463,9 +1463,13 @@ on the release page and are not part of the changelog section.
   the address the same for every project: images get a folder per project
   (`Exports/Images/<project>/001_01.png`), and the single-file formats are
   `<project>.<ext>` in their own folder (`Comic Archive`, `Koharu desktop`,
-  `Lemon MTL project`, `OCR texts`). A folder chosen in the sheet receives the
-  same shape — `treeFolder()` walks and creates that path inside the tree — so
-  there is one rule, not two. The writes are plain files through
+  `Lemon MTL project`, `OCR texts`). A project in a group adds the group's
+  folder between the format and the project (`Exports/Images/<group>/<project>/`,
+  `Exports/OCR texts/<group>/<group> -- <project>.csv`), whether it was ticked
+  directly or through its group (1.507); `exportFolderPath` is the one rule and
+  the duplicate-name guard is per destination folder. A folder chosen in the
+  sheet receives the same shape — `treeFolder()` walks and creates that path
+  inside the tree — so there is one rule, not two. The writes are plain files through
   `storageRoot()`: `Lemon MTL/` with all-files access, the private stand-in
   without it, which is where the project list already looks. Nothing goes
   through MediaStore: `Lemon MTL/` is not a media directory, and its `.nomedia`

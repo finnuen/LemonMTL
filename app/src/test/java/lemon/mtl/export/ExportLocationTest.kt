@@ -39,4 +39,21 @@ class ExportLocationTest {
             ),
         )
     }
+
+    @Test
+    fun `describe names the group before the project`() {
+        assertEquals(
+            "Lemon MTL / Exports / Images / blind / blind 24",
+            ExportLocation.describe("", ExportFormat.IMAGES, "blind 24", group = "blind"),
+        )
+    }
+
+    @Test
+    fun `the save-location label names a project's group, not a group export's`() {
+        assertEquals("Lemon MTL / Exports / Images", ExportLocation.label("", ExportFormat.IMAGES))
+        assertEquals(
+            "Lemon MTL / Exports / Images / blind",
+            ExportLocation.label("", ExportFormat.IMAGES, group = "blind"),
+        )
+    }
 }

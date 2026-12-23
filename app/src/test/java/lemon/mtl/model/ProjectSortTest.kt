@@ -81,24 +81,32 @@ class ProjectSortTest {
     }
 
     @Test
-    fun `translated first puts the finished newest first`() {
+    fun `equal dates tie by name`() {
+        val zed = project("z", "zed", 100)
+        val abe = project("a", "abe", 100)
+        assertEquals(listOf(abe, zed), ProjectSort.NEWEST.sorted(listOf(zed, abe)))
+    }
+
+    @Test
+    fun `translated first ties by name`() {
         val done = project("d", "done", 500, translated = true)
-        val oldOpen = project("o", "open", 100)
-        val newOpen = project("n", "new", 300)
+        // The stamps disagree with the names on purpose: open is older than new.
+        val open = project("o", "open", 400)
+        val new = project("n", "new", 300)
         assertEquals(
-            listOf(done, newOpen, oldOpen),
-            ProjectSort.TRANSLATED_FIRST.sorted(listOf(oldOpen, done, newOpen)),
+            listOf(done, new, open),
+            ProjectSort.TRANSLATED_FIRST.sorted(listOf(open, done, new)),
         )
     }
 
     @Test
-    fun `translated last puts the untranslated newest first`() {
+    fun `translated last ties by name`() {
         val done = project("d", "done", 500, translated = true)
-        val oldOpen = project("o", "open", 100)
-        val newOpen = project("n", "new", 300)
+        val open = project("o", "open", 400)
+        val new = project("n", "new", 300)
         assertEquals(
-            listOf(newOpen, oldOpen, done),
-            ProjectSort.TRANSLATED_LAST.sorted(listOf(done, oldOpen, newOpen)),
+            listOf(new, open, done),
+            ProjectSort.TRANSLATED_LAST.sorted(listOf(done, open, new)),
         )
     }
 

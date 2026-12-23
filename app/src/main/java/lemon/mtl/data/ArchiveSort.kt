@@ -21,11 +21,17 @@ enum class ArchiveSort(val label: String) {
     TRANSLATED_LAST("Translated last"),
     ;
 
-    /** [entries] in this order; ties keep their incoming (newest archived) order. */
+    /** [entries] in this order; a tie sorts A → Z by name. */
     fun sorted(entries: List<Archived>): List<Archived> = when (this) {
-        NEWEST -> entries.sortedByDescending { it.createdAt }
-        OLDEST -> entries.sortedBy { it.createdAt }
-        LAST_ARCHIVED -> entries.sortedByDescending { it.archivedAt }
+        NEWEST -> entries.sortedWith(
+            compareByDescending<Archived> { it.createdAt }.thenBy { NaturalOrder.key(it.name) },
+        )
+        OLDEST -> entries.sortedWith(
+            compareBy<Archived> { it.createdAt }.thenBy { NaturalOrder.key(it.name) },
+        )
+        LAST_ARCHIVED -> entries.sortedWith(
+            compareByDescending<Archived> { it.archivedAt }.thenBy { NaturalOrder.key(it.name) },
+        )
         NAME_ASC -> entries.sortedBy { NaturalOrder.key(it.name) }
         NAME_DESC -> entries.sortedByDescending { NaturalOrder.key(it.name) }
         PAGES_DESC -> entries.sortedWith(
@@ -35,10 +41,10 @@ enum class ArchiveSort(val label: String) {
             compareBy<Archived> { it.pages }.thenBy { NaturalOrder.key(it.name) },
         )
         TRANSLATED_FIRST -> entries.sortedWith(
-            compareByDescending<Archived> { it.translated }.thenByDescending { it.archivedAt },
+            compareByDescending<Archived> { it.translated }.thenBy { NaturalOrder.key(it.name) },
         )
         TRANSLATED_LAST -> entries.sortedWith(
-            compareBy<Archived> { it.translated }.thenByDescending { it.archivedAt },
+            compareBy<Archived> { it.translated }.thenBy { NaturalOrder.key(it.name) },
         )
     }
 }

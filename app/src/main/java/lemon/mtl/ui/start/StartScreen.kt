@@ -1974,6 +1974,14 @@ fun StartScreen(
         ProjectExportSheet(
             projectCount = chosen.size,
             pageCount = chosen.sumOf { it.pages.size },
+            // A ticked group row already puts its name in every project's path,
+            // so the card stays at the format folder then; directly ticked
+            // projects name their shared group.
+            group = if (selectedGroupNames.isEmpty()) {
+                chosen.mapNotNull { groupNameOfProject[it.id] }.toSet().singleOrNull()
+            } else {
+                null
+            },
             settings = settings,
             onDismiss = { showExport = false },
             onPickFolder = { folderPicker.launch(null) },

@@ -62,6 +62,15 @@ class ExportNamingTest {
     }
 
     @Test
+    fun `a folder name folds the characters a file system refuses`() {
+        // The dedupe key is this name, so two groups that differ only in such a
+        // character share one key - and one folder.
+        assertEquals("A_B", safeFolderName("A:B"))
+        assertEquals(safeFolderName("A:B"), safeFolderName("A_B"))
+        assertEquals("Lemon MTL", safeFolderName("  "))
+    }
+
+    @Test
     fun `projects that share a name export to separate destinations`() {
         val used = HashSet<String>()
         assertEquals("Chapter 1", uniqueProjectExportName("Chapter 1", used))
@@ -72,6 +81,21 @@ class ExportNamingTest {
     @Test
     fun `a trailing dot is dropped so the extension stays the extension`() {
         assertEquals("001_Chapter 1.png", exportImageName(0, "Chapter 1.", "png", true))
+    }
+
+    @Test
+    fun `an export carries the project's group folder`() {
+        // Ungrouped: the format's folder alone, or with the project's own
+        // folder for a per-page format.
+        assertEquals(listOf("Images"), exportFolderPath("Images", group = null))
+        assertEquals(listOf("Images", "Chapter 1"), exportFolderPath("Images", null, "Chapter 1"))
+        // Grouped: the group between the format and the project.
+        assertEquals(
+            listOf("Images", "blind", "blind 24"),
+            exportFolderPath("Images", "blind", "blind 24"),
+        )
+        // A blank group is no group.
+        assertEquals(listOf("OCR texts"), exportFolderPath("OCR texts", "  "))
     }
 
     @Test

@@ -68,6 +68,12 @@ private const val QUALITY_STEP = 5
 fun ProjectExportSheet(
     projectCount: Int,
     pageCount: Int,
+    /**
+     * The group the card names: set only when projects were ticked directly
+     * and all live in one group. A ticked group row passes null - the group is
+     * already part of each project's own path.
+     */
+    group: String?,
     settings: SettingsState,
     onDismiss: () -> Unit,
     onPickFolder: () -> Unit,
@@ -148,7 +154,7 @@ fun ProjectExportSheet(
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        literalText(ExportLocation.label(settings.exportTreeUri, format)),
+                        literalText(ExportLocation.label(settings.exportTreeUri, format, group)),
                         style = LemonType.body,
                         color = colors.foreground,
                         maxLines = 1,

@@ -76,19 +76,21 @@ class ExportManager(
         history: HistorySnapshot = HistorySnapshot(),
         /** Output folder/file base; a batch passes a unique name for duplicate projects (1.480). */
         exportName: String = project.name,
+        /** The project's group: its exports land under the group's folder (1.507). */
+        group: String? = null,
         onProgress: (Float) -> Unit = {},
     ): ExportSummary = withContext(Dispatchers.IO) {
         require(pages.isNotEmpty()) { "There are no pages to export." }
         val q = quality.coerceIn(MIN_EXPORT_QUALITY, 100)
         val written = ArrayList<String>()
         val usedNames = HashSet<String>()
-        val outputName = safeName(exportName)
+        val outputName = safeFolderName(exportName)
         when (format) {
             ExportFormat.IMAGES -> pages.forEachIndexed { index, page ->
                 onProgress(index.toFloat() / pages.size)
                 val bitmap = render(project, page)
                 val name = uniqueExportName(imageName(index, page, imageFormat.extension), usedNames)
-                writeBitmap(bitmap, format, outputName, name, imageFormat, q)
+                writeBitmap(bitmap, format, outputName, name, imageFormat, q, group)
                 bitmap.recycle()
                 written += name
             }
@@ -96,7 +98,7 @@ class ExportManager(
             ExportFormat.CBZ -> {
                 val asZip = settings.exportArchiveAsZip
                 val name = "${outputName}.${if (asZip) "zip" else "cbz"}"
-                writeStream(format, name, if (asZip) ZIP_MIME else CBZ_MIME) { output ->
+                writeStream(format, name, if (asZip) ZIP_MIME else CBZ_MIME, group) { output ->
                     writeCbz(project, pages, output, imageFormat, q, onProgress)
                 }
                 written += name
@@ -104,7 +106,7 @@ class ExportManager(
 
             ExportFormat.KOHARU -> {
                 val name = "${outputName}.khr"
-                writeStream(format, name, KOHARU_MIME) { output ->
+                writeStream(format, name, KOHARU_MIME, group) { output ->
                     // The pair the run used, not the raw defaults of an old scene
                     // (1.199).
                     val (source, target) = languagesOf(project)
@@ -116,7 +118,7 @@ class ExportManager(
 
             ExportFormat.CSV -> {
                 val name = "${outputName}.csv"
-                writeStream(format, name, "text/csv") { output ->
+                writeStream(format, name, "text/csv", group) { output ->
                     // A BOM keeps spreadsheets from guessing a legacy encoding;
                     // the importer strips it.
                     output.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
@@ -131,7 +133,7 @@ class ExportManager(
 
             ExportFormat.ZIP -> {
                 val name = "${outputName}.zip"
-                writeStream(format, name, ZIP_MIME) { output ->
+                writeStream(format, name, ZIP_MIME, group) { output ->
                     // Only the pages this archive carries: a snapshot of a page
                     // left out would import with no artwork under it.
                     writeProjectArchive(
@@ -147,7 +149,13 @@ class ExportManager(
         onProgress(1f)
         ExportSummary(
             count = pages.size,
-            destination = ExportLocation.describe(settings.exportTreeUri, format, outputName),
+            destination = ExportLocation.describe(
+                settings.exportTreeUri,
+                format,
+                // Images land in a folder, the rest are one file: name it.
+                if (format == ExportFormat.IMAGES) outputName else written.last(),
+                group,
+            ),
             files = written,
         )
     }
@@ -369,9 +377,9 @@ class ExportManager(
         // Two profiles are one joined note, named for what it is (1.329).
         val base = when {
             guidance.second != null -> "project"
-            guidance.source == GuidanceSource.PROFILE -> safeName(guidance.profile.orEmpty())
+            guidance.source == GuidanceSource.PROFILE -> safeFolderName(guidance.profile.orEmpty())
             guidance.source == GuidanceSource.OWN -> "project"
-            else -> safeName(settingsProfile)
+            else -> safeFolderName(settingsProfile)
         }
         val guidanceName = when {
             guidance.text.isBlank() -> null
@@ -492,8 +500,21 @@ class ExportManager(
     private fun formatFolder(format: ExportFormat): File =
         File(File(projects.storageRoot(), EXPORTS), format.folder).apply { mkdirs() }
 
-    private fun imageFolder(format: ExportFormat, projectName: String): File =
-        File(formatFolder(format), safeName(projectName)).apply { mkdirs() }
+    private fun imageFolder(format: ExportFormat, group: String?, projectName: String): File =
+        File(groupFolder(format, group), safeFolderName(projectName)).apply { mkdirs() }
+
+    /**
+     * The folder a format's exports land in, with the project's group under it
+     * when there is one: `Exports/Images/<group>/`, or `Exports/Images/`.
+     */
+    private fun groupFolder(format: ExportFormat, group: String?): File {
+        val parent = formatFolder(format)
+        return if (group.isNullOrBlank()) {
+            parent
+        } else {
+            File(parent, safeFolderName(group)).apply { mkdirs() }
+        }
+    }
 
     private fun writeBitmap(
         bitmap: Bitmap,
@@ -502,10 +523,13 @@ class ExportManager(
         name: String,
         imageFormat: ExportImageFormat,
         quality: Int,
+        group: String?,
     ) {
         val compress = compressFormat(imageFormat)
         if (settings.exportTreeUri.isNotBlank()) {
-            val folder = treeFolder(listOf(format.folder, safeName(projectName)))
+            val folder = treeFolder(
+                exportFolderPath(format.folder, group?.let(::safeFolderName), safeFolderName(projectName)),
+            )
             writeTreeDocument(folder, name, imageFormat.mime) { output ->
                 check(bitmap.compress(compress, quality, output)) {
                     "Could not encode **${literalText(name)}**. Try another image format and export again."
@@ -513,7 +537,7 @@ class ExportManager(
             }
             return
         }
-        File(imageFolder(format, projectName), name).let { target ->
+        File(imageFolder(format, group, projectName), name).let { target ->
             writeFileAtomically(target) { output ->
                 // A false here used to leave a 0-byte file and report success.
                 check(bitmap.compress(compress, quality, output)) {
@@ -527,10 +551,11 @@ class ExportManager(
         format: ExportFormat,
         name: String,
         mime: String,
+        group: String?,
         body: (OutputStream) -> Unit,
     ) {
         if (settings.exportTreeUri.isNotBlank()) {
-            val folder = treeFolder(listOf(format.folder))
+            val folder = treeFolder(exportFolderPath(format.folder, group?.let(::safeFolderName)))
             val document = writeTreeDocument(folder, name, mime, body)
             // The provider is a query, not a File: a provider that fails to
             // answer must not turn a written export into a reported failure.
@@ -542,7 +567,7 @@ class ExportManager(
             )
             return
         }
-        File(formatFolder(format), name).let { target ->
+        File(groupFolder(format, group), name).let { target ->
             writeFileAtomically(target, body)
             PipelineLog.line(
                 "export: ${target.name}, ${target.length()} bytes, " +
@@ -674,9 +699,6 @@ class ExportManager(
                 Bitmap.CompressFormat.WEBP
             }
     }
-
-    private fun safeName(name: String): String =
-        name.map { if (it in "<>:\"/\\|?*") '_' else it }.joinToString("").ifBlank { "Lemon MTL" }
 
     private companion object {
         const val EXPORTS = "Exports"

@@ -17,11 +17,17 @@ data class ProjectGroup(
 
 /** Project-list sort applied to groups: groups use total pages for page sorts. */
 fun ProjectSort.sortedGroups(groups: List<ProjectGroup>): List<ProjectGroup> = when (this) {
-    ProjectSort.NEWEST -> groups.sortedByDescending { it.createdAt }
-    ProjectSort.OLDEST -> groups.sortedBy { it.createdAt }
-    ProjectSort.LAST_OPEN -> groups.sortedByDescending {
-        if (it.lastUsedAt > 0) it.lastUsedAt else it.createdAt
-    }
+    ProjectSort.NEWEST -> groups.sortedWith(
+        compareByDescending<ProjectGroup> { it.createdAt }.thenBy { NaturalOrder.key(it.name) },
+    )
+    ProjectSort.OLDEST -> groups.sortedWith(
+        compareBy<ProjectGroup> { it.createdAt }.thenBy { NaturalOrder.key(it.name) },
+    )
+    ProjectSort.LAST_OPEN -> groups.sortedWith(
+        compareByDescending<ProjectGroup> {
+            if (it.lastUsedAt > 0) it.lastUsedAt else it.createdAt
+        }.thenBy { NaturalOrder.key(it.name) },
+    )
     ProjectSort.NAME_ASC -> groups.sortedBy { NaturalOrder.key(it.name) }
     ProjectSort.NAME_DESC -> groups.sortedByDescending { NaturalOrder.key(it.name) }
     ProjectSort.PAGES_DESC -> groups.sortedWith(
@@ -31,9 +37,9 @@ fun ProjectSort.sortedGroups(groups: List<ProjectGroup>): List<ProjectGroup> = w
         compareBy<ProjectGroup> { it.pages }.thenBy { NaturalOrder.key(it.name) },
     )
     ProjectSort.TRANSLATED_FIRST -> groups.sortedWith(
-        compareByDescending<ProjectGroup> { it.translated }.thenByDescending { it.createdAt },
+        compareByDescending<ProjectGroup> { it.translated }.thenBy { NaturalOrder.key(it.name) },
     )
     ProjectSort.TRANSLATED_LAST -> groups.sortedWith(
-        compareBy<ProjectGroup> { it.translated }.thenByDescending { it.createdAt },
+        compareBy<ProjectGroup> { it.translated }.thenBy { NaturalOrder.key(it.name) },
     )
 }

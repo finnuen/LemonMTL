@@ -2,6 +2,22 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.511
+
+- **A group named `Lemon MTL` no longer shares the root's export names**
+  The duplicate-name check now keys the export root separately from a group with that name, so an ungrouped chapter and one inside such a group both keep their own name instead of one becoming ` (2)`.
+
+## Lemon MTL v1.510
+
+- **Two groups that share a folder no longer overwrite each other's export**
+  In a batch export, two chapters with the same name get `Chapter 1 (2)` so one doesn't overwrite the other. That check now runs per destination folder, keyed by the same cleaned name the folder uses - so two groups like `A:B` and `A_B`, which both become the folder `A_B`, share one check instead of each thinking it was alone.
+
+- **Exporting a project inside a group carries the group folder**
+  A grouped chapter now exports to `Exports/<format>/<group>/<project>` - images, archives, `.khr`, project zips and `.csv` alike - so the export tree mirrors `Projects/`. A project ticked directly uses its group too, and the `Save location` card names it only then: a ticked group row shows just the format folder, since the group is already in every project's own path.
+
+- **A → Z is always the second sort when needed**
+  Equal dates or equal translated marks now order alphabetically instead of keeping the previous order, so `Translated first` and `Translated last` read `1, 2, 3` within each block. Applies to the project list (groups too), Archived and the Recycle bin.
+
 ## Lemon MTL v1.505
 
 - **`Translated first` in the project list sort**

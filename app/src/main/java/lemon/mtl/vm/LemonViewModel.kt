@@ -7734,15 +7734,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     HistorySnapshot()
                 }
+                val group = withContext(Dispatchers.IO) { projects.groupOf(project.id) }
                 val exportName = if (format == ExportFormat.CSV) {
-                    withContext(Dispatchers.IO) {
-                        csvProjectBaseName(project.name, projects.groupOf(project.id))
-                    }
+                    csvProjectBaseName(project.name, group)
                 } else {
                     project.name
                 }
                 val result = runCatching {
-                    exports.export(project, pages, format, imageFormat, quality, archiveHistory, exportName) { fraction ->
+                    exports.export(project, pages, format, imageFormat, quality, archiveHistory, exportName, group) { fraction ->
                         updateActivity(entry.id) { it.copy(progress = fraction) }
                         notifyProgress(
                             title = "Lemon MTL · Export",
@@ -7888,17 +7887,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val written = ArrayList<String>()
         var destination = ""
         var done = 0
-        val usedExportNames = HashSet<String>()
+        // One used-name set per destination folder: a chapter in another group
+        // no longer clashes with a same-named one, only a real clash inside one
+        // group gets " (2)".
+        val usedExportNames = HashMap<String, HashSet<String>>()
         for (id in ids) {
             val project = projects.read(id) ?: continue
             if (project.pages.isEmpty()) continue
             val before = done
+            val group = projects.groupOf(id)
             val baseName = if (format == ExportFormat.CSV) {
-                csvProjectBaseName(project.name, projects.groupOf(id))
+                csvProjectBaseName(project.name, group)
             } else {
                 project.name
             }
-            val exportName = lemon.mtl.export.uniqueProjectExportName(baseName, usedExportNames)
+            val exportName = lemon.mtl.export.uniqueProjectExportName(
+                baseName,
+                // The folder is the sanitised group name, so the dedupe key is
+                // too: two groups that differ only in a refused character share
+                // one folder and must not both claim a name (1.509). The root
+                // is its own key, not "Lemon MTL", which a group could be
+                // named (1.511).
+                usedExportNames.getOrPut(
+                    group?.let { lemon.mtl.export.safeFolderName(it) }.orEmpty(),
+                ) { HashSet() },
+            )
             // These projects are closed. The folder is the copy that survives a
             // restart; a project left in this session may have its stacks only
             // in memory (persistence off), so that copy is preferred.
@@ -7917,6 +7930,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 quality,
                 stored,
                 exportName,
+                group,
             ) { fraction ->
                 onProgress((before + fraction) / ids.size)
             }

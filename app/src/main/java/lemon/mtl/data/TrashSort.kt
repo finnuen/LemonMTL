@@ -19,10 +19,14 @@ enum class TrashSort(val label: String) {
     TRANSLATED_LAST("Translated last"),
     ;
 
-    /** [entries] in this order; ties keep their incoming (newest deleted) order. */
+    /** [entries] in this order; a tie sorts A → Z by name. */
     fun sorted(entries: List<Trashed>): List<Trashed> = when (this) {
-        NEWEST_DELETED -> entries.sortedByDescending { it.deletedAt }
-        OLDEST_DELETED -> entries.sortedBy { it.deletedAt }
+        NEWEST_DELETED -> entries.sortedWith(
+            compareByDescending<Trashed> { it.deletedAt }.thenBy { NaturalOrder.key(it.name) },
+        )
+        OLDEST_DELETED -> entries.sortedWith(
+            compareBy<Trashed> { it.deletedAt }.thenBy { NaturalOrder.key(it.name) },
+        )
         NAME_ASC -> entries.sortedBy { NaturalOrder.key(it.name) }
         NAME_DESC -> entries.sortedByDescending { NaturalOrder.key(it.name) }
         PAGES_DESC -> entries.sortedWith(
@@ -32,10 +36,10 @@ enum class TrashSort(val label: String) {
             compareBy<Trashed> { it.pages }.thenBy { NaturalOrder.key(it.name) },
         )
         TRANSLATED_FIRST -> entries.sortedWith(
-            compareByDescending<Trashed> { it.translated }.thenByDescending { it.deletedAt },
+            compareByDescending<Trashed> { it.translated }.thenBy { NaturalOrder.key(it.name) },
         )
         TRANSLATED_LAST -> entries.sortedWith(
-            compareBy<Trashed> { it.translated }.thenByDescending { it.deletedAt },
+            compareBy<Trashed> { it.translated }.thenBy { NaturalOrder.key(it.name) },
         )
     }
 }
@@ -51,8 +55,13 @@ enum class InstructionTrashSort(val label: String) {
     ;
 
     fun sorted(entries: List<TrashedInstruction>): List<TrashedInstruction> = when (this) {
-        NEWEST_DELETED -> entries.sortedByDescending { it.deletedAt }
-        OLDEST_DELETED -> entries.sortedBy { it.deletedAt }
+        NEWEST_DELETED -> entries.sortedWith(
+            compareByDescending<TrashedInstruction> { it.deletedAt }
+                .thenBy { NaturalOrder.key(it.name) },
+        )
+        OLDEST_DELETED -> entries.sortedWith(
+            compareBy<TrashedInstruction> { it.deletedAt }.thenBy { NaturalOrder.key(it.name) },
+        )
         NAME_ASC -> entries.sortedBy { NaturalOrder.key(it.name) }
         NAME_DESC -> entries.sortedByDescending { NaturalOrder.key(it.name) }
         WORDS_DESC -> entries.sortedWith(
