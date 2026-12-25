@@ -54,8 +54,10 @@ private val KEY_PREFIXES = listOf(
  * What the API key field shows when it does not have focus: a few characters
  * from each end, never the whole key. A known provider prefix stays whole,
  * followed by the next four characters and the last four, separated by `...`;
- * without a prefix it is the first four and last four. A short value is all
- * bullets, because showing both ends of it would be showing it.
+ * without a prefix it is the first four and last four. A prefix with fewer than
+ * twelve characters after it falls back to the unprefixed form so at least four
+ * characters stay hidden. A short value is all bullets, because showing both
+ * ends of it would be showing it.
  */
 internal fun keyIndicator(key: String): String {
     val clean = key.cleanCredential()
