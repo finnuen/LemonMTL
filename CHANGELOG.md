@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.559
+
+- **Carries the 1.555–1.556 provider updates without the reverted model migration**
+  This build restores the 1.556 feature set (DeepSeek default, updated provider models, OpenKodo and Vercel presets, A→Z provider lists) with the version raised so it installs over 1.558. Stored old default models are not migrated; choose the new model in Settings → Provider.
+
 ## Lemon MTL v1.556
 
 - **Provider lists sort A to Z**

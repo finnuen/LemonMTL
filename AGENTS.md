@@ -3388,7 +3388,8 @@ on the release page and are not part of the changelog section.
   OpenCode Go, OpenKodo, Vercel AI Gateway, and every custom one) or
   `DeepLTranslator`. **The app default is DeepSeek** (`Provider.DEFAULT =
   DEEPSEEK`, model `deepseek-flash`, 1.555); a fresh install and an unknown
-  provider id resolve to it, while existing saved choices stay as they are.
+  provider id resolve to it, while existing saved choices stay as they are
+  (stored old model values are not migrated; 1.559).
   Shipped defaults (1.555): Gemini `gemini-3.5-flash-lite` (unchanged), OpenAI
   `gpt-6-luna`, DeepSeek `deepseek-flash`, OpenRouter
   `deepseek/deepseek-v4.1-flash-1214`, Groq `openai/gpt-oss-120b`, Mistral
@@ -4737,6 +4738,16 @@ Accepted in 1.550 (user decision: ignored and recorded):
   `sampleSize` and then scales; rounding can differ by 1 px, so the
   confirmation's `dimensionsDiffer`/`canScale` can be off by a pixel for an
   oversized image.
+
+### Caveats after the 1.555-1.556 audit (recorded 1.559)
+
+- **Existing saved old default models stay old.** `SettingsRepository.model`
+  returns a stored `model_<id>` over `Provider.defaultModel`, so the 1.555
+  default changes affect fresh/unset installs only; a saved old default (for
+  example `grok-2-latest`) stays until changed manually in Settings → Provider.
+  The old-default migration tried in 1.557-1.558 was reverted in 1.559 as too
+  much machinery for the convenience; fallback rows with old models stay old
+  for the same reason.
 
 ### Caveats after the 1.551 review (fixed in 1.552; #9 and #10 left as recorded)
 
