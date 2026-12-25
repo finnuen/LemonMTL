@@ -83,7 +83,7 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString("palette", "ocean") ?: "ocean"
         set(value) = prefs.edit().putString("palette", value).apply()
 
-    /** Last Settings tab opened; unknown names fall back to Pipeline (1.553). */
+    /** Last Settings tab opened; an unknown name is shown as Pipeline by Settings (1.553). */
     var settingsTab: String
         get() = prefs.getString("settings_tab", "PIPELINE") ?: "PIPELINE"
         set(value) = prefs.edit().putString("settings_tab", value).apply()

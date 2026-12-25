@@ -203,7 +203,7 @@ on the release page and are not part of the changelog section.
 | `data/AdoptSort.kt` | the Adopt window's orders (name, pages, modified time), persisted in `adopt_sort` (1.513) |
 | `domain/RenameRules.kt` | the advanced renamer's pure rule stack - base, find & replace, removed words, prefix/suffix, numbering, CSV overrides - and `RenameTarget` (1.513) |
 | `ui/settings/InstructionTrashDialog.kt` | the deleted guidance profiles, opened over the profiles window |
-| `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about; reopens on the last tab used (`settings_tab`, default Pipeline; 1.553), and the missing-model banner's `Choose models` selects Pipeline explicitly; the scroll content keeps a fixed gap below the tabs and bottom padding, and Gestures puts each gesture above its indented explanation (1.402) |
+| `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about; reopens on the last tab used (`settings_tab`, default Pipeline; 1.553), and the missing-model banner's `Choose models` selects Pipeline explicitly (and saves it as the last tab); the scroll content keeps a fixed gap below the tabs and bottom padding, and Gestures puts each gesture above its indented explanation (1.402) |
 | `ui/settings/ProviderPicker.kt`, `ProviderFallbackDialog.kt`, `ProviderAddDialog.kt`, `ProviderConfigDialog.kt`, `ApiKeyField.kt` | the single-select provider window with `Provider fallback`, the numbered fallback chain of provider+model entries (tap edit, hold-drag reorder, trash remove, enable/disable), the add-provider list (every provider, so the same provider can return with another model), the API-key/base-URL/model picker that fetches `/models` live, and the shared API-key vault that locks/masks the key when unfocused with a prefix-aware indicator and blocks Copy/Cut |
 | `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection; `ScrollIndicator.kt` is the thin scroll thumb every scrolling window draws; `ReservedHeightBox.kt` reserves a hidden row line's height while centring the visible content; `BoldText.kt` is the app's `Text` wrapper whose String and AnnotatedString overloads both hide paired `**...**` markers and render their contents in bold while mirroring Material3's `autoSize` and `inlineContent` parameters |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
@@ -4770,6 +4770,26 @@ Left as recorded in 1.552 (not fixed):
   confirmation title/button still read `Adopt selected?`/`Adopt` while the body
   says it will recover damaged projects; an all-damaged pass that throws reports
   `Could not adopt the folders`. Minor wording only.
+
+### Caveats after the 1.553 audit (recorded 1.553)
+
+- **A long known prefix plus a short key can reveal almost all of it.**
+  `keyIndicator` only requires one hidden character after the prefix
+  (`clean.length - prefix.length > 8`), so a key like
+  `sk-ant-api03-123456789` shows `sk-ant-api03-1234...6789` — 20 of 21
+  characters, more than the old eight-character indicator. Fix: require a
+  larger hidden middle (e.g. at least four hidden characters after prefix+8)
+  or fall back to the unprefixed form/bullets for short remainders.
+- **`Choose models` overwrites the remembered Settings tab.** `LemonApp`
+  persists `settingsTab = PIPELINE` before opening Settings from the
+  missing-model banner, so clicking the banner and backing out without
+  changing tabs forgets a previously remembered Fonts tab. Fix: pass a
+  transient initial-tab override to `SettingsScreen` instead of writing the
+  stored preference.
+- **A new provider prefix needs a code update.** The fixed `KEY_PREFIXES` list
+  in `ApiKeyField.kt` is deliberate (so body hyphens/underscores never misfire),
+  but a key with a new prefix shows the unprefixed four-character form until
+  its prefix is added to that list.
 
 ### Caveats after the 1.549 audit (fixed in 1.550; #4 accepted)
 

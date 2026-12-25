@@ -144,7 +144,7 @@ Release builds use `assembleRelease` and sign with `keys.properties`, which is g
 
 ## Privacy and keys
 
-Pages and projects stay on the phone. Translation sends the extracted text to the provider you choose; the page image is sent only when the provider supports it and `Send the page image` is on. Model, font and update requests go to Hugging Face and GitHub and carry no account identifier. API keys live in the app's private preferences and are excluded from `settings.json`. While unfocused, a key field shows only an indicator, not the full key; clearing or pasting focuses it so the key can be edited, with `Copy` and `Cut` removed from its menu.
+Pages and projects stay on the phone. Translation sends the extracted text to the provider you choose; the page image is sent only when the provider supports it and `Send the page image` is on. Model, font and update requests go to Hugging Face and GitHub and carry no account identifier. API keys live in the app's private preferences and are excluded from `settings.json`. While unfocused, a key field shows only a masked indicator — a known provider prefix plus a few characters from each end, or the first and last four — not the full key; clearing or pasting focuses it so the key can be edited, with `Copy` and `Cut` removed from its menu.
 
 ## Licence and credits
 

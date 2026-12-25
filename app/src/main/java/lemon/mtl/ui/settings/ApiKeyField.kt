@@ -30,9 +30,10 @@ import lemon.mtl.ai.cleanCredential
 import lemon.mtl.ui.components.LemonTextField
 
 /**
- * Known key prefixes, longest first. Only these fixed prefixes are recognized;
- * the key body is never scanned, so a hyphen or underscore inside the key
- * cannot turn part of the body into a prefix (1.553).
+ * Known key prefixes. Any shorter prefix comes after the longer prefixes it
+ * starts with. Only these fixed prefixes are recognized; the key body is never
+ * scanned, so a hyphen or underscore inside the key cannot turn part of the
+ * body into a prefix (1.553).
  */
 private val KEY_PREFIXES = listOf(
     "sk-ant-api03-",
