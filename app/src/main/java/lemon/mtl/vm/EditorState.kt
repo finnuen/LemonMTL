@@ -2,6 +2,7 @@ package lemon.mtl.vm
 
 import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.GeminiTranslator
+import lemon.mtl.ai.Provider
 import lemon.mtl.ai.ProviderCandidate
 import lemon.mtl.ai.ProviderFallback
 import lemon.mtl.ai.Providers
@@ -267,14 +268,14 @@ data class SettingsState(
      */
     val instructionRevision: Int = 0,
     val geminiKey: String = "",
-    val geminiModel: String = GeminiTranslator.DEFAULT_MODEL,
+    val geminiModel: String = Provider.DEFAULT.defaultModel,
     val geminiModels: List<String> = emptyList(),
     /** Off, low, medium, high or max; Off sends no reasoning setting. */
     val reasoning: String = "off",
     /**
      * The primary provider whose key, model and base URL the fields above hold.
      */
-    val provider: String = "gemini",
+    val provider: String = Provider.DEFAULT.id,
     /** Fallback steps tried after the primary while fallback is enabled. */
     val fallbackEntries: List<ProviderFallback> = emptyList(),
     /** Whether the saved fallback chain is active; saved entries stay when off. */

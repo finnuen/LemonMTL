@@ -42,8 +42,8 @@ object Translation {
         insecureSsl: Boolean = false,
     ): Translator {
         // A custom endpoint has no enum entry, so nothing may fall back to
-        // `Provider.from(id)`: it would answer Gemini, with Gemini's URL and
-        // default model. Its base URL and model are the user's, full stop.
+        // `Provider.from(id)`: it would answer the default provider, with its
+        // URL and default model. Its base URL and model are the user's, full stop.
         if (Providers.isCustom(providerId)) {
             return ChatTranslator(
                 baseUrl = baseUrl,

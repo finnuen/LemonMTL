@@ -101,8 +101,8 @@ class ChatTranslator(
         if (texts.isEmpty()) return@withContext emptyList()
         val prompt = TranslationPrompt.build(texts, sourceLanguage, targetLanguage, instructions)
         val body = buildJsonObject {
-            put("model", model.ifBlank { "gpt-4o-mini" })
-            // Reasoning endpoints (o1/o3/o4, GPT-5, DeepSeek reasoner) reject
+            put("model", model.ifBlank { Provider.DEFAULT.defaultModel })
+            // Reasoning endpoints (o1/o3/o4, GPT-5/GPT-6, DeepSeek reasoner) reject
             // a temperature other than the default; sending 0.2 made every
             // translation fail with a 400.
             if (!isReasoningModel(model)) put("temperature", 0.2)
@@ -274,6 +274,7 @@ class ChatTranslator(
         val name = id.lowercase().substringAfterLast('/')
         return name.startsWith("o1") || name.startsWith("o3") || name.startsWith("o4") ||
             name.contains("gpt-5") || name.contains("gpt5") ||
+            name.contains("gpt-6") || name.contains("gpt6") ||
             name.contains("reasoner") || name.contains("deepseek-r1")
     }
 

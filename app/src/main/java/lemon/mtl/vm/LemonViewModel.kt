@@ -4994,10 +4994,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 fallbacks = fallbacks.drop(1)
                 if (promoted.model.isNotBlank()) settings.setModel(primary, promoted.model)
             } else {
-                primary = Provider.GEMINI.id
+                primary = Provider.DEFAULT.id
             }
         }
-        val fallbackEnabled = state.fallbackEnabled && (primary != Provider.GEMINI.id || fallbacks.isNotEmpty())
+        val fallbackEnabled = state.fallbackEnabled && (primary != Provider.DEFAULT.id || fallbacks.isNotEmpty())
         updateSettings { current ->
             current.copy(
                 customEndpoints = current.customEndpoints.filterNot { it.id == id },
@@ -10227,15 +10227,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         applyProviderState()
     }
 
-    /** Toggles fallback. Off resets the primary to Gemini with its default model. */
+    /** Toggles fallback. Off resets the primary to the default provider with its default model. */
     fun setFallbackEnabled(enabled: Boolean) {
         val state = _settings.value
         if (enabled) {
-            val primary = state.provider.ifBlank { Provider.GEMINI.id }
+            val primary = state.provider.ifBlank { Provider.DEFAULT.id }
             settings.setProviderSelection(primary, state.fallbackEntries, true)
         } else {
-            settings.setModel(Provider.GEMINI.id, Provider.GEMINI.defaultModel)
-            settings.setProviderSelection(Provider.GEMINI.id, state.fallbackEntries, false)
+            settings.setModel(Provider.DEFAULT.id, Provider.DEFAULT.defaultModel)
+            settings.setProviderSelection(Provider.DEFAULT.id, state.fallbackEntries, false)
         }
         applyProviderState()
     }

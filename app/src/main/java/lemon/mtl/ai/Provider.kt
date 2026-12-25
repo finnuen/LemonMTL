@@ -20,25 +20,33 @@ enum class Provider(
         "gemini", "Google Gemini", Kind.GEMINI,
         "https://generativelanguage.googleapis.com/v1beta", "gemini-3.5-flash-lite", "AIza…",
     ),
-    OPENAI("openai", "OpenAI", Kind.OPENAI, "https://api.openai.com/v1", "gpt-4o-mini", "sk-…"),
-    DEEPSEEK("deepseek", "DeepSeek", Kind.OPENAI, "https://api.deepseek.com/v1", "deepseek-chat", "sk-…"),
+    OPENAI("openai", "OpenAI", Kind.OPENAI, "https://api.openai.com/v1", "gpt-6-luna", "sk-…"),
+    DEEPSEEK("deepseek", "DeepSeek", Kind.OPENAI, "https://api.deepseek.com/v1", "deepseek-flash", "sk-…"),
     OPENROUTER(
         "openrouter", "OpenRouter", Kind.OPENAI, "https://openrouter.ai/api/v1",
-        "openai/gpt-4o-mini", "sk-or-…",
+        "deepseek/deepseek-v4.1-flash-1214", "sk-or-…",
     ),
     GROQ(
         "groq", "Groq", Kind.OPENAI, "https://api.groq.com/openai/v1",
-        "llama-3.3-70b-versatile", "gsk_…",
+        "openai/gpt-oss-120b", "gsk_…",
     ),
-    MISTRAL("mistral", "Mistral AI", Kind.OPENAI, "https://api.mistral.ai/v1", "mistral-large-latest", "…"),
-    XAI("xai", "xAI (Grok)", Kind.OPENAI, "https://api.x.ai/v1", "grok-2-latest", "xai-…"),
+    MISTRAL("mistral", "Mistral AI", Kind.OPENAI, "https://api.mistral.ai/v1", "mistral-5-nano", "…"),
+    XAI("xai", "xAI (Grok)", Kind.OPENAI, "https://api.x.ai/v1", "grok-4.7", "xai-…"),
     TOGETHER(
         "together", "Together AI", Kind.OPENAI, "https://api.together.xyz/v1",
-        "meta-llama/Llama-3.3-70B-Instruct-Turbo", "…",
+        "deepseek-ai/DeepSeek-V4.1-Flash-1214", "…",
     ),
     OPENCODE_GO(
         "opencode-go", "OpenCode Go", Kind.OPENAI, "https://opencode.ai/zen/go/v1",
         "deepseek-v4.1-flash", "oc_sk_…",
+    ),
+    OPENKODO(
+        "openkodo", "OpenKodo", Kind.OPENAI, "https://api.openkodo.ai/v1",
+        "deepseek-v4.1-flash-1214", "ok_live_…",
+    ),
+    VERCEL(
+        "vercel", "Vercel AI Gateway", Kind.OPENAI, "https://ai-gateway.vercel.sh/v1",
+        "deepseek/deepseek-v4.1-flash-1214", "vck_…",
     ),
     DEEPL("deepl", "DeepL", Kind.DEEPL, "https://api-free.deepl.com/v2", "", "…:fx"),
     CUSTOM("custom", "Custom endpoint", Kind.OPENAI, "", "", ""),
@@ -52,7 +60,10 @@ enum class Provider(
     val needsBaseUrl: Boolean get() = this == CUSTOM
 
     companion object {
-        fun from(id: String): Provider = entries.firstOrNull { it.id == id } ?: GEMINI
+        /** The provider a fresh install starts on and an unknown id resolves to (1.555). */
+        val DEFAULT: Provider = DEEPSEEK
+
+        fun from(id: String): Provider = entries.firstOrNull { it.id == id } ?: DEFAULT
     }
 }
 

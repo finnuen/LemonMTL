@@ -60,8 +60,8 @@ import lemon.mtl.ui.theme.LocalLemon
  * main provider. Each row shows the provider label and its model; tap a row to
  * edit that entry's key/model, hold and drag to reorder, and use the trash to
  * remove it. Enable/Disable sits left of Close; Disable uses the destructive
- * red and resets the primary to Gemini with gemini-3.5-flash-lite while
- * keeping these saved rows.
+ * red and resets the primary to the default provider (DeepSeek) with
+ * deepseek-flash while keeping these saved rows.
  */
 @Composable
 internal fun ProviderFallbackDialog(

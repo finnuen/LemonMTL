@@ -45,6 +45,7 @@ private val KEY_PREFIXES = listOf(
     "ok_live_",
     "gsk_",
     "xai-",
+    "vck_",
     "hf_",
     "sk-",
     "AIza",

@@ -2,6 +2,15 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.555
+
+- **DeepSeek is the default translator**
+  Fresh installs start on DeepSeek with `deepseek-flash`; deleting the last custom endpoint or turning fallback off resets to DeepSeek instead of Gemini. Existing saved provider choices stay as they are.
+- **Provider defaults are current**
+  OpenAI defaults to `gpt-6-luna`, DeepSeek `deepseek-flash`, OpenRouter `deepseek/deepseek-v4.1-flash-1214`, Groq `openai/gpt-oss-120b`, Mistral `mistral-5-nano`, xAI `grok-4.7`, Together `deepseek-ai/DeepSeek-V4.1-Flash-1214`; Gemini and OpenCode Go keep their current defaults.
+- **OpenKodo and Vercel AI Gateway presets**
+  OpenKodo (`https://api.openkodo.ai/v1`, `ok_live_…`) and Vercel AI Gateway (`https://ai-gateway.vercel.sh/v1`, `vck_…`) join the provider list, both defaulting to DeepSeek V4.1 Flash 1214; the locked key indicator recognizes `vck_` too.
+
 ## Lemon MTL v1.554
 
 - **A short key behind a long prefix stays more hidden**

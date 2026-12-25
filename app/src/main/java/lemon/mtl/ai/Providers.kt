@@ -70,8 +70,8 @@ data class ProviderGroups(
  * A custom endpoint is a provider in every way that matters - its own key,
  * model, list, base URL and favourites - but it is created by the user, so it is
  * an id (`custom-1`) with a name rather than a constant. Everything that used to
- * ask `Provider.from(id)` should ask here instead, because `from` answers Gemini
- * for an id it does not know.
+ * ask `Provider.from(id)` should ask here instead, because `from` answers the
+ * default provider (DeepSeek) for an id it does not know.
  */
 object Providers {
 

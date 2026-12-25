@@ -19,6 +19,10 @@ class ApiKeyFieldTest {
             "sk-or-v1-AbCd...wxyz",
             keyIndicator("sk-or-v1-AbCdEfGh1234wxyz"),
         )
+        assertEquals(
+            "vck_AbCd...wxyz",
+            keyIndicator("vck_AbCdEfGh1234wxyz"),
+        )
     }
 
     @Test

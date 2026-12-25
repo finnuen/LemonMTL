@@ -51,8 +51,26 @@ class ProvidersTest {
         val custom = listOf(CustomEndpoint("custom-1", "Home Ollama"))
         assertEquals("Home Ollama", Providers.labelOf("custom-1", custom))
         assertEquals("Google Gemini", Providers.labelOf("gemini", custom))
-        // An id that is no longer listed still answers with something.
-        assertEquals("Google Gemini", Providers.labelOf("gone", custom))
+        // An id that is no longer listed still answers with the default provider.
+        assertEquals(Provider.DEFAULT.label, Providers.labelOf("gone", custom))
+    }
+
+    @Test
+    fun `the app default provider and the shipped defaults are current`() {
+        assertEquals(Provider.DEEPSEEK, Provider.DEFAULT)
+        assertEquals(Provider.DEEPSEEK, Provider.from("gone"))
+        assertEquals("deepseek-flash", Provider.DEEPSEEK.defaultModel)
+        assertEquals("gpt-6-luna", Provider.OPENAI.defaultModel)
+        assertEquals("mistral-5-nano", Provider.MISTRAL.defaultModel)
+        assertEquals("grok-4.7", Provider.XAI.defaultModel)
+        val openkodo = Provider.entries.firstOrNull { it.id == "openkodo" }
+        assertEquals("https://api.openkodo.ai/v1", openkodo?.baseUrl)
+        assertEquals("deepseek-v4.1-flash-1214", openkodo?.defaultModel)
+        assertEquals("ok_live_…", openkodo?.keyHint)
+        val vercel = Provider.entries.firstOrNull { it.id == "vercel" }
+        assertEquals("https://ai-gateway.vercel.sh/v1", vercel?.baseUrl)
+        assertEquals("deepseek/deepseek-v4.1-flash-1214", vercel?.defaultModel)
+        assertEquals("vck_…", vercel?.keyHint)
     }
 
     @Test

@@ -198,10 +198,10 @@ class SettingsRepository(context: Context) {
             val ids = parseProviderIds(raw)
             if (ids.isNotEmpty()) return ids
             if (prefs.getBoolean("provider_order_chosen", false)) return emptyList()
-            return listOf(Provider.GEMINI.id)
+            return listOf(Provider.DEFAULT.id)
         }
-        val legacy = prefs.getString("provider", "gemini") ?: "gemini"
-        return listOf(legacy.ifBlank { Provider.GEMINI.id })
+        val legacy = prefs.getString("provider", Provider.DEFAULT.id) ?: Provider.DEFAULT.id
+        return listOf(legacy.ifBlank { Provider.DEFAULT.id })
     }
 
     /**
