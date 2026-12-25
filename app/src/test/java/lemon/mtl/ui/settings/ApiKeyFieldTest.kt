@@ -57,5 +57,21 @@ class ApiKeyFieldTest {
             "sk-p...5678",
             keyIndicator("sk-proj-12345678"),
         )
+        assertEquals(
+            "sk-a...6789",
+            keyIndicator("sk-ant-api03-123456789"),
+        )
+        assertEquals(
+            "sk-p...8901",
+            keyIndicator("sk-proj-12345678901"),
+        )
+    }
+
+    @Test
+    fun `a prefix keeps four hidden characters between the visible ends`() {
+        assertEquals(
+            "sk-proj-1234...9012",
+            keyIndicator("sk-proj-123456789012"),
+        )
     }
 }

@@ -3677,10 +3677,12 @@ on the release page and are not part of the changelog section.
   with a key**,
   it locks: the field's `value` becomes `keyIndicator(key)` — a known provider
   prefix stays whole (`sk-proj-`, `sk-or-v1-`, `sk-ant-`, `gsk_`, `oc_sk_`,
-  `ok_live_`, `AIza`, and similar, matched longest-first from a fixed list so
+  `ok_live_`, `AIza`, and similar, matched from a fixed list so
   body hyphens never become part of it), followed by four characters, `...`,
   and the last four; without a known prefix it is the first four, `...`, and
-  the last four; bullets when the key is too short to show both ends (1.553) —
+  the last four; bullets when the key is too short to show both ends; a prefix
+  keeps at least four hidden characters or falls back to the unprefixed form
+  (1.553, 1.554) —
   and `enabled = false` makes it dimmed and untappable. A long press on the locked
   field or the paste button reads the clipboard, puts it in the draft and
   focuses the field, which makes the whole key visible; X clears the draft and
@@ -4771,21 +4773,20 @@ Left as recorded in 1.552 (not fixed):
   says it will recover damaged projects; an all-damaged pass that throws reports
   `Could not adopt the folders`. Minor wording only.
 
-### Caveats after the 1.553 audit (recorded 1.553)
+### Caveats after the 1.553 audit (fixed in 1.554; #2 and #3 recorded, ignored)
 
-- **A long known prefix plus a short key can reveal almost all of it.**
-  `keyIndicator` only requires one hidden character after the prefix
-  (`clean.length - prefix.length > 8`), so a key like
-  `sk-ant-api03-123456789` shows `sk-ant-api03-1234...6789` — 20 of 21
-  characters, more than the old eight-character indicator. Fix: require a
-  larger hidden middle (e.g. at least four hidden characters after prefix+8)
-  or fall back to the unprefixed form/bullets for short remainders.
+Fixed in 1.554:
+- **A long known prefix plus a short key no longer reveals almost all of it.**
+  `keyIndicator` now requires at least four hidden characters after the prefix
+  (`clean.length - prefix.length >= 12`); a shorter remainder falls back to the
+  unprefixed four-character form (e.g. `sk-ant-api03-123456789` shows
+  `sk-a...6789`). Tests cover the 12-character boundary and shorter fallbacks.
+
+Left as recorded in 1.554 (ignored, per user):
 - **`Choose models` overwrites the remembered Settings tab.** `LemonApp`
   persists `settingsTab = PIPELINE` before opening Settings from the
   missing-model banner, so clicking the banner and backing out without
-  changing tabs forgets a previously remembered Fonts tab. Fix: pass a
-  transient initial-tab override to `SettingsScreen` instead of writing the
-  stored preference.
+  changing tabs forgets a previously remembered Fonts tab.
 - **A new provider prefix needs a code update.** The fixed `KEY_PREFIXES` list
   in `ApiKeyField.kt` is deliberate (so body hyphens/underscores never misfire),
   but a key with a new prefix shows the unprefixed four-character form until

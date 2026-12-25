@@ -61,8 +61,9 @@ internal fun keyIndicator(key: String): String {
     val clean = key.cleanCredential()
     if (clean.length <= 10) return "\u2022".repeat(clean.length.coerceAtMost(10))
     val prefix = KEY_PREFIXES.firstOrNull { clean.startsWith(it) }
-    // Keep at least one character hidden between the visible ends.
-    val head = if (prefix != null && clean.length - prefix.length > 8) {
+    // Keep at least four characters hidden after a prefix; a shorter remainder
+    // falls back to the unprefixed four-character form (1.554).
+    val head = if (prefix != null && clean.length - prefix.length >= 12) {
         prefix + clean.substring(prefix.length, prefix.length + 4)
     } else {
         clean.take(4)

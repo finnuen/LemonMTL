@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.554
+
+- **A short key behind a long prefix stays more hidden**
+  The locked indicator keeps at least four hidden characters between the visible ends after a known prefix; a shorter remainder falls back to the unprefixed four-character form (`sk-ant-api03-123456789` shows `sk-a...6789`). The `Choose models` tab overwrite and the fixed prefix list remain recorded, ignored caveats.
+
 ## Lemon MTL v1.553
 
 - **The API key field keeps its provider prefix**
