@@ -12,6 +12,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -246,17 +247,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** An import is writing whole scenes; a run or page job must not start. */
     private var importing = false
 
-    /** One confirmed page-image replacement (1.547). */
+    /** One confirmed page-image replacement, with its cached pick file (1.547, 1.550). */
     private data class ReplacePair(
         val pageId: String,
         val position: Int,
         val fileName: String,
-        val uri: Uri,
+        val source: File,
     )
 
     /** The mapping waiting for confirmation in the Replace images dialog (1.547). */
     private data class PendingReplace(val projectId: String, val pairs: List<ReplacePair>)
     private var pendingReplace: PendingReplace? = null
+
+    /** Drops a pending replacement and removes its cached pick files (1.550). */
+    private fun clearPendingReplace() {
+        pendingReplace?.pairs?.forEach { pair -> runCatching { pair.source.delete() } }
+        pendingReplace = null
+    }
 
     /** New metadata for one replaced page, used to rebase live scene and history (1.549). */
     private data class ReplaceInfo(
@@ -266,10 +273,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val imageRevision: Long,
     )
 
-    private data class ReplaceOutcome(
+    private data class PrepareOutcome(
         val infos: Map<String, ReplaceInfo>,
         val failed: List<String>,
-        val saved: Project?,
+        val items: List<ImportRepository.ReplacedPageImage>,
+    )
+
+    private enum class ReplaceKind { FILE_FAILED, SAVE_FAILED, HISTORY_FAILED, SUCCESS }
+
+    private data class ReplaceOutcome(
+        val kind: ReplaceKind,
+        val infos: Map<String, ReplaceInfo>,
+        val failed: List<String>,
+        val saved: Project? = null,
+        val historyWritten: Boolean = false,
+        val rolledBack: Boolean = true,
     )
 
     /** True while a confirmed replacement is writing files and saving the scene (1.549). */
@@ -2224,7 +2242,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             error = null,
             replaceImagePrompt = null,
         )
-        pendingReplace = null
+        clearPendingReplace()
         // A run for another project keeps going; starting a run pauses it and
         // resumes it when the new one finishes. Merely opening a project does
         // not disturb anything.
@@ -2409,7 +2427,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         publishRuns()
         history.clear()
         syncHistory()
-        pendingReplace = null
+        clearPendingReplace()
         if (externalReadOnly != null) projects.closeReadOnly(externalReadOnly)
         refreshProjects()
         // Back to Settings' models for the list's banner (1.210).
@@ -2429,6 +2447,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
+        clearPendingReplace()
         // A background run left behind by an earlier swipe has its own log and
         // writer; this view model has no sessions, so writing its empty snapshot
         // below would erase the pause record. Leave that log alone and let the
@@ -4026,8 +4045,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Maps the picked images to [pageIds] (page id, unique page label, then
-     * natural order) and opens the confirmation with the proposed mapping.
-     * Nothing is written until the user confirms (1.547).
+     * natural order), reads each picked image once into a cache copy, and opens
+     * the confirmation with the proposed mapping. An unreadable or incomplete
+     * pick is refused before the prompt; nothing in the project is written
+     * until the user confirms (1.547, 1.550).
      */
     fun prepareReplacePageImages(pageIds: List<String>, uris: List<Uri>) {
         val project = _state.value.project ?: return
@@ -4048,30 +4069,47 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (targets.isEmpty()) return
         viewModelScope.launch {
             val picked = withContext(Dispatchers.IO) {
-                uris.map { uri -> Triple(imports.displayName(uri), uri, imports.replacementImageSize(uri)) }
-                    .sortedBy { NaturalOrder.key(it.first) }
+                uris.map { uri -> imports.prepareReplacementPick(uri) }
+                    .sortedBy { NaturalOrder.key(it.fileName) }
             }
-            when (val plan = PageImageMapping.plan(targets, picked.map { it.first })) {
+            // A replacement that could not be read, decoded or found complete is
+            // refused before the confirmation rather than opening a prompt that
+            // can only fail on Replace (1.550).
+            val unreadable = picked.filter { !it.readable }
+            if (unreadable.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    picked.forEach { pick -> imports.discardReplacementPick(pick) }
+                }
+                _state.value = _state.value.copy(
+                    error = Notice(
+                        "Could not read ${unreadable.joinToString(", ") { "**${literalText(it.fileName)}**" }}. " +
+                            "Pick a complete image file and try again.",
+                    ),
+                )
+                return@launch
+            }
+            when (val plan = PageImageMapping.plan(targets, picked.map { it.fileName })) {
                 is PageImageMapping.Result.Mismatch -> {
+                    withContext(Dispatchers.IO) {
+                        picked.forEach { pick -> imports.discardReplacementPick(pick) }
+                    }
                     _state.value = _state.value.copy(
                         error = Notice(literalText(plan.message)),
                     )
                 }
                 is PageImageMapping.Result.Ready -> {
-                    val pairs = targets.mapIndexed { index, target ->
-                        val (name, uri, _) = picked[plan.mapping.order[index]]
-                        ReplacePair(target.id, target.position, name, uri)
+                    val ordered = targets.mapIndexed { index, target ->
+                        target to picked[plan.mapping.order[index]]
+                    }
+                    val pairs = ordered.map { (target, pick) ->
+                        ReplacePair(target.id, target.position, pick.fileName, pick.source!!)
                     }
                     val byId = project.pages.associateBy { it.id }
                     var dimensionsDiffer = false
                     var canScale = true
                     for (index in targets.indices) {
                         val old = byId[targets[index].id] ?: continue
-                        val size = picked[plan.mapping.order[index]].third
-                        if (size == null) {
-                            canScale = false
-                            continue
-                        }
+                        val size = ordered[index].second.size ?: continue
                         if (size.first != old.width || size.second != old.height) {
                             dimensionsDiffer = true
                             if (!PageScale.sameAspect(old.width, old.height, size.first, size.second)) {
@@ -4079,6 +4117,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                     }
+                    clearPendingReplace()
                     pendingReplace = PendingReplace(project.id, pairs)
                     _state.value = _state.value.copy(
                         replaceImagePrompt = ReplaceImagePrompt(
@@ -4099,26 +4138,41 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Closes the Replace images confirmation without changing anything (1.547). */
+    /** Closes the Replace images confirmation without changing anything (1.547, cached pick cleanup 1.550). */
     fun cancelReplaceImages() {
-        pendingReplace = null
+        clearPendingReplace()
         if (_state.value.replaceImagePrompt != null) {
             _state.value = _state.value.copy(replaceImagePrompt = null)
         }
     }
 
-    /** Applies the confirmed image replacements (1.547, scene/history rebase 1.549). */
+    /** Applies the confirmed image replacements (1.547, scene/history rebase 1.549, rollback 1.550). */
     fun confirmReplaceImages(scale: Boolean = false) {
         val pending = pendingReplace ?: return
         pendingReplace = null
         _state.value = _state.value.copy(replaceImagePrompt = null)
-        val project = _state.value.project ?: return
-        if (project.id != pending.projectId) return
-        if (replacingImages) return
-        if (blockReadOnly(project.id)) return
+        fun discardPicks() {
+            pending.pairs.forEach { pair -> runCatching { pair.source.delete() } }
+        }
+        val project = _state.value.project ?: run {
+            discardPicks()
+            return
+        }
+        if (project.id != pending.projectId || replacingImages) {
+            discardPicks()
+            return
+        }
+        if (blockReadOnly(project.id)) {
+            discardPicks()
+            return
+        }
         val locks = lockKeys(listOf(project.id))
-        if (blockLocked("replacing page images", locks)) return
+        if (blockLocked("replacing page images", locks)) {
+            discardPicks()
+            return
+        }
         if (pipelineBusy()) {
+            discardPicks()
             _state.value = _state.value.copy(
                 error = Notice("A run, export or page job is still active; wait for it to finish."),
             )
@@ -4132,19 +4186,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 locks,
             )
             importing = true
+            val staged = ArrayList<ImportRepository.ReplacedPageImage>()
             try {
-                val outcome = withContext(Dispatchers.IO) {
+                val prepared = withContext(Dispatchers.IO) {
                     val current = projects.read(project.id)
                     if (current == null) {
-                        return@withContext ReplaceOutcome(
+                        return@withContext PrepareOutcome(
                             emptyMap(),
                             pending.pairs.map { it.fileName },
-                            null,
+                            emptyList(),
                         )
                     }
                     val infos = HashMap<String, ReplaceInfo>()
                     val failed = ArrayList<String>()
-                    val replacements = ArrayList<ImportRepository.ReplacedPageImage>()
+                    val items = ArrayList<ImportRepository.ReplacedPageImage>()
                     for ((index, pair) in pending.pairs.withIndex()) {
                         val pageIndex = current.pages.indexOfFirst { it.id == pair.pageId }
                         val page = current.pages.getOrNull(pageIndex)
@@ -4152,7 +4207,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             null
                         } else {
                             runCatching {
-                                imports.replacePageImage(project.id, page, pageIndex + 1, pair.uri)
+                                imports.replacePageImage(
+                                    project.id,
+                                    page,
+                                    pageIndex + 1,
+                                    pair.fileName,
+                                    pair.source,
+                                )
                             }.getOrNull()
                         }
                         if (replaced == null) {
@@ -4164,81 +4225,65 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 imageFile = replaced.page.imageFile,
                                 imageRevision = replaced.page.imageRevision,
                             )
-                            replacements += replaced
+                            items += replaced
                         }
                         noteProgress(note, (index + 1f) / pending.pairs.size)
                     }
-                    if (infos.isEmpty()) {
-                        return@withContext ReplaceOutcome(infos, failed, null)
-                    }
-                    val saved = projects.updateScene(project.id) { scene ->
-                        scene.copy(
-                            pages = scene.pages.map { page ->
-                                val info = infos[page.id] ?: return@map page
-                                val base = if (
-                                    scale &&
-                                    PageScale.sameAspect(page.width, page.height, info.newWidth, info.newHeight)
-                                ) {
-                                    PageScale.scaled(page, info.newWidth, info.newHeight)
-                                } else {
-                                    page
-                                }
-                                base.copy(
-                                    imageFile = info.imageFile,
-                                    width = info.newWidth,
-                                    height = info.newHeight,
-                                    imageRevision = info.imageRevision,
-                                )
-                            },
-                        )
-                    }
-                    if (saved != null) {
-                        replacements.forEach { item ->
-                            item.oldFile?.let { old -> runCatching { old.delete() } }
-                        }
-                    } else {
-                        // The scene did not save: remove new files with a
-                        // different name and keep the old artwork in place.
-                        replacements.forEach { item ->
-                            if (item.oldFile != null) runCatching { item.newFile.delete() }
-                        }
-                    }
-                    projects.clearCache()
-                    ReplaceOutcome(infos, failed, saved)
+                    PrepareOutcome(infos, failed, items)
+                }
+                staged.addAll(prepared.items)
+                if (prepared.infos.isEmpty()) {
+                    finishNote(note, "Could not replace the page image", failed = true)
+                    _state.value = _state.value.copy(
+                        error = Notice(
+                            "Could not read ${prepared.failed.joinToString(", ") { "**${literalText(it)}**" }}. " +
+                                "Pick a complete image file and try again.",
+                        ),
+                    )
+                    return@launch
                 }
 
-                if (outcome.saved != null && outcome.infos.isNotEmpty()) {
-                    fun transform(base: Project): Project = base.copy(
-                        pages = base.pages.map { page ->
-                            val info = outcome.infos[page.id] ?: return@map page
-                            val scaled = if (
-                                scale &&
-                                PageScale.sameAspect(page.width, page.height, info.newWidth, info.newHeight)
-                            ) {
-                                PageScale.scaled(page, info.newWidth, info.newHeight)
-                            } else {
-                                page
-                            }
-                            scaled.copy(
-                                imageFile = info.imageFile,
-                                width = info.newWidth,
-                                height = info.newHeight,
-                                imageRevision = info.imageRevision,
-                            )
-                        },
-                    )
+                fun transform(base: Project): Project = base.copy(
+                    pages = base.pages.map { page ->
+                        val info = prepared.infos[page.id] ?: return@map page
+                        val scaled = if (
+                            scale &&
+                            PageScale.sameAspect(page.width, page.height, info.newWidth, info.newHeight)
+                        ) {
+                            PageScale.scaled(page, info.newWidth, info.newHeight)
+                        } else {
+                            page
+                        }
+                        scaled.copy(
+                            imageFile = info.imageFile,
+                            width = info.newWidth,
+                            height = info.newHeight,
+                            imageRevision = info.imageRevision,
+                        )
+                    },
+                )
+                fun rebaseEntry(entry: HistoryEntry): HistoryEntry =
+                    entry.copy(project = transform(entry.project))
+
+                val snapshot = HistorySnapshot(
+                    undo = history.undoEntries().map(::rebaseEntry).takeLast(PERSISTED_STEPS),
+                    redo = history.redoEntries().map(::rebaseEntry).takeLast(PERSISTED_STEPS),
+                )
+                val persist = _settings.value.persistHistory
+                val pendingHistory = historyWriteJob
+
+                fun applyReplacedState(outcome: ReplaceOutcome) {
                     val live = _state.value.project
                     if (live != null && live.id == pending.projectId) {
                         _state.value = _state.value.copy(project = transform(live))
                         saveNow()
                     }
-                    fun rebaseEntry(entry: HistoryEntry): HistoryEntry =
-                        entry.copy(project = transform(entry.project))
-                    val undo = history.undoEntries().map(::rebaseEntry)
-                    val redo = history.redoEntries().map(::rebaseEntry)
-                    if (undo.isNotEmpty() || redo.isNotEmpty()) {
-                        history.restore(undo, redo)
-                        historyDirty = true
+                    val undoNow = history.undoEntries()
+                    val redoNow = history.redoEntries()
+                    val undoScaled = undoNow.map(::rebaseEntry)
+                    val redoScaled = redoNow.map(::rebaseEntry)
+                    if (undoScaled != undoNow || redoScaled != redoNow) {
+                        history.restore(undoScaled, redoScaled)
                         syncHistory()
                     }
                     val kept = sessionHistory[pending.projectId]
@@ -4251,52 +4296,193 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             ),
                         )
                     }
-                    val projectForHistory = _state.value.project?.takeIf { it.id == pending.projectId }
-                        ?: outcome.saved
-                    val snapshot = historySnapshot()
-                    if (!snapshot.isEmpty &&
-                        (_settings.value.persistHistory ||
-                            withContext(Dispatchers.IO) { historyStore.hasHistory(projectForHistory) })
-                    ) {
-                        val ok = withContext(Dispatchers.IO) {
-                            runCatching { historyStore.write(projectForHistory, snapshot) }.getOrDefault(false)
-                        }
-                        historyDirty = !ok
-                    }
-                    val count = outcome.infos.size
-                    if (outcome.failed.isEmpty()) {
-                        finishNote(note, "Replaced ${pluralize(count, "page image", "page images")}")
+                    val snapshotNow = HistorySnapshot(
+                        undo = undoScaled.takeLast(PERSISTED_STEPS),
+                        redo = redoScaled.takeLast(PERSISTED_STEPS),
+                    )
+                    val matchesWritten = outcome.historyWritten && snapshotNow == snapshot
+                    historyDirty = if (matchesWritten) {
+                        false
                     } else {
-                        finishNote(
-                            note,
-                            "Replaced ${pluralize(count, "page image", "page images")}; " +
-                                "${pluralize(outcome.failed.size, "file")} could not be read",
-                            failed = true,
+                        !snapshotNow.isEmpty || !snapshot.isEmpty
+                    }
+                }
+
+                val outcome = withContext(Dispatchers.IO) {
+                    // An earlier history write must land before ours or it can
+                    // overwrite the rebased stacks (1.550).
+                    pendingHistory?.join()
+                    withContext(NonCancellable) inner@ {
+                        val installed = ArrayList<ImportRepository.InstalledPageImage>()
+                        var installFailed = false
+                        for (item in prepared.items) {
+                            val done = runCatching { imports.installPageImage(item) }.getOrNull()
+                            if (done == null) {
+                                installFailed = true
+                                break
+                            }
+                            installed += done
+                        }
+                        if (installFailed) {
+                            for (i in installed.indices.reversed()) imports.rollbackPageImage(installed[i])
+                            prepared.items.forEach { imports.discardStagedPageImage(it) }
+                            projects.clearCache()
+                            return@inner ReplaceOutcome(
+                                kind = ReplaceKind.FILE_FAILED,
+                                infos = prepared.infos,
+                                failed = prepared.failed,
+                            )
+                        }
+
+                        val oldPages = HashMap<String, Page>()
+                        val saved = projects.updateScene(project.id) { scene ->
+                            scene.copy(
+                                pages = scene.pages.map { page ->
+                                    val info = prepared.infos[page.id] ?: return@map page
+                                    oldPages[page.id] = page
+                                    val scaled = if (
+                                        scale &&
+                                        PageScale.sameAspect(page.width, page.height, info.newWidth, info.newHeight)
+                                    ) {
+                                        PageScale.scaled(page, info.newWidth, info.newHeight)
+                                    } else {
+                                        page
+                                    }
+                                    scaled.copy(
+                                        imageFile = info.imageFile,
+                                        width = info.newWidth,
+                                        height = info.newHeight,
+                                        imageRevision = info.imageRevision,
+                                    )
+                                },
+                            )
+                        }
+                        if (saved == null) {
+                            for (i in installed.indices.reversed()) imports.rollbackPageImage(installed[i])
+                            projects.clearCache()
+                            return@inner ReplaceOutcome(
+                                kind = ReplaceKind.SAVE_FAILED,
+                                infos = prepared.infos,
+                                failed = prepared.failed,
+                            )
+                        }
+
+                        var historyWritten = false
+                        if (!snapshot.isEmpty && (persist || historyStore.hasHistory(saved))) {
+                            var ok = false
+                            for (attempt in 0 until 3) {
+                                ok = runCatching { historyStore.write(saved, snapshot) }.getOrDefault(false)
+                                if (ok) break
+                                if (attempt < 2) delay(150L * (attempt + 1))
+                            }
+                            if (!ok) {
+                                val restored = projects.updateScene(project.id) { scene ->
+                                    scene.copy(
+                                        pages = scene.pages.map { page ->
+                                            oldPages[page.id] ?: page
+                                        },
+                                    )
+                                }
+                                if (restored != null) {
+                                    for (i in installed.indices.reversed()) imports.rollbackPageImage(installed[i])
+                                    projects.clearCache()
+                                    return@inner ReplaceOutcome(
+                                        kind = ReplaceKind.HISTORY_FAILED,
+                                        infos = prepared.infos,
+                                        failed = prepared.failed,
+                                        rolledBack = true,
+                                    )
+                                }
+                                // The scene could not be rolled back either: keep
+                                // the new artwork and rebase history in memory.
+                                installed.forEach { imports.commitPageImage(it) }
+                                projects.clearCache()
+                                return@inner ReplaceOutcome(
+                                    kind = ReplaceKind.HISTORY_FAILED,
+                                    infos = prepared.infos,
+                                    failed = prepared.failed,
+                                    saved = saved,
+                                    rolledBack = false,
+                                )
+                            }
+                            historyWritten = true
+                        }
+                        installed.forEach { imports.commitPageImage(it) }
+                        projects.clearCache()
+                        ReplaceOutcome(
+                            kind = ReplaceKind.SUCCESS,
+                            infos = prepared.infos,
+                            failed = prepared.failed,
+                            saved = saved,
+                            historyWritten = historyWritten,
+                            rolledBack = false,
                         )
+                    }
+                }
+
+                when (outcome.kind) {
+                    ReplaceKind.FILE_FAILED -> {
+                        finishNote(note, "Could not replace the page image", failed = true)
                         _state.value = _state.value.copy(
                             error = Notice(
-                                "Could not read ${outcome.failed.joinToString(", ") { "**${literalText(it)}**" }}. " +
-                                    "Pick a complete image file and try again.",
+                                "Could not write the replacement image. Check that phone storage has enough free space and try again.",
                             ),
                         )
                     }
-                } else if (outcome.infos.isNotEmpty()) {
-                    finishNote(note, "Could not save the project", failed = true)
-                    _state.value = _state.value.copy(
-                        error = Notice(
-                            "Could not save the project after replacing its images. Check that phone storage is writable and try again.",
-                        ),
-                    )
-                } else {
-                    finishNote(note, "Could not replace the page image", failed = true)
-                    _state.value = _state.value.copy(
-                        error = Notice(
-                            "Could not read ${outcome.failed.joinToString(", ") { "**${literalText(it)}**" }}. " +
-                                "Pick a complete image file and try again.",
-                        ),
-                    )
+                    ReplaceKind.SAVE_FAILED -> {
+                        finishNote(note, "Could not save the project", failed = true)
+                        _state.value = _state.value.copy(
+                            error = Notice(
+                                "Could not save the project after replacing its images. Check that phone storage is writable and try again.",
+                            ),
+                        )
+                    }
+                    ReplaceKind.HISTORY_FAILED -> {
+                        if (outcome.rolledBack) {
+                            finishNote(note, "Could not save the undo history", failed = true)
+                            _state.value = _state.value.copy(
+                                error = Notice(
+                                    "Could not update the undo history, so the image replacement was cancelled. " +
+                                        "Check that phone storage has enough free space and try again.",
+                                ),
+                            )
+                        } else {
+                            applyReplacedState(outcome)
+                            finishNote(note, "Could not update the undo history", failed = true)
+                            _state.value = _state.value.copy(
+                                error = Notice(
+                                    "The image was replaced, but the undo history could not be updated. " +
+                                        "Check phone storage and try again.",
+                                ),
+                            )
+                        }
+                    }
+                    ReplaceKind.SUCCESS -> {
+                        applyReplacedState(outcome)
+                        val count = outcome.infos.size
+                        if (outcome.failed.isEmpty()) {
+                            finishNote(note, "Replaced ${pluralize(count, "page image", "page images")}")
+                        } else {
+                            finishNote(
+                                note,
+                                "Replaced ${pluralize(count, "page image", "page images")}; " +
+                                    "${pluralize(outcome.failed.size, "file")} could not be read",
+                                failed = true,
+                            )
+                            _state.value = _state.value.copy(
+                                error = Notice(
+                                    "Could not read ${outcome.failed.joinToString(", ") { "**${literalText(it)}**" }}. " +
+                                        "Pick a complete image file and try again.",
+                                ),
+                            )
+                        }
+                    }
                 }
             } finally {
+                staged.forEach { item ->
+                    runCatching { imports.discardStagedPageImage(item) }
+                }
+                discardPicks()
                 importing = false
                 replacingImages = false
             }
@@ -10803,6 +10989,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         BackgroundRuns.unwatch(runWatch)
         if (!keep) lemon.mtl.service.ProcessingControls.unregister(this)
         if (!keep) ProcessingService.stop(getApplication())
+        clearPendingReplace()
         settings.close()
         // A read-only project belongs to the background run; this view model's
         // snapshot predates its page writes.

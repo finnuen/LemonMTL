@@ -208,8 +208,9 @@ data class ReplaceImagePrompt(
     /** True when at least one replacement image has different final dimensions (1.549). */
     val dimensionsDiffer: Boolean = false,
     /**
-     * True when dimensions differ, every picked size is known, and every
-     * differing image has the same aspect ratio and can be scaled (1.549).
+     * True when dimensions differ and every differing image has the same
+     * aspect ratio and can be scaled (1.549; unreadable picks are refused
+     * before this prompt exists, 1.550).
      */
     val canScale: Boolean = false,
 )

@@ -37,10 +37,44 @@ class ImportRepository(
 
     data class ImportResult(val project: Project, val added: Int, val skipped: Int)
 
-    /** One replacement written to disk; the old file is kept for the caller to remove after saving (1.549). */
-    data class ReplacedPageImage(val page: Page, val oldFile: File?, val newFile: File)
+    /**
+     * A picked replacement image read once during confirmation preparation
+     * (1.550). [source] is a cache copy of the bytes when the pick was valid;
+     * [size] is null and [source] is null when the file could not be read,
+     * decoded as an image or was not complete.
+     */
+    data class PickedReplacement(
+        val fileName: String,
+        val size: Pair<Int, Int>?,
+        val source: File?,
+    ) {
+        val readable: Boolean get() = size != null && source != null
+    }
+
+    /**
+     * A replacement image validated and staged beside its target, not yet
+     * placed under the final name (1.550). [oldFile] is the existing page image
+     * when it lives at a different path; when the target path is the old image's
+     * path, the old bytes stay in place until [installPageImage] backs them up.
+     */
+    data class ReplacedPageImage(
+        val page: Page,
+        val stagedFile: File,
+        val targetFile: File,
+        val oldFile: File?,
+    )
+
+    /** A staged image placed at its final path; [backupFile] holds the previous bytes for rollback (1.550). */
+    data class InstalledPageImage(val item: ReplacedPageImage, val backupFile: File?)
 
     private data class WrittenPageImage(val file: File, val width: Int, val height: Int)
+
+    private data class EncodedPageImage(
+        val bytes: ByteArray,
+        val extension: String,
+        val width: Int,
+        val height: Int,
+    )
 
     private val imageExtensions = SceneFiles.IMAGE_EXTENSIONS
     private val json = Json { ignoreUnknownKeys = true }
@@ -465,44 +499,142 @@ class ImportRepository(
     }
 
     /**
-     * The final size a replacement image would be stored at, without decoding
-     * the whole bitmap (same 3000 px cap as import). Null when unreadable.
+     * Reads one picked replacement image once, checks it is a complete image
+     * with readable bounds (same 3000 px cap as import) and keeps a cache copy
+     * for the confirmed replacement. An unreadable or incomplete pick comes
+     * back with [PickedReplacement.readable] false so the caller can refuse it
+     * before opening the confirmation (1.550).
      */
-    fun replacementImageSize(uri: Uri): Pair<Int, Int>? = runCatching {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeStream(input, null, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
-            outputSize(bounds.outWidth, bounds.outHeight)
-        }
-    }.getOrNull()
-
-    /**
-     * Replaces the artwork of [page] with the image at [uri], keeping its id,
-     * label, text boxes, translations, cleanup and masks. The new file keeps
-     * the page's current order position. The old file is returned rather than
-     * deleted so the caller can remove it only after the scene is saved
-     * (1.547, 1.549).
-     */
-    fun replacePageImage(projectId: String, page: Page, position: Int, uri: Uri): ReplacedPageImage? {
+    fun prepareReplacementPick(uri: Uri): PickedReplacement {
         val name = displayName(uri)
         val bytes = runCatching {
             context.contentResolver.openInputStream(uri)?.use { readLimited(it, MAX_IMAGE_BYTES) }
+        }.getOrNull() ?: return PickedReplacement(name, null, null)
+        if (!SceneFiles.isCompleteImage(bytes)) return PickedReplacement(name, null, null)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return PickedReplacement(name, null, null)
+        val dir = File(context.cacheDir, "replace-picks").apply { mkdirs() }
+        val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() < cutoff) file.delete()
+        }
+        val source = File(dir, "pick-${System.nanoTime()}.img")
+        val written = runCatching { source.writeBytes(bytes) }.isSuccess
+        if (!written) {
+            source.delete()
+            return PickedReplacement(name, null, null)
+        }
+        return PickedReplacement(name, outputSize(bounds.outWidth, bounds.outHeight), source)
+    }
+
+    /** Removes a cached pick after cancel, failure or a committed replacement (1.550). */
+    fun discardReplacementPick(pick: PickedReplacement) {
+        pick.source?.delete()
+    }
+
+    /**
+     * Replaces the artwork of [page] with the staged bytes read from [source],
+     * keeping its id, label, text boxes, translations, cleanup and masks. The
+     * image is validated and decoded now, but only written to a staged file
+     * beside the page folder's final name; [installPageImage] places it and
+     * keeps the old bytes for rollback until the caller commits (1.547, 1.550).
+     */
+    fun replacePageImage(
+        projectId: String,
+        page: Page,
+        position: Int,
+        name: String,
+        source: File,
+    ): ReplacedPageImage? {
+        val bytes = runCatching {
+            source.inputStream().use { readLimited(it, MAX_IMAGE_BYTES) }
         }.getOrNull() ?: return null
+        val encoded = encodePageImage(name, bytes) ?: return null
+        val target = projects.newPageFile(projectId, page.id, encoded.extension, position)
+        val parent = target.parentFile ?: return null
+        val staged = File(parent, ".replace-${page.id}-${System.nanoTime()}.tmp")
+        val written = runCatching { staged.writeBytes(encoded.bytes) }.isSuccess
+        if (!written) {
+            staged.delete()
+            return null
+        }
         val old = projects.pageFile(projectId, page)
-        val written = writePageImage(projectId, page.id, position, name, bytes) ?: return null
-        val oldFile = old.takeIf { it.isFile && it.absolutePath != written.file.absolutePath }
         return ReplacedPageImage(
             page = page.copy(
-                imageFile = written.file.name,
-                width = written.width,
-                height = written.height,
+                imageFile = target.name,
+                width = encoded.width,
+                height = encoded.height,
                 imageRevision = page.imageRevision + 1,
             ),
-            oldFile = oldFile,
-            newFile = written.file,
+            stagedFile = staged,
+            targetFile = target,
+            oldFile = old.takeIf { it.isFile && it.absolutePath != target.absolutePath },
         )
     }
+
+    /**
+     * Moves one staged replacement into place, copying any file already at the
+     * target to a hidden backup so [rollbackPageImage] can restore it. Returns
+     * null after cleaning up if the target cannot be written (1.550).
+     */
+    fun installPageImage(item: ReplacedPageImage): InstalledPageImage? {
+        val target = item.targetFile
+        val backup = if (target.isFile) {
+            val file = File(target.parentFile, ".replace-backup-${item.page.id}-${System.nanoTime()}.tmp")
+            if (copyFile(target, file)) {
+                file
+            } else {
+                file.delete()
+                item.stagedFile.delete()
+                return null
+            }
+        } else {
+            null
+        }
+        val moved = runCatching { moveIntoPlace(item.stagedFile, target) }.isSuccess
+        if (!moved) {
+            if (backup != null) runCatching { moveIntoPlace(backup, target) }
+            item.stagedFile.delete()
+            return null
+        }
+        return InstalledPageImage(item, backup)
+    }
+
+    /** Puts the previous image back, or removes the new file when the target was new (1.550). */
+    fun rollbackPageImage(installed: InstalledPageImage) {
+        val target = installed.item.targetFile
+        val backup = installed.backupFile
+        if (backup != null) {
+            runCatching { moveIntoPlace(backup, target) }.onFailure { error ->
+                PipelineLog.line("replace image: could not restore ${target.name}: ${error.message}")
+            }
+        } else {
+            runCatching { target.delete() }
+        }
+        installed.item.stagedFile.delete()
+    }
+
+    /** Drops the backup and any old image file once the scene and history are saved (1.550). */
+    fun commitPageImage(installed: InstalledPageImage) {
+        installed.backupFile?.let { backup -> runCatching { backup.delete() } }
+        installed.item.oldFile?.let { old ->
+            if (old.absolutePath != installed.item.targetFile.absolutePath) {
+                runCatching { old.delete() }
+            }
+        }
+    }
+
+    /** Removes a staged file when the replacement is abandoned before installing it (1.550). */
+    fun discardStagedPageImage(item: ReplacedPageImage) {
+        item.stagedFile.delete()
+    }
+
+    private fun copyFile(source: File, target: File): Boolean = runCatching {
+        source.inputStream().use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
+    }.isSuccess
 
     /** Final page dimensions after the same 3000 px cap import applies. */
     private fun outputSize(width: Int, height: Int): Pair<Int, Int> {
@@ -537,6 +669,18 @@ class ImportRepository(
         name: String,
         bytes: ByteArray,
     ): WrittenPageImage? {
+        val encoded = encodePageImage(name, bytes) ?: return null
+        val file = projects.newPageFile(projectId, pageId, encoded.extension, position)
+        replaceFile(file, encoded.bytes)
+        return WrittenPageImage(file, encoded.width, encoded.height)
+    }
+
+    /**
+     * Checks the image is complete, decodes its bounds and downsamples an
+     * oversized source once. Shared by page import and replacement staging
+     * (1.550).
+     */
+    private fun encodePageImage(name: String, bytes: ByteArray): EncodedPageImage? {
         // A stream that ended early still decodes, with the missing rows black.
         // Skipping it is honest; a cropped page on the canvas is not.
         if (!SceneFiles.isCompleteImage(bytes)) {
@@ -549,10 +693,12 @@ class ImportRepository(
 
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
         if (longest <= MAX_EDGE) {
-            val extension = extensionFor(name, bounds)
-            val file = projects.newPageFile(projectId, pageId, extension, position)
-            replaceFile(file, bytes)
-            return WrittenPageImage(file, bounds.outWidth, bounds.outHeight)
+            return EncodedPageImage(
+                bytes = bytes,
+                extension = extensionFor(name, bounds),
+                width = bounds.outWidth,
+                height = bounds.outHeight,
+            )
         }
 
         // Oversized source: downsample once so a phone can hold the page and
@@ -572,15 +718,13 @@ class ImportRepository(
         } else {
             bitmap
         }
-        val file = projects.newPageFile(projectId, pageId, "jpg", position)
         val encoded = ByteArrayOutputStream()
         scaled.compress(Bitmap.CompressFormat.JPEG, 95, encoded)
         val width = scaled.width
         val height = scaled.height
         if (scaled !== bitmap) bitmap.recycle()
         scaled.recycle()
-        replaceFile(file, encoded.toByteArray())
-        return WrittenPageImage(file, width, height)
+        return EncodedPageImage(encoded.toByteArray(), "jpg", width, height)
     }
 
     private fun extensionFor(name: String, bounds: BitmapFactory.Options): String {

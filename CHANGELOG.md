@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.550
+
+- **Replacement is validated before confirmation and can be rolled back**
+  Picked images are read once, checked complete and decoded before the confirmation; unreadable picks are refused with an error naming the file instead of opening the prompt. Staged images keep the old file bytes as a hidden backup until the scene saves, saved history is joined and retried, and a failed history write rolls the scene and image files back. The backup and any old file are deleted only after both saves succeed; the cached pick is removed on cancel/failure/close and after confirm.
+
 ## Lemon MTL v1.549
 
 - **Replacement saves safely and scales same-ratio images**
