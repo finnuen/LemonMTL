@@ -298,7 +298,8 @@ class ImportRepository(
      * restored unchanged it would point the app at a project that does not
      * exist. Each entry is decoded and re-encoded under the new id, which also
      * checks it, and the files it references are reported so that the import
-     * keeps them.
+     * keeps them. The archive's current-scene snapshot (`index.current`, 1.552)
+     * is rewritten too, so recovery is not one edit behind.
      *
      * Anything unreadable drops the whole history - a stack with a hole undoes a
      * state the user never had - and the import itself still succeeds.
@@ -313,7 +314,7 @@ class ImportRepository(
         return runCatching {
             val index = HistoryCodec.decodeIndex(indexFile.readBytes()) ?: error("unreadable index")
 
-            fun rewrite(stack: List<String>): List<String> = stack.takeLast(MAX_HISTORY_ENTRIES).map { name ->
+            fun rewriteOne(name: String): String {
                 if (name !in names) error("$name is missing")
                 val entry = HistoryCodec.decode(File(folder, name).readBytes())
                     ?: error("$name is unreadable")
@@ -337,17 +338,19 @@ class ImportRepository(
                 )
                 val rewritten = HistoryCodec.name(bytes)
                 File(folder, rewritten).writeBytes(bytes)
-                rewritten
+                return rewritten
             }
 
-            val undo = rewrite(index.undo)
-            val redo = rewrite(index.redo)
-            indexFile.writeBytes(HistoryCodec.encodeIndex(undo, redo))
+            val undo = index.undo.takeLast(MAX_HISTORY_ENTRIES).map(::rewriteOne)
+            val redo = index.redo.takeLast(MAX_HISTORY_ENTRIES).map(::rewriteOne)
+            val current = index.current?.let(::rewriteOne)
+            indexFile.writeBytes(HistoryCodec.encodeIndex(undo, redo, current))
 
             val cleanup = HashSet<String>()
             val masks = HashSet<String>()
             val pages = HashSet<String>()
-            for (name in undo + redo) {
+            val kept = undo + redo + listOfNotNull(current)
+            for (name in kept) {
                 val entry = HistoryCodec.decode(File(folder, name).readBytes()) ?: continue
                 for (page in entry.project.pages) {
                     pages += page.imageFile
@@ -358,7 +361,7 @@ class ImportRepository(
             // The files the rewrite replaced are not referenced any more.
             folder.listFiles()?.forEach { file ->
                 if (file.isFile && file.name != HistoryCodec.INDEX &&
-                    file.name !in undo && file.name !in redo
+                    file.name !in kept
                 ) {
                     file.delete()
                 }
@@ -583,13 +586,19 @@ class ImportRepository(
 
     /**
      * Moves one staged replacement into place, copying any file already at the
-     * target to a hidden backup so [rollbackPageImage] can restore it. Returns
-     * null after cleaning up if the target cannot be written (1.550).
+     * target to a hidden backup so [rollbackPageImage] can restore it. The
+     * backup name carries the new image revision and target file name so
+     * `ProjectRepository.sweep` can restore the old bytes when the scene never
+     * saved the replacement, or delete them once it did (1.552). Returns null
+     * after cleaning up if the target cannot be written (1.550).
      */
     fun installPageImage(item: ReplacedPageImage): InstalledPageImage? {
         val target = item.targetFile
         val backup = if (target.isFile) {
-            val file = File(target.parentFile, ".replace-backup-${item.page.id}-${System.nanoTime()}.tmp")
+            val file = File(
+                target.parentFile,
+                ".replace-backup-${item.page.id}-${item.page.imageRevision}-${System.nanoTime()}-${target.name}.tmp",
+            )
             if (copyFile(target, file)) {
                 file
             } else {

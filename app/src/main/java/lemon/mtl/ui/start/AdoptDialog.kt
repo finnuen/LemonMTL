@@ -55,6 +55,8 @@ import java.io.File
  * A container can be entered (1.525) to adopt one of its folders as a root
  * project; a folder holding `pages/` is a damaged project, offered for recovery
  * instead (root-level, inside a group, or inside an entered container, 1.551).
+ * Recovering from an entered container moves the folder out to the root
+ * (1.552).
  */
 @Stable
 class AdoptDialogState {
@@ -288,7 +290,13 @@ fun AdoptDialog(
                                             } else {
                                                 "Recover"
                                             },
-                                        ) { onRecover(targets) },
+                                        ) {
+                                            // Inside an entered container recovery
+                                            // must move the folder out to the root
+                                            // (1.552), which is what onAdoptToRoot
+                                            // does for a damaged entry too.
+                                            if (inside == null) onRecover(targets) else adopt(targets)
+                                        },
                                     )
                                 } else {
                                     listOf(

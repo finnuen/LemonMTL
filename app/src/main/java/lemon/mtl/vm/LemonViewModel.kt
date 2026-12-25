@@ -3105,7 +3105,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Adopts the folders entered inside a container as root projects (1.525):
      * each moves out to `Projects/`, and no group is made for the container.
-     * Damaged entries are recovered in the same activity row (1.551).
+     * Damaged entries are recovered in the same activity row and also move out
+     * to the root (1.551, 1.552).
      */
     fun adoptFoldersToRoot(entries: List<ProjectRepository.Adoptable>) =
         adoptOrRecover(entries, toRoot = true)
@@ -3152,7 +3153,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         noteProgress(note, step.toFloat() / total)
                     }
                     for (entry in damaged) {
-                        val done = projects.recover(entry, settings.targetLanguage) { f ->
+                        val done = projects.recover(entry, settings.targetLanguage, toRoot = toRoot) { f ->
                             noteProgress(note, (step + f) / total)
                         }
                         when {
@@ -5209,16 +5210,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             return@withLock null
                         }
                     }
-                    val renamed = projects.renameInstructionProfile(from, clean)
+                    val renamed = projects.withProfileFileLock {
+                        val result = projects.renameInstructionProfile(from, clean)
+                        if (result != null) {
+                            // The old name's backups go with the rename, so a
+                            // closed project still naming the old profile cannot
+                            // restore it from its folder as a duplicate (1.540).
+                            // Under the same lock as the rename, a concurrent
+                            // backup restore cannot recreate the old live profile
+                            // between the two steps (1.552).
+                            projects.removeProfileBackups(setOf(from))
+                        }
+                        result
+                    }
                     if (renamed == null) {
                         missingSource = !projects.instructionProfileExists(from)
                         return@withLock null
                     }
-                    // The old name's backups go with the rename, so a closed project
-                    // still naming the old profile cannot restore it from its folder
-                    // as a duplicate (1.540). The open project follows the rename and
-                    // its next save writes the backup under the new name.
-                    projects.removeProfileBackups(setOf(from))
+                    // The open project follows the rename and its next save
+                    // writes the backup under the new name.
                     renameProfileCache(from, renamed)
                     renameInstructionCreated(from, renamed)
                     if (from == current.instructionProfile) settings.instructionProfile = renamed
@@ -5294,10 +5304,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     // Remove their literal backups from every project folder first,
                     // so opening an old project cannot restore a deleted profile from
-                    // its backup (1.540).
-                    projects.removeProfileBackups(names)
-                    for (name in names) {
-                        if (!projects.deleteInstructionProfile(name)) failedDeletes += name
+                    // its backup (1.540). The cleanup and the live-file moves share
+                    // one profile-file lock, so a concurrent backup restore cannot
+                    // recreate a deleted profile in between (1.552).
+                    projects.withProfileFileLock {
+                        projects.removeProfileBackups(names)
+                        for (name in names) {
+                            if (!projects.deleteInstructionProfile(name)) failedDeletes += name
+                        }
                     }
                     val kept = projects.instructionProfiles()
                     if (deletingAll) {

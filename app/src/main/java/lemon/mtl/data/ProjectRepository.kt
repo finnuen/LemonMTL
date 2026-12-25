@@ -20,7 +20,6 @@ import lemon.mtl.domain.StageMerge
 import lemon.mtl.domain.groupLanguageSummary
 import lemon.mtl.domain.instructionMigrationAction
 import lemon.mtl.domain.uniqueName
-import lemon.mtl.domain.uniqueSharedName
 import lemon.mtl.domain.wordCount
 import lemon.mtl.model.Project
 import lemon.mtl.model.RunChoices
@@ -29,6 +28,8 @@ import lemon.mtl.model.Stage
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.newId
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -566,14 +567,30 @@ class ProjectRepository(private val context: Context) {
      * entries are rewritten to match (1.551). A folder of pages alone is the
      * last resort: it keeps the artwork and re-attaches the newest cleanup
      * overlay and mask per page, which the open-time sweep would otherwise
-     * delete as unreferenced (1.526).
+     * delete as unreferenced (1.526). When [toRoot] is true (a damaged folder
+     * inside an entered container) the folder is moved out to `Projects/`
+     * first, so the recovered project appears in the project list (1.552).
      */
     fun recover(
         entry: Adoptable,
         targetLanguage: String,
+        toRoot: Boolean = false,
         onProgress: (Float) -> Unit = {},
     ): Recovered = synchronized(this) {
-        val folder = entry.folder
+        val sourceFolder = entry.folder
+        val folder = if (toRoot) {
+            val targetName = uniqueProjectFolderName(
+                root(),
+                entry.name,
+                except = sourceFolder,
+                excludingDirs = listOf(sourceFolder),
+            )
+            val target = File(root(), targetName)
+            if (!moveFolder(sourceFolder, target)) return@synchronized Recovered(null, false)
+            target
+        } else {
+            sourceFolder
+        }
         onProgress(0.05f)
         val scene = HistoryStore(this).latestScene(folder)
         if (scene != null) {
@@ -592,7 +609,7 @@ class ProjectRepository(private val context: Context) {
             if (scene.id != id || scene.name != folder.name) {
                 val rewritten = HistoryStore(this).reassignProject(folder, scene.id, id, folder.name)
                 if (!rewritten) {
-                    PipelineLog.line("recover: could not rewrite history for ${folder.name}")
+                    PipelineLog.line("recover: could not rewrite history for ${folder.name}; history dropped")
                 }
             }
             onProgress(0.9f)
@@ -600,6 +617,11 @@ class ProjectRepository(private val context: Context) {
             return@synchronized Recovered(recovered, true)
         }
         val rebuilt = rebuildFromPages(folder, targetLanguage)
+        if (rebuilt == null && toRoot && folder != sourceFolder) {
+            // Nothing could be recovered; put the folder back where it came from.
+            runCatching { moveFolder(folder, sourceFolder) }
+            return@synchronized Recovered(null, false)
+        }
         onProgress(0.9f)
         imageCache.evictAll()
         Recovered(rebuilt, false)
@@ -1397,63 +1419,74 @@ class ProjectRepository(private val context: Context) {
     }
 
     /**
+     * Runs [block] while no profile file write, rename, delete or backup
+     * restore can interleave (1.552).
+     */
+    fun <T> withProfileFileLock(block: () -> T): T = synchronized(profileFileLock) { block() }
+
+    /**
      * Removes the literal backups of deleted or renamed profiles from every
      * project folder (active, archived and trashed, root and groups): both the
      * `Instructions/` copy and a legacy root backup (1.540, 1.543, 1.551).
      * A root `.txt` is removed only when its bytes match the project's
      * `Instructions/` backup, or the project scene or saved history still names
-     * the profile; an unrelated user file of that name is kept.
+     * the profile; an unrelated user file of that name is kept. Runs under
+     * `profileFileLock` so a concurrent backup restore cannot recreate the
+     * profile after cleanup (1.552).
      */
     fun removeProfileBackups(names: Set<String>) {
         if (names.isEmpty()) return
-        val profiles = names.filter { it.isNotBlank() }
-        val targetByFile = profiles.associateBy {
-            SceneSplit.profileFileName(it).lowercase(java.util.Locale.ROOT)
-        }
-        if (targetByFile.isEmpty()) return
-        val targets = targetByFile.keys
-        val history = HistoryStore(this)
-        val bases = listOf(root(), archivedRoot(), trashRoot())
-        for (base in bases) {
-            base.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
-                val projects = if (isProjectFolder(dir)) {
-                    listOf(dir)
-                } else if (isGroupFolder(dir)) {
-                    dir.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }.orEmpty()
-                } else {
-                    emptyList()
-                }
-                for (projectDir in projects) {
-                    val backupDir = File(projectDir, SceneSplit.INSTRUCTIONS)
-                    val backupsByFile = HashMap<String, ByteArray>()
-                    backupDir.listFiles()?.forEach { file ->
-                        if (!file.isFile || !file.extension.equals("txt", ignoreCase = true)) return@forEach
-                        val lower = file.name.lowercase(java.util.Locale.ROOT)
-                        if (lower in targets) {
-                            runCatching { file.readBytes() }.getOrNull()?.let { backupsByFile[lower] = it }
-                            file.delete()
+        synchronized(profileFileLock) {
+            val profiles = names.filter { it.isNotBlank() }
+            val targetByFile = profiles.associateBy {
+                SceneSplit.profileFileName(it).lowercase(java.util.Locale.ROOT)
+            }
+            if (targetByFile.isEmpty()) return@synchronized
+            val targets = targetByFile.keys
+            val history = HistoryStore(this)
+            val bases = listOf(root(), archivedRoot(), trashRoot())
+            for (base in bases) {
+                base.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+                    val projects = if (isProjectFolder(dir)) {
+                        listOf(dir)
+                    } else if (isGroupFolder(dir)) {
+                        dir.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }.orEmpty()
+                    } else {
+                        emptyList()
+                    }
+                    for (projectDir in projects) {
+                        val backupDir = File(projectDir, SceneSplit.INSTRUCTIONS)
+                        val backupsByFile = HashMap<String, ByteArray>()
+                        backupDir.listFiles()?.forEach { file ->
+                            if (!file.isFile || !file.extension.equals("txt", ignoreCase = true)) return@forEach
+                            val lower = file.name.lowercase(java.util.Locale.ROOT)
+                            if (lower in targets) {
+                                runCatching { file.readBytes() }.getOrNull()?.let { backupsByFile[lower] = it }
+                                file.delete()
+                            }
                         }
-                    }
-                    val scene = runCatching { decodeScene(File(projectDir, "project.json")) }.getOrNull()
-                    fun sceneNames(profile: String): Boolean {
-                        val target = SceneSplit.profileFileName(profile).lowercase(java.util.Locale.ROOT)
-                        return scene != null && (
-                            SceneSplit.profileFileName(scene.run.instructionsProfile)
-                                .lowercase(java.util.Locale.ROOT) == target ||
-                                SceneSplit.profileFileName(scene.run.instructionsProfile2)
-                                    .lowercase(java.util.Locale.ROOT) == target
-                            )
-                    }
-                    projectDir.listFiles()?.forEach { file ->
-                        if (!file.isFile || !file.extension.equals("txt", ignoreCase = true)) return@forEach
-                        val lower = file.name.lowercase(java.util.Locale.ROOT)
-                        val profile = targetByFile[lower] ?: return@forEach
-                        val backup = backupsByFile[lower]
-                        val sameAsBackup = backup != null && runCatching {
-                            file.readBytes().contentEquals(backup)
-                        }.getOrDefault(false)
-                        if (sameAsBackup || sceneNames(profile) || history.referencesProfile(projectDir, profile)) {
-                            file.delete()
+                        val scene = runCatching { decodeScene(File(projectDir, "project.json")) }.getOrNull()
+                        fun namesProfile(field: String, target: String): Boolean =
+                            field.isNotBlank() &&
+                                SceneSplit.profileFileName(field).lowercase(java.util.Locale.ROOT) == target
+                        fun sceneNames(profile: String): Boolean {
+                            val target = SceneSplit.profileFileName(profile).lowercase(java.util.Locale.ROOT)
+                            return scene != null && (
+                                namesProfile(scene.run.instructionsProfile, target) ||
+                                    namesProfile(scene.run.instructionsProfile2, target)
+                                )
+                        }
+                        projectDir.listFiles()?.forEach { file ->
+                            if (!file.isFile || !file.extension.equals("txt", ignoreCase = true)) return@forEach
+                            val lower = file.name.lowercase(java.util.Locale.ROOT)
+                            val profile = targetByFile[lower] ?: return@forEach
+                            val backup = backupsByFile[lower]
+                            val sameAsBackup = backup != null && runCatching {
+                                file.readBytes().contentEquals(backup)
+                            }.getOrDefault(false)
+                            if (sameAsBackup || sceneNames(profile) || history.referencesProfile(projectDir, profile)) {
+                                file.delete()
+                            }
                         }
                     }
                 }
@@ -2037,7 +2070,11 @@ class ProjectRepository(private val context: Context) {
                 taken += dir.name.lowercase(Locale.ROOT)
             }
         }
-        for (group in allGroupFolderDirs()) taken += group.name.lowercase(Locale.ROOT)
+        for (group in allGroupFolderDirs()) {
+            if (group.absolutePath.lowercase(Locale.ROOT) !in excluded) {
+                taken += group.name.lowercase(Locale.ROOT)
+            }
+        }
         for (profile in instructionProfiles()) taken += profile.lowercase(Locale.ROOT)
         parent.listFiles()?.forEach { file ->
             if (file.absolutePath.lowercase(Locale.ROOT) !in excluded) {
@@ -2622,7 +2659,12 @@ class ProjectRepository(private val context: Context) {
         imageCache.evictAll()
         deleting.remove(restored.id)
         folders[restored.id] = target
-        if (restored.name != target.name) writeScene(target, restored.copy(name = target.name))
+        if (restored.name != target.name) {
+            writeScene(target, restored.copy(name = target.name))
+            if (!HistoryStore(this).reassignProject(target, restored.id, restored.id, target.name)) {
+                PipelineLog.line("history: could not rewrite entries for ${target.name}; history dropped")
+            }
+        }
         onProgress(0.9f)
         // Restoring is using it: put it back at the top of a last-used list.
         touch(restored.id)
@@ -2876,7 +2918,9 @@ class ProjectRepository(private val context: Context) {
 
     /**
      * Moves a folder back to Projects under a unique name and registers every
-     * contained project. Group metadata keeps the actual restored folder name.
+     * contained project. Group metadata keeps the actual restored folder name;
+     * a child renamed to avoid a clash has its scene and saved history renamed
+     * too (1.552).
      */
     private fun restoreGroupFolder(
         folder: File,
@@ -2914,7 +2958,12 @@ class ProjectRepository(private val context: Context) {
                 moved
             }
             folders[project.id] = dest
-            if (project.name != dest.name) writeScene(dest, project.copy(name = dest.name))
+            if (project.name != dest.name) {
+                writeScene(dest, project.copy(name = dest.name))
+                if (!HistoryStore(this).reassignProject(dest, project.id, project.id, dest.name)) {
+                    PipelineLog.line("history: could not rewrite entries for ${dest.name}; history dropped")
+                }
+            }
             onProgress(0.5f + 0.35f * (index + 1) / children.size)
         }
         val meta = readGroupMeta(target)
@@ -2944,7 +2993,12 @@ class ProjectRepository(private val context: Context) {
         imageCache.evictAll()
         deleting.remove(restored.id)
         folders[restored.id] = target
-        if (restored.name != target.name) writeScene(target, restored.copy(name = target.name))
+        if (restored.name != target.name) {
+            writeScene(target, restored.copy(name = target.name))
+            if (!HistoryStore(this).reassignProject(target, restored.id, restored.id, target.name)) {
+                PipelineLog.line("history: could not rewrite entries for ${target.name}; history dropped")
+            }
+        }
         onProgress(0.9f)
         // Restoring is using it: put it back at the top of a last-used list.
         touch(restored.id)
@@ -3040,8 +3094,10 @@ class ProjectRepository(private val context: Context) {
      * page or stored undo history refers to any more (1.543 added page images).
      * Legacy root `.txt` backups are not deleted here; they stay as user data
      * unless a save finds one byte-identical to a live profile (1.546).
-     * Hidden `.replace-*.tmp` staging or backup files left by a killed
-     * replacement are removed too (1.551).
+     * Hidden replacement files left by a killed replacement are resolved on
+     * open: staging files are deleted, and a `.replace-backup-*` file is
+     * restored when the scene still has the old image revision or removed once
+     * the scene saved the new one (1.551, 1.552).
      *
      * Replaced overlays stay on disk so undo can point back at them; once the
      * project is closed (history cleared) those files are only taking space.
@@ -3080,12 +3136,20 @@ class ProjectRepository(private val context: Context) {
             keepImages += page.imageFile
             pageIds += page.id
         }
-        File(dir, "pages").listFiles()?.forEach { file ->
+        val pagesDir = File(dir, "pages")
+        pagesDir.listFiles()?.forEach { file ->
             if (!file.isFile) return@forEach
             // Hidden replacement staging/backup files left by a killed
-            // replacement are not page names; clean them on open (1.551).
+            // replacement are not page names (1.551). A staging file is
+            // discarded; a backup holds the old bytes of a same-name target, so
+            // it is restored when the scene still has the old image revision and
+            // removed only once the scene saved the replacement (1.552).
             if (file.name.startsWith(".replace-") && file.name.endsWith(".tmp")) {
-                file.delete()
+                if (file.name.startsWith(".replace-backup-")) {
+                    resolveReplacementBackup(pagesDir, file, project)
+                } else {
+                    file.delete()
+                }
                 return@forEach
             }
             val pageId = PageNames.pageIdOf(file.name) ?: return@forEach
@@ -3102,6 +3166,37 @@ class ProjectRepository(private val context: Context) {
             ) {
                 file.delete()
             }
+        }
+    }
+
+    /**
+     * Resolves a `.replace-backup-<pageId>-<newRevision>-<nano>-<target>.tmp`
+     * left by a killed replacement (1.552). When the scene still carries an
+     * older image revision for that page the backup is the old artwork, so it
+     * is moved back over the target; once the scene has the new revision the
+     * backup is obsolete and deleted. A name that does not match a current page
+     * is left alone rather than risking the wrong file.
+     */
+    private fun resolveReplacementBackup(pagesDir: File, backup: File, project: Project) {
+        val prefix = ".replace-backup-"
+        for (page in project.pages) {
+            val start = "$prefix${page.id}-"
+            if (!backup.name.startsWith(start)) continue
+            val rest = backup.name.removePrefix(start).removeSuffix(".tmp")
+            val revision = rest.substringBefore('-').toIntOrNull() ?: return
+            val targetName = rest.substringAfter('-', "").substringAfter('-', "")
+            if (!SceneFiles.isSafe(targetName)) return
+            if (page.imageRevision >= revision) {
+                backup.delete()
+            } else {
+                val target = File(pagesDir, targetName)
+                runCatching {
+                    Files.move(backup.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }.onFailure {
+                    PipelineLog.line("replace image: could not restore ${target.name}: ${it.message}")
+                }
+            }
+            return
         }
     }
 

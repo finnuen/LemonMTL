@@ -96,23 +96,28 @@ class HistoryStore(private val projects: ProjectRepository) {
 
     /**
      * Rewrites every stored entry (including the current snapshot) under a new
-     * project id/name after recovery had to mint a fresh id (1.551). Returns
-     * false without touching the folder when any entry cannot be read.
+     * project id/name after recovery or a restore rename (1.551, 1.552). When an
+     * entry is unreadable or belongs to another project, the history is dropped
+     * rather than left under stale ids or names, and false is returned (1.552).
      */
     @Synchronized
     fun reassignProject(projectDir: File, fromId: String, toId: String, newName: String): Boolean {
         val dir = File(projectDir, FOLDER)
         val indexFile = File(dir, HistoryCodec.INDEX)
         if (!indexFile.isFile) return true
-        val index = runCatching { HistoryCodec.decodeIndex(indexFile.readBytes()) }.getOrNull() ?: return false
+        fun drop(): Boolean {
+            runCatching { dir.deleteRecursively() }
+            return false
+        }
+        val index = runCatching { HistoryCodec.decodeIndex(indexFile.readBytes()) }.getOrNull() ?: return drop()
         val oldNames = index.undo + index.redo + listOfNotNull(index.current)
         if (oldNames.isEmpty()) return true
         val decoded = HashMap<String, HistoryEntry>()
         for (name in oldNames) {
             val file = File(dir, name)
-            if (!isEntryName(name) || !file.isFile || file.length() > MAX_ENTRY_BYTES) return false
-            val entry = HistoryCodec.decode(file.readBytes()) ?: return false
-            if (entry.project.id != fromId) return false
+            if (!isEntryName(name) || !file.isFile || file.length() > MAX_ENTRY_BYTES) return drop()
+            val entry = HistoryCodec.decode(file.readBytes()) ?: return drop()
+            if (entry.project.id != fromId) return drop()
             decoded[name] = entry
         }
         val encoded = HashMap<String, Pair<ByteArray, String>>()
@@ -256,21 +261,22 @@ class HistoryStore(private val projects: ProjectRepository) {
     /** True when any stored scene entry names [profile] as a primary or secondary slot (1.551). */
     @Synchronized
     fun referencesProfile(projectDir: File, profile: String): Boolean {
+        if (profile.isBlank()) return false
         val dir = File(projectDir, FOLDER)
         val indexFile = File(dir, HistoryCodec.INDEX)
         if (!indexFile.isFile || indexFile.length() > MAX_INDEX_BYTES) return false
         val index = runCatching { HistoryCodec.decodeIndex(indexFile.readBytes()) }.getOrNull() ?: return false
         val target = SceneSplit.profileFileName(profile).lowercase(Locale.ROOT)
         if (target.isEmpty()) return false
+        fun matches(field: String): Boolean =
+            field.isNotBlank() && SceneSplit.profileFileName(field).lowercase(Locale.ROOT) == target
         val names = index.undo + index.redo + listOfNotNull(index.current)
         for (name in names) {
             if (!isEntryName(name)) continue
             val file = File(dir, name)
             if (!file.isFile || file.length() > MAX_ENTRY_BYTES) continue
             val project = HistoryCodec.decode(file.readBytes())?.project ?: continue
-            if (SceneSplit.profileFileName(project.run.instructionsProfile).lowercase(Locale.ROOT) == target ||
-                SceneSplit.profileFileName(project.run.instructionsProfile2).lowercase(Locale.ROOT) == target
-            ) {
+            if (matches(project.run.instructionsProfile) || matches(project.run.instructionsProfile2)) {
                 return true
             }
         }

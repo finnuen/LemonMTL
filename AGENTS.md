@@ -124,10 +124,10 @@ the current one and its folder (`data/LogFiles.kt`).
 ## Release notes
 
 `RELEASENOTE.md` at the project root is the body of the next release. It is local
-only — never commit it. The body is a bullet list, one bullet per change: a bold
-headline on its own line, the explanation on the next line at the left margin
-(not indented under the bullet and with no blank line between them), and a
-blank line between bullets. Lines are never wrapped mid-sentence.
+only - never commit it. The body is a bullet list, one bullet per change: a bold
+headline on its own line, the explanation on the next line indented two spaces
+under the bullet (with no blank line between them), and a blank line between
+bullets. Lines are never wrapped mid-sentence.
 
 Write it against the last published release (the `1.365` tag for the 1.366-1.415 cycle):
 a fix to a feature added after that release is not a bullet of its own, because
@@ -139,7 +139,7 @@ as inline code, matching README.md and AGENTS.md.
 
 `CHANGELOG.md` collects those notes, newest first, one section per version: a
 `## Lemon MTL v<version>` line, then that release's bullets in the same format
-(bullet on its own line, unindented description directly below). It also carries
+(bullet on its own line, two-space indented description directly below). It also carries
 the build that is not released yet, at the top, so a release prepends its note
 and leaves the rest alone. The checksum, the size and the two helper links stay
 on the release page and are not part of the changelog section.
@@ -175,7 +175,7 @@ on the release page and are not part of the changelog section.
 | `ai/TextMaskModel.kt` | `comic-text-mask` on ONNX Runtime: one 384 px letterboxed crop per text box, thresholded into the page mask |
 | `ai/InpaintTiles.kt` | mask components and the 512-crop plan (per panel); pure functions, JVM-tested |
 | `data/` | `SettingsRepository` (all saved preferences), `SettingsMirror` (their phone-storage copy), `UpdateChecker` (GitHub releases), `ProjectRepository` (projects and one-level groups under `Projects/`: group metadata `.group.json`, move/ungroup/into archived groups/disband/duplicate/archive/restore, Trash/Archived entries for projects and groups, reading a group's child projects for the Archived/Recycle bin group view, and the temporary read-only folder mapping for previewing an archived/trashed project), `ImportRepository`, `KoharuImport` (`.khr` reader), `StrokePainter` |
-| `data/SceneSplit.kt` | format 2 of a project folder: `textboxes/<pageId>.json` per page (page id checked, 8 MB cap) and literal profile backups plus `.profile-slots.json` in the project's own `Instructions/` folder, hydrated on read and written with the scene; stale side files are deleted after the scene write (1.551); JVM-tested |
+| `data/SceneSplit.kt` | format 2 of a project folder: `textboxes/<pageId>.json` per page (page id checked, 8 MB cap) and literal profile backups plus `.profile-slots.json` (always written, 1.551/1.552) in the project's own `Instructions/` folder, hydrated on read and written with the scene; stale side files are deleted after the scene write (1.551); JVM-tested |
 | `data/HistoryStore.kt` | a project's undo history on disk: `history/index.json` and `s-<hash>.json.gz` plus the current-scene snapshot (1.551), written on close and read on open; its references include cleanup, mask and page-image names so `sweep` keeps files undo needs |
 | `data/HistoryCodec.kt` | one entry as gzipped JSON, its content-addressed name, and the index that orders both stacks and names the current-scene snapshot (1.551) |
 | `data/LogFiles.kt` | About → Logs: the current run log through the `FileProvider`, and its folder in the Files app |
@@ -198,7 +198,7 @@ on the release page and are not part of the changelog section.
 | `ui/components/RowActionMenu.kt` | the row-level three-dot menu (`Restore`, `Delete forever`, …) shared by Archived and both Recycle bin windows |
 | `ui/start/ArchivedDialog.kt` | the archived projects and groups: restore, tap a group row to enter it and restore individual projects, and tap a project row to open it read-only (1.489, 1.490) |
 | `ui/start/TrashDialog.kt` | the deleted projects and groups: restore, delete forever, empty the bin, tap a group row to enter it and restore or delete individual projects, and tap a project row to open it read-only (1.489, 1.490) |
-| `ui/start/AdoptDialog.kt` | the Adopt window: folders in `Projects/` that are not projects yet (root or inside a group), ticked and imported in place - an image folder as a project, image subfolders as a group with one project each (1.512, 1.513). A container can be entered and its children adopted **to the root** with no group made (1.525). A folder holding `pages/` but no `project.json` reads `scene missing · n pages` in red and is recovered instead of adopted, at the root, inside a group or inside an entered container (1.551): `Adopt`/`Adopt selected` (when entries are ticked) route damaged entries to recovery in the same activity row, with `Recover` labels when every target is damaged; no ticks keeps `Adopt all` (1.525-1.527, 1.540, 1.551) |
+| `ui/start/AdoptDialog.kt` | the Adopt window: folders in `Projects/` that are not projects yet (root or inside a group), ticked and imported in place - an image folder as a project, image subfolders as a group with one project each (1.512, 1.513). A container can be entered and its children adopted **to the root** with no group made (1.525). A folder holding `pages/` but no `project.json` reads `scene missing · n pages` in red and is recovered instead of adopted, at the root, inside a group or inside an entered container (1.551; container recovery moves it out to the root, 1.552): `Adopt`/`Adopt selected` (when entries are ticked) route damaged entries to recovery in the same activity row, with `Recover` labels when every target is damaged; no ticks keeps `Adopt all` (1.525-1.527, 1.540, 1.551) |
 | `ui/start/AdvancedRenameDialog.kt` | the advanced rename window and its `[Advanced…]` link under a rename field: the rule stack over the ticked entries with an old → new preview (1.513) |
 | `data/AdoptSort.kt` | the Adopt window's orders (name, pages, modified time), persisted in `adopt_sort` (1.513) |
 | `domain/RenameRules.kt` | the advanced renamer's pure rule stack - base, find & replace, removed words, prefix/suffix, numbering, CSV overrides - and `RenameTarget` (1.513) |
@@ -832,11 +832,12 @@ on the release page and are not part of the changelog section.
   project list.
   **A project whose scene file is missing is recovered, not lost** (1.525):
   `ProjectRepository.recover` reads the folder once - `HistoryStore.latestScene`
-  first (which prefers the saved current-scene snapshot when present, so local
-  history recovery is not one edit behind; older folders and archive-imported
-  history fall back to undo/redo, 1.551), otherwise `rebuildFromPages` - and a
-  `damaged` entry at the root, inside a group or inside an entered container
-  routes there (container recovery is listed in the 1.551 review caveats). A
+  first (which prefers the saved current-scene snapshot when present, so
+  recovery is not one edit behind; older folders fall back to undo/redo, 1.551,
+  and archive history carries and rewrites the current snapshot since 1.552),
+  otherwise `rebuildFromPages` - and a `damaged` entry at the root, inside a
+  group or inside an entered container routes there (container recovery moves
+  the folder out to the root, 1.552). A
   rebuild gives each
   page the id in its image file name (`pageIdOf`, any of the four `PageNames`
   shapes), because every cleanup overlay and mask is named after that id; a
@@ -4705,9 +4706,11 @@ Fixed in 1.551:
 - **Replacement joins the async history load.** `confirmReplaceImages` joins
   `historyLoadJob` before taking its history snapshot; `openProject`/`closeProject`
   cancel stale load jobs.
-- **Replacement leftovers are cleaned.** `sweep()` removes `.replace-*.tmp`
-  files in `pages/`, and `ImportRepository.pruneReplacementCache()` runs at
-  startup as well as on each preparation.
+- **Replacement leftovers are cleaned.** `sweep()` handles `.replace-*.tmp`
+  files in `pages/`: staging files are deleted, and a backup is restored when
+  the scene still has the old image revision or removed once the scene saved
+  the new one (1.551, refined 1.552); `ImportRepository.pruneReplacementCache()`
+  runs at startup as well as on each preparation.
 
 Accepted in 1.550 (user decision: ignored and recorded):
 - **Replacement's predicted output size can differ by one pixel for odd
@@ -4717,70 +4720,43 @@ Accepted in 1.550 (user decision: ignored and recorded):
   confirmation's `dimensionsDiffer`/`canScale` can be off by a pixel for an
   oversized image.
 
-### Caveats after the 1.551 review (recorded 1.551)
+### Caveats after the 1.551 review (fixed in 1.552; #9 and #10 left as recorded)
 
-Narrow review of the v1.551 diff, plus a docs/comment audit. These are not yet
-fixed:
+Fixed in 1.552:
+- **Container recovery moves the folder out to the root.**
+  `ProjectRepository.recover(..., toRoot = true)` moves a damaged folder from an
+  entered container to `Projects/` under a unique name before recovering (and
+  puts it back if nothing could be rebuilt); `adoptOrRecover` passes `toRoot`,
+  and the row `Recover` in an entered container routes through `onAdoptToRoot`.
+- **Blank profile slots no longer compare as `Default.txt`.** `sceneNames` in
+  `removeProfileBackups` and `HistoryStore.referencesProfile` only compare
+  non-blank profile fields.
+- **Profile backup cleanup shares `profileFileLock`.** `removeProfileBackups` is
+  synchronized under the lock, and the view model wraps rename/delete plus
+  backup cleanup in `withProfileFileLock`, so a concurrent restore cannot
+  recreate a removed profile in between.
+- **Case-only group rename keeps the case change.** `uniqueProjectFolderName`
+  excludes the renamed folder from the group-name set too.
+- **Restore renames rewrite saved history.** `restore`, `restoreArchived` and
+  `restoreGroupFolder` reassign history names when the restored scene is
+  renamed; `HistoryStore.reassignProject` drops a history folder it cannot
+  cleanly rewrite instead of leaving old ids/names.
+- **A blank profile-slot manifest is still a manifest.** `SceneSplit.write`
+  always writes `.profile-slots.json` (even with blank slots), and
+  `readProfileSlots` only falls back to `.txt` names when the manifest file is
+  absent, so a preserved user `.txt` is not adopted as a profile slot.
+- **Archive history carries the current-scene snapshot.**
+  `ExportManager.writeHistory` writes the exported scene as `index.current`, and
+  `ImportRepository.adoptHistory` rewrites and keeps it.
+- **A killed replacement backup is restored or removed by revision.**
+  `installPageImage` names the backup with the new image revision and target
+  file name; `sweep` restores it over the target while the scene still has an
+  older revision, and deletes it only once the scene saved the new revision.
+- **Release-note indentation rule matches the files.** Project `AGENTS.md` now
+  says two-space indented descriptions, matching `RELEASENOTE.md`,
+  `CHANGELOG.md` and the global rule.
 
-- **Recovering a damaged folder inside an entered container leaves it there.**
-  `AdoptDialog` lists damaged folders inside a container, but both the footer
-  (`adoptOrRecover(..., toRoot = true)` -> `projects.recover`) and the row menu
-  (`recoverFolders`) call `ProjectRepository.recover`, which writes the scene in
-  place. A recovered project stays inside the container (not at `Projects/`
-  root), so the project list does not show it and the container may drop out of
-  Adopt. Fix: recover container children by moving the folder to the root with
-  a unique name and updated scene/history name, as `adoptToRoot` does for
-  undamaged folders.
-- **Blank profile slots compare as `Default.txt`.** `SceneSplit.profileFileName("")`
-  returns `Default.txt`, and both `ProjectRepository.removeProfileBackups`
-  (`sceneNames`) and `HistoryStore.referencesProfile` compare
-  `profileFileName(field)` without skipping blank fields. Deleting or renaming
-  the `Default` profile therefore treats every Settings-following project (blank
-  `instructionsProfile`/`instructionsProfile2`) as naming `Default`, and can
-  delete an unrelated root `Default.txt`. Fix: only compare non-blank profile
-  names.
-- **Backup cleanup is outside `profileFileLock`.** `renameInstructionProfile` /
-  `deleteInstructionProfile` take `profileFileLock`, but `removeProfileBackups`
-  runs afterwards (inside the VM's `instructionWrites` mutex, which restores do
-  not take) without the lock. A concurrent `restoreProfileBackups` (open, run or
-  export on IO) can restore a deleted/renamed profile's live file after the
-  rename, or race with backup deletion. Fix: serialize backup cleanup with
-  restores/writes under `profileFileLock` and make the rename/delete + cleanup
-  atomic with respect to restores.
-- **Case-only group rename is numbered.** `renameGroup` passes `except = dir` to
-  `uniqueProjectFolderName`, but that helper excludes it only from project
-  folders and parent files, not from `allGroupFolderDirs()`. Renaming `Title` to
-  `title` sees its own name in the group set and produces `title (2)`. Fix:
-  exclude the group being renamed from the group-name set too.
-- **Restore renames leave saved history names stale.** `restoreGroupFolder`
-  (new child renames in 1.551) and `restore` / `restoreArchived` (now more
-  likely to suffix on a profile/group clash) write the new scene name but do
-  not rewrite saved history entries. Undo/redo after a renamed restore can
-  restore the old `Project.name` and make the next save rename the folder back.
-  `HistoryStore.reassignProject` also gives up on the whole folder if any entry
-  is unreadable/mismatched, leaving old ids/names. Fix: reassign history names
-  when a restore renames a project, and report or handle partial history
-  failure.
-- **Pages-only profile-slot fallback can adopt a user `.txt`.** `SceneSplit.write`
-  writes no manifest when both profile slots are blank (and deletes it when they
-  become blank), while `readProfileSlots` falls back to every `.txt` in
-  `Instructions/` whenever the manifest is absent or blank. A preserved user
-  `notes.txt` in a 1.551 project with no named slots (or an older project) is
-  read as a profile slot after `project.json` is lost; opening then restores it
-  into live `Instructions/`. Fix: always write a manifest (including blank
-  slots) so the fallback is only for pre-1.551 folders, and/or ignore non-backup
-  files.
-- **Archive history does not carry the current-scene snapshot.**
-  `ExportManager.writeHistory` writes `encodeIndex(undo, redo)` with no
-  `current`, and `ImportRepository.adoptHistory` rewrites the index without
-  `current` and deletes any `current` entry. A project imported with undo
-  history that later loses `project.json` still recovers one edit behind. Fix:
-  include and rewrite the current-scene snapshot in archive history.
-- **`sweep()` can delete the only old image bytes after a crash.** A kill between
-  `installPageImage` replacing a same-name target and the scene save leaves the
-  old bytes only in `.replace-backup-*.tmp`; v1.551 `sweep()` deletes every
-  `.replace-*.tmp` on open. Fix: recover or keep a same-name backup until the
-  scene is known to reference the new image, rather than deleting it blindly.
+Left as recorded in 1.552 (not fixed):
 - **Stale backups are never cleaned after a missing/corrupt previous scene.**
   `SceneSplit.write` only deletes `.txt` files named by the previous readable
   `project.json`; if that scene is missing/corrupt (e.g. after recovery), old
@@ -4790,10 +4766,6 @@ fixed:
   confirmation title/button still read `Adopt selected?`/`Adopt` while the body
   says it will recover damaged projects; an all-damaged pass that throws reports
   `Could not adopt the folders`. Minor wording only.
-- **Release-note indentation rule disagrees with the files.** Project `AGENTS.md`
-  says release-note descriptions sit at the left margin (unindented), while
-  `RELEASENOTE.md`, `CHANGELOG.md` and the global rule use two-space indentation.
-  Pick one before the next release note edit.
 
 ### Caveats after the 1.549 audit (fixed in 1.550; #4 accepted)
 

@@ -411,7 +411,8 @@ class SceneSplitTest {
         assertEquals("general", SceneSplit.readProfileSlots(dir)?.primary)
         assertEquals("names", SceneSplit.readProfileSlots(dir)?.secondary)
 
-        // A project that no longer names profiles drops the manifest too.
+        // A project that no longer names profiles keeps a blank manifest, and a
+        // user .txt in Instructions/ is not read as a profile slot (1.552).
         val dir2 = temp.newFolder("q")
         SceneSplit.write(
             dir2,
@@ -419,7 +420,11 @@ class SceneSplitTest {
             mapOf("general" to "general text".toByteArray(), "names" to "names text".toByteArray()),
         )
         SceneSplit.write(dir2, project(emptyList(), run = RunChoices.EMPTY), emptyMap())
-        assertNull(SceneSplit.readProfileSlots(dir2))
+        File(dir2, "Instructions/notes.txt").writeText("my own notes")
+        assertEquals(
+            SceneSplit.ProfileSlots("", "", instructionsChosen = false),
+            SceneSplit.readProfileSlots(dir2),
+        )
     }
 
     @Test

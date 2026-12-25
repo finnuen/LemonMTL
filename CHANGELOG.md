@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.552
+
+- **Fixes from the v1.551 review**
+  Damaged folders recovered inside an entered container move out to the `Projects/` root; blank profile slots no longer compare as `Default.txt`, and profile backup cleanup shares `profileFileLock` with rename/delete and backup restores. Case-only group renames keep their case; restore renames rewrite saved history and drop a history that cannot be rewritten; `.profile-slots.json` is always written so a user `.txt` is not read as a profile slot; archive history carries and rewrites the current-scene snapshot; killed replacement backups are restored or removed by image revision; the release-note indentation rule matches the files. Stale backups after a missing previous scene and the mixed Adopt/Recover wording remain recorded, not fixed.
+
 ## Lemon MTL v1.551
 
 - **Audit fixes across Adopt, recovery, naming, Undo, profiles, side files and replacement**

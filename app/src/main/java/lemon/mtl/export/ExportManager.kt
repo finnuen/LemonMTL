@@ -382,7 +382,7 @@ class ExportManager(
                     ?.let { zipEntry(zip, "masks/${it.name}", it, written) }
             }
 
-            if (!history.isEmpty) writeHistory(zip, project, history, written)
+            if (!history.isEmpty) writeHistory(zip, archive, history, written)
         }
     }
 
@@ -454,6 +454,12 @@ class ExportManager(
         }
     }
 
+    /**
+     * Writes the history folder as the archive carries it: both stacks, the
+     * current-scene snapshot (`index.current`, 1.552), and the overlay/mask
+     * files the entries point at. [project] is the exported scene, not the live
+     * project, so the snapshot matches the archive's `project.json`.
+     */
     private fun writeHistory(
         zip: ZipOutputStream,
         project: Project,
@@ -462,8 +468,9 @@ class ExportManager(
     ) {
         val undo = history.undo.map { putHistoryEntry(zip, it, written) }
         val redo = history.redo.map { putHistoryEntry(zip, it, written) }
+        val current = putHistoryEntry(zip, HistoryEntry(project, emptyList()), written)
         zip.putNextEntry(ZipEntry(historyIndexName()))
-        zip.write(HistoryCodec.encodeIndex(undo, redo))
+        zip.write(HistoryCodec.encodeIndex(undo, redo, current))
         zip.closeEntry()
 
         val dir = projects.directory(project.id)

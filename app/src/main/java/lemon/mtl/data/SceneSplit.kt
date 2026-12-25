@@ -22,7 +22,7 @@ import java.util.Locale
  *     project.json                  id, name, dates, languages, run choices, page meta
  *     textboxes/<pageId>.json       one page's TextLayer list
  *     Instructions/<profile>.txt    literal backup copy of a profile the project uses
- *     Instructions/.profile-slots.json  named slots, for pages-only recovery (1.551)
+ *     Instructions/.profile-slots.json  slots (always written, even when blank, 1.551/1.552)
  *
  * Two things follow. The scene stays small, so writing it is cheap. And a
  * corrupt file costs only its own part: a textbox file that fails to parse
@@ -184,20 +184,20 @@ object SceneSplit {
 
     /**
      * Reads the profile-slot manifest from `<project>/Instructions/` (1.551).
-     * Old folders without a manifest fall back to the backup file names, one
-     * slot per `.txt`; the fallback cannot know which slot came first.
+     * New folders always have a manifest, including one with blank slots and a
+     * marker that no slots are named (1.552). Only older folders without a
+     * manifest fall back to the backup file names, one slot per `.txt`; the
+     * fallback cannot know which slot came first.
      */
     fun readProfileSlots(dir: File): ProfileSlots? {
         val manifest = File(File(dir, INSTRUCTIONS), PROFILE_MANIFEST)
-        if (manifest.isFile && manifest.length() <= 64 * 1024) {
+        if (manifest.isFile) {
+            if (manifest.length() > 64 * 1024) return null
             val decoded = runCatching {
                 json.decodeFromString(ProfileManifest.serializer(), manifest.readText().removePrefix("\uFEFF"))
-            }.getOrNull()
-            if (decoded != null && decoded.version == 1 &&
-                (decoded.primary.isNotBlank() || decoded.secondary.isNotBlank())
-            ) {
-                return ProfileSlots(decoded.primary.trim(), decoded.secondary.trim(), decoded.instructionsChosen)
-            }
+            }.getOrNull() ?: return null
+            if (decoded.version != 1) return null
+            return ProfileSlots(decoded.primary.trim(), decoded.secondary.trim(), decoded.instructionsChosen)
         }
         val files = File(dir, INSTRUCTIONS).listFiles()
             ?.filter { it.isFile && it.extension.equals("txt", ignoreCase = true) }
@@ -457,23 +457,22 @@ object SceneSplit {
             }
         }
 
-        // Record the named slots beside the backups so pages-only recovery can
-        // reattach them after project.json is lost (1.551).
+        // Record the slots beside the backups so pages-only recovery can
+        // reattach them after project.json is lost (1.551). Always write it,
+        // even with blank slots: a manifest's presence tells recovery not to
+        // fall back to every `.txt` in Instructions/ (1.552).
         val manifestFile = File(backupDir, PROFILE_MANIFEST)
         val primary = project.run.instructionsProfile.trim()
         val secondary = project.run.instructionsProfile2.trim()
-        val removeManifest = primary.isBlank() && secondary.isBlank()
-        if (!removeManifest) {
-            val manifest = ProfileManifest(
-                primary = primary,
-                secondary = secondary,
-                instructionsChosen = project.run.instructionsChosen,
-            )
-            val bytes = json.encodeToString(ProfileManifest.serializer(), manifest).toByteArray()
-            if (!manifestFile.isFile || runCatching { manifestFile.readBytes().contentEquals(bytes) }.getOrDefault(false).not()) {
-                runCatching { replaceFile(manifestFile, bytes) }
-                    .onFailure { PipelineLog.line("backup: could not write ${manifestFile.name}: ${it.message}") }
-            }
+        val manifest = ProfileManifest(
+            primary = primary,
+            secondary = secondary,
+            instructionsChosen = project.run.instructionsChosen,
+        )
+        val bytes = json.encodeToString(ProfileManifest.serializer(), manifest).toByteArray()
+        if (!manifestFile.isFile || runCatching { manifestFile.readBytes().contentEquals(bytes) }.getOrDefault(false).not()) {
+            runCatching { replaceFile(manifestFile, bytes) }
+                .onFailure { PipelineLog.line("backup: could not write ${manifestFile.name}: ${it.message}") }
         }
 
         val own = project.run.instructionsChosen && project.run.instructionsProfile.isBlank()
@@ -488,6 +487,5 @@ object SceneSplit {
         // leave the previous scene referring to a removed side file (1.551).
         staleTextBoxes.forEach { runCatching { it.delete() } }
         staleBackups.forEach { runCatching { it.delete() } }
-        if (removeManifest) runCatching { manifestFile.delete() }
     }
 }
