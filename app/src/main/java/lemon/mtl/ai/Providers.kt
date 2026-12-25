@@ -169,21 +169,16 @@ object Providers {
 
     /**
      * The picker's rows: what is starred first, then the shipped services, then
-     * the custom endpoints, each group in a stable order (the enum's own for the
-     * presets, creation order for the customs). `Provider.CUSTOM` is the old
-     * single endpoint, kept only so a pre-1.68 selection still resolves; it is
-     * not listed.
+     * the custom endpoints, each group sorted A to Z by label (1.556).
+     * `Provider.CUSTOM` is the old single endpoint, kept only so a pre-1.68
+     * selection still resolves; it is not listed.
      */
     fun groups(
         presets: List<Provider>,
         custom: List<CustomEndpoint>,
         favorites: Set<String>,
     ): ProviderGroups {
-        val rows = presets.filter { it != Provider.CUSTOM }.map {
-            ProviderChoice(id = it.id, label = it.label, preset = it)
-        } + custom.map {
-            ProviderChoice(id = it.id, label = it.name, custom = true)
-        }
+        val rows = choices(presets, custom)
         val customRows = rows.filter { it.custom && it.id !in favorites }
         val localIds = custom.filter { it.local }.map { it.id }.toSet()
         return ProviderGroups(
@@ -193,4 +188,12 @@ object Providers {
             locals = customRows.filter { it.id in localIds },
         )
     }
+
+    /** Shipped and custom provider rows sorted A to Z by label (1.556). */
+    fun choices(presets: List<Provider>, custom: List<CustomEndpoint>): List<ProviderChoice> =
+        (presets.filter { it != Provider.CUSTOM }.map {
+            ProviderChoice(id = it.id, label = it.label, preset = it)
+        } + custom.map {
+            ProviderChoice(id = it.id, label = it.name, custom = true)
+        }).sortedWith(compareBy({ it.label.lowercase() }, { it.id }))
 }

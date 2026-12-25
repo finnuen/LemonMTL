@@ -5038,7 +5038,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val endpoints = custom
             .map { it.id }
             .filter { settings.key(it).isNotBlank() || settings.base(it).isNotBlank() }
-        return presets + endpoints
+        return (presets + endpoints).sortedWith(
+            compareBy({ Providers.labelOf(it, custom).lowercase() }, { it }),
+        )
     }
 
     /** The name the UI and the run messages use for a provider id. */

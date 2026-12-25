@@ -24,7 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.ai.CustomEndpoint
 import lemon.mtl.ai.Provider
-import lemon.mtl.ai.ProviderChoice
+import lemon.mtl.ai.Providers
 import lemon.mtl.domain.literalText
 import lemon.mtl.ui.components.AlertDialog
 import lemon.mtl.ui.components.DialogContentMaxHeight
@@ -55,26 +55,14 @@ internal fun ProviderAddDialog(
     val colors = LocalLemon.current
     val scroll = rememberScrollState()
     val groups = remember(customEndpoints, favoriteProviders) {
-        val localIds = customEndpoints.filter { it.local }.map { it.id }.toSet()
-        val all = Provider.entries.filter { it != Provider.CUSTOM }.map {
-            ProviderChoice(id = it.id, label = it.label, preset = it)
-        } + customEndpoints.map {
-            ProviderChoice(id = it.id, label = it.name, custom = true)
-        }
+        val g = Providers.groups(Provider.entries.toList(), customEndpoints, favoriteProviders)
         // Every provider stays listed: the main provider and one already in
         // the fallback list can be picked again with another model.
-        val available = all
         listOf(
-            "Favourites" to available.filter { it.id in favoriteProviders },
-            "Custom endpoints" to available.filter {
-                it.custom && it.id !in favoriteProviders && it.id !in localIds
-            },
-            "Local endpoints" to available.filter {
-                it.custom && it.id !in favoriteProviders && it.id in localIds
-            },
-            "Presets" to available.filter {
-                !it.custom && it.id !in favoriteProviders
-            },
+            "Favourites" to g.favorites,
+            "Custom endpoints" to g.customs,
+            "Local endpoints" to g.locals,
+            "Presets" to g.presets,
         )
     }
 

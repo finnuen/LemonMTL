@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.556
+
+- **Provider lists sort A to Z**
+  The provider picker, the Add provider list and the run sheet's provider drop-down now sort every group alphabetically by label instead of using the enum or custom-endpoint creation order.
+
 ## Lemon MTL v1.555
 
 - **DeepSeek is the default translator**

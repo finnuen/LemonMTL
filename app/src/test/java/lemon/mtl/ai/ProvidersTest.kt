@@ -47,6 +47,18 @@ class ProvidersTest {
     }
 
     @Test
+    fun `provider lists sort A to Z by label`() {
+        val custom = listOf(
+            CustomEndpoint("custom-1", "Zed gateway"),
+            CustomEndpoint("custom-2", "alpha gateway"),
+        )
+        val groups = Providers.groups(Provider.entries.toList(), custom, emptySet())
+        val labels = groups.presets.map { it.label }
+        assertEquals(labels.sortedBy { it.lowercase() }, labels)
+        assertEquals(listOf("alpha gateway", "Zed gateway"), groups.customs.map { it.label })
+    }
+
+    @Test
     fun `a label is the name for a custom endpoint and the label for a preset`() {
         val custom = listOf(CustomEndpoint("custom-1", "Home Ollama"))
         assertEquals("Home Ollama", Providers.labelOf("custom-1", custom))
