@@ -2,6 +2,13 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.553
+
+- **The API key field keeps its provider prefix**
+  A locked API key now reads `ok_live_8nJn...ab12` instead of `ok_l.ab12`. A known provider prefix (`sk-proj-`, `sk-or-v1-`, `sk-ant-`, `gsk_`, `oc_sk_`, `ok_live_`, `AIza` and similar) stays whole, followed by four characters, `...`, and the last four; a key without a known prefix shows the first four, `...`, and the last four. Only the fixed prefix list is checked, so a hyphen or underscore inside the key cannot become part of the prefix.
+- **Settings reopens on the last tab used**
+  Leaving Settings on Fonts and reopening it returns to Fonts, across restarts. The first open still defaults to Pipeline, and `Choose models` from the missing-model banner selects Pipeline explicitly.
+
 ## Lemon MTL v1.552
 
 - **Fixes from the v1.551 review**

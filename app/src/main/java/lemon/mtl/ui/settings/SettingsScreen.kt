@@ -150,9 +150,9 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalLemon.current
-    // Opens on Pipeline: the models are what a first run is missing, and the
-    // banner that says so sends the user here.
-    var tab by remember { mutableStateOf(SettingsTab.PIPELINE) }
+    // Reopens on the last tab used; Pipeline is the default and what the
+    // missing-model banner selects when it sends the user here (1.553).
+    val tab = SettingsTab.values().firstOrNull { it.name == settings.settingsTab } ?: SettingsTab.PIPELINE
     val scope = rememberCoroutineScope()
     val fontPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
@@ -160,7 +160,7 @@ fun SettingsScreen(
     var testResult by remember { mutableStateOf<String?>(null) }
     var showInstructionProfiles by remember { mutableStateOf(false) }
     // The API key is edited in place as ordinary text: it is visible while the
-    // field has focus and a short first/last indicator when it does not. It
+    // field has focus and a short masked indicator when it does not. It
     // saves itself when it loses focus, when the provider or tab changes, and
     // when Settings is left, so there is no Save button and nothing is left
     // unsaved. The indicator is plain text, never the whole stored key; the
@@ -232,7 +232,9 @@ fun SettingsScreen(
                         .clickable {
                             // The key saves itself when the provider tab is left.
                             saveKey()
-                            tab = item
+                            if (item.name != settings.settingsTab) {
+                                vm.updateSettings { it.copy(settingsTab = item.name) }
+                            }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -368,7 +370,7 @@ fun SettingsScreen(
                         }
                         // The key is a small vault, shared with the provider
                         // config window: visible while focused, locked to a
-                        // first/last indicator once it loses focus.
+                        // masked indicator once it loses focus.
                         var keyFocused by remember(settings.provider) { mutableStateOf(false) }
                         ApiKeyField(
                             value = keyDraft,

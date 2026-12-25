@@ -47,6 +47,7 @@ import lemon.mtl.export.CsvImportMode
 import lemon.mtl.model.ActivityState
 import lemon.mtl.ui.editor.EditorScreen
 import lemon.mtl.ui.settings.SettingsScreen
+import lemon.mtl.ui.settings.SettingsTab
 import lemon.mtl.ui.start.AdvancedRenameDialog
 import lemon.mtl.ui.start.ArchivedDialogState
 import lemon.mtl.ui.start.StartScreen
@@ -271,7 +272,11 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                         onDownloadDefaults = vm::requestDefaultModelDownload,
                         onUseDefaults = vm::useDefaultModels,
                         onDownloadModels = vm::requestModelDownload,
-                        onChooseModels = { settingsOpen = true },
+                        onChooseModels = {
+                            // The missing-model banner promises the Pipeline tab.
+                            vm.updateSettings { it.copy(settingsTab = SettingsTab.PIPELINE.name) }
+                            settingsOpen = true
+                        },
                         onCancelModelDownload = vm::cancelModelDownload,
                         onDismissModelBanner = vm::dismissModelBanner,
                     )

@@ -83,6 +83,11 @@ class SettingsRepository(context: Context) {
         get() = prefs.getString("palette", "ocean") ?: "ocean"
         set(value) = prefs.edit().putString("palette", value).apply()
 
+    /** Last Settings tab opened; unknown names fall back to Pipeline (1.553). */
+    var settingsTab: String
+        get() = prefs.getString("settings_tab", "PIPELINE") ?: "PIPELINE"
+        set(value) = prefs.edit().putString("settings_tab", value).apply()
+
     /**
      * How the project list is ordered. A stored name that no longer matches an
      * entry falls back to newest first instead of failing to open the list.

@@ -44,7 +44,7 @@ import lemon.mtl.ui.theme.LocalLemon
  * multi-line translation boxes are not clipped at a fixed height.
  *
  * [visualTransformation] and [enabled] are there for fields that hide or lock
- * their contents; the API key field uses them to show its first/last indicator
+ * their contents; the API key field uses them to show its masked indicator
  * while locked.
  */
 @Composable

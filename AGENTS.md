@@ -203,8 +203,8 @@ on the release page and are not part of the changelog section.
 | `data/AdoptSort.kt` | the Adopt window's orders (name, pages, modified time), persisted in `adopt_sort` (1.513) |
 | `domain/RenameRules.kt` | the advanced renamer's pure rule stack - base, find & replace, removed words, prefix/suffix, numbering, CSV overrides - and `RenameTarget` (1.513) |
 | `ui/settings/InstructionTrashDialog.kt` | the deleted guidance profiles, opened over the profiles window |
-| `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about; the scroll content keeps a fixed gap below the tabs and bottom padding, and Gestures puts each gesture above its indented explanation (1.402) |
-| `ui/settings/ProviderPicker.kt`, `ProviderFallbackDialog.kt`, `ProviderAddDialog.kt`, `ProviderConfigDialog.kt`, `ApiKeyField.kt` | the single-select provider window with `Provider fallback`, the numbered fallback chain of provider+model entries (tap edit, hold-drag reorder, trash remove, enable/disable), the add-provider list (every provider, so the same provider can return with another model), the API-key/base-URL/model picker that fetches `/models` live, and the shared API-key vault that locks/masks the key when unfocused and blocks Copy/Cut |
+| `ui/settings/SettingsScreen.kt` | tabs: theme, pipeline (threading, models + the detector's thresholds, masking), provider, translation (profiles), fonts, about; reopens on the last tab used (`settings_tab`, default Pipeline; 1.553), and the missing-model banner's `Choose models` selects Pipeline explicitly; the scroll content keeps a fixed gap below the tabs and bottom padding, and Gestures puts each gesture above its indented explanation (1.402) |
+| `ui/settings/ProviderPicker.kt`, `ProviderFallbackDialog.kt`, `ProviderAddDialog.kt`, `ProviderConfigDialog.kt`, `ApiKeyField.kt` | the single-select provider window with `Provider fallback`, the numbered fallback chain of provider+model entries (tap edit, hold-drag reorder, trash remove, enable/disable), the add-provider list (every provider, so the same provider can return with another model), the API-key/base-URL/model picker that fetches `/models` live, and the shared API-key vault that locks/masks the key when unfocused with a prefix-aware indicator and blocks Copy/Cut |
 | `ui/components/` | one control per file: buttons, text fields, number/hex fields, dropdown, radio row, colour row, labels, toggle; `DragSelect.kt` is the long-press slide selection; `ScrollIndicator.kt` is the thin scroll thumb every scrolling window draws; `ReservedHeightBox.kt` reserves a hidden row line's height while centring the visible content; `BoldText.kt` is the app's `Text` wrapper whose String and AnnotatedString overloads both hide paired `**...**` markers and render their contents in bold while mirroring Material3's `autoSize` and `inlineContent` parameters |
 | `ui/icons/EraserIcon.kt` | the eraser glyph, a filled block with a sleeve gap and baseline like the Material tools; tinted by `Icon(tint = ...)` |
 | `ui/icons/BroomIcon.kt` | the broom glyph shown by the run bar when no text box is selected (`Broom mode`, 1.390) |
@@ -433,10 +433,10 @@ on the release page and are not part of the changelog section.
   missing count. If defaults are also missing, the banner shows
   `Download defaults · n MB` (left, primary: selects the default ids and
   downloads the missing default files immediately via
-  `requestDefaultModelDownload`) and `Choose models` (outline, opens Settings —
+  `requestDefaultModelDownload`) and `Choose models` (outline, opens Settings -
   Settings opens on the Pipeline tab, which has its own Download button with
   the selected files' size and progress, and a run still fetches what it needs
-  on its own). If defaults are already complete and only the selected models
+  on its own; Settings otherwise reopens on the last tab used, 1.553). If defaults are already complete and only the selected models
   are missing, it shows `Use defaults` (`useDefaultModels`, selects the
   defaults with nothing to download) and `Download models · n MB`
   (`requestModelDownload`, the missing selected files). When the selected
@@ -3675,9 +3675,13 @@ on the release page and are not part of the changelog section.
   covers the old menu, but on its own it no longer reaches the menu that is
   actually shown (an audit cut the key out of the field with it). **Unfocused
   with a key**,
-  it locks: the field's `value` becomes `keyIndicator(key)` (first/last four
-  characters, bullets when the key is too short to show both ends), and
-  `enabled = false` makes it dimmed and untappable. A long press on the locked
+  it locks: the field's `value` becomes `keyIndicator(key)` — a known provider
+  prefix stays whole (`sk-proj-`, `sk-or-v1-`, `sk-ant-`, `gsk_`, `oc_sk_`,
+  `ok_live_`, `AIza`, and similar, matched longest-first from a fixed list so
+  body hyphens never become part of it), followed by four characters, `...`,
+  and the last four; without a known prefix it is the first four, `...`, and
+  the last four; bullets when the key is too short to show both ends (1.553) —
+  and `enabled = false` makes it dimmed and untappable. A long press on the locked
   field or the paste button reads the clipboard, puts it in the draft and
   focuses the field, which makes the whole key visible; X clears the draft and
   the stored key. An empty field stays enabled, so a key can be typed the first

@@ -30,14 +30,43 @@ import lemon.mtl.ai.cleanCredential
 import lemon.mtl.ui.components.LemonTextField
 
 /**
+ * Known key prefixes, longest first. Only these fixed prefixes are recognized;
+ * the key body is never scanned, so a hyphen or underscore inside the key
+ * cannot turn part of the body into a prefix (1.553).
+ */
+private val KEY_PREFIXES = listOf(
+    "sk-ant-api03-",
+    "sk-ant-",
+    "sk-proj-",
+    "sk-or-v1-",
+    "sk-or-",
+    "oc_sk_",
+    "ok_live_",
+    "gsk_",
+    "xai-",
+    "hf_",
+    "sk-",
+    "AIza",
+)
+
+/**
  * What the API key field shows when it does not have focus: a few characters
- * from each end, never the whole key. A short value is all bullets, because
- * showing both ends of it would be showing it.
+ * from each end, never the whole key. A known provider prefix stays whole,
+ * followed by the next four characters and the last four, separated by `...`;
+ * without a prefix it is the first four and last four. A short value is all
+ * bullets, because showing both ends of it would be showing it.
  */
 internal fun keyIndicator(key: String): String {
     val clean = key.cleanCredential()
     if (clean.length <= 10) return "\u2022".repeat(clean.length.coerceAtMost(10))
-    return clean.take(4) + "." + clean.takeLast(4)
+    val prefix = KEY_PREFIXES.firstOrNull { clean.startsWith(it) }
+    // Keep at least one character hidden between the visible ends.
+    val head = if (prefix != null && clean.length - prefix.length > 8) {
+        prefix + clean.substring(prefix.length, prefix.length + 4)
+    } else {
+        clean.take(4)
+    }
+    return "$head...${clean.takeLast(4)}"
 }
 
 /**

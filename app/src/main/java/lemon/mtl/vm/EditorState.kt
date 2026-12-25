@@ -219,6 +219,8 @@ data class ReplaceImagePrompt(
 data class SettingsState(
     val theme: String = "system",
     val palette: String = "ocean",
+    /** Last Settings tab opened, as a `SettingsTab` name; defaults to Pipeline (1.553). */
+    val settingsTab: String = "PIPELINE",
     /** How the project list is ordered; see [ProjectSort]. */
     val projectSort: ProjectSort = ProjectSort.NEWEST,
     /** How the Archived window is ordered; see [ArchiveSort]. */

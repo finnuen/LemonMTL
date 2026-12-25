@@ -689,6 +689,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         return SettingsState(
             theme = settings.theme,
             palette = settings.palette,
+            settingsTab = settings.settingsTab,
             projectSort = settings.projectSort(),
             archiveSort = settings.archiveSort(),
             adoptSort = settings.adoptSort(),
@@ -9887,6 +9888,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // to rewrite every preference (and the instructions file) each time.
         if (next.theme != previous.theme) settings.theme = next.theme
         if (next.palette != previous.palette) settings.palette = next.palette
+        if (next.settingsTab != previous.settingsTab) settings.settingsTab = next.settingsTab
         if (next.projectSort != previous.projectSort) {
             settings.projectSortName = next.projectSort.name
             // Re-order what is already in hand: a trip to disk would only read
