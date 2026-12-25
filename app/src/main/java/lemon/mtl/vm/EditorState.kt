@@ -16,6 +16,7 @@ import lemon.mtl.data.TrashSort
 import lemon.mtl.domain.DEFAULT_UNION_COVERAGE
 import lemon.mtl.domain.Notice
 import lemon.mtl.model.ActivityEntry
+import lemon.mtl.model.ActivityState
 import lemon.mtl.model.Fonts
 import lemon.mtl.model.FontSort
 import lemon.mtl.model.InstructionSort
@@ -127,6 +128,9 @@ data class UiState(
      */
     val missingModels: Int = 0,
     val missingModelBytes: Long = 0,
+    /** The same count for the default choice of each stage, for the banner (1.537). */
+    val defaultMissingModels: Int = 0,
+    val defaultMissingBytes: Long = 0,
     /** The same count for Settings' pickers; the models are app-wide (1.210). */
     val settingsMissingModels: Int = 0,
     val settingsMissingBytes: Long = 0,
@@ -154,15 +158,54 @@ data class UiState(
     val findReplaceFontPrompt: List<String>? = null,
     /** The CSV import is waiting on the fill-empty/overwrite choice (1.475). */
     val csvImportPrompt: CsvImportPrompt? = null,
+    /** The Replace images confirmation with its proposed page-to-file mapping (1.547). */
+    val replaceImagePrompt: ReplaceImagePrompt? = null,
 ) {
     val page: Page? get() = project?.pages?.firstOrNull { it.id == activePageId }
     val selectedLayers: List<TextLayer> get() = page?.text?.filter { it.id in selectedTexts } ?: emptyList()
-    val canUndo: Boolean get() = undoDepth > 0
-    val canRedo: Boolean get() = redoDepth > 0
+
+    /**
+     * Any job that is reading or writing the app's files: a run (owned here or
+     * by a swiped-away task), a page job, an export, an import, a download
+     * (1.528).
+     *
+     * Undo and redo are refused and their arrows dim while this is true. An
+     * undo rewrites the open scene from a snapshot taken before the job began
+     * and saves it, which would write over the pages a run had just stored -
+     * data loss, not a stale view. One derived flag instead of the commands
+     * asking they-be-different questions, so the arrows and the refusal cannot
+     * disagree. A paused run is not busy: it is waiting, and nothing is being
+     * written.
+     */
+    val busy: Boolean get() {
+        if (backgroundRun || running) return true
+        // A step that has not started yet writes to no file, but it will within
+        // a frame, and an undo landing in between is the race this guards.
+        return activity.any {
+            it.state == ActivityState.RUNNING || it.state == ActivityState.QUEUED ||
+                it.state == ActivityState.PAUSED
+        }
+    }
+
+    /** Undo is offered only when there is a step to take and nothing is writing. */
+    val canUndo: Boolean get() = undoDepth > 0 && !busy
+
+    /** Redo, on the same rule as [canUndo]. */
+    val canRedo: Boolean get() = redoDepth > 0 && !busy
 }
 
 /** The projects whose CSV import needs the fill-empty/overwrite choice (1.475). */
 data class CsvImportPrompt(val projectNames: List<String>)
+
+/** One target page in the Replace images confirmation (1.547). */
+data class ReplaceImageEntry(val pagePosition: Int, val pageLabel: String, val fileName: String)
+
+/** The proposed mapping waiting for the user to confirm image replacement (1.547). */
+data class ReplaceImagePrompt(
+    val entries: List<ReplaceImageEntry>,
+    /** "by page id", "by page name" or "in page order". */
+    val modeLabel: String,
+)
 
 /** Persisted preferences, mirrored into Compose state. */
 data class SettingsState(
@@ -265,6 +308,10 @@ data class SettingsState(
     val arrowStep: Int = 5,
     /** How far one rotate press turns the selected text boxes, in degrees. */
     val rotateStep: Int = 5,
+    /** Points one font size press moves (1.526). */
+    val fontSizeStep: Int = 1,
+    /** Points one outline width press moves (1.526). */
+    val borderWidthStep: Int = 1,
     /** Which balloon model the auto-fit pass uses; empty is the default model. */
     val bubbleModel: String = "",
     /** One-time auto-fit of a translated box to its balloon. */

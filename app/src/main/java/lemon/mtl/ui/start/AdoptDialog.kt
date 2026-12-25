@@ -1,5 +1,8 @@
 package lemon.mtl.ui.start
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,16 +12,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.TextButton
-import lemon.mtl.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.data.AdoptSort
 import lemon.mtl.data.ProjectRepository
@@ -30,50 +36,74 @@ import lemon.mtl.ui.components.RowMenuItem
 import lemon.mtl.ui.components.RowTickAndNumber
 import lemon.mtl.ui.components.SelectRangeDialog
 import lemon.mtl.ui.components.SortMenu
+import lemon.mtl.ui.components.Text
 import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
 import lemon.mtl.ui.components.rememberDragSelect
 import lemon.mtl.ui.components.scrollIndicator
 import lemon.mtl.ui.theme.LemonType
 import lemon.mtl.ui.theme.LocalLemon
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
+import java.io.File
 
 /**
  * The Adopt window (1.512): the folders sitting in `Projects/` that are not
- * projects yet, with the images they hold. Importing one turns it into a
+ * projects yet, with the images they hold. Adopting one turns it into a
  * project in place - or, when it holds subfolders of images, into a group with
  * one project per subfolder - so a chapter copied in with a file manager
  * reaches the list without being copied again.
+ *
+ * A container can be entered (1.525) to adopt one of its folders as a root
+ * project; a folder holding `pages/` is a damaged project, offered for recovery
+ * instead.
  */
 @Stable
 class AdoptDialogState {
     var open by mutableStateOf(false)
+    /** A container being browsed; null at the root list. */
+    var openedGroupPath by mutableStateOf<String?>(null)
+    /** What the entered container holds, loaded by the caller. */
+    var children by mutableStateOf<List<ProjectRepository.Adoptable>>(emptyList())
     var selected by mutableStateOf<Set<String>>(emptySet())
     var selecting by mutableStateOf(false)
-    var scroll by mutableStateOf(androidx.compose.foundation.ScrollState(0))
+    var scroll by mutableStateOf(ScrollState(0))
         private set
 
     fun prepareOpen() {
         open = true
+        openedGroupPath = null
+        children = emptyList()
         selected = emptySet()
         selecting = false
-        scroll = androidx.compose.foundation.ScrollState(0)
+        scroll = ScrollState(0)
+    }
+
+    fun enter(path: String) {
+        openedGroupPath = path
+        children = emptyList()
+        selected = emptySet()
+        selecting = false
+        scroll = ScrollState(0)
+    }
+
+    fun leave() {
+        openedGroupPath = null
+        children = emptyList()
+        selected = emptySet()
+        selecting = false
+        scroll = ScrollState(0)
     }
 
     fun close() {
         open = false
-        selected = emptySet()
-        selecting = false
+        leave()
     }
 }
 
 /**
- * Lists [entries] (the strays) with a tick each: the row's three-dot menu
- * imports every ticked folder when that row is ticked, or its own folder
- * alone, and `Import all` does the whole list.
+ * Lists [entries] (the strays) with a tick each: the row's three-dot menu adopts
+ * every ticked folder when that row is ticked, or its own folder alone; the
+ * footer does the ticked entries after a confirmation, or the whole visible
+ * list (`Adopt all`) when nothing is ticked (1.540).
  */
 @Composable
 fun AdoptDialog(
@@ -82,12 +112,19 @@ fun AdoptDialog(
     sort: AdoptSort,
     onSort: (AdoptSort) -> Unit,
     onAdopt: (List<ProjectRepository.Adoptable>) -> Unit,
+    onAdoptToRoot: (List<ProjectRepository.Adoptable>) -> Unit,
+    onRecover: (List<ProjectRepository.Adoptable>) -> Unit,
+    onEnterGroup: (File) -> Unit,
+    onLeaveGroup: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (!state.open) return
     val colors = LocalLemon.current
-    val sorted = sort.sorted(entries)
+    val inside = state.openedGroupPath
+    val source = if (inside == null) entries else state.children
+    val sorted = sort.sorted(source)
     val selectedEntries = sorted.filter { it.folder.absolutePath in state.selected }
+    var confirmAll by remember { mutableStateOf(false) }
     val drag = rememberDragSelect(
         itemCount = sorted.size,
         selectedIds = state.selected,
@@ -99,20 +136,38 @@ fun AdoptDialog(
     fun adopt(targets: List<ProjectRepository.Adoptable>) {
         if (targets.isEmpty()) return
         state.selected = state.selected - targets.map { it.folder.absolutePath }.toSet()
-        onAdopt(targets)
+        if (inside == null) onAdopt(targets) else onAdoptToRoot(targets)
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Adopt", style = LemonType.heading) },
+        title = { Text(if (inside == null) "Adopt" else File(inside).name, style = LemonType.heading) },
         text = {
             Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
-                Text(
-                    "Folders with images in **Lemon MTL/Projects**. Select and import them to add " +
-                        "them to the project list.",
-                    style = LemonType.body,
-                    color = colors.foreground,
-                )
+                if (inside == null) {
+                    Text(
+                        "Folders with images in **Lemon MTL/Projects**. Select and adopt them to add " +
+                            "them to the project list.",
+                        style = LemonType.body,
+                        color = colors.foreground,
+                    )
+                } else {
+                    Text(
+                        "Adopt a folder to move it out to the project list. The container is left as it is.",
+                        style = LemonType.small,
+                        color = colors.mutedForeground,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "\u2190 Adopt",
+                        style = LemonType.tiny,
+                        color = colors.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onLeaveGroup() }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SortMenu(
@@ -155,7 +210,11 @@ fun AdoptDialog(
                 ) {
                     if (sorted.isEmpty()) {
                         Text(
-                            "Nothing to adopt. A folder copied into **Lemon MTL/Projects** appears here.",
+                            if (inside == null) {
+                                "Nothing to adopt. A folder copied into **Lemon MTL/Projects** appears here."
+                            } else {
+                                "Nothing to adopt in this folder."
+                            },
                             style = LemonType.body,
                             color = colors.mutedForeground,
                         )
@@ -194,18 +253,26 @@ fun AdoptDialog(
                                     style = LemonType.body,
                                     color = colors.foreground,
                                     maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis,
+                                    overflow = TextOverflow.MiddleEllipsis,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .clickable(
+                                            enabled = entry.isGroup && inside == null &&
+                                                !drag.clickMuted,
+                                        ) { onEnterGroup(entry.folder) },
                                 )
                                 Text(
                                     buildList {
-                                        if (entry.pages > 0) add(pluralize(entry.pages, "page"))
-                                        if (entry.children.isNotEmpty()) {
+                                        if (entry.damaged) {
+                                            add("scene missing")
+                                        } else if (entry.children.isNotEmpty()) {
                                             add(pluralize(entry.children.size, "project"))
                                         }
+                                        if (entry.pages > 0) add(pluralize(entry.pages, "page"))
                                         entry.group?.let { add("in $it") }
                                     }.joinToString(" · "),
                                     style = LemonType.tiny,
-                                    color = colors.mutedForeground,
+                                    color = if (entry.damaged) colors.destructive else colors.mutedForeground,
                                 )
                             }
                             Spacer(Modifier.width(6.dp))
@@ -213,15 +280,27 @@ fun AdoptDialog(
                             RowActionMenu(
                                 contentDescription = "Folder actions",
                                 enabled = !drag.clickMuted,
-                                actions = listOf(
-                                    RowMenuItem(
-                                        label = if (ticked && targets.size > 1) {
-                                            "Import ${pluralize(targets.size, "folder")}"
-                                        } else {
-                                            "Import"
-                                        },
-                                    ) { adopt(targets) },
-                                ),
+                                actions = if (entry.damaged) {
+                                    listOf(
+                                        RowMenuItem(
+                                            label = if (ticked && targets.size > 1) {
+                                                "Recover ${targets.size}"
+                                            } else {
+                                                "Recover"
+                                            },
+                                        ) { onRecover(targets) },
+                                    )
+                                } else {
+                                    listOf(
+                                        RowMenuItem(
+                                            label = if (ticked && targets.size > 1) {
+                                                "Adopt ${targets.size}"
+                                            } else {
+                                                "Adopt"
+                                            },
+                                        ) { adopt(targets) },
+                                    )
+                                },
                             )
                         }
                     }
@@ -230,14 +309,11 @@ fun AdoptDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = {
-                    adopt(sorted)
-                    onDismiss()
-                },
+                onClick = { confirmAll = true },
                 enabled = sorted.isNotEmpty(),
             ) {
                 Text(
-                    "Import all",
+                    if (selectedEntries.isNotEmpty()) "Adopt selected" else "Adopt all",
                     color = if (sorted.isEmpty()) colors.mutedForeground else colors.primary,
                 )
             }
@@ -247,6 +323,38 @@ fun AdoptDialog(
         },
         containerColor = colors.popover,
     )
+
+    if (confirmAll) {
+        val confirmTargets = if (selectedEntries.isNotEmpty()) selectedEntries else sorted
+        val damaged = confirmTargets.count { it.damaged }
+        val adoptCount = confirmTargets.size - damaged
+        AlertDialog(
+            onDismissRequest = { confirmAll = false },
+            title = {
+                Text(if (selectedEntries.isNotEmpty()) "Adopt selected?" else "Adopt all?", style = LemonType.heading)
+            },
+            text = {
+                Text(
+                    buildList {
+                        if (adoptCount > 0) add("Adopt ${pluralize(adoptCount, "folder")}")
+                        if (damaged > 0) add("recover ${pluralize(damaged, "damaged project")}")
+                    }.joinToString(" and ").replaceFirstChar { it.uppercase() } + "?",
+                    style = LemonType.body,
+                    color = colors.foreground,
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmAll = false
+                    adopt(confirmTargets)
+                }) { Text("Adopt", color = colors.primary) }
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmAll = false }) { Text("Cancel", color = colors.primary) }
+            },
+            containerColor = colors.popover,
+        )
+    }
 
     if (state.selecting) {
         SelectRangeDialog(

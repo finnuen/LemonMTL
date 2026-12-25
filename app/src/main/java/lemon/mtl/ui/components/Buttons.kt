@@ -56,6 +56,8 @@ fun PrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
+    /** Tighter text and padding, for two buttons sharing one row (1.537). */
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -65,7 +67,7 @@ fun PrimaryButton(
             .clip(RoundedCornerShape(8.dp))
             .background(if (enabled) colors.primary else colors.muted)
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = if (compact) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -83,7 +85,7 @@ fun PrimaryButton(
         }
         Text(
             text,
-            style = LemonType.label,
+            style = if (compact) LemonType.small else LemonType.label,
             color = if (enabled) colors.primaryForeground else colors.mutedForeground,
             maxLines = 1,
         )

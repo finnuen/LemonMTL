@@ -45,6 +45,24 @@ data class ActivityEntry(
     val pausable: Boolean = false,
     /** The strip offers Stop. A font download has no handle to cancel. */
     val stoppable: Boolean = true,
+    /**
+     * Folder keys the job is using while it runs (1.536): `project:<id>` and
+     * `group:<name>`. A list action refuses only when its target folder is one
+     * of these while the row is RUNNING or QUEUED, so a job on project A never
+     * freezes project B.
+     */
+    val locks: Set<String> = emptySet(),
+    /**
+     * The strip offers `Undo` while this entry is still up (1.530).
+     *
+     * Only a list action whose inverse already exists carries one: a folder
+     * moved to the Recycle bin or to Archived, or a project moved into another
+     * group. That reuses the same restore path the bin and the archive use, so
+     * a one-step undo can never replay a stale scene the way a snapshot would.
+     * One slot, consumed once - after it, the bin or the archive is the way
+     * back, as before.
+     */
+    val undoable: Boolean = false,
 ) {
     /** Active running time as of [now], for ETA and the finished duration. */
     fun activeElapsed(now: Long = System.currentTimeMillis()): Long {

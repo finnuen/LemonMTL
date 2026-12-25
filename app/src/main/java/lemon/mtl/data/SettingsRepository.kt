@@ -623,6 +623,16 @@ class SettingsRepository(context: Context) {
         get() = prefs.getInt("rotate_step", 5).coerceIn(1, 90)
         set(value) = prefs.edit().putInt("rotate_step", value.coerceIn(1, 90)).apply()
 
+    /** Points one font size press moves (1.526); 1 is the smallest step, 24 the ceiling. */
+    var fontSizeStep: Int
+        get() = prefs.getInt("font_size_step", 1).coerceIn(1, 24)
+        set(value) = prefs.edit().putInt("font_size_step", value.coerceIn(1, 24)).apply()
+
+    /** Points one outline width press moves (1.526); 1 is the smallest step, 16 the ceiling. */
+    var borderWidthStep: Int
+        get() = prefs.getInt("border_width_step", 1).coerceIn(1, 16)
+        set(value) = prefs.edit().putInt("border_width_step", value.coerceIn(1, 16)).apply()
+
     /**
      * The stages ticked on the batch sheet; null until one is chosen, so a fresh
      * install's batch sheet starts with every stage. An empty set is a real

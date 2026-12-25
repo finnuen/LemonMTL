@@ -341,6 +341,8 @@ fun TextSizeBar(
     onStroke: (Float) -> Unit,
     /** +1 or -1: step each selected box from its own size. */
     onFontSizeStep: (Int) -> Unit,
+    /** Settings → Fonts' Border width step: what one press moves (1.526). */
+    borderWidthStep: Int = 1,
     /** The held repeats: [onStrokeStep] moves each box's border, [onFontSizeStep] the size (1.305). */
     onStrokeStep: (Float) -> Unit = { delta ->
         onStroke((typography.strokeWidth + delta).coerceIn(0f, 32f))
@@ -378,8 +380,8 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-                onRepeat = { onStrokeStep(-1f) },
-            ) { onStroke((outline - 1f).coerceIn(0f, 32f)) }
+                onRepeat = { onStrokeStep(-borderWidthStep.toFloat()) },
+            ) { onStroke((outline - borderWidthStep).coerceIn(0f, 32f)) }
             NumberField(
                 value = outline,
                 onCommit = { value -> onStroke(value.coerceIn(0f, 32f)) },
@@ -394,8 +396,8 @@ fun TextSizeBar(
                 modifier = Modifier
                     .weight(1f)
                     .height(34.dp),
-                onRepeat = { onStrokeStep(1f) },
-            ) { onStroke((outline + 1f).coerceIn(0f, 32f)) }
+                onRepeat = { onStrokeStep(borderWidthStep.toFloat()) },
+            ) { onStroke((outline + borderWidthStep).coerceIn(0f, 32f)) }
 
             // The box's actual font size. 0 returns to auto-fit; any other
             // value resizes the box so the text is drawn at that size.

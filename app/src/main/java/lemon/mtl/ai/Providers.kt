@@ -144,6 +144,30 @@ object Providers {
     }
 
     /**
+     * Swaps the old primary into the fallback slot that holds the new primary
+     * (1.540), so changing the main provider/model to a candidate that is
+     * already in the fallback list moves it up instead of duplicating it.
+     *
+     * Example: primary Gemini 3.1, fallback Gemini 3.5 -> switching the main
+     * model to 3.5 gives primary 3.5 and fallback 3.1, in the same slot. A new
+     * primary that is not in [fallbacks] leaves the list alone.
+     */
+    fun swapPrimaryWithFallback(
+        oldPrimary: ProviderFallback,
+        newPrimary: ProviderFallback,
+        fallbacks: List<ProviderFallback>,
+    ): List<ProviderFallback> {
+        val old = ProviderFallback(oldPrimary.providerId.trim(), oldPrimary.model.trim())
+        val new = ProviderFallback(newPrimary.providerId.trim(), newPrimary.model.trim())
+        if (old == new) return fallbacks
+        val index = fallbacks.indexOfFirst {
+            it.providerId.trim() == new.providerId && it.model.trim() == new.model
+        }
+        if (index < 0) return fallbacks
+        return fallbacks.mapIndexed { i, entry -> if (i == index) old else entry }.distinct()
+    }
+
+    /**
      * The picker's rows: what is starred first, then the shipped services, then
      * the custom endpoints, each group in a stable order (the enum's own for the
      * presets, creation order for the customs). `Provider.CUSTOM` is the old

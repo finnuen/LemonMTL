@@ -184,6 +184,7 @@ internal fun ArchivedDialog(
     val sourceEntries = if (openedGroupPath == null) entries else state.children
     val sorted = remember(sourceEntries, sort) { sort.sorted(sourceEntries) }
     val selectedEntries = sorted.filter { it.folder.absolutePath in state.selected }
+    var confirmRestoreAll by remember { mutableStateOf(false) }
     // Ticks persist across entering and leaving a group - they belong to no
     // level - and are cleared only by the user, a restore/delete callback, or
     // closing the window. The row menu still acts on this visible level only.
@@ -426,6 +427,17 @@ internal fun ArchivedDialog(
                 }
             }
         },
+        dismissButton = {
+            TextButton(
+                enabled = entries.isNotEmpty(),
+                onClick = { confirmRestoreAll = true },
+            ) {
+                Text(
+                    if (selectedEntries.isNotEmpty()) "Restore selected" else "Restore all",
+                    color = if (entries.isNotEmpty()) colors.primary else colors.mutedForeground,
+                )
+            }
+        },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Close", color = colors.primary) }
         },
@@ -466,6 +478,43 @@ internal fun ArchivedDialog(
                 added
             },
             onDismiss = { state.selecting = false },
+        )
+    }
+
+    if (confirmRestoreAll) {
+        // Every entry of the archive, not the level on screen: a group brings
+        // its contents back with it anyway (1.525).
+        val restoreTargets = if (selectedEntries.isNotEmpty()) selectedEntries else entries
+        val groups = restoreTargets.count { it.isGroup }
+        val noun = selectionNoun(groups, restoreTargets.size - groups)
+        AlertDialog(
+            onDismissRequest = { confirmRestoreAll = false },
+            title = {
+                Text(
+                    if (selectedEntries.isNotEmpty()) "Restore selected?" else "Restore all?",
+                    style = LemonType.heading,
+                )
+            },
+            text = {
+                Text(
+                    "Restore ${pluralize(restoreTargets.size, noun.first, noun.second)} from **Archived**? " +
+                        "A group comes back with everything inside it.",
+                    style = LemonType.body,
+                    color = colors.foreground,
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmRestoreAll = false
+                    onRestore(restoreTargets) { restored -> state.selected = state.selected - restored }
+                }) { Text("Restore", color = colors.primary) }
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmRestoreAll = false }) {
+                    Text("Cancel", color = colors.primary)
+                }
+            },
+            containerColor = colors.popover,
         )
     }
 }

@@ -404,4 +404,18 @@ object StageModels {
         (detector(detectorId).files + ocr(ocrId).files + inpaint(inpaintId).files +
             masker(maskId).files + (if (bubbleFit) bubble(bubbleId).files else emptyList()))
             .distinct()
+
+    /**
+     * Every file the default choice of each stage names (1.537): what a fresh
+     * install downloads, and what the missing-model banner offers as
+     * `Download defaults`.
+     */
+    fun defaultFiles(bubbleFit: Boolean): List<String> = activeFiles(
+        detector("").id,
+        ocr("").id,
+        inpaint("").id,
+        masker("").id,
+        bubble("").id,
+        bubbleFit,
+    )
 }

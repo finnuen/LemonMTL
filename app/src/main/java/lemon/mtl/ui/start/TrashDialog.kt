@@ -444,7 +444,7 @@ internal fun TrashDialog(
                     onClick = { confirmEmpty = true },
                 ) {
                     Text(
-                        "Empty bin",
+                        if (selectedEntries.isNotEmpty()) "Delete selected" else "Empty bin",
                         color = if (entries.isEmpty()) colors.mutedForeground else colors.destructive,
                     )
                 }
@@ -493,17 +493,28 @@ internal fun TrashDialog(
     }
 
     if (confirmEmpty) {
+        val emptyTargets = if (selectedEntries.isNotEmpty()) selectedEntries else entries
         AlertDialog(
             onDismissRequest = { confirmEmpty = false },
-            title = { Text("Empty bin?", style = LemonType.heading) },
+            title = {
+                Text(if (selectedEntries.isNotEmpty()) "Delete selected?" else "Empty bin?", style = LemonType.heading)
+            },
             text = {
-                val anyGroup = entries.any { it.isGroup }
+                val anyGroup = emptyTargets.any { it.isGroup }
                 Text(
-                    if (anyGroup) {
-                        "The ${pluralize(entries.size, "entry", "entries")} in the **Recycle bin** will " +
+                    if (selectedEntries.isNotEmpty()) {
+                        if (anyGroup) {
+                            "The ${pluralize(emptyTargets.size, "selected entry", "selected entries")} will " +
+                                "be removed from this device, along with every project and page inside. This cannot be undone."
+                        } else {
+                            "The ${pluralize(emptyTargets.size, "selected project folder", "selected project folders")} will " +
+                                "be removed from this device, along with the pages inside. This cannot be undone."
+                        }
+                    } else if (anyGroup) {
+                        "The ${pluralize(emptyTargets.size, "entry", "entries")} in the **Recycle bin** will " +
                             "be removed from this device, along with every project and page inside. This cannot be undone."
                     } else {
-                        "The ${pluralize(entries.size, "project folder")} in the **Recycle bin** will " +
+                        "The ${pluralize(emptyTargets.size, "project folder")} in the **Recycle bin** will " +
                             "be removed from this device, along with the pages inside. This cannot be undone."
                     },
                     style = LemonType.body,
@@ -511,9 +522,25 @@ internal fun TrashDialog(
             },
             dismissButton = {
                 TextButton(onClick = {
-                    onEmpty()
                     confirmEmpty = false
-                }) { Text("Empty bin", color = colors.destructive) }
+                    if (selectedEntries.isNotEmpty()) {
+                        onForget(emptyTargets) { forgotten ->
+                            state.untick(forgotten)
+                            if (openedGroupPath != null) {
+                                state.children = state.children.filterNot {
+                                    it.folder.absolutePath in forgotten
+                                }
+                            }
+                        }
+                    } else {
+                        onEmpty()
+                    }
+                }) {
+                    Text(
+                        if (selectedEntries.isNotEmpty()) "Delete selected" else "Empty bin",
+                        color = colors.destructive,
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = { confirmEmpty = false }) { Text("Cancel") }

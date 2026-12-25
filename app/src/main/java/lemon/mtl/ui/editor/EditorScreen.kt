@@ -98,7 +98,7 @@ import lemon.mtl.vm.Tool
 import lemon.mtl.vm.UiState
 
 /** The title bar and the run bar; the loupe may cover both (1.360). */
-private val BarHeight = 44.dp
+internal val BarHeight = 44.dp
 
 @Composable
 fun EditorScreen(
@@ -134,6 +134,8 @@ fun EditorScreen(
     val cleanupRowOpen = showCleanupOpacity && !fillingTool
     // Temporary mask visibility: the filling tools and the page-bar eye card
     // preview the wash without changing the Properties mask eye (1.432).
+    // The paint brush does not preview the mask layer (1.541); it paints the
+    // mask data and the wash follows the normal eye/card visibility.
     val maskPreview = cleanupRowOpen || fillingTool
 
     val page = state.page
@@ -290,6 +292,23 @@ fun EditorScreen(
         importLauncher.launch(arrayOf("image/*", "application/zip", "application/x-cbz", "*/*"))
     }
 
+    var replaceSinglePageId by remember { mutableStateOf<String?>(null) }
+    var replaceBulkPageIds by remember { mutableStateOf<List<String>?>(null) }
+    val replaceSingleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val pageId = replaceSinglePageId
+        replaceSinglePageId = null
+        if (uri != null && pageId != null) vm.prepareReplacePageImage(pageId, uri)
+    }
+    val replaceBulkLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        val ids = replaceBulkPageIds
+        replaceBulkPageIds = null
+        if (uris.isNotEmpty() && ids != null) vm.prepareReplacePageImages(ids, uris)
+    }
+
     val folderPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
@@ -309,7 +328,7 @@ fun EditorScreen(
     // old bitmap until the replacement is ready, which avoids flashing the
     // original lettering underneath.
     val sourceState = remember(page?.id) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(page?.id, page?.imageFile) {
+    LaunchedEffect(page?.id, page?.imageFile, page?.imageRevision) {
         sourceState.value = withContext(Dispatchers.IO) { page?.let { vm.pageBitmap(it) } }
     }
     val cleanupState = remember(page?.id) { mutableStateOf<Bitmap?>(null) }
@@ -368,6 +387,22 @@ fun EditorScreen(
                         coroutineScope.launch {
                             drawerState.close()
                             showExport = true
+                        }
+                    },
+                    onReplaceImage = { pageId ->
+                        if (readOnly) {
+                            vm.warnReadOnlyEdit()
+                        } else {
+                            replaceSinglePageId = pageId
+                            replaceSingleLauncher.launch(arrayOf("image/*"))
+                        }
+                    },
+                    onReplaceImages = { ids ->
+                        if (readOnly) {
+                            vm.warnReadOnlyEdit()
+                        } else if (ids.isNotEmpty()) {
+                            replaceBulkPageIds = ids
+                            replaceBulkLauncher.launch(arrayOf("image/*"))
                         }
                     },
                     onClose = { coroutineScope.launch { drawerState.close() } },
@@ -557,7 +592,7 @@ fun EditorScreen(
                 // replaces them when a page opens.
                 val canvasPage = page
                 val interaction = remember(canvasPage?.id) { CanvasInteraction() }
-                val composite = remember(canvasPage?.id, canvasPage?.width, canvasPage?.height) {
+                val composite = remember(canvasPage?.id, canvasPage?.width, canvasPage?.height, canvasPage?.imageRevision) {
                     CanvasComposite(canvasPage?.width ?: 1, canvasPage?.height ?: 1)
                 }
                 if (page == null) {
@@ -675,6 +710,7 @@ fun EditorScreen(
                     onPause = vm::pauseRun,
                     onResume = vm::resumeRun,
                     onDismiss = vm::dismissActivity,
+                    onUndo = vm::undoActivity,
                     modifier = Modifier.align(Alignment.TopCenter),
                 )
 
@@ -887,6 +923,7 @@ fun EditorScreen(
                         },
                         onFontSizeStep = vm::stepFontSize,
                         onStrokeStep = vm::stepStrokeWidth,
+                        borderWidthStep = settings.borderWidthStep,
                         onFontSizeCommit = vm::setFontSize,
                         onSizeFocus = { focused ->
                             if (focused) vm.beginSizeEdit() else vm.endSizeEdit()
@@ -911,6 +948,7 @@ fun EditorScreen(
             fontStack = fontChain,
             textDefaults = textDefaults,
             favorites = settings.favoriteFonts,
+            borderWidthStep = settings.borderWidthStep,
             onDismiss = { showProperties = false },
         )
     }
@@ -939,432 +977,4 @@ fun EditorScreen(
             },
         )
     }
-}
-
-@Composable
-private fun TitleBar(
-    projectName: String,
-    subtitle: String,
-    canUndo: Boolean,
-    canRedo: Boolean,
-    onPages: () -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
-    onProperties: () -> Unit,
-) {
-    val colors = LocalLemon.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(BarHeight)
-            .background(colors.titlebar)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        GhostIconButton(Icons.Filled.ViewSidebar, "Open pages", onClick = onPages)
-        Box(
-            Modifier
-                .size(20.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(colors.primary.copy(alpha = 0.15f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("小", style = LemonType.tiny, color = colors.primary)
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                literalText(projectName),
-                style = LemonType.label,
-                color = colors.foreground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                literalText(subtitle),
-                style = LemonType.tiny,
-                color = colors.mutedForeground,
-                maxLines = 1,
-            )
-        }
-        GhostIconButton(Icons.Filled.Undo, "Undo", size = 34, enabled = canUndo, onClick = onUndo)
-        GhostIconButton(Icons.Filled.Redo, "Redo", size = 34, enabled = canRedo, onClick = onRedo)
-        GhostIconButton(Icons.Filled.Tune, "Open properties", size = 34, onClick = onProperties)
-    }
-}
-
-/**
- * Scope plus the enabled stages, numbered in pipeline order:
- * 1 Detection, 2 OCR, 3 Inpainting, 4 Translation.
- *
- * The run control is deliberately twice a normal button's width: while a run
- * is going it is the stop-and-pause control, and a small target there is a
- * mis-tap waiting to happen.
- */
-@Composable
-private fun RunBar(
-    scope: Scope,
-    stages: Set<Stage>,
-    canRun: Boolean,
-    editing: Boolean,
-    runStatus: RunStatus,
-    tool: Tool,
-    selectedTexts: Set<String>,
-    textsTouchable: Boolean,
-    onBroom: () -> Unit,
-    onDeleteSelected: () -> Unit,
-    /** A hold on the trash also clears the boxes' cleanup areas (1.200, 400 ms in 1.390). */
-    onDeleteSelectedWithCleanup: () -> Unit,
-    onOpenProcessing: () -> Unit,
-    onRun: () -> Unit,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onStop: () -> Unit,
-) {
-    val colors = LocalLemon.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(BarHeight)
-            .background(colors.toolbar)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier
-                .height(30.dp)
-                .alpha(if (editing) 0.45f else 1f)
-                // Content width, not the bar's leftover: a stretched pill put
-                // all its spare room on the right, so the inset there was
-                // wider than the 8 dp on the left. The trash takes the rest.
-                .clip(RoundedCornerShape(8.dp))
-                .background(colors.foreground.copy(alpha = 0.06f))
-                .clickable(enabled = !editing) { onOpenProcessing() }
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                scope.label,
-                style = LemonType.tiny,
-                color = colors.mutedForeground,
-                maxLines = 1,
-            )
-            Text("  ·  ", style = LemonType.tiny, color = colors.mutedForeground)
-            Stage.values().forEach { stage ->
-                // Detection places boxes; a textbox scope already has one.
-                val enabled = stage in stages && (stage != Stage.DETECTION || scope != Scope.SELECTED_TEXT)
-                Box(
-                    Modifier
-                        .padding(horizontal = 1.5.dp)
-                        .size(17.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (enabled) colors.primary.copy(alpha = 0.16f)
-                            else colors.foreground.copy(alpha = 0.05f),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "${stage.ordinal + 1}",
-                        style = LemonType.tiny,
-                        color = if (enabled) colors.primary else colors.mutedForeground.copy(alpha = 0.6f),
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        // Deleting a box is a button, not a gesture: tap, double tap and
-        // long press already mean select, edit and menu, and a hidden delete
-        // in that set is a trap. With a selection the button is the trash;
-        // with none it is the broom that enters delete-text-box mode (1.390).
-        val broomMode = tool == Tool.BROOM
-        if (broomMode || selectedTexts.isEmpty()) {
-            BroomControl(
-                enabled = textsTouchable,
-                active = broomMode,
-                modifier = Modifier.weight(1f),
-                onClick = onBroom,
-            )
-        } else {
-            TrashControl(
-                enabled = true,
-                modifier = Modifier.weight(1f),
-                onTap = onDeleteSelected,
-                onHold = onDeleteSelectedWithCleanup,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        RunControl(
-            status = runStatus,
-            enabled = canRun && !editing,
-            disabled = editing,
-            onRun = onRun,
-            onPause = onPause,
-            onResume = onResume,
-            onStop = onStop,
-        )
-    }
-}
-
-/** How long the trash button must be held to clear cleanup too (1.390). */
-private const val TRASH_HOLD_MS = 400L
-
-/**
- * The delete button beside Run: the same shape, height and fill weight, in
- * the destructive colour and wide enough for the icon alone. A bare icon
- * between two filled buttons read as an accident.
- *
- * A quick tap deletes the boxes; a 400 ms hold also clears their cleanup areas
- * (1.200; hold shortened from 500 ms in 1.390), which brings the artwork back
- * under them. The hold timer is explicit so the threshold is exact rather than
- * the platform's long-press timeout.
- */
-@Composable
-private fun TrashControl(
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onTap: () -> Unit,
-    onHold: () -> Unit,
-) {
-    val colors = LocalLemon.current
-    val currentTap by rememberUpdatedState(onTap)
-    val currentHold by rememberUpdatedState(onHold)
-    val description = "Delete the selected text boxes. Hold to also clear their cleanup."
-    Row(
-        modifier
-            .height(30.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (enabled) colors.destructive.copy(alpha = 0.85f) else colors.muted)
-            .semantics {
-                role = Role.Button
-                contentDescription = description
-                onClick(label = "Delete selected text boxes") {
-                    if (enabled) {
-                        currentTap()
-                        true
-                    } else {
-                        false
-                    }
-                }
-                onLongClick(label = "Delete and clear cleanup") {
-                    if (enabled) {
-                        currentHold()
-                        true
-                    } else {
-                        false
-                    }
-                }
-            }
-            .then(
-                if (enabled) {
-                    Modifier.pointerInput(Unit) {
-                        detectTapGestures(
-                            onPress = {
-                                var held = false
-                                coroutineScope {
-                                    val hold = launch {
-                                        delay(TRASH_HOLD_MS)
-                                        held = true
-                                        currentHold()
-                                    }
-                                    val released = tryAwaitRelease()
-                                    hold.cancel()
-                                    if (released && !held) currentTap()
-                                }
-                            },
-                        )
-                    }
-                } else {
-                    Modifier
-                },
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            Icons.Filled.Delete,
-            contentDescription = null,
-            tint = if (enabled) Color.White else colors.mutedForeground,
-            modifier = Modifier.size(15.dp),
-        )
-    }
-}
-
-/**
- * The broom button beside Run when no text box is selected (1.390): tap it to
- * enter delete-text-box mode, tap it again to leave. In broom mode a tap on a
- * text box deletes the box alone and a 200 ms hold deletes its cleanup too.
- */
-@Composable
-private fun BroomControl(
-    enabled: Boolean,
-    active: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val colors = LocalLemon.current
-    val background = when {
-        !enabled -> colors.muted
-        active -> colors.destructive.copy(alpha = 0.85f)
-        else -> colors.primary.copy(alpha = 0.85f)
-    }
-    val description = when {
-        !enabled -> "Broom mode is unavailable while layers are hidden."
-        active -> "Broom mode is on. Tap to leave broom mode."
-        else -> "Turn on broom mode to delete text boxes by tapping each box."
-    }
-    Row(
-        modifier
-            .height(30.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(background)
-            .clickable(enabled = enabled) { onClick() },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            BroomIcon,
-            contentDescription = description,
-            tint = if (enabled) Color.White else colors.mutedForeground,
-            modifier = Modifier.size(16.dp),
-        )
-    }
-}
-
-/**
- * Run, or Stop | Pause / Stop | Paused, at twice a normal button's width.
- * [enabled] is false when no stage is ticked: there is nothing to run.
- */
-@Composable
-private fun RunControl(
-    status: RunStatus,
-    enabled: Boolean,
-    disabled: Boolean = false,
-    onRun: () -> Unit,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onStop: () -> Unit,
-) {
-    val colors = LocalLemon.current
-    val width = 128.dp
-    val shape = RoundedCornerShape(8.dp)
-    if (status == RunStatus.RUNNING || status == RunStatus.PAUSED || status == RunStatus.QUEUED) {
-        Row(
-            Modifier
-                .width(width)
-                .height(30.dp)
-                .alpha(if (disabled) 0.45f else 1f)
-                .clip(shape)
-                .background(colors.primary.copy(alpha = 0.85f)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clickable(enabled = !disabled) { onStop() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Stop", style = LemonType.label, color = colors.primaryForeground)
-            }
-            Box(
-                Modifier
-                    .width(1.dp)
-                    .fillMaxHeight()
-                    .background(colors.primaryForeground.copy(alpha = 0.35f)),
-            )
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clickable(enabled = !disabled) {
-                        if (status == RunStatus.PAUSED) onResume() else onPause()
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (status == RunStatus.PAUSED) "Resume" else "Pause",
-                    style = LemonType.label,
-                    color = colors.primaryForeground,
-                )
-            }
-        }
-    } else {
-        val active = enabled && !disabled
-        Row(
-            Modifier
-                .width(width)
-                .height(30.dp)
-                .alpha(if (disabled) 0.45f else 1f)
-                .clip(shape)
-                .background(if (active) colors.primary.copy(alpha = 0.85f) else colors.muted)
-                .then(
-                    if (active) Modifier.clickable { onRun() } else Modifier,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            val foreground = if (active) colors.primaryForeground else colors.mutedForeground
-            Icon(
-                Icons.Filled.PlayArrow,
-                contentDescription = "Run",
-                tint = foreground,
-                modifier = Modifier.size(14.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text("Run", style = LemonType.label, color = foreground)
-        }
-    }
-}
-
-@Composable
-private fun EmptyCanvas(onImport: () -> Unit, onPages: () -> Unit) {
-    val colors = LocalLemon.current
-    Column(
-        Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            "No page open. Select or import a page to begin.",
-            style = LemonType.body,
-            color = colors.mutedForeground,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton("Import pages", onClick = onImport)
-            GhostIconButton(Icons.Filled.ViewSidebar, "Open pages", size = 34, onClick = onPages)
-        }
-    }
-}
-
-/**
- * An invisible strip along a canvas edge. A horizontal drag that clears the
- * threshold opens a side surface: rightwards from the left edge for the pages
- * drawer, leftwards from the right edge for Properties.
- */
-@Composable
-private fun EdgeSwipe(
-    modifier: Modifier,
-    direction: Int,
-    onSwipe: () -> Unit,
-) {
-    val threshold = with(androidx.compose.ui.platform.LocalDensity.current) { 44.dp.toPx() }
-    Box(
-        // The system back gesture owns the screen edges in gesture navigation;
-        // reserve this strip so the drawer/Properties swipe reaches the app.
-        modifier
-            .systemGestureExclusion()
-            .pointerInput(onSwipe, direction) {
-            var total = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { total = 0f },
-                onDragEnd = { if (total * direction >= threshold) onSwipe() },
-                onDragCancel = { total = 0f },
-            ) { change, dragAmount ->
-                total += dragAmount
-                change.consume()
-            }
-        },
-    )
 }

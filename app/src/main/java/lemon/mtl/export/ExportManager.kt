@@ -67,6 +67,16 @@ class ExportManager(
     },
 ) {
 
+    /** Profiles an export restored into `Instructions/`, for the VM to reload (1.543). */
+    private val restoredProfiles = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Returns and clears the profiles restored by the last export. */
+    fun takeRestoredProfiles(): Set<String> = synchronized(restoredProfiles) {
+        val copy = restoredProfiles.toSet()
+        restoredProfiles.clear()
+        copy
+    }
+
     suspend fun export(
         project: Project,
         pages: List<Page>,
@@ -227,26 +237,36 @@ class ExportManager(
     )
 
     private fun guidanceOf(project: Project): Guidance {
+        // A closed project exported from the list may name a profile whose
+        // live file is gone; its literal backup in the project folder is put
+        // back into Instructions/ first (1.540), exactly as opening it does.
+        // Remember what was restored so the view model can reload its cache
+        // after the export (1.543).
+        val restored = projects.restoreProfileBackups(project)
+        if (restored.restored.isNotEmpty()) restoredProfiles.addAll(restored.restored)
         val ref = project.run.instructionsProfile
         val fileText = if (ref.isBlank()) {
             null
         } else {
             profileForExport(ref, project.instructions)
         }
+        // A provisional primary name resolves which second slot is distinct
+        // before the source is known.
+        val provisionalPrimary = when {
+            fileText != null -> ref
+            ref.isNotBlank() -> settings.instructionProfile
+            project.run.instructionsChosen -> ""
+            else -> settings.instructionProfile
+        }
+        val secondCandidate = project.run.instructionsProfile2
+            .takeIf { it.isNotBlank() && it != provisionalPrimary }
+        val secondText = secondCandidate?.let { profileForExport(it, "") }
         val source = project.run.guidanceSource(profileKnown = fileText != null)
         // The second slot is a name too; a file that is gone is not named and
         // not sent, so the chapter exports what it still runs with (1.329). A
         // chapter following Settings is named by Settings' active profile, so
         // the comparison is against that name, not the empty stored one (1.332).
-        val primaryName = when (source) {
-            GuidanceSource.PROFILE -> ref
-            GuidanceSource.SETTINGS -> settings.instructionProfile
-            GuidanceSource.OWN -> ""
-        }
-        val secondName = project.run.instructionsProfile2
-            .takeIf { it.isNotBlank() && it != primaryName }
-        val secondText = secondName?.let { profileForExport(it, "") }
-        val second = if (secondText != null) secondName else null
+        val second = if (secondText != null) secondCandidate else null
         val primary = when (source) {
             GuidanceSource.PROFILE -> fileText.orEmpty()
             GuidanceSource.OWN -> project.instructions
@@ -305,6 +325,11 @@ class ExportManager(
             pages = pages,
             sourceLanguage = source,
             targetLanguage = target,
+            // The archive is one self-contained file (1.533): the scene JSON
+            // carries the text boxes and the guidance inline, the pre-1.533
+            // layout, so an importer (of this or an older build) reads it in
+            // one decode. The split layout is only how a project sits on disk.
+            format = 1,
             instructions = if (pinned) guidance.text else project.instructions,
             run = project.run.copy(
                 languagesChosen = true,

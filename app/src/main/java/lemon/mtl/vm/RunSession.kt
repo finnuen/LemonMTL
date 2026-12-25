@@ -18,6 +18,8 @@ internal class RunPlan(
     val textIds: Set<String>? = null,
     /** The project's own choices with Settings filling what it left unset. */
     val run: EffectiveRun? = null,
+    /** Instruction profiles this plan reads; locked while the run is active (1.539). */
+    val profileLocks: Set<String> = emptySet(),
 )
 
 /**

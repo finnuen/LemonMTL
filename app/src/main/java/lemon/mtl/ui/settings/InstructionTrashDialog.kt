@@ -56,7 +56,9 @@ import java.util.Locale
  * It is opened from the profiles window, so it sits on top of that window. It
  * matches [TrashDialog] and [ArchivedDialog]: sorted, numbered and ticked rows
  * with drag selection and batch Restore; its three-dot row menus delete forever
- * after confirmation, and its Empty bin touches only guidance files (1.445).
+ * after confirmation, and its footer reads Empty bin with no ticks or Delete
+ * selected with ticks (permanently deleting only those) and touches only
+ * guidance files (1.445, 1.540).
  */
 @Composable
 internal fun InstructionTrashDialog(
@@ -68,6 +70,7 @@ internal fun InstructionTrashDialog(
     /** Permanently deletes the targets; the callback gets the file paths removed. */
     onForget: (List<ProjectRepository.TrashedInstruction>, (Set<String>) -> Unit) -> Unit,
     onEmpty: () -> Unit,
+    onRefresh: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -78,6 +81,9 @@ internal fun InstructionTrashDialog(
     var confirmForget by remember {
         mutableStateOf<List<ProjectRepository.TrashedInstruction>?>(null)
     }
+    // The list may be stale-empty when the window opens; read the folder once
+    // so the footer buttons act on real entries (1.545).
+    LaunchedEffect(Unit) { onRefresh() }
     val date = remember { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
     val sorted = remember(entries, sort) { sort.sorted(entries) }
     val selectedEntries = sorted.filter { it.file.absolutePath in selected }
@@ -239,7 +245,7 @@ internal fun InstructionTrashDialog(
                 onClick = { confirmEmpty = true },
             ) {
                 Text(
-                    "Empty bin",
+                    if (selectedEntries.isNotEmpty()) "Delete selected" else "Empty bin",
                     color = if (entries.isEmpty()) colors.mutedForeground else colors.destructive,
                 )
             }
@@ -274,21 +280,41 @@ internal fun InstructionTrashDialog(
     }
 
     if (confirmEmpty) {
+        val emptyTargets = if (selectedEntries.isNotEmpty()) selectedEntries else entries
         AlertDialog(
             onDismissRequest = { confirmEmpty = false },
-            title = { Text("Empty bin?", style = LemonType.heading) },
+            title = {
+                Text(
+                    if (selectedEntries.isNotEmpty()) "Delete selected?" else "Empty bin?",
+                    style = LemonType.heading,
+                )
+            },
             text = {
                 Text(
-                    "${pluralize(entries.size, "guidance file")} in the **Recycle bin** will be " +
-                        "permanently deleted from this device. This cannot be undone.",
+                    if (selectedEntries.isNotEmpty()) {
+                        "${pluralize(emptyTargets.size, "selected guidance file")} will be " +
+                            "permanently deleted from this device. This cannot be undone."
+                    } else {
+                        "${pluralize(emptyTargets.size, "guidance file")} in the **Recycle bin** will be " +
+                            "permanently deleted from this device. This cannot be undone."
+                    },
                     style = LemonType.body,
                 )
             },
             dismissButton = {
                 TextButton(onClick = {
-                    onEmpty()
                     confirmEmpty = false
-                }) { Text("Empty bin", color = colors.destructive) }
+                    if (selectedEntries.isNotEmpty()) {
+                        onForget(emptyTargets) { forgotten -> selected = selected - forgotten }
+                    } else {
+                        onEmpty()
+                    }
+                }) {
+                    Text(
+                        if (selectedEntries.isNotEmpty()) "Delete selected" else "Empty bin",
+                        color = colors.destructive,
+                    )
+                }
             },
             confirmButton = {
                 TextButton(onClick = { confirmEmpty = false }) { Text("Cancel") }

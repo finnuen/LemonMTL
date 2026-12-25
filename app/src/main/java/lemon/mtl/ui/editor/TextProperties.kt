@@ -48,6 +48,8 @@ fun TextProperties(
     /** The size the box is drawn at when its own floor is 0 (auto). */
     effectiveSize: Float = 0f,
     favorites: Set<String> = emptySet(),
+    /** Settings → Fonts' Border width step, for the outline stepper (1.526). */
+    borderWidthStep: Int = 1,
 ) {
     val colors = LocalLemon.current
     // Nothing selected (1.374): the block stays in place, dimmed and blank,
@@ -219,20 +221,14 @@ fun TextProperties(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // One point a tap, like the selection bar's outline width.
+                // One press moves by the Border width step (Settings → Fonts).
                 StepButton(
                     "<",
                     Modifier.width(30.dp).height(34.dp),
                     enabled = enabled,
-                    onRepeat = {
-                        vm.updateTypography {
-                            it.copy(strokeWidth = (it.strokeWidth - 1f).coerceIn(0f, 32f))
-                        }
-                    },
+                    onRepeat = { vm.stepStrokeWidth(-borderWidthStep.toFloat()) },
                 ) {
-                    vm.updateTypography {
-                        it.copy(strokeWidth = (it.strokeWidth - 1f).coerceIn(0f, 32f))
-                    }
+                    vm.stepStrokeWidth(-borderWidthStep.toFloat())
                 }
                 NumberField(
                     value = typography.strokeWidth,
@@ -251,15 +247,9 @@ fun TextProperties(
                     ">",
                     Modifier.width(30.dp).height(34.dp),
                     enabled = enabled,
-                    onRepeat = {
-                        vm.updateTypography {
-                            it.copy(strokeWidth = (it.strokeWidth + 1f).coerceIn(0f, 32f))
-                        }
-                    },
+                    onRepeat = { vm.stepStrokeWidth(borderWidthStep.toFloat()) },
                 ) {
-                    vm.updateTypography {
-                        it.copy(strokeWidth = (it.strokeWidth + 1f).coerceIn(0f, 32f))
-                    }
+                    vm.stepStrokeWidth(borderWidthStep.toFloat())
                 }
             }
         }

@@ -232,6 +232,11 @@ data class Page(
     val failedStages: List<String> = emptyList(),
     /** Marked as proofread from the page's menu or by holding next/previous. */
     val reviewed: Boolean = false,
+    /**
+     * Bumped when the page's artwork is replaced in place, so the canvas,
+     * thumbnails and bitmap cache reload the same file name (1.547).
+     */
+    val imageRevision: Long = 0,
 ) {
     val hasText: Boolean get() = text.isNotEmpty()
 }
@@ -255,6 +260,17 @@ data class Project(
     val instructions: String = "",
     /** The project's language, guidance and local stage ticks (1.210/1.212). */
     val run: RunChoices = RunChoices.EMPTY,
+    /**
+     * The scene file's layout on disk: 1 = everything inline in `project.json`;
+     * 2 = text boxes in `textboxes/` and literal profile backups in the project
+     * root (1.533, 1.540; see [lemon.mtl.data.SceneSplit]).
+     *
+     * Only the reader looks at this: a scene saying 2 takes its text from the
+     * side files, and one saying 1 (or nothing, for every scene written before
+     * 1.533) already carries it. Absent reads as 1, so an old scene is format 1
+     * without being rewritten.
+     */
+    val format: Int = 1,
 )
 
 object Fonts {

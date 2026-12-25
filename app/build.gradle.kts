@@ -15,7 +15,7 @@ val localKeys = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-val appVersion = "1.524"
+val appVersion = "1.547"
 
 // One number to edit: the version drives the code too, so a release cannot be
 // cut with a stale versionCode. 1.0 -> 10000, 1.2.3 -> 10203.
@@ -28,7 +28,7 @@ val versionCodeOf = appVersion.split('.').let { parts ->
 
 // Release signing. The keystore and its passwords live in keys.properties,
 // which .gitignore keeps out of the repository, and the file itself is kept
-// outside it — losing that key means the next release signs as a different app.
+// outside it â€” losing that key means the next release signs as a different app.
 val releaseStore = localKeys.getProperty("release.storeFile")?.let { rootProject.file(it) }
 val releaseAlias = localKeys.getProperty("release.keyAlias")
 val releaseStorePassword = localKeys.getProperty("release.storePassword")
@@ -97,6 +97,15 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Without this the APK is unsigned and no device installs it.
             signingConfig = signingConfigs.findByName("release")
+        }
+    }
+
+    testOptions {
+        // A pure-logic test can reach a `PipelineLog.line` call, and android.util.Log
+        // throws "not mocked" on the JVM without this. Returning defaults is
+        // harmless: no test asserts on a log line.
+        unitTests {
+            isReturnDefaultValues = true
         }
     }
 

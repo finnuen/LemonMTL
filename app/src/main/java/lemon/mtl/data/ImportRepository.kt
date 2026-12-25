@@ -37,6 +37,8 @@ class ImportRepository(
 
     data class ImportResult(val project: Project, val added: Int, val skipped: Int)
 
+    private data class WrittenPageImage(val file: File, val width: Int, val height: Int)
+
     private val imageExtensions = SceneFiles.IMAGE_EXTENSIONS
     private val json = Json { ignoreUnknownKeys = true }
     private val koharu = KoharuImport(context, projects)
@@ -459,7 +461,54 @@ class ImportRepository(
         return added to skipped
     }
 
+    /**
+     * Replaces the artwork of [page] with the image at [uri], keeping its id,
+     * label, text boxes, translations, cleanup and masks. The new file keeps
+     * the page's current order position; the old image file is removed when
+     * the new name differs. Returns the updated page, or null when the image
+     * cannot be read or decoded (1.547).
+     */
+    fun replacePageImage(projectId: String, page: Page, position: Int, uri: Uri): Page? {
+        val name = displayName(uri)
+        val bytes = runCatching {
+            context.contentResolver.openInputStream(uri)?.use { readLimited(it, MAX_IMAGE_BYTES) }
+        }.getOrNull() ?: return null
+        val old = projects.pageFile(projectId, page)
+        val written = writePageImage(projectId, page.id, position, name, bytes) ?: return null
+        if (old.isFile && old.absolutePath != written.file.absolutePath) old.delete()
+        return page.copy(
+            imageFile = written.file.name,
+            width = written.width,
+            height = written.height,
+            imageRevision = page.imageRevision + 1,
+        )
+    }
+
     private fun createPage(projectId: String, name: String, bytes: ByteArray, index: Int): Page? {
+        val pageId = newId("pg")
+        val label = name.substringBeforeLast('.').ifBlank { "Page $index" }
+        val written = writePageImage(projectId, pageId, index, name, bytes) ?: return null
+        return Page(
+            id = pageId,
+            label = label,
+            imageFile = written.file.name,
+            width = written.width,
+            height = written.height,
+        )
+    }
+
+    /**
+     * Validates, decodes (downsampling an oversized source once) and writes one
+     * page image under [pageId] at [position], returning the written file and
+     * its final size. Shared by new-page import and in-place replacement.
+     */
+    private fun writePageImage(
+        projectId: String,
+        pageId: String,
+        position: Int,
+        name: String,
+        bytes: ByteArray,
+    ): WrittenPageImage? {
         // A stream that ended early still decodes, with the missing rows black.
         // Skipping it is honest; a cropped page on the canvas is not.
         if (!SceneFiles.isCompleteImage(bytes)) {
@@ -471,20 +520,11 @@ class ImportRepository(
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
-        val pageId = newId("pg")
-        val label = name.substringBeforeLast('.').ifBlank { "Page $index" }
-
         if (longest <= MAX_EDGE) {
             val extension = extensionFor(name, bounds)
-            val file = projects.newPageFile(projectId, pageId, extension)
-            file.writeBytes(bytes)
-            return Page(
-                id = pageId,
-                label = label,
-                imageFile = file.name,
-                width = bounds.outWidth,
-                height = bounds.outHeight,
-            )
+            val file = projects.newPageFile(projectId, pageId, extension, position)
+            replaceFile(file, bytes)
+            return WrittenPageImage(file, bounds.outWidth, bounds.outHeight)
         }
 
         // Oversized source: downsample once so a phone can hold the page and
@@ -504,13 +544,15 @@ class ImportRepository(
         } else {
             bitmap
         }
-        val file = projects.newPageFile(projectId, pageId, "jpg")
-        file.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        val file = projects.newPageFile(projectId, pageId, "jpg", position)
+        val encoded = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 95, encoded)
         val width = scaled.width
         val height = scaled.height
         if (scaled !== bitmap) bitmap.recycle()
         scaled.recycle()
-        return Page(id = pageId, label = label, imageFile = file.name, width = width, height = height)
+        replaceFile(file, encoded.toByteArray())
+        return WrittenPageImage(file, width, height)
     }
 
     private fun extensionFor(name: String, bounds: BitmapFactory.Options): String {

@@ -88,6 +88,68 @@ class ProvidersTest {
     }
 
     @Test
+    fun `switching the primary to a fallback candidate swaps their places`() {
+        val oldPrimary = ProviderFallback("gemini", "gemini-3.1-flash-lite")
+        val fallbacks = listOf(
+            ProviderFallback("openai", "gpt-x"),
+            ProviderFallback("gemini", "gemini-3.5-flash-lite"),
+            ProviderFallback("deepl", ""),
+        )
+        // Primary 3.1 + fallback 3.5 -> primary 3.5 + fallback 3.1 in that slot.
+        assertEquals(
+            listOf(
+                ProviderFallback("openai", "gpt-x"),
+                ProviderFallback("gemini", "gemini-3.1-flash-lite"),
+                ProviderFallback("deepl", ""),
+            ),
+            Providers.swapPrimaryWithFallback(
+                oldPrimary,
+                ProviderFallback("gemini", "gemini-3.5-flash-lite"),
+                fallbacks,
+            ),
+        )
+    }
+
+    @Test
+    fun `a primary not in the fallback list leaves it alone`() {
+        val oldPrimary = ProviderFallback("gemini", "gemini-3.1-flash-lite")
+        val fallbacks = listOf(ProviderFallback("openai", "gpt-x"))
+        assertEquals(
+            fallbacks,
+            Providers.swapPrimaryWithFallback(
+                oldPrimary,
+                ProviderFallback("gemini", "gemini-3.5-flash-lite"),
+                fallbacks,
+            ),
+        )
+        // Same candidate is a no-op too.
+        assertEquals(
+            fallbacks,
+            Providers.swapPrimaryWithFallback(oldPrimary, oldPrimary, fallbacks),
+        )
+    }
+
+    @Test
+    fun `switching to another provider swaps the matching fallback entry`() {
+        val oldPrimary = ProviderFallback("gemini", "gemini-3.1-flash-lite")
+        val fallbacks = listOf(
+            ProviderFallback("openai", "gpt-x"),
+            ProviderFallback("gemini", "gemini-3.5-flash-lite"),
+        )
+        assertEquals(
+            listOf(
+                ProviderFallback("gemini", "gemini-3.1-flash-lite"),
+                ProviderFallback("gemini", "gemini-3.5-flash-lite"),
+            ),
+            Providers.swapPrimaryWithFallback(
+                oldPrimary,
+                ProviderFallback("openai", "gpt-x"),
+                fallbacks,
+            ),
+        )
+    }
+
+    @Test
     fun `the id counter cannot hand out one a restored list already holds`() {
         assertEquals(
             7,

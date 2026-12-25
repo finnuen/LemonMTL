@@ -94,15 +94,67 @@ class RunChoicesTest {
 
     @Test
     fun `a profile that is gone falls back to Settings`() {
-        // The file was deleted (or the reference outlived it): the chapter
-        // follows Settings again instead of running on the scene's copy of
-        // guidance the user removed (1.194).
+        // The file was deleted (or the reference outlived it): without a live
+        // profile the chapter follows Settings again instead of running on a
+        // copy of guidance the user removed (1.194). A literal backup file is
+        // restored into Instructions/ before effectiveRun is asked (1.540).
         val stale = project(
             run = RunChoices(instructionsChosen = true, instructionsProfile = "chapter 1"),
-            instructions = "copy of a deleted profile",
         )
         val run = resolve(stale)
         assertEquals("global guidance", run.instructions)
+        assertEquals(GuidanceSource.SETTINGS, run.guidanceSource)
+    }
+
+    @Test
+    fun `a missing secondary keeps the primary only`() {
+        val chapter = project(
+            run = RunChoices(
+                instructionsChosen = true,
+                instructionsProfile = "general",
+                instructionsProfile2 = "names",
+            ),
+        )
+        val run = chapter.effectiveRun(
+            defaultStages = defaults,
+            defaultDetectorModel = "yolo12n",
+            defaultOcrModel = "charspot-nano",
+            defaultInpaintModel = "hayai-nano",
+            defaultMaskModel = "",
+            defaultSourceLanguage = "Japanese",
+            defaultTargetLanguage = "English",
+            defaultInstructions = "global guidance",
+            profileInstructions = "keep honorifics",
+            secondProfileInstructions = null,
+        )
+        assertEquals("keep honorifics", run.instructions)
+        assertEquals(GuidanceSource.PROFILE, run.guidanceSource)
+    }
+
+    @Test
+    fun `a missing primary follows Settings with the live secondary`() {
+        // A missing primary follows Settings; a live second profile still joins
+        // after it, the same way a Settings-following chapter with a second does.
+        val chapter = project(
+            run = RunChoices(
+                instructionsChosen = true,
+                instructionsProfile = "general",
+                instructionsProfile2 = "names",
+            ),
+        )
+        val run = chapter.effectiveRun(
+            defaultStages = defaults,
+            defaultDetectorModel = "yolo12n",
+            defaultOcrModel = "charspot-nano",
+            defaultInpaintModel = "hayai-nano",
+            defaultMaskModel = "",
+            defaultSourceLanguage = "Japanese",
+            defaultTargetLanguage = "English",
+            defaultInstructions = "global guidance",
+            profileInstructions = null,
+            secondProfileInstructions = "katakana = the name",
+        )
+        assertEquals("global guidance\n\n---\n\nkatakana = the name", run.instructions)
         assertEquals(GuidanceSource.SETTINGS, run.guidanceSource)
     }
 

@@ -93,6 +93,8 @@ fun PropertiesSheet(
     fontStack: List<String>,
     textDefaults: TextDefaults = TextDefaults(),
     favorites: Set<String> = emptySet(),
+    /** Settings → Fonts' Border width step (1.526). */
+    borderWidthStep: Int = 1,
     onDismiss: () -> Unit,
 ) {
     val colors = LocalLemon.current
@@ -228,6 +230,7 @@ fun PropertiesSheet(
                         primary = primary,
                         effectiveSize = if (primary != null) effectiveFontSize else 0f,
                         favorites = favorites,
+                        borderWidthStep = borderWidthStep,
                     )
                     Spacer(Modifier.height(8.dp))
                     Divider()

@@ -15,9 +15,10 @@ import java.io.File
  * there, so a project with history is still a folder a person can copy by hand,
  * and a project without one has no folder at all.
  *
- * The stored snapshots point at cleanup overlays and masks that are no longer
- * any page's current state. [read] returns those names, so the sweep that runs
- * when a project opens does not delete a file the first undo needs.
+ * The stored snapshots point at cleanup overlays, masks and page images that
+ * are no longer any page's current state. [read] returns those names, so the
+ * sweep that runs when a project opens does not delete a file the first undo
+ * needs.
  */
 class HistoryStore(private val projects: ProjectRepository) {
 
@@ -27,6 +28,8 @@ class HistoryStore(private val projects: ProjectRepository) {
         val cleanup: Set<String> = emptySet(),
         /** Mask names the stored snapshots point at. */
         val masks: Set<String> = emptySet(),
+        /** Page image names the stored snapshots point at (1.543). */
+        val images: Set<String> = emptySet(),
     )
 
     /**
@@ -93,6 +96,7 @@ class HistoryStore(private val projects: ProjectRepository) {
         }
         val cleanup = HashSet<String>()
         val masks = HashSet<String>()
+        val images = HashSet<String>()
 
         fun load(names: List<String>): List<HistoryEntry>? = names.map { name ->
             val file = File(dir, name)
@@ -110,17 +114,54 @@ class HistoryStore(private val projects: ProjectRepository) {
             entry.project.pages.forEach { page ->
                 page.cleanupFile?.let { cleanup += it }
                 page.maskFile?.let { masks += it }
+                images += page.imageFile
             }
             entry
         }
 
         val undo = load(index.undo) ?: return null
         val redo = load(index.redo) ?: return null
-        return Stored(HistorySnapshot(undo, redo), cleanup, masks)
+        return Stored(HistorySnapshot(undo, redo), cleanup, masks, images)
     }
 
     /**
-     * The cleanup and mask names [snapshot] points at.
+     * The newest scene a project folder's history holds, for recovering a
+     * project whose `project.json` was deleted (1.525). The newest undo entry
+     * is the last state the user had; redo entries are older. Entries are read
+     * with the same caps and file-name checks as [read], and an unsafe one is
+     * skipped rather than trusted.
+     */
+    @Synchronized
+    fun latestScene(dir: File): Project? {
+        val indexFile = File(dir, HistoryCodec.INDEX)
+        if (!indexFile.isFile || indexFile.length() > MAX_INDEX_BYTES) return null
+        val index = runCatching { HistoryCodec.decodeIndex(indexFile.readBytes()) }.getOrNull()
+            ?: return null
+        for (name in index.undo.asReversed() + index.redo) {
+            val file = File(dir, name)
+            if (!isEntryName(name) || !file.isFile || file.length() > MAX_ENTRY_BYTES) continue
+            val entry = HistoryCodec.decode(file.readBytes()) ?: continue
+            val project = entry.project
+            val unsafe = project.pages.any { page ->
+                !SceneFiles.isSafe(page.imageFile) ||
+                    page.cleanupFile?.let { !SceneFiles.isSafe(it) } == true ||
+                    page.maskFile?.let { !SceneFiles.isSafe(it) } == true
+            }
+            if (unsafe) continue
+            return project.copy(
+                pages = project.pages.map { page ->
+                    page.copy(
+                        width = SceneFiles.clampEdge(page.width),
+                        height = SceneFiles.clampEdge(page.height),
+                    )
+                },
+            )
+        }
+        return null
+    }
+
+    /**
+     * The cleanup, mask and page image names [snapshot] points at.
      *
      * The open sweep keeps a file only when a page or a history entry names it.
      * A stack restored from this session's memory has no folder to read those
@@ -129,13 +170,15 @@ class HistoryStore(private val projects: ProjectRepository) {
     fun references(snapshot: HistorySnapshot): Stored {
         val cleanup = HashSet<String>()
         val masks = HashSet<String>()
+        val images = HashSet<String>()
         (snapshot.undo + snapshot.redo).forEach { entry ->
             entry.project.pages.forEach { page ->
                 page.cleanupFile?.let { cleanup += it }
                 page.maskFile?.let { masks += it }
+                images += page.imageFile
             }
         }
-        return Stored(snapshot, cleanup, masks)
+        return Stored(snapshot, cleanup, masks, images)
     }
 
     /** Deletes what this store wrote, and the folder when it is empty. */

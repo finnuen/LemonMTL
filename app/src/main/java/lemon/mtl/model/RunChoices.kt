@@ -71,9 +71,11 @@ data class RunChoices(
      * profile it names still exists.
      *
      * A profile that resolves is the truth, even when the scene carries a copy
-     * of its text. A reference nobody can resolve means the file was deleted,
-     * and the chapter follows Settings again rather than keeping a copy of
-     * guidance the user removed - which is also what its label says. Text the
+     * of its text. A reference nobody can resolve means the file was deleted;
+     * in-app deletion clears the reference, so a chapter in that state follows
+     * Settings again. Missing named profile files are restored from the
+     * project's own backup copies into `Instructions/` before this is asked
+     * (1.540), so a restored profile resolves as a live [PROFILE]. Text the
      * user typed and no profile holds is the chapter's own.
      */
     fun guidanceSource(profileKnown: Boolean): GuidanceSource = when {
@@ -187,7 +189,7 @@ data class EffectiveRun(
     val primaryInstructions: String,
     /** The second profile's text; blank when the chapter uses one (1.329). */
     val secondaryInstructions: String,
-    /** Which of the three guidance rules produced [primaryInstructions] (1.194). */
+    /** Which guidance rule produced [primaryInstructions] (1.194). */
     val guidanceSource: GuidanceSource,
 )
 
@@ -205,14 +207,16 @@ data class EffectiveRun(
  *
  * [profileInstructions] is the text of the profile the project's own guidance
  * lives in, when it has one and the file is still there (1.189); the caller
- * resolves the file, so this function stays pure. A null here for a project
- * that names a profile means the profile is gone: the chapter follows Settings
+ * resolves the file (restoring a missing profile from the project's backup
+ * first, 1.540), so this function stays pure. A null here for a project that
+ * names a profile means the profile is gone: the chapter follows Settings
  * (1.194) instead of using the copy its scene kept.
  *
  * [secondProfileInstructions] is the second profile's text, when one is named
  * and its file is there (1.329). The two texts are joined with the rule in
  * `combineGuidance`; the sheet gets them apart so each field can edit its own
- * profile.
+ * profile. A missing second profile contributes nothing and leaves the primary
+ * (or Settings) alone.
  */
 fun Project.effectiveRun(
     defaultStages: Set<Stage>,

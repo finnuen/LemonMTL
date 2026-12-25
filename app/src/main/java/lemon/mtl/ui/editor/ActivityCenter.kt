@@ -1,6 +1,7 @@
 package lemon.mtl.ui.editor
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
@@ -61,13 +63,17 @@ fun ProcessingStrip(
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onDismiss: (String) -> Unit,
+    onUndo: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (entries.isEmpty()) return
     val colors = LocalLemon.current
     Column(modifier.fillMaxWidth().background(colors.toolbar)) {
         entries.forEach { entry ->
-            ProcessingRow(entry, onStop, onPause, onResume, onDismiss, STRIP_ROW_HEIGHT, showDetail = true)
+            ProcessingRow(
+                entry, onStop, onPause, onResume, onDismiss, onUndo,
+                STRIP_ROW_HEIGHT, showDetail = true,
+            )
         }
     }
 }
@@ -86,6 +92,7 @@ fun ProcessingPanel(
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onDismiss: (String) -> Unit,
+    onUndo: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (entries.isEmpty()) return
@@ -100,7 +107,10 @@ fun ProcessingPanel(
                 .verticalScroll(rememberScrollState()),
         ) {
             entries.forEach { entry ->
-                ProcessingRow(entry, onStop, onPause, onResume, onDismiss, PANEL_ROW_HEIGHT, showDetail = true)
+                ProcessingRow(
+                    entry, onStop, onPause, onResume, onDismiss, onUndo,
+                    PANEL_ROW_HEIGHT, showDetail = true,
+                )
             }
         }
     }
@@ -115,9 +125,14 @@ fun ProcessingPanel(
 private fun RunProgressHeader(entries: List<ActivityEntry>) {
     // Any running job that reports progress gets the estimate, not only a run:
     // an export reports a fraction per page and a batch import one per file, so
-    // the same maths applies to all of them (1.512).
+    // the same maths applies to all of them (1.512). A paused or queued job
+    // keeps its ETA on screen too (1.536): activeElapsed is frozen while it is
+    // not running, so the number waits with it instead of disappearing.
     val active = entries.firstOrNull {
-        it.state == ActivityState.RUNNING && it.progress > 0.01f
+        (it.state == ActivityState.RUNNING ||
+            it.state == ActivityState.PAUSED ||
+            it.state == ActivityState.QUEUED) &&
+            it.progress > 0.01f
     }
     val finished = if (active == null) {
         entries.filter {
@@ -132,8 +147,9 @@ private fun RunProgressHeader(entries: List<ActivityEntry>) {
     if (active == null && finished == null) return
     val colors = LocalLemon.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val ticking = active?.state == ActivityState.RUNNING
     LaunchedEffect(active?.id, active?.state) {
-        while (active != null) {
+        while (ticking) {
             delay(1000)
             now = System.currentTimeMillis()
         }
@@ -145,7 +161,7 @@ private fun RunProgressHeader(entries: List<ActivityEntry>) {
         ) ?: return
         "ETA: ${formatDuration(remaining, roundUpSeconds = true)}"
     } else {
-        "Finished in ${formatDuration(finished!!.durationMs)}"
+        "Finished in ${formatDuration(finished!!.durationMs.coerceAtLeast(1000L))}"
     }
     Row(
         Modifier
@@ -180,6 +196,7 @@ private fun ProcessingRow(
     onPause: (String) -> Unit,
     onResume: (String) -> Unit,
     onDismiss: (String) -> Unit,
+    onUndo: (String) -> Unit,
     height: Dp,
     showDetail: Boolean,
 ) {
@@ -334,6 +351,25 @@ private fun ProcessingRow(
             }
 
             else -> {
+                // A result the user may want back in one tap (1.530): a word,
+                // not an icon, so it reads as an offer rather than a control
+                // that was always there.
+                if (entry.state == ActivityState.DONE && entry.undoable) {
+                    // A compact word, not Material's TextButton: its 48 dp
+                    // minimum touch target made this row twice as tall as every
+                    // other result line (1.535), the same reason Archived and
+                    // the recycle bins use a clickable Text for Restore.
+                    Text(
+                        "Undo",
+                        style = LemonType.tiny,
+                        color = colors.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onUndo(entry.id) }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                    Spacer(Modifier.width(2.dp))
+                }
                 Text(
                     when (entry.state) {
                         ActivityState.DONE -> "Done"

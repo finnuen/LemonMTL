@@ -371,7 +371,8 @@ internal fun InstructionProfilesDialog(
         },
         dismissButton = {
             TextButton(
-                enabled = trash.isNotEmpty(),
+                // Dimmed while the cached bin is empty, but still clickable so
+                // a stale-empty cache can be refreshed and opened (1.545).
                 onClick = {
                     onRefreshTrash()
                     showTrash = true
@@ -413,6 +414,7 @@ internal fun InstructionProfilesDialog(
             onRestore = onRestoreTrash,
             onForget = onForgetTrash,
             onEmpty = onEmptyTrash,
+            onRefresh = onRefreshTrash,
             onDismiss = { showTrash = false },
         )
     }

@@ -76,6 +76,8 @@ fun FontsTab(
     onSort: (FontSort) -> Unit = {},
     onArrowStep: (Int) -> Unit,
     onRotateStep: (Int) -> Unit,
+    onFontSizeStep: (Int) -> Unit = {},
+    onBorderWidthStep: (Int) -> Unit = {},
     /** True while a slide-select runs, so the page's own scroll stands still (1.286). */
     onSelectingChange: (Boolean) -> Unit = {},
 ) {
@@ -173,6 +175,66 @@ fun FontsTab(
             Spacer(Modifier.width(4.dp))
             StepButton(">", Modifier.width(30.dp).height(30.dp)) {
                 onRotateStep((settings.rotateStep + 1).coerceAtMost(90))
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+
+    Card {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Font size step", style = LemonType.label, color = colors.foreground)
+                Text(
+                    "How many points one press of the font size buttons adds or removes.",
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            StepButton("<", Modifier.width(30.dp).height(30.dp)) {
+                onFontSizeStep((settings.fontSizeStep - 1).coerceAtLeast(1))
+            }
+            Spacer(Modifier.width(4.dp))
+            NumberField(
+                value = settings.fontSizeStep.toFloat(),
+                onCommit = { onFontSizeStep(it.toInt().coerceIn(1, 24)) },
+                modifier = Modifier.width(58.dp),
+                min = 1f,
+                max = 24f,
+            )
+            Spacer(Modifier.width(4.dp))
+            StepButton(">", Modifier.width(30.dp).height(30.dp)) {
+                onFontSizeStep((settings.fontSizeStep + 1).coerceAtMost(24))
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+
+    Card {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Border width step", style = LemonType.label, color = colors.foreground)
+                Text(
+                    "How far one press of the outline width buttons moves, in points.",
+                    style = LemonType.small,
+                    color = colors.mutedForeground,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            StepButton("<", Modifier.width(30.dp).height(30.dp)) {
+                onBorderWidthStep((settings.borderWidthStep - 1).coerceAtLeast(1))
+            }
+            Spacer(Modifier.width(4.dp))
+            NumberField(
+                value = settings.borderWidthStep.toFloat(),
+                onCommit = { onBorderWidthStep(it.toInt().coerceIn(1, 16)) },
+                modifier = Modifier.width(58.dp),
+                min = 1f,
+                max = 16f,
+            )
+            Spacer(Modifier.width(4.dp))
+            StepButton(">", Modifier.width(30.dp).height(30.dp)) {
+                onBorderWidthStep((settings.borderWidthStep + 1).coerceAtMost(16))
             }
         }
     }

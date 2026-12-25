@@ -479,8 +479,8 @@ fun EditorCanvas(
                 canvas.restore()
             }
 
-            // Chrome for the selection, and â€” when the Border switch is on â€”
-            // a dashed outline around every other textbox on the page. Hidden
+            // Chrome for the selection, and a dashed outline around every other
+            // textbox on the page when the Border switch is on. Hidden while
             // while peeking at the artwork.
             val grips = state.selectedTexts.size == 1
             val single = state.selectedTexts.singleOrNull()

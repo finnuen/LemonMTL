@@ -59,12 +59,18 @@ import lemon.mtl.domain.CompletionChime
 import lemon.mtl.domain.hasAnyTranslation
 import lemon.mtl.domain.Notice
 import lemon.mtl.domain.FontSteps
+import lemon.mtl.domain.FOLDER_LOCK_PREFIX
 import lemon.mtl.domain.Frames
 import lemon.mtl.domain.History
 import lemon.mtl.domain.HistoryEntry
 import lemon.mtl.domain.HistorySnapshot
 import lemon.mtl.domain.LayerEdits
+import lemon.mtl.domain.folderLockDisplayName
+import lemon.mtl.domain.folderLockKeysFor
 import lemon.mtl.domain.literalText
+import lemon.mtl.domain.lockKeysOverlap
+import lemon.mtl.domain.NaturalOrder
+import lemon.mtl.domain.PageImageMapping
 import lemon.mtl.domain.PageOrder
 import lemon.mtl.domain.PageSort
 import lemon.mtl.domain.RunScope
@@ -146,6 +152,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
         /** Banner shown while a second Find & replace is refused (1.468, 1.469). */
         private const val FIND_REPLACE_BUSY_MESSAGE = "Find & replace is already running."
+
+        /** Activity lock key prefixes (1.536, 1.539): project id, group name or profile name. */
+        const val PROJECT_LOCK_PREFIX = "project:"
+        const val GROUP_LOCK_PREFIX = "group:"
+        const val PROFILE_LOCK_PREFIX = "profile:"
     }
 
     private val settings = SettingsRepository(application)
@@ -233,6 +244,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var cancelled = false
     /** An import is writing whole scenes; a run or page job must not start. */
     private var importing = false
+
+    /** One confirmed page-image replacement (1.547). */
+    private data class ReplacePair(
+        val pageId: String,
+        val position: Int,
+        val fileName: String,
+        val uri: Uri,
+    )
+
+    /** The mapping waiting for confirmation in the Replace images dialog (1.547). */
+    private data class PendingReplace(val projectId: String, val pairs: List<ReplacePair>)
+    private var pendingReplace: PendingReplace? = null
     /** The process is going away: leave runs paused in the log, never stopped. */
     private var closing = false
 
@@ -359,6 +382,39 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun clearProfileFailure(name: String) {
         synchronized(profileTexts) { profileReadFailures.remove(name) }
+    }
+
+    /**
+     * Copies a project's missing named profiles back from its own literal
+     * backups into `Instructions/` (1.540). The reload that follows makes the
+     * restored profile a normal live profile: the sheet names it, editing
+     * works, and effectiveRun resolves it as PROFILE.
+     */
+    private fun restoreProfilesNow(project: Project) {
+        val result = projects.restoreProfileBackups(project)
+        if (result.restored.isNotEmpty()) {
+            applyInstructions(loadInstructions())
+        }
+    }
+
+    /** The suspend form used before a run or a resumed run builds its plans (1.540). */
+    private suspend fun restoreProfilesFor(projectsToCheck: List<Project>) {
+        val restored = withContext(Dispatchers.IO) {
+            var count = 0
+            for (project in projectsToCheck) count += projects.restoreProfileBackups(project).restored.size
+            count
+        }
+        if (restored > 0) {
+            val loaded = withContext(Dispatchers.IO) { loadInstructions() }
+            withContext(Dispatchers.Main) { applyInstructions(loaded) }
+        }
+    }
+
+    /** Reloads the profile cache after an export restored a missing profile (1.543). */
+    private suspend fun refreshProfilesAfterExport() {
+        if (exports.takeRestoredProfiles().isEmpty()) return
+        val loaded = withContext(Dispatchers.IO) { loadInstructions() }
+        withContext(Dispatchers.Main) { applyInstructions(loaded) }
     }
 
     /**
@@ -625,6 +681,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             maskDilationPending = settings.maskDilationPending,
             arrowStep = settings.arrowStep,
             rotateStep = settings.rotateStep,
+            fontSizeStep = settings.fontSizeStep,
+            borderWidthStep = settings.borderWidthStep,
             bubbleModel = settings.bubbleModel,
             autoFitToBubble = settings.autoFitToBubble,
             bubbleFitPercent = settings.bubbleFitPercent,
@@ -770,11 +828,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun createProject(name: String) {
         val groupName = _state.value.openGroup
+        val locks = lockKeys(emptyList(), listOfNotNull(groupName))
+        if (blockLocked("creating a project", locks)) return
         viewModelScope.launch {
+            val note = startNote("Creating ${quoted(name)}", locks)
             val project = runCatching {
-                withContext(Dispatchers.IO) { projects.create(name, settings.targetLanguage, groupName) }
+                withContext(Dispatchers.IO) {
+                    projects.create(name, settings.targetLanguage, groupName) { f -> noteProgress(note, f) }
+                }
             }
             val created = project.getOrElse {
+                failNote(note, "Could not create ${quoted(name)}")
                 _state.update { state ->
                     state.copy(error = Notice("Could not create the project: ${it.message}. Check that phone storage is writable and try again."))
                 }
@@ -809,55 +873,133 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     revealProjectId = created.id,
                 )
             }
-            addNote("Created ${quoted(created.name)}")
+            finishNote(note, "Created ${quoted(created.name)}")
         }
     }
 
     /**
-     * True and shows a notice when a move or disband would touch a project
-     * whose run is currently executing. Archive and delete stop runs first as
-     * their single-project paths do; moving a folder under a live run does not.
+     * Lock keys for an activity row's [ActivityEntry.locks] (1.536): project
+     * ids and group names; profile and folder keys are added by their callers.
      */
-    private fun blockActiveRuns(ids: Set<String>, action: String): Boolean {
-        val runningIds = synchronized(sessions) {
-            sessions
-                .filter { it.job?.isActive == true && !it.stopped && !it.paused }
-                .flatMap { session -> session.plans.map { it.projectId } }
-                .toSet()
+    private fun lockKeys(
+        projectIds: Collection<String>,
+        groupNames: Collection<String> = emptyList(),
+    ): Set<String> {
+        val keys = HashSet<String>(projectIds.size + groupNames.size)
+        for (id in projectIds) keys += PROJECT_LOCK_PREFIX + id
+        for (name in groupNames) keys += GROUP_LOCK_PREFIX + name
+        return keys
+    }
+
+    /** Keys of a group as a whole: the group folder plus every child project folder. */
+    private fun groupLockKeys(groups: Collection<ProjectGroup>): Set<String> =
+        lockKeys(groups.flatMap { it.projectIds }, groups.map { it.name })
+
+    /**
+     * True and shows a notice when a RUNNING or QUEUED job holds one of [keys]
+     * (1.536), naming the locked project, group, profile or folder. [exceptIds]
+     * are entries the caller is about to stop itself (delete and archive stop
+     * the target's own local run before moving it), so those do not block.
+     * Actions on unrelated folders go ahead and run alongside the job.
+     */
+    private fun blockLocked(
+        action: String,
+        keys: Set<String>,
+        exceptIds: Set<String> = emptySet(),
+    ): Boolean {
+        if (keys.isEmpty()) return false
+        val entry = _state.value.activity.firstOrNull { entry ->
+            entry.id !in exceptIds &&
+                (entry.state == ActivityState.RUNNING || entry.state == ActivityState.QUEUED) &&
+                entry.locks.any { lock -> keys.any { target -> locksOverlap(lock, target) } }
+        } ?: return false
+        val locked = entry.locks.firstOrNull { lock -> keys.any { target -> locksOverlap(lock, target) } }
+            ?: return false
+        val name = lockDisplayName(locked)
+        val label = when {
+            locked.startsWith(GROUP_LOCK_PREFIX) -> "group **${literalText(name)}**"
+            locked.startsWith(PROFILE_LOCK_PREFIX) -> "profile **${literalText(name)}**"
+            locked.startsWith(FOLDER_LOCK_PREFIX) -> "folder **${literalText(name)}**"
+            else -> "**${literalText(name)}**"
         }
-        val busyId = ids.firstOrNull { it in runningIds } ?: return false
-        val name = _state.value.projects.firstOrNull { it.id == busyId }?.name ?: busyId
         _state.value = _state.value.copy(
-            error = Notice(
-                "A run is still active on **${literalText(name)}**. Pause or stop it before $action.",
-            ),
+            error = Notice("A process is still running on $label. Wait for it to finish before $action."),
         )
         return true
     }
+
+    private fun lockDisplayName(key: String): String = when {
+        key.startsWith(PROJECT_LOCK_PREFIX) -> {
+            val id = key.removePrefix(PROJECT_LOCK_PREFIX)
+            _state.value.projects.firstOrNull { it.id == id }?.name ?: id
+        }
+        key.startsWith(PROFILE_LOCK_PREFIX) -> key.removePrefix(PROFILE_LOCK_PREFIX)
+        key.startsWith(FOLDER_LOCK_PREFIX) -> folderLockDisplayName(key)
+        else -> key.removePrefix(GROUP_LOCK_PREFIX)
+    }
+
+    /** Instruction profile locks for the named profiles (1.539). */
+    private fun profileLockKeys(names: Collection<String>): Set<String> {
+        val keys = HashSet<String>(names.size)
+        for (name in names) if (name.isNotBlank()) keys += PROFILE_LOCK_PREFIX + name
+        return keys
+    }
+
+    /**
+     * Profiles a project's guidance will use: its named primary, Settings'
+     * active profile when it follows Settings, and its second slot (1.539).
+     */
+    private fun profileLocksFor(project: Project): Set<String> {
+        val names = HashSet<String>()
+        val primary = project.run.instructionsProfile
+        if (primary.isNotBlank()) {
+            names += primary
+        } else if (!project.run.instructionsChosen) {
+            _settings.value.instructionProfile.takeIf { it.isNotBlank() }?.let { names += it }
+        }
+        project.run.instructionsProfile2.takeIf { it.isNotBlank() }?.let { names += it }
+        return profileLockKeys(names)
+    }
+
+    /** Folder path locks for rows that move or delete folders (1.540). */
+    private fun folderLockKeys(files: Collection<File>): Set<String> = folderLockKeysFor(files)
+
+    private fun locksOverlap(a: String, b: String): Boolean = lockKeysOverlap(a, b)
+
+    private fun sessionLockKeys(session: RunSession): Set<String> =
+        lockKeys(session.plans.map { it.projectId }) + session.plans.flatMap { it.profileLocks }
 
     /** Settings → Project list: creates a group at Projects/ root (1.480). */
     fun createGroupAndMoveProjects(ids: Set<String>, name: String) {
         val clean = name.trim()
         if (ids.isEmpty() || clean.isEmpty()) return
         if (blockReadOnly(*ids.toTypedArray())) return
-        if (blockActiveRuns(ids, "creating a group")) return
+        val locks = lockKeys(ids, listOf(clean))
+        if (blockLocked("creating a group", locks)) return
         viewModelScope.launch {
+            val note = startNote("Moving ${pluralize(ids.size, "project")} to ${quoted(clean)}", locks)
+            val targets = _state.value.projects.filter { it.id in ids }
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     val group = projects.createGroup(clean) ?: return@withContext null
                     val moved = ArrayList<String>()
                     val failed = ArrayList<String>()
-                    for (project in _state.value.projects.filter { it.id in ids }) {
-                        if (projects.moveToGroup(project, group.name) != null) {
+                    for ((index, project) in targets.withIndex()) {
+                        if (projects.moveToGroup(project, group.name) { f ->
+                                noteProgress(note, (index + f) / targets.size.coerceAtLeast(1))
+                            } != null
+                        ) {
                             moved += project.name
                         } else {
                             failed += project.name
                         }
+                        noteProgress(note, (index + 1f) / targets.size.coerceAtLeast(1))
                     }
                     group.name to (moved to failed)
                 }
             }.getOrNull()
             if (result == null) {
+                failNote(note, "Could not create the group")
                 _state.value = _state.value.copy(error = Notice("Could not create the group. Check free space and try again."))
                 return@launch
             }
@@ -865,6 +1007,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val (moved, failed) = outcome
             refreshProjects()
             if (failed.isNotEmpty()) {
+                finishNote(
+                    note,
+                    "Created **${literalText(groupName)}**, ${pluralize(failed.size, "project")} not moved",
+                    failed = true,
+                )
                 _state.value = _state.value.copy(
                     error = Notice(
                         "Created **${literalText(groupName)}**, but ${pluralize(failed.size, "project")} could not be moved: " +
@@ -872,7 +1019,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     ),
                 )
             } else {
-                addNote("Moved ${pluralize(moved.size, "project")} to **${literalText(groupName)}**")
+                finishNote(note, "Moved ${pluralize(moved.size, "project")} to ${quoted(groupName)}")
             }
         }
     }
@@ -881,22 +1028,46 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun moveProjectsToGroup(ids: Set<String>, groupName: String) {
         if (ids.isEmpty()) return
         if (blockReadOnly(*ids.toTypedArray())) return
-        if (blockActiveRuns(ids, "moving them")) return
+        // A folder cannot move while a job is reading or writing it - an
+        // export, an import or a run (1.526). Only the folders being moved and
+        // the destination group are checked (1.536).
+        val locks = lockKeys(ids, listOfNotNull(groupName))
+        if (blockLocked("moving them", locks)) return
         viewModelScope.launch {
+            val note = startNote("Moving ${pluralize(ids.size, "project")} to ${quoted(groupName)}", locks)
+            val targets = _state.value.projects.filter { it.id in ids }
             val failed = withContext(Dispatchers.IO) {
                 var count = 0
-                for (project in _state.value.projects.filter { it.id in ids }) {
-                    if (projects.moveToGroup(project, groupName) == null) count++
+                for ((index, project) in targets.withIndex()) {
+                    if (projects.moveToGroup(project, groupName) { f ->
+                            noteProgress(note, (index + f) / targets.size.coerceAtLeast(1))
+                        } == null
+                    ) {
+                        count++
+                    }
+                    noteProgress(note, (index + 1f) / targets.size.coerceAtLeast(1))
                 }
                 count
             }
             refreshProjects()
             if (failed > 0) {
+                finishNote(
+                    note,
+                    "${pluralize(failed, "project")} could not be moved into **${literalText(groupName)}**",
+                    failed = true,
+                )
                 _state.value = _state.value.copy(
                     error = Notice("${pluralize(failed, "project")} could not be moved into **${literalText(groupName)}**."),
                 )
             } else {
-                addNote("Moved ${pluralize(ids.size, "project")} to **${literalText(groupName)}**")
+                // One tap moves them back out (1.530) through the same
+                // `ungroupProjects` the picker's `Ungroup` calls, so the guards
+                // and the note on that path are reused rather than re-derived.
+                finishNote(
+                    note,
+                    "Moved ${pluralize(ids.size, "project")} to ${quoted(groupName)}",
+                    undo = { ungroupProjects(ids) },
+                )
             }
         }
     }
@@ -908,18 +1079,37 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun moveProjectsToArchivedGroup(ids: Set<String>, group: ProjectRepository.Archived) {
         if (ids.isEmpty() || !group.isGroup) return
         if (blockReadOnly(*ids.toTypedArray())) return
-        if (blockActiveRuns(ids, "moving them")) return
+        val sourceFolders = _state.value.projects.filter { it.id in ids }.map { projects.directory(it.id) }
+        val locks = lockKeys(ids, listOf(group.name)) +
+            folderLockKeys(listOf(group.folder) + sourceFolders)
+        if (blockLocked("moving them", locks)) return
         viewModelScope.launch {
+            val note = startNote(
+                "Moving ${pluralize(ids.size, "project")} to archived group ${quoted(group.name)}",
+                locks,
+            )
+            val targets = _state.value.projects.filter { it.id in ids }
             val failed = withContext(Dispatchers.IO) {
                 var count = 0
-                for (project in _state.value.projects.filter { it.id in ids }) {
-                    if (projects.moveToArchivedGroup(project, group) == null) count++
+                for ((index, project) in targets.withIndex()) {
+                    if (projects.moveToArchivedGroup(project, group) { f ->
+                            noteProgress(note, (index + f) / targets.size.coerceAtLeast(1))
+                        } == null
+                    ) {
+                        count++
+                    }
+                    noteProgress(note, (index + 1f) / targets.size.coerceAtLeast(1))
                 }
                 count
             }
             refreshProjects()
             refreshArchived()
             if (failed > 0) {
+                finishNote(
+                    note,
+                    "${pluralize(failed, "project")} could not be moved to archived group ${quoted(group.name)}",
+                    failed = true,
+                )
                 _state.value = _state.value.copy(
                     error = Notice(
                         "${pluralize(failed, "project")} could not be moved into archived group " +
@@ -927,9 +1117,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     ),
                 )
             } else {
-                addNote(
+                finishNote(
+                    note,
                     "Moved ${pluralize(ids.size, "project")} to archived group " +
-                        "**${literalText(group.name)}**",
+                        quoted(group.name),
                 )
             }
         }
@@ -939,22 +1130,32 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun ungroupProjects(ids: Set<String>) {
         if (ids.isEmpty()) return
         if (blockReadOnly(*ids.toTypedArray())) return
-        if (blockActiveRuns(ids, "ungrouping them")) return
+        val locks = lockKeys(ids)
+        if (blockLocked("ungrouping them", locks)) return
         viewModelScope.launch {
+            val note = startNote("Moving ${pluralize(ids.size, "project")} back to **Projects**", locks)
+            val targets = _state.value.projects.filter { it.id in ids }
             val failed = withContext(Dispatchers.IO) {
                 var count = 0
-                for (project in _state.value.projects.filter { it.id in ids }) {
-                    if (projects.ungroupProject(project) == null) count++
+                for ((index, project) in targets.withIndex()) {
+                    if (projects.ungroupProject(project) { f ->
+                            noteProgress(note, (index + f) / targets.size.coerceAtLeast(1))
+                        } == null
+                    ) {
+                        count++
+                    }
+                    noteProgress(note, (index + 1f) / targets.size.coerceAtLeast(1))
                 }
                 count
             }
             refreshProjects()
             if (failed > 0) {
+                finishNote(note, "${pluralize(failed, "project")} could not be moved out of the group", failed = true)
                 _state.value = _state.value.copy(
                     error = Notice("${pluralize(failed, "project")} could not be moved out of the group."),
                 )
             } else {
-                addNote("Moved ${pluralize(ids.size, "project")} back to **Projects**")
+                finishNote(note, "Moved ${pluralize(ids.size, "project")} back to **Projects**")
             }
         }
     }
@@ -967,11 +1168,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun renameTargets(plan: List<Pair<RenameTarget, String>>) {
         if (plan.isEmpty()) return
         val readOnly = _state.value.readOnlyProjects
+        val groupsByName = _state.value.groups.associateBy { it.name }
+        val groupTargets = plan.filter { it.first.projectId == null }.map { it.first.name }
+        val locks = lockKeys(
+            plan.mapNotNull { it.first.projectId } + groupTargets.flatMap { groupsByName[it]?.projectIds.orEmpty() },
+            groupTargets,
+        )
+        if (blockLocked("renaming them", locks)) return
         viewModelScope.launch {
+            val note = startNote("Renaming ${pluralize(plan.size, "entry", "entries")}", locks)
             var done = 0
             var failed = 0
             withContext(Dispatchers.IO) {
-                for ((target, newName) in plan) {
+                for ((index, pair) in plan.withIndex()) {
+                    noteProgress(note, index.toFloat() / plan.size)
+                    val (target, newName) = pair
                     val clean = newName.trim()
                     if (clean.isEmpty() || clean == target.name) continue
                     if (target.projectId != null) {
@@ -984,10 +1195,19 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             failed++
                             continue
                         }
-                        runCatching { projects.save(project.copy(name = clean)) }
+                        runCatching {
+                            projects.save(project.copy(name = clean)) { f ->
+                                noteProgress(note, (index + f) / plan.size)
+                            }
+                        }
                             .onSuccess { done++ }
                             .onFailure { failed++ }
-                    } else if (projects.renameGroup(target.name, clean) != null) {
+                    } else if (groupsByName[target.name]?.projectIds.orEmpty().any { it in readOnly }) {
+                        failed++
+                    } else if (projects.renameGroup(target.name, clean) { f ->
+                            noteProgress(note, (index + f) / plan.size)
+                        } != null
+                    ) {
                         done++
                     } else {
                         failed++
@@ -997,7 +1217,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshProjects()
             val groups = plan.count { it.first.projectId == null }
             val noun = selectionNoun(groups, plan.size - groups)
-            addNote(
+            finishNote(
+                note,
                 if (failed > 0) {
                     "Renamed $done, $failed could not be renamed"
                 } else {
@@ -1079,9 +1300,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun renameGroup(name: String, newName: String) {
         val clean = newName.trim()
         if (clean.isEmpty()) return
+        val childIds = _state.value.groups.firstOrNull { it.name == name }?.projectIds.orEmpty()
+        if (blockReadOnly(*childIds.toTypedArray())) return
+        val locks = lockKeys(childIds, listOf(name))
+        if (blockLocked("renaming the group", locks)) return
         viewModelScope.launch {
-            val actual = withContext(Dispatchers.IO) { projects.renameGroup(name, clean) }
+            val note = startNote("Renaming group ${quoted(name)}", locks)
+            val actual = withContext(Dispatchers.IO) {
+                projects.renameGroup(name, clean) { f -> noteProgress(note, f) }
+            }
             if (actual == null) {
+                failNote(note, "Could not rename group to ${quoted(clean)}")
                 _state.value = _state.value.copy(
                     error = Notice("Could not rename the group to **${literalText(clean)}**."),
                 )
@@ -1091,20 +1320,33 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 _state.value = _state.value.copy(openGroup = actual)
             }
             refreshProjects()
-            addNote("Renamed group to **${literalText(actual)}**")
+            finishNote(note, "Renamed group to ${quoted(actual)}")
         }
     }
 
     fun setGroupsTranslated(names: Set<String>, translated: Boolean) {
         if (names.isEmpty()) return
+        val locks = lockKeys(
+            _state.value.groups.filter { it.name in names }.flatMap { it.projectIds },
+            names,
+        )
         viewModelScope.launch {
+            val note = startNote(
+                if (translated) "Marking groups as translated" else "Marking groups as not translated",
+                locks,
+            )
+            val targets = names.toList()
             var failed = 0
             withContext(Dispatchers.IO) {
-                for (name in names) if (!projects.setGroupTranslated(name, translated)) failed++
+                for ((index, name) in targets.withIndex()) {
+                    if (!projects.setGroupTranslated(name, translated)) failed++
+                    noteFraction(note, index + 1, targets.size)
+                }
             }
             refreshProjects()
-            addNote(
-                if (failed > 0) "Could not change ${pluralize(failed, "group")} translated mark."
+            finishNote(
+                note,
+                if (failed > 0) "Could not change ${pluralize(failed, "group")} translated mark"
                 else if (translated) "Marked ${pluralize(names.size, "group")} as translated"
                 else "Marked ${pluralize(names.size, "group")} as not translated",
                 failed = failed > 0,
@@ -1113,18 +1355,27 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun duplicateGroup(group: ProjectGroup) {
+        if (blockReadOnly(*group.projectIds.toTypedArray())) return
+        val locks = lockKeys(group.projectIds, listOf(group.name))
+        if (blockLocked("duplicating the group", locks)) return
         viewModelScope.launch {
+            // A group is a folder of chapters: one tracked row shows progress
+            // and becomes its own result line (1.534).
+            val note = startNote("Duplicating group ${quoted(group.name)}", locks)
             val copy = runCatching {
-                withContext(Dispatchers.IO) { projects.duplicateGroup(group.name) }
+                withContext(Dispatchers.IO) {
+                    projects.duplicateGroup(group.name) { f -> noteProgress(note, f) }
+                }
             }.getOrNull()
             if (copy == null) {
+                finishNote(note, "Could not duplicate ${quoted(group.name)}", failed = true)
                 _state.value = _state.value.copy(
                     error = Notice("Could not duplicate **${literalText(group.name)}**."),
                 )
                 return@launch
             }
+            finishNote(note, "Duplicated group ${quoted(group.name)} as ${quoted(copy.name)}")
             refreshProjects()
-            addNote("Duplicated group **${literalText(group.name)}** as **${literalText(copy.name)}**")
         }
     }
 
@@ -1132,19 +1383,32 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (groups.isEmpty()) return
         val childIds = groups.flatMap { it.projectIds }.toSet()
         if (blockReadOnly(*childIds.toTypedArray())) return
+        val locks = lockKeys(childIds, groups.map { it.name })
+        val ownRunIds = childIds.mapNotNull { sessionFor(it)?.id }.toSet()
+        if (blockLocked("moving them", locks, exceptIds = ownRunIds)) return
         viewModelScope.launch {
+            val note = startNote("Archiving ${pluralize(groups.size, "group")}", locks)
             for (id in childIds) sessionFor(id)?.let { stopRun(it.id) }
             val failed = withContext(Dispatchers.IO) {
                 var count = 0
-                for (group in groups) {
-                    if (runCatching { projects.archiveGroup(group) }.isFailure) count++
+                for ((index, group) in groups.withIndex()) {
+                    if (runCatching {
+                            projects.archiveGroup(group) { f ->
+                                noteProgress(note, (index + f) / groups.size)
+                            }
+                        }.isFailure
+                    ) {
+                        count++
+                    }
+                    noteProgress(note, (index + 1f) / groups.size)
                 }
                 count
             }
             refreshProjects()
             refreshArchived()
             if (_state.value.project?.id in childIds) closeProject()
-            addNote(
+            finishNote(
+                note,
                 if (failed == 0) "Archived ${pluralize(groups.size, "group")}"
                 else "Archived ${groups.size - failed} of ${groups.size} groups; $failed could not be moved",
                 failed = failed > 0,
@@ -1156,19 +1420,32 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (groups.isEmpty()) return
         val childIds = groups.flatMap { it.projectIds }.toSet()
         if (blockReadOnly(*childIds.toTypedArray())) return
+        val locks = lockKeys(childIds, groups.map { it.name })
+        val ownRunIds = childIds.mapNotNull { sessionFor(it)?.id }.toSet()
+        if (blockLocked("moving them", locks, exceptIds = ownRunIds)) return
         viewModelScope.launch {
+            val note = startNote("Moving ${pluralize(groups.size, "group")} to the **Recycle bin**", locks)
             for (id in childIds) sessionFor(id)?.let { stopRun(it.id) }
             val failed = withContext(Dispatchers.IO) {
                 var count = 0
-                for (group in groups) {
-                    if (runCatching { projects.deleteGroup(group) }.isFailure) count++
+                for ((index, group) in groups.withIndex()) {
+                    if (runCatching {
+                            projects.deleteGroup(group) { f ->
+                                noteProgress(note, (index + f) / groups.size)
+                            }
+                        }.isFailure
+                    ) {
+                        count++
+                    }
+                    noteProgress(note, (index + 1f) / groups.size)
                 }
                 count
             }
             refreshProjects()
             refreshTrash()
             if (_state.value.project?.id in childIds) closeProject()
-            addNote(
+            finishNote(
+                note,
                 if (failed == 0) "Moved ${pluralize(groups.size, "group")} to the **Recycle bin**"
                 else "Moved ${groups.size - failed} of ${groups.size} groups to the **Recycle bin**; $failed could not be moved",
                 failed = failed > 0,
@@ -1187,28 +1464,49 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val allIds = groupChildIds + projectIds
         if (blockReadOnly(*allIds.toTypedArray())) return
         val chosenProjects = _state.value.projects.filter { it.id in projectIds }
+        val total = groups.size + chosenProjects.size
+        if (total == 0) return
+        val unit = selectionNoun(groups.size, chosenProjects.size)
+        val locks = lockKeys(allIds, groups.map { it.name })
+        val ownRunIds = allIds.mapNotNull { sessionFor(it)?.id }.toSet()
+        if (blockLocked("moving them", locks, exceptIds = ownRunIds)) return
         viewModelScope.launch {
+            val note = startNote("Moving ${pluralize(total, unit.first, unit.second)} to the **Recycle bin**", locks)
             for (id in allIds) sessionFor(id)?.let { stopRun(it.id) }
             var failed = 0
             withContext(Dispatchers.IO) {
+                var step = 0
                 for (group in groups) {
-                    if (runCatching { projects.deleteGroup(group) }.isFailure) failed++
+                    if (runCatching {
+                            projects.deleteGroup(group) { f ->
+                                noteProgress(note, (step + f) / total)
+                            }
+                        }.isFailure
+                    ) {
+                        failed++
+                    }
+                    step++
+                    noteProgress(note, step.toFloat() / total)
                 }
                 for (project in chosenProjects) {
-                    val result = runCatching { projects.delete(project) }
+                    val result = runCatching {
+                        projects.delete(project) { f ->
+                            noteProgress(note, (step + f) / total)
+                        }
+                    }
                     if (result.isFailure) {
                         failed++
                         PipelineLog.line("delete: ${project.name} failed (${result.exceptionOrNull()?.message})")
                     }
+                    step++
+                    noteProgress(note, step.toFloat() / total)
                 }
             }
             if (_state.value.project?.id in allIds) closeProject()
             refreshProjects()
             refreshTrash()
-            val total = groups.size + chosenProjects.size
-            if (total == 0) return@launch
-            val unit = selectionNoun(groups.size, chosenProjects.size)
-            addNote(
+            finishNote(
+                note,
                 if (failed == 0) {
                     "Moved ${pluralize(total, unit.first, unit.second)} to the **Recycle bin**"
                 } else {
@@ -1227,28 +1525,49 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val allIds = groupChildIds + projectIds
         if (blockReadOnly(*allIds.toTypedArray())) return
         val chosenProjects = _state.value.projects.filter { it.id in projectIds }
+        val total = groups.size + chosenProjects.size
+        if (total == 0) return
+        val unit = selectionNoun(groups.size, chosenProjects.size)
+        val locks = lockKeys(allIds, groups.map { it.name })
+        val ownRunIds = allIds.mapNotNull { sessionFor(it)?.id }.toSet()
+        if (blockLocked("moving them", locks, exceptIds = ownRunIds)) return
         viewModelScope.launch {
+            val note = startNote("Archiving ${pluralize(total, unit.first, unit.second)}", locks)
             for (id in allIds) sessionFor(id)?.let { stopRun(it.id) }
             var failed = 0
             withContext(Dispatchers.IO) {
+                var step = 0
                 for (group in groups) {
-                    if (runCatching { projects.archiveGroup(group) }.isFailure) failed++
+                    if (runCatching {
+                            projects.archiveGroup(group) { f ->
+                                noteProgress(note, (step + f) / total)
+                            }
+                        }.isFailure
+                    ) {
+                        failed++
+                    }
+                    step++
+                    noteProgress(note, step.toFloat() / total)
                 }
                 for (project in chosenProjects) {
-                    val result = runCatching { projects.archive(project) }
+                    val result = runCatching {
+                        projects.archive(project) { f ->
+                            noteProgress(note, (step + f) / total)
+                        }
+                    }
                     if (result.isFailure) {
                         failed++
                         PipelineLog.line("archive: ${project.name} failed (${result.exceptionOrNull()?.message})")
                     }
+                    step++
+                    noteProgress(note, step.toFloat() / total)
                 }
             }
             if (_state.value.project?.id in allIds) closeProject()
             refreshProjects()
             refreshArchived()
-            val total = groups.size + chosenProjects.size
-            if (total == 0) return@launch
-            val unit = selectionNoun(groups.size, chosenProjects.size)
-            addNote(
+            finishNote(
+                note,
                 if (failed == 0) {
                     "Archived ${pluralize(total, unit.first, unit.second)}"
                 } else {
@@ -1269,25 +1588,40 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (blockReadOnly(*projectIds.toTypedArray())) return
         val chosenProjects = _state.value.projects.filter { it.id in projectIds }
         val groupNames = groups.mapTo(HashSet()) { it.name }
+        val total = groupNames.size + chosenProjects.size
+        if (total == 0) return
+        val unit = selectionNoun(groupNames.size, chosenProjects.size)
+        val locks = lockKeys(projectIds + groups.flatMap { it.projectIds }, groupNames)
         viewModelScope.launch {
+            val note = startNote(
+                if (translated) "Marking ${pluralize(total, unit.first, unit.second)} as translated"
+                else "Marking ${pluralize(total, unit.first, unit.second)} as not translated",
+                locks,
+            )
             var failed = 0
             withContext(Dispatchers.IO) {
+                var step = 0
                 for (name in groupNames) {
                     val ok = runCatching { projects.setGroupTranslated(name, translated) }
                         .getOrDefault(false)
                     if (!ok) failed++
+                    step++
+                    noteProgress(note, step.toFloat() / total)
                 }
                 for (project in chosenProjects) {
-                    val ok = runCatching { projects.setTranslated(project.id, translated) }
-                        .getOrDefault(false)
+                    val ok = runCatching {
+                        projects.setTranslated(project.id, translated) { f ->
+                            noteProgress(note, (step + f) / total)
+                        }
+                    }.getOrDefault(false)
                     if (!ok) failed++
+                    step++
+                    noteProgress(note, step.toFloat() / total)
                 }
             }
             refreshProjects()
-            val total = groupNames.size + chosenProjects.size
-            if (total == 0) return@launch
-            val unit = selectionNoun(groupNames.size, chosenProjects.size)
-            addNote(
+            finishNote(
+                note,
                 when {
                     failed > 0 && translated ->
                         "Marked ${total - failed} of $total ${unit.second} as translated; " +
@@ -1309,24 +1643,41 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (groups.isEmpty()) return
         val childIds = groups.flatMap { it.projectIds }.toSet()
         if (blockReadOnly(*childIds.toTypedArray())) return
-        if (blockActiveRuns(childIds, "disbanding the group")) return
+        val locks = lockKeys(childIds, groups.map { it.name })
+        if (blockLocked("disbanding the group", locks)) return
         viewModelScope.launch {
+            val note = startNote(
+                if (groups.size == 1) "Disbanding ${quoted(groups.single().name)}"
+                else "Disbanding ${pluralize(groups.size, "group")}",
+                locks,
+            )
             val failed = withContext(Dispatchers.IO) {
                 var count = 0
-                for (group in groups) {
-                    if (!projects.disbandGroup(group.name)) count++
+                for ((index, group) in groups.withIndex()) {
+                    if (!projects.disbandGroup(group.name) { f ->
+                            noteProgress(note, (index + f) / groups.size)
+                        }
+                    ) {
+                        count++
+                    }
+                    noteProgress(note, (index + 1f) / groups.size)
                 }
                 count
             }
             refreshProjects()
             if (failed > 0) {
+                finishNote(
+                    note,
+                    "Could not disband ${pluralize(failed, "group")}; projects still inside were kept",
+                    failed = true,
+                )
                 _state.value = _state.value.copy(
                     error = Notice("Could not disband ${pluralize(failed, "group")}; projects still inside were kept."),
                 )
             } else if (groups.size == 1) {
-                addNote("Disbanded **${literalText(groups.single().name)}**")
+                finishNote(note, "Disbanded ${quoted(groups.single().name)}")
             } else {
-                addNote("Disbanded ${pluralize(groups.size, "group")}")
+                finishNote(note, "Disbanded ${pluralize(groups.size, "group")}")
             }
         }
     }
@@ -1357,12 +1708,19 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
+        val knownProjects = _state.value.projects
+        val knownGroups = _state.value.groups
         viewModelScope.launch {
             // Ask before the activity entry or any write exists: cancelling the
             // choice must leave no import running.
-            val promptNames = runCatching {
-                withContext(Dispatchers.IO) { csvTargetsWithTranslations(uris, groupName) }
-            }.getOrDefault(emptyList())
+            val (promptNames, importLocks) = runCatching {
+                withContext(Dispatchers.IO) {
+                    val names = csvTargetsWithTranslations(uris, groupName)
+                    val targetIds = csvTargetIds(uris, groupName, matchAcrossGroups, knownProjects, knownGroups)
+                    names to lockKeys(targetIds, listOfNotNull(groupName))
+                }
+            }.getOrDefault(emptyList<String>() to lockKeys(emptyList(), listOfNotNull(groupName)))
+            if (blockLocked("importing into them", importLocks)) return@launch
             val csvMode = if (promptNames.isNotEmpty()) {
                 askCsvImportMode(promptNames) ?: return@launch
             } else {
@@ -1377,6 +1735,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 state = ActivityState.RUNNING,
                 // Reading files has no handle to cancel from here.
                 stoppable = false,
+                locks = importLocks,
             )
             addActivity(entry)
             importing = true
@@ -1625,7 +1984,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (!project.run.instructionsChosen) return project
         val text = project.instructions
         if (text.isBlank()) return project
-        val name = projects.uniqueProfileName(project.name)
+        val name = projects.uniqueProfileName(project.name, avoidProjects = false)
         if (!projects.writeInstructions(name, text)) return null
         synchronized(profileTexts) { profileTexts[name] = text }
         // The scene may have gained a page since [project] was read; applying
@@ -1793,8 +2152,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         // A background run owns this project's scene, and an archived/trash
         // preview must stay read-only: opening either is a read, and stamping
-        // `lastUsedAt` would be a write into that folder.
+        // `lastUsedAt` or restoring a missing profile would write. On a normal
+        // open, a named profile missing from Instructions/ is copied back from
+        // this project's own backup before anything resolves its guidance
+        // (1.540, 1.545).
         val readOnlyOpen = readOnlySource != null || isReadOnly(project.id)
+        if (!readOnlyOpen) restoreProfilesNow(project)
         val openedAt = System.currentTimeMillis()
         val opened = project.copy(lastUsedAt = openedAt)
         if (!readOnlyOpen) {
@@ -1840,7 +2203,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             sizeEditing = false,
             readOnlyPrompt = false,
             error = null,
+            replaceImagePrompt = null,
         )
+        pendingReplace = null
         // A run for another project keeps going; starting a run pauses it and
         // resumes it when the new one finishes. Merely opening a project does
         // not disturb anything.
@@ -1870,7 +2235,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (!liveSession) {
                 viewModelScope.launch(Dispatchers.IO) {
                     val current = projects.read(opened.id) ?: opened
-                    projects.sweep(current, refs.cleanup, refs.masks)
+                    projects.sweep(current, refs.cleanup, refs.masks, refs.images)
                 }
             }
             PipelineLog.line(
@@ -1895,7 +2260,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     // Read the scene as it is on disk, not the stale list object:
                     // a run may have saved pages since the list was built.
                     val current = projects.read(opened.id) ?: opened
-                    projects.sweep(current, stored?.cleanup.orEmpty(), stored?.masks.orEmpty())
+                    projects.sweep(
+                        current,
+                        stored?.cleanup.orEmpty(),
+                        stored?.masks.orEmpty(),
+                        stored?.images.orEmpty(),
+                    )
                 }
                 val snapshot = stored?.snapshot
                 if (snapshot != null && !snapshot.isEmpty) {
@@ -1999,6 +2369,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             selectedTexts = emptySet(),
             sizeEditing = false,
             switchProfilePrompt = null,
+            replaceImagePrompt = null,
             // Back to the list's default ticks: the ticks on screen are the
             // open chapter's own since `openProject` (1.212). A new project
             // always starts on Current page (1.218).
@@ -2013,6 +2384,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         publishRuns()
         history.clear()
         syncHistory()
+        pendingReplace = null
         if (externalReadOnly != null) projects.closeReadOnly(externalReadOnly)
         refreshProjects()
         // Back to Settings' models for the list's banner (1.210).
@@ -2123,12 +2495,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteProject(project: Project) {
         if (blockReadOnly(project.id)) return
+        // Refuse while another job runs, before this project's own run is
+        // stopped: a stop for an action that then does nothing is a cancelled
+        // run for no reason (1.526).
+        val ownRun = sessionFor(project.id)
+        val locks = lockKeys(listOf(project.id))
+        if (blockLocked("moving a project", locks, exceptIds = setOfNotNull(ownRun?.id))) return
         // Stop its run before the folder moves: a page in flight would
         // otherwise save into the folder being moved.
-        sessionFor(project.id)?.let { stopRun(it.id) }
+        ownRun?.let { stopRun(it.id) }
         viewModelScope.launch {
-            val result = runCatching { withContext(Dispatchers.IO) { projects.delete(project) } }
+            val note = startNote("Moving ${quoted(project.name)} to the **Recycle bin**", locks)
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    projects.delete(project) { f -> noteProgress(note, f) }
+                }
+            }
             if (result.isFailure) {
+                finishNote(note, "Could not move ${quoted(project.name)} to the **Recycle bin**", failed = true)
                 _state.value = _state.value.copy(
                     error = Notice(result.exceptionOrNull()?.message
                         ?: "Could not move the project to the **Recycle bin**. Check free space and try again."),
@@ -2138,7 +2522,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (_state.value.project?.id == project.id) closeProject()
             refreshProjects()
             refreshTrash()
-            addNote("${quoted(project.name)} moved to the **Recycle bin**")
+            finishNote(
+                note,
+                "${quoted(project.name)} moved to the **Recycle bin**",
+                // One tap brings it back while the row is up (1.530).
+                undo = undoForTrashed(setOf(project.name)),
+            )
         }
     }
 
@@ -2164,14 +2553,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         onRestored: (Set<String>) -> Unit = {},
     ) {
         if (entries.isEmpty()) return
+        val locks = folderLockKeys(entries.map { it.folder })
+        if (blockLocked("restoring them", locks)) return
         viewModelScope.launch {
+            val note = startNote(
+                if (entries.size == 1) "Restoring ${quoted(entries.single().name)}"
+                else "Restoring ${pluralize(entries.size, "project", "projects")}",
+                locks,
+            )
             var restored = 0
             var singleName: String? = null
             val failed = ArrayList<String>()
             val restoredPaths = HashSet<String>()
             withContext(Dispatchers.IO) {
-                for (entry in entries) {
-                    if (projects.restore(entry)) {
+                for ((index, entry) in entries.withIndex()) {
+                    if (projects.restore(entry) { f ->
+                            noteProgress(note, (index + f) / entries.size)
+                        }
+                    ) {
                         restored++
                         restoredPaths += entry.folder.absolutePath
                         if (entries.size == 1) singleName = entry.name
@@ -2179,14 +2578,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         failed += entry.name
                         PipelineLog.line("restore: ${entry.name} failed")
                     }
+                    noteProgress(note, (index + 1f) / entries.size)
                 }
             }
             refreshProjects()
             refreshTrash()
             if (restored == 1 && failed.isEmpty() && singleName != null) {
-                addNote("Restored ${quoted(singleName)}")
+                finishNote(note, "Restored ${quoted(singleName)}")
             } else if (restored > 0) {
-                addNote("Restored ${pluralize(restored, "project", "projects")}")
+                finishNote(note, "Restored ${pluralize(restored, "project", "projects")}")
+            } else {
+                finishNote(
+                    note,
+                    if (entries.size == 1) "Could not restore ${quoted(entries.single().name)}"
+                    else "Could not restore ${pluralize(entries.size, "project", "projects")}",
+                    failed = true,
+                )
             }
             if (failed.isNotEmpty()) {
                 _state.value = _state.value.copy(
@@ -2208,44 +2615,65 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         onForgotten: (Set<String>) -> Unit = {},
     ) {
         if (entries.isEmpty()) return
+        val locks = folderLockKeys(entries.map { it.folder })
+        if (blockLocked("deleting them", locks)) return
         viewModelScope.launch {
+            val note = startNote(
+                if (entries.size == 1) "Deleting ${quoted(entries.single().name)} permanently"
+                else "Deleting ${pluralize(entries.size, "project", "projects")} permanently",
+                locks,
+            )
             val forgotten = HashSet<String>()
             val failed = ArrayList<String>()
             withContext(Dispatchers.IO) {
-                for (entry in entries) {
-                    if (projects.forget(entry)) {
+                for ((index, entry) in entries.withIndex()) {
+                    if (projects.forget(entry) { f ->
+                            noteProgress(note, (index + f) / entries.size)
+                        }
+                    ) {
                         forgotten += entry.folder.absolutePath
                     } else {
                         failed += entry.name
                         PipelineLog.line("forget: ${entry.name} failed")
                     }
+                    noteProgress(note, (index + 1f) / entries.size)
                 }
             }
             refreshTrash()
             if (failed.isNotEmpty()) {
-                addNote(
+                finishNote(
+                    note,
                     if (failed.size == 1) {
-                        "Could not delete ${quoted(failed[0])} permanently."
+                        "Could not delete ${quoted(failed[0])} permanently"
                     } else {
-                        "Could not delete ${pluralize(failed.size, "project", "projects")} permanently."
+                        "Could not delete ${pluralize(failed.size, "project", "projects")} permanently"
                     },
                     failed = true,
                 )
             } else if (forgotten.size == 1) {
                 val name = entries.firstOrNull { it.folder.absolutePath in forgotten }?.name
-                if (name != null) addNote("${quoted(name)} deleted")
+                if (name != null) finishNote(note, "${quoted(name)} deleted")
+                else finishNote(note, "Deleted 1 project permanently")
             } else if (forgotten.isNotEmpty()) {
-                addNote("Deleted ${pluralize(forgotten.size, "project", "projects")} permanently")
+                finishNote(note, "Deleted ${pluralize(forgotten.size, "project", "projects")} permanently")
+            } else {
+                finishNote(note, "Nothing was deleted", failed = true)
             }
             onForgotten(forgotten)
         }
     }
 
     fun emptyTrash() {
+        val locks = folderLockKeys(listOf(projects.trashRootPath()) + _state.value.trash.map { it.folder })
+        if (blockLocked("emptying the **Recycle bin**", locks)) return
         viewModelScope.launch {
-            val failed = withContext(Dispatchers.IO) { projects.emptyTrash() }
+            val note = startNote("Emptying the **Recycle bin**", locks)
+            val failed = withContext(Dispatchers.IO) {
+                projects.emptyTrash { f -> noteProgress(note, f) }
+            }
             refreshTrash()
-            addNote(
+            finishNote(
+                note,
                 if (failed == 0) {
                     "**Recycle bin** emptied"
                 } else {
@@ -2259,12 +2687,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /** Moves a finished project out of the list into Archived. */
     fun archiveProject(project: Project) {
         if (blockReadOnly(project.id)) return
+        // Refuse while another job runs, before this project's own run is
+        // stopped (1.526).
+        val ownRun = sessionFor(project.id)
+        val locks = lockKeys(listOf(project.id))
+        if (blockLocked("moving a project", locks, exceptIds = setOfNotNull(ownRun?.id))) return
         // Stop its run first: a page in flight would otherwise write into the
         // folder while it moves.
-        sessionFor(project.id)?.let { stopRun(it.id) }
+        ownRun?.let { stopRun(it.id) }
         viewModelScope.launch {
-            val result = runCatching { withContext(Dispatchers.IO) { projects.archive(project) } }
+            val note = startNote("Archiving ${quoted(project.name)}", locks)
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    projects.archive(project) { f -> noteProgress(note, f) }
+                }
+            }
             if (result.isFailure) {
+                finishNote(note, "Could not archive ${quoted(project.name)}", failed = true)
                 _state.value = _state.value.copy(
                     error = Notice(result.exceptionOrNull()?.message
                         ?: "Could not archive the project. Check free space and try again."),
@@ -2274,7 +2713,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (_state.value.project?.id == project.id) closeProject()
             refreshProjects()
             refreshArchived()
-            addNote("Archived ${quoted(project.name)}")
+            finishNote(
+                note,
+                "Archived ${quoted(project.name)}",
+                undo = undoForArchived(setOf(project.name)),
+            )
         }
     }
 
@@ -2299,14 +2742,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         onRestored: (Set<String>) -> Unit = {},
     ) {
         if (entries.isEmpty()) return
+        val locks = folderLockKeys(entries.map { it.folder })
+        if (blockLocked("restoring them", locks)) return
         viewModelScope.launch {
+            val note = startNote(
+                if (entries.size == 1) "Restoring ${quoted(entries.single().name)}"
+                else "Restoring ${pluralize(entries.size, "project", "projects")}",
+                locks,
+            )
             var restored = 0
             var singleName: String? = null
             val failed = ArrayList<String>()
             val restoredPaths = HashSet<String>()
             withContext(Dispatchers.IO) {
-                for (entry in entries) {
-                    if (projects.restoreArchived(entry)) {
+                for ((index, entry) in entries.withIndex()) {
+                    if (projects.restoreArchived(entry) { f ->
+                            noteProgress(note, (index + f) / entries.size)
+                        }
+                    ) {
                         restored++
                         restoredPaths += entry.folder.absolutePath
                         if (entries.size == 1) singleName = entry.name
@@ -2314,14 +2767,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         failed += entry.name
                         PipelineLog.line("restore: ${entry.name} failed")
                     }
+                    noteProgress(note, (index + 1f) / entries.size)
                 }
             }
             refreshProjects()
             refreshArchived()
             if (restored == 1 && failed.isEmpty() && singleName != null) {
-                addNote("Restored ${quoted(singleName)}")
+                finishNote(note, "Restored ${quoted(singleName)}")
             } else if (restored > 0) {
-                addNote("Restored ${pluralize(restored, "project", "projects")}")
+                finishNote(note, "Restored ${pluralize(restored, "project", "projects")}")
+            } else {
+                finishNote(
+                    note,
+                    if (entries.size == 1) "Could not restore ${quoted(entries.single().name)}"
+                    else "Could not restore ${pluralize(entries.size, "project", "projects")}",
+                    failed = true,
+                )
             }
             if (failed.isNotEmpty()) {
                 _state.value = _state.value.copy(
@@ -2350,24 +2811,42 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (blockReadOnly(*ids.toTypedArray())) return
         val chosen = _state.value.projects.filter { it.id in ids }
         if (chosen.isEmpty()) return
+        val locks = lockKeys(chosen.map { it.id })
+        val ownRunIds = chosen.mapNotNull { sessionFor(it.id)?.id }.toSet()
+        if (blockLocked("moving them", locks, exceptIds = ownRunIds)) return
         viewModelScope.launch {
+            val note = startNote("Moving ${pluralize(chosen.size, "project", "projects")} to the **Recycle bin**", locks)
             // stopRun touches the session list and the UI state; the single
             // delete calls it from the main thread, and the batch must too.
             for (project in chosen) sessionFor(project.id)?.let { stopRun(it.id) }
             var failed = 0
+            val movedNames = java.util.Collections.synchronizedSet(HashSet<String>())
             withContext(Dispatchers.IO) {
-                for (project in chosen) {
-                    val result = runCatching { projects.delete(project) }
+                for ((index, project) in chosen.withIndex()) {
+                    val result = runCatching {
+                        projects.delete(project) { f ->
+                            noteProgress(note, (index + f) / chosen.size)
+                        }
+                    }
                     if (result.isFailure) {
                         failed++
                         PipelineLog.line("delete: ${project.name} failed (${result.exceptionOrNull()?.message})")
+                    } else {
+                        movedNames += project.name
                     }
+                    noteProgress(note, (index + 1f) / chosen.size)
                 }
             }
             if (_state.value.project?.id in ids) closeProject()
             refreshProjects()
             refreshTrash()
-            addNote(
+            // One tap brings the batch back while the row is up (1.530). The
+            // inverse is the Recycle bin's own restore, looked up from the bin
+            // by the names that really moved, so no scene is replayed and a
+            // failed move is not offered as undoable.
+            val undo: (() -> Unit)? = undoForTrashed(movedNames)
+            finishNote(
+                note,
                 if (failed == 0) {
                     "Moved ${pluralize(chosen.size, "project", "projects")} to the **Recycle bin**"
                 } else {
@@ -2375,7 +2854,35 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         "$failed could not be moved"
                 },
                 failed = failed > 0,
+                undo = undo,
             )
+        }
+    }
+
+    /**
+     * The one-tap inverse of a delete (1.530).
+     *
+     * The entries are resolved **when the row is tapped**, not when the note is
+     * posted: `refreshTrash()` launches a coroutine, so the bin's list is still
+     * the old one at the moment the note is built - reading it there gave null
+     * every time and no `Undo` ever appeared. Matching is by the project name,
+     * which is what the trashed entry carries. A delete that moved nothing
+     * passes an empty set and gets no undo.
+     */
+    private fun undoForTrashed(names: Set<String>): (() -> Unit)? {
+        if (names.isEmpty()) return null
+        return {
+            val entries = _state.value.trash.filter { it.name in names || it.folder.name in names }
+            if (entries.isNotEmpty()) restoreTrash(entries)
+        }
+    }
+
+    /** The one-tap inverse of an archive, on the same rule as [undoForTrashed]. */
+    private fun undoForArchived(names: Set<String>): (() -> Unit)? {
+        if (names.isEmpty()) return null
+        return {
+            val entries = _state.value.archived.filter { it.name in names || it.folder.name in names }
+            if (entries.isNotEmpty()) restoreArchived(entries)
         }
     }
 
@@ -2390,7 +2897,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val clean = name.trim()
         if (clean.isEmpty()) return
         if (blockReadOnly(projectId)) return
+        val locks = lockKeys(listOf(projectId))
+        if (blockLocked("renaming a project", locks)) return
+        val currentName = _state.value.projects.firstOrNull { it.id == projectId }?.name ?: clean
         viewModelScope.launch {
+            val note = startNote("Renaming ${quoted(currentName)}", locks)
+            noteProgress(note, 0.3f)
             val renamed = runCatching {
                 withContext(Dispatchers.IO) {
                     val project = projects.read(projectId) ?: return@withContext null
@@ -2402,6 +2914,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.getOrNull()
             if (renamed == null) {
+                finishNote(note, "Could not rename ${quoted(currentName)}", failed = true)
                 _state.value = _state.value.copy(error = Notice("Could not rename the project to **${literalText(clean)}**. Check that phone storage is writable and try again."))
                 return@launch
             }
@@ -2409,6 +2922,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 _state.value = _state.value.copy(project = renamed)
             }
             refreshProjects()
+            finishNote(note, "Renamed ${quoted(currentName)} to ${quoted(renamed.name)}")
         }
     }
 
@@ -2419,16 +2933,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun setProjectTranslated(projectId: String, name: String, translated: Boolean) {
         if (blockReadOnly(projectId)) return
+        val locks = lockKeys(listOf(projectId))
         viewModelScope.launch {
+            val note = startNote(
+                if (translated) "Marking ${quoted(name)} as translated"
+                else "Marking ${quoted(name)} as not translated",
+                locks,
+            )
             val ok = runCatching {
-                withContext(Dispatchers.IO) { projects.setTranslated(projectId, translated) }
+                withContext(Dispatchers.IO) {
+                    projects.setTranslated(projectId, translated) { f -> noteProgress(note, f) }
+                }
             }.getOrDefault(false)
             if (!ok) {
+                finishNote(
+                    note,
+                    if (translated) "Could not mark ${quoted(name)} as translated"
+                    else "Could not mark ${quoted(name)} as not translated",
+                    failed = true,
+                )
                 _state.value = _state.value.copy(error = Notice("Could not change the translated mark. Check that phone storage is writable and try again."))
                 return@launch
             }
             refreshProjects()
-            addNote(
+            finishNote(
+                note,
                 if (translated) {
                     "Marked ${quoted(name)} as translated"
                 } else {
@@ -2447,29 +2976,43 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (blockReadOnly(*ids.toTypedArray())) return
         val chosen = _state.value.projects.filter { it.id in ids }
         if (chosen.isEmpty()) return
+        val locks = lockKeys(chosen.map { it.id })
+        val ownRunIds = chosen.mapNotNull { sessionFor(it.id)?.id }.toSet()
+        if (blockLocked("moving them", locks, exceptIds = ownRunIds)) return
         viewModelScope.launch {
+            val note = startNote("Archiving ${pluralize(chosen.size, "project", "projects")}", locks)
             // A run in flight would write into the folder while it moves.
             for (project in chosen) sessionFor(project.id)?.let { stopRun(it.id) }
             var failed = 0
+            val movedNames = java.util.Collections.synchronizedSet(HashSet<String>())
             withContext(Dispatchers.IO) {
-                for (project in chosen) {
-                    val result = runCatching { projects.archive(project) }
+                for ((index, project) in chosen.withIndex()) {
+                    val result = runCatching {
+                        projects.archive(project) { f ->
+                            noteProgress(note, (index + f) / chosen.size)
+                        }
+                    }
                     if (result.isFailure) {
                         failed++
                         PipelineLog.line("archive: ${project.name} failed (${result.exceptionOrNull()?.message})")
+                    } else {
+                        movedNames += project.name
                     }
+                    noteProgress(note, (index + 1f) / chosen.size)
                 }
             }
             if (_state.value.project?.id in ids) closeProject()
             refreshProjects()
             refreshArchived()
-            addNote(
+            finishNote(
+                note,
                 if (failed == 0) {
                     "Archived ${pluralize(chosen.size, "project", "projects")}"
                 } else {
                     "Archived ${chosen.size - failed} of ${chosen.size} projects; $failed could not be moved"
                 },
                 failed = failed > 0,
+                undo = undoForArchived(movedNames),
             )
         }
     }
@@ -2481,17 +3024,27 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun adoptFolders(entries: List<ProjectRepository.Adoptable>) {
         if (entries.isEmpty()) return
+        val damaged = entries.filter { it.damaged }
+        val adoptable = entries.filter { !it.damaged }
+        if (damaged.isNotEmpty()) recoverFolders(damaged)
+        if (adoptable.isEmpty()) return
+        val locks = folderLockKeys(adoptable.map { it.folder })
+        if (blockLocked("adopting them", locks)) return
         viewModelScope.launch {
+            val note = startNote("Adopting ${pluralize(adoptable.size, "folder")}", locks)
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     var projectsAdded = 0
                     var groupsAdded = 0
                     var stranded = 0
-                    for (entry in entries) {
-                        val done = projects.adopt(entry, settings.targetLanguage)
+                    for ((index, entry) in adoptable.withIndex()) {
+                        val done = projects.adopt(entry, settings.targetLanguage) { f ->
+                            noteProgress(note, (index + f) / adoptable.size)
+                        }
                         projectsAdded += done.projects
                         groupsAdded += done.groups
                         stranded += done.stranded
+                        noteProgress(note, (index + 1f) / adoptable.size)
                     }
                     Triple(projectsAdded, groupsAdded, stranded)
                 }
@@ -2499,13 +3052,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val (projectsAdded, groupsAdded, stranded) = result.getOrNull()
                 ?: Triple(0, 0, 0)
             if (result.isFailure) {
+                finishNote(note, "Could not adopt the folders", failed = true)
                 _state.value = _state.value.copy(
                     error = Notice("Could not adopt the folders. Check phone storage and try again."),
                 )
                 return@launch
             }
             refreshProjects()
-            addNote(
+            finishNote(
+                note,
                 "Adopted " +
                     pluralize(projectsAdded, "project") +
                     (if (groupsAdded > 0) " and ${pluralize(groupsAdded, "group")}" else "") +
@@ -2515,21 +3070,106 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Adopts the folders entered inside a container as root projects (1.525):
+     * each moves out to `Projects/`, and no group is made for the container.
+     */
+    fun adoptFoldersToRoot(entries: List<ProjectRepository.Adoptable>) {
+        if (entries.isEmpty()) return
+        val locks = folderLockKeys(entries.map { it.folder })
+        if (blockLocked("adopting them", locks)) return
+        viewModelScope.launch {
+            val note = startNote("Adopting ${pluralize(entries.size, "folder")}", locks)
+            val added = runCatching {
+                withContext(Dispatchers.IO) {
+                    var count = 0
+                    for ((index, entry) in entries.withIndex()) {
+                        if (projects.adoptToRoot(entry, settings.targetLanguage) { f ->
+                                noteProgress(note, (index + f) / entries.size)
+                            } != null
+                        ) {
+                            count++
+                        }
+                        noteProgress(note, (index + 1f) / entries.size)
+                    }
+                    count
+                }
+            }.getOrDefault(0)
+            refreshProjects()
+            finishNote(note, "Adopted ${pluralize(added, "project")}")
+        }
+    }
+
+    /** What a container in the Adopt window holds, read off the main thread. */
+    suspend fun adoptableChildren(folder: File): List<ProjectRepository.Adoptable> =
+        withContext(Dispatchers.IO) { projects.adoptableChildren(folder) }
+
+    /**
+     * Recovers projects whose `project.json` was deleted (1.525): from their
+     * undo history when it survived, otherwise from their page images.
+     */
+    fun recoverFolders(entries: List<ProjectRepository.Adoptable>) {
+        if (entries.isEmpty()) return
+        val locks = folderLockKeys(entries.map { it.folder })
+        if (blockLocked("recovering them", locks)) return
+        viewModelScope.launch {
+            val note = startNote("Recovering ${pluralize(entries.size, "folder")}", locks)
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    var scenes = 0
+                    var pagesOnly = 0
+                    var failed = 0
+                    for ((index, entry) in entries.withIndex()) {
+                        val done = projects.recover(entry, settings.targetLanguage) { f ->
+                            noteProgress(note, (index + f) / entries.size)
+                        }
+                        when {
+                            done.project == null -> failed++
+                            done.fromHistory -> scenes++
+                            else -> pagesOnly++
+                        }
+                        noteProgress(note, (index + 1f) / entries.size)
+                    }
+                    Triple(scenes, pagesOnly, failed)
+                }
+            }.getOrNull() ?: Triple(0, 0, entries.size)
+            refreshProjects()
+            val (scenes, pagesOnly, failed) = result
+            val parts = buildList {
+                if (scenes > 0) add("recovered ${pluralize(scenes, "project")} from undo history")
+                if (pagesOnly > 0) add("rebuilt ${pluralize(pagesOnly, "project")} from pages only")
+                if (failed > 0) add("${pluralize(failed, "folder")} could not be recovered")
+            }.joinToString(", ")
+            finishNote(note, parts.replaceFirstChar { it.uppercase() }, failed = failed > 0)
+        }
+    }
+
     fun duplicateProject(project: Project) {
         if (blockReadOnly(project.id)) return
+        val locks = lockKeys(listOf(project.id))
+        if (blockLocked("duplicating it", locks)) return
         viewModelScope.launch {
+            // A 30-page chapter copies for a few seconds; the strip is where
+            // that belongs, so it does not appear as a silent gap (1.526). One
+            // row shows progress and becomes the result (1.534).
+            val note = startNote("Duplicating ${quoted(project.name)}", locks)
             val result = runCatching {
-                withContext(Dispatchers.IO) { projects.duplicate(project) }
+                withContext(Dispatchers.IO) {
+                    projects.duplicate(project) { fraction ->
+                        noteProgress(note, fraction)
+                    }
+                }
             }
             val copy = result.getOrNull()
             if (copy == null) {
+                finishNote(note, "Could not duplicate ${quoted(project.name)}", failed = true)
                 _state.value = _state.value.copy(
                     error = Notice("Could not duplicate **${literalText(project.name)}**. Check free space and try again."),
                 )
                 return@launch
             }
             refreshProjects()
-            addNote("Duplicated ${quoted(project.name)} as ${quoted(copy.name)}")
+            finishNote(note, "Duplicated ${quoted(project.name)} as ${quoted(copy.name)}")
         }
     }
 
@@ -2608,6 +3248,41 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (target.hasAnyTranslation()) names += target.name
         }
         return names.sorted()
+    }
+
+    /**
+     * Existing projects a batch's CSV files will write into (1.536): the
+     * folders an import job locks while it applies sheets, from the project
+     * list snapshot captured when the import started.
+     */
+    private fun csvTargetIds(
+        uris: List<Uri>,
+        groupName: String?,
+        matchAcrossGroups: Boolean,
+        knownProjects: List<Project>,
+        knownGroups: List<ProjectGroup>,
+    ): Set<String> {
+        val ids = HashSet<String>()
+        val groupOf = HashMap<String, String>()
+        for (group in knownGroups) for (id in group.projectIds) groupOf[id] = group.name
+        for (uri in uris) {
+            if (!imports.isCsv(uri)) continue
+            val name = TranslationCsv.projectNameOf(imports.displayName(uri))
+            for (project in knownProjects) {
+                val group = groupOf[project.id]
+                val matches = when {
+                    group == groupName -> csvNameMatchesProject(name, project.name, groupName)
+                    matchAcrossGroups -> {
+                        val prefixed = if (group != null) "$group -- ${project.name}" else project.name
+                        csvNameMatchesProject(name, prefixed, null) ||
+                            csvNameMatchesProject(name, project.name, group)
+                    }
+                    else -> false
+                }
+                if (matches) ids += project.id
+            }
+        }
+        return ids
     }
 
     /**
@@ -2736,6 +3411,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (blockReadOnly(*ids.toTypedArray())) return
+        val locks = lockKeys(ids)
+        if (blockLocked("replacing text in them", locks)) return
         if (findReplaceRunning) {
             _state.update { it.copy(message = Notice(FIND_REPLACE_BUSY_MESSAGE)) }
             return
@@ -2802,6 +3479,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     "Replacing text in ${pluralize(ids.size, "project", "projects")}",
                     state = ActivityState.RUNNING,
                     stoppable = false,
+                    locks = locks,
                 )
                 addActivity(entry)
                 activityId = entry.id
@@ -3042,16 +3720,27 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val chosen = _state.value.projects.filter { it.id in ids }
         if (chosen.isEmpty()) return
         viewModelScope.launch {
+            val locks = lockKeys(chosen.map { it.id })
+            val note = startNote(
+                if (translated) "Marking ${pluralize(chosen.size, "project", "projects")} as translated"
+                else "Marking ${pluralize(chosen.size, "project", "projects")} as not translated",
+                locks,
+            )
             var failed = 0
             withContext(Dispatchers.IO) {
-                for (project in chosen) {
-                    val ok = runCatching { projects.setTranslated(project.id, translated) }
-                        .getOrDefault(false)
+                for ((index, project) in chosen.withIndex()) {
+                    val ok = runCatching {
+                        projects.setTranslated(project.id, translated) { f ->
+                            noteProgress(note, (index + f) / chosen.size)
+                        }
+                    }.getOrDefault(false)
                     if (!ok) failed++
+                    noteProgress(note, (index + 1f) / chosen.size)
                 }
             }
             refreshProjects()
-            addNote(
+            finishNote(
+                note,
                 when {
                     failed > 0 && translated ->
                         "Marked ${chosen.size - failed} of ${chosen.size} projects as translated; " +
@@ -3073,6 +3762,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val project = _state.value.project ?: return
         if (uris.isEmpty()) return
         if (blockReadOnly(project.id)) return
+        val locks = lockKeys(listOf(project.id))
+        if (blockLocked("importing into it", locks)) return
         // Pages and translations are written into the project the run is also
         // saving whole; an import in the middle of that can lose the run's page.
         if (pipelineBusy()) {
@@ -3098,6 +3789,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 state = ActivityState.RUNNING,
                 // Reading files has no handle to cancel from here.
                 stoppable = false,
+                locks = locks,
             )
             addActivity(entry)
             importing = true
@@ -3293,6 +3985,171 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Opens the Replace image confirmation for one page (1.547). No file
+     * changes until [confirmReplaceImages].
+     */
+    fun prepareReplacePageImage(pageId: String, uri: Uri) {
+        prepareReplacePageImages(listOf(pageId), listOf(uri))
+    }
+
+    /**
+     * Maps the picked images to [pageIds] (page id, unique page label, then
+     * natural order) and opens the confirmation with the proposed mapping.
+     * Nothing is written until the user confirms (1.547).
+     */
+    fun prepareReplacePageImages(pageIds: List<String>, uris: List<Uri>) {
+        val project = _state.value.project ?: return
+        if (pageIds.isEmpty() || uris.isEmpty()) return
+        if (blockReadOnly(project.id)) return
+        val locks = lockKeys(listOf(project.id))
+        if (blockLocked("replacing page images", locks)) return
+        if (pipelineBusy()) {
+            _state.value = _state.value.copy(
+                error = Notice("A run, export or page job is still active; wait for it to finish."),
+            )
+            return
+        }
+        val wanted = pageIds.toSet()
+        val targets = project.pages.mapIndexedNotNull { index, page ->
+            if (page.id in wanted) PageImageMapping.Target(page.id, page.label, index + 1) else null
+        }
+        if (targets.isEmpty()) return
+        viewModelScope.launch {
+            val picked = withContext(Dispatchers.IO) {
+                uris.map { uri -> imports.displayName(uri) to uri }
+                    .sortedBy { NaturalOrder.key(it.first) }
+            }
+            when (val plan = PageImageMapping.plan(targets, picked.map { it.first })) {
+                is PageImageMapping.Result.Mismatch -> {
+                    _state.value = _state.value.copy(
+                        error = Notice(literalText(plan.message)),
+                    )
+                }
+                is PageImageMapping.Result.Ready -> {
+                    val pairs = targets.mapIndexed { index, target ->
+                        val (name, uri) = picked[plan.mapping.order[index]]
+                        ReplacePair(target.id, target.position, name, uri)
+                    }
+                    pendingReplace = PendingReplace(project.id, pairs)
+                    _state.value = _state.value.copy(
+                        replaceImagePrompt = ReplaceImagePrompt(
+                            entries = targets.mapIndexed { index, target ->
+                                ReplaceImageEntry(target.position, target.label, pairs[index].fileName)
+                            },
+                            modeLabel = when (plan.mapping.mode) {
+                                PageImageMapping.Mode.PAGE_ID -> "by page id"
+                                PageImageMapping.Mode.LABEL -> "by page name"
+                                PageImageMapping.Mode.ORDER -> "in page order"
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Closes the Replace images confirmation without changing anything (1.547). */
+    fun cancelReplaceImages() {
+        pendingReplace = null
+        if (_state.value.replaceImagePrompt != null) {
+            _state.value = _state.value.copy(replaceImagePrompt = null)
+        }
+    }
+
+    /** Applies the confirmed image replacements (1.547). */
+    fun confirmReplaceImages() {
+        val pending = pendingReplace ?: return
+        pendingReplace = null
+        _state.value = _state.value.copy(replaceImagePrompt = null)
+        val project = _state.value.project ?: return
+        if (project.id != pending.projectId) return
+        if (blockReadOnly(project.id)) return
+        val locks = lockKeys(listOf(project.id))
+        if (blockLocked("replacing page images", locks)) return
+        if (pipelineBusy()) {
+            _state.value = _state.value.copy(
+                error = Notice("A run, export or page job is still active; wait for it to finish."),
+            )
+            return
+        }
+        viewModelScope.launch {
+            val note = startNote(
+                if (pending.pairs.size == 1) "Replacing image"
+                else "Replacing ${pluralize(pending.pairs.size, "page image", "page images")}",
+                locks,
+            )
+            importing = true
+            try {
+                val failed = ArrayList<String>()
+                val replaced = withContext(Dispatchers.IO) {
+                    val out = ArrayList<Pair<String, Page>>()
+                    for ((index, pair) in pending.pairs.withIndex()) {
+                        val page = project.pages.firstOrNull { it.id == pair.pageId }
+                        val updated = if (page == null) {
+                            null
+                        } else {
+                            runCatching {
+                                imports.replacePageImage(project.id, page, pair.position, pair.uri)
+                            }.getOrNull()
+                        }
+                        if (updated != null) {
+                            out += pair.pageId to updated
+                        } else {
+                            failed += pair.fileName
+                        }
+                        noteProgress(note, (index + 1f) / pending.pairs.size)
+                    }
+                    if (out.isNotEmpty()) projects.clearCache()
+                    out
+                }
+                val live = _state.value.project
+                if (live != null && live.id == pending.projectId && replaced.isNotEmpty()) {
+                    val byId = replaced.toMap()
+                    val updated = live.copy(
+                        pages = live.pages.map { page ->
+                            val next = byId[page.id] ?: return@map page
+                            page.copy(
+                                imageFile = next.imageFile,
+                                width = next.width,
+                                height = next.height,
+                                imageRevision = next.imageRevision,
+                            )
+                        },
+                    )
+                    _state.value = _state.value.copy(project = updated)
+                    saveNow()
+                }
+                if (replaced.isNotEmpty() && failed.isEmpty()) {
+                    finishNote(note, "Replaced ${pluralize(replaced.size, "page image", "page images")}")
+                } else if (replaced.isNotEmpty()) {
+                    finishNote(
+                        note,
+                        "Replaced ${pluralize(replaced.size, "page image", "page images")}; " +
+                            "${pluralize(failed.size, "file")} could not be read",
+                        failed = true,
+                    )
+                    _state.value = _state.value.copy(
+                        error = Notice(
+                            "Could not read ${failed.joinToString(", ") { "**${literalText(it)}**" }}. " +
+                                "Pick a complete image file and try again.",
+                        ),
+                    )
+                } else {
+                    finishNote(note, "Could not replace the page image", failed = true)
+                    _state.value = _state.value.copy(
+                        error = Notice(
+                            "Could not read ${failed.joinToString(", ") { "**${literalText(it)}**" }}. " +
+                                "Pick a complete image file and try again.",
+                        ),
+                    )
+                }
+            } finally {
+                importing = false
+            }
+        }
+    }
+
     private data class ImportOutcome(
         val project: Project,
         val added: Int,
@@ -3454,21 +4311,46 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         onRestored: (Set<String>) -> Unit = {},
     ) {
         if (entries.isEmpty()) return
+        // The trash folder lock serializes every guidance-trash action; restore
+        // writes a unique new name, so no live profile-name lock is needed and
+        // a run using a same-named live profile no longer blocks it (1.545).
+        val locks = folderLockKeys(listOf(projects.instructionTrashRootPath()))
+        if (blockLocked("restoring them", locks)) return
         viewModelScope.launch {
+            val note = startNote(
+                if (entries.size == 1) "Restoring ${quoted(entries.single().name)}"
+                else "Restoring ${pluralize(entries.size, "guidance file")}",
+                locks,
+            )
             val restored = HashSet<String>()
             val failed = ArrayList<String>()
             val loaded = withContext(Dispatchers.IO) {
-                for (entry in entries) {
-                    if (projects.restoreInstructionProfile(entry)) {
-                        restored += entry.file.absolutePath
-                    } else {
-                        failed += entry.name
+                // Serialize with Settings profile creation/rename and other
+                // profile writes so two actions cannot choose the same free
+                // name (1.546).
+                instructionWrites.withLock {
+                    for ((index, entry) in entries.withIndex()) {
+                        if (projects.restoreInstructionProfile(entry) { f ->
+                                noteProgress(note, (index + f) / entries.size)
+                            }
+                        ) {
+                            restored += entry.file.absolutePath
+                        } else {
+                            failed += entry.name
+                        }
+                        noteProgress(note, (index + 1f) / entries.size)
                     }
+                    if (restored.isNotEmpty()) loadInstructions() else null
                 }
-                if (restored.isNotEmpty()) loadInstructions() else null
             }
             if (loaded != null) applyInstructions(loaded)
             if (failed.isNotEmpty()) {
+                finishNote(
+                    note,
+                    if (failed.size == 1) "Could not restore ${quoted(failed[0])} from the **Recycle bin**"
+                    else "Could not restore ${pluralize(failed.size, "guidance file")} from the **Recycle bin**",
+                    failed = true,
+                )
                 _state.value = _state.value.copy(
                     error = Notice(if (failed.size == 1) {
                         "Could not restore **${literalText(failed[0])}** from the **Recycle bin** - the name may already be taken."
@@ -3478,10 +4360,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 )
             } else if (restored.size == 1) {
                 entries.firstOrNull { it.file.absolutePath in restored }?.let {
-                    addNote("Restored ${quoted(it.name)}")
-                }
+                    finishNote(note, "Restored ${quoted(it.name)}")
+                } ?: run { finishNote(note, "Restored 1 guidance file") }
             } else if (restored.size > 1) {
-                addNote("Restored ${pluralize(restored.size, "guidance file")}")
+                finishNote(note, "Restored ${pluralize(restored.size, "guidance file")}")
+            } else {
+                finishNote(note, "Nothing was restored", failed = true)
             }
             refreshInstructionTrash()
             onRestored(restored)
@@ -3494,19 +4378,33 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         onForgotten: (Set<String>) -> Unit = {},
     ) {
         if (entries.isEmpty()) return
+        val locks = folderLockKeys(listOf(projects.instructionTrashRootPath()))
+        if (blockLocked("deleting them", locks)) return
         viewModelScope.launch {
+            val note = startNote(
+                if (entries.size == 1) "Deleting ${quoted(entries.single().name)} permanently"
+                else "Deleting ${pluralize(entries.size, "guidance file")} permanently",
+                locks,
+            )
             val forgotten = HashSet<String>()
             val failed = ArrayList<String>()
             withContext(Dispatchers.IO) {
-                for (entry in entries) {
+                for ((index, entry) in entries.withIndex()) {
                     if (projects.forgetInstructionProfile(entry)) {
                         forgotten += entry.file.absolutePath
                     } else {
                         failed += entry.name
                     }
+                    noteProgress(note, (index + 1f) / entries.size)
                 }
             }
             if (failed.isNotEmpty()) {
+                finishNote(
+                    note,
+                    if (failed.size == 1) "Could not delete ${quoted(failed[0])} permanently"
+                    else "Could not delete ${pluralize(failed.size, "guidance file")} permanently",
+                    failed = true,
+                )
                 _state.value = _state.value.copy(
                     error = Notice(if (failed.size == 1) {
                         "Could not permanently delete **${literalText(failed[0])}**."
@@ -3514,6 +4412,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         "Could not permanently delete ${failed.size} guidance files."
                     }),
                 )
+            } else if (forgotten.size == 1) {
+                val name = entries.firstOrNull { it.file.absolutePath in forgotten }?.name
+                if (name != null) finishNote(note, "${quoted(name)} deleted")
+                else finishNote(note, "Deleted 1 guidance file")
+            } else if (forgotten.isNotEmpty()) {
+                finishNote(note, "Deleted ${pluralize(forgotten.size, "guidance file")}")
+            } else {
+                finishNote(note, "Nothing was deleted", failed = true)
             }
             refreshInstructionTrash()
             onForgotten(forgotten)
@@ -3522,12 +4428,32 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Empties `Trash/Instructions`; projects in their bin are untouched. */
     fun emptyInstructionTrash() {
+        // Lock the trash folder itself so a just-deleted profile missing from
+        // the cached list is covered too (1.544); the path is pure, no IO on
+        // the main thread (1.545).
+        val locks = folderLockKeys(listOf(projects.instructionTrashRootPath()))
+        if (blockLocked("emptying the guidance **Recycle bin**", locks)) return
         viewModelScope.launch {
-            val left = withContext(Dispatchers.IO) { projects.emptyInstructionTrash() }
+            val note = startNote("Emptying the guidance **Recycle bin**", locks)
+            val (count, left) = withContext(Dispatchers.IO) {
+                val entries = projects.instructionTrash()
+                if (entries.isEmpty()) return@withContext 0 to 0
+                val remaining = projects.emptyInstructionTrash { f -> noteProgress(note, f) }
+                entries.size to remaining
+            }
             if (left > 0) {
+                finishNote(
+                    note,
+                    "Could not remove ${pluralize(left, "guidance file")}",
+                    failed = true,
+                )
                 _state.value = _state.value.copy(
                     error = Notice("Could not remove ${pluralize(left, "guidance file")}. Check that phone storage is writable and try again."),
                 )
+            } else if (count == 0) {
+                finishNote(note, "Guidance **Recycle bin** is already empty")
+            } else {
+                finishNote(note, "Deleted ${pluralize(count, "guidance file")}")
             }
             refreshInstructionTrash()
         }
@@ -3752,6 +4678,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun selectInstructionProfile(name: String) {
         val current = _settings.value
         if (name == current.instructionProfile) return
+        val from = current.instructionProfile
+        if (from.isNotBlank() && !profileFailed(from) &&
+            blockLocked("editing the profile", profileLockKeys(setOf(from)))
+        ) {
+            return
+        }
         viewModelScope.launch {
             val loaded: Instructions? = withContext(Dispatchers.IO) {
                 instructionWrites.withLock {
@@ -3805,6 +4737,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val clean = name.trim()
         if (clean.isEmpty()) return
         val current = _settings.value
+        val from = current.instructionProfile
+        if (from.isNotBlank() && !profileFailed(from) &&
+            blockLocked("editing the profile", profileLockKeys(setOf(from)))
+        ) {
+            return
+        }
         viewModelScope.launch {
             var created: String? = null
             val loaded: Instructions? = withContext(Dispatchers.IO) {
@@ -3844,6 +4782,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun renameInstructionProfile(from: String, to: String) {
         val clean = to.trim()
         if (clean.isEmpty() || clean == from) return
+        if (blockLocked("renaming the profile", profileLockKeys(setOf(from, clean)))) return
         val current = _settings.value
         viewModelScope.launch {
             var writeResult: InstructionWrite? = null
@@ -3863,6 +4802,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         missingSource = !projects.instructionProfileExists(from)
                         return@withLock null
                     }
+                    // The old name's backups go with the rename, so a closed project
+                    // still naming the old profile cannot restore it from its folder
+                    // as a duplicate (1.540). The open project follows the rename and
+                    // its next save writes the backup under the new name.
+                    projects.removeProfileBackups(setOf(from))
                     renameProfileCache(from, renamed)
                     renameInstructionCreated(from, renamed)
                     if (from == current.instructionProfile) settings.instructionProfile = renamed
@@ -3914,6 +4858,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun deleteInstructionProfiles(names: Set<String>) {
         if (names.isEmpty()) return
+        if (blockLocked("deleting them", profileLockKeys(names))) return
         viewModelScope.launch {
             // Let any typing debounce land before the files move, so the latest
             // draft goes to the Recycle bin with its profile and no queued write
@@ -3935,6 +4880,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         }
                         replacement = created
                     }
+                    // Remove their literal backups from every project folder first,
+                    // so opening an old project cannot restore a deleted profile from
+                    // its backup (1.540).
+                    projects.removeProfileBackups(names)
                     for (name in names) {
                         if (!projects.deleteInstructionProfile(name)) failedDeletes += name
                     }
@@ -4078,11 +5027,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun renamePage(pageId: String, label: String) = mutatePage(pageId) { it.copy(label = label) }
 
     fun deletePage(pageId: String) {
+        val project = _state.value.project ?: return
+        if (blockReadOnly(project.id)) return
+        val locks = lockKeys(listOf(project.id))
+        if (blockLocked("deleting a page", locks)) return
+        val note = startNote("Deleting page", locks)
+        noteProgress(note, 0.5f)
         // The mutate is the read-only gate too: a refused edit returns null, and
         // then nothing else happens - no tick cleared, no row moved (1.267).
         val removed = mutateProject { project ->
             project.copy(pages = project.pages.filterNot { it.id == pageId })
-        } ?: return
+        }
+        if (removed == null) {
+            finishNote(note, "Could not delete page", failed = true)
+            return
+        }
         // A deleted page must not keep its tick: the rail and the sheet would
         // otherwise count pages that no longer exist.
         val remaining = _state.value.selectedPages - pageId
@@ -4096,6 +5055,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         )
         updatePageSelection(remaining)
         rememberPage(_state.value.activePageId)
+        finishNote(note, "Deleted page")
     }
 
     /**
@@ -4108,18 +5068,26 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val gone = project.pages.filter { it.id in ids }.size
         if (gone == 0) return
         // Refused on a read-only project: keep the ticks and say nothing (1.267).
+        if (isReadOnly(project.id)) return
+        val locks = lockKeys(listOf(project.id))
+        val note = startNote("Deleting ${pluralize(gone, "page", "pages")}", locks)
+        noteProgress(note, 0.3f)
         val removed = mutateProject { current ->
             current.copy(pages = current.pages.filterNot { it.id in ids })
-        } ?: return
+        }
+        if (removed == null) {
+            finishNote(note, "Could not delete ${pluralize(gone, "page", "pages")}", failed = true)
+            return
+        }
         val active = _state.value.activePageId
         val remaining = _state.value.selectedPages - ids
         _state.value = _state.value.copy(
             selectedPages = remaining,
             activePageId = if (active in ids) _state.value.project?.pages?.firstOrNull()?.id else active,
         )
-        addNote("Deleted ${pluralize(gone, "page", "pages")}")
         updatePageSelection(remaining)
         rememberPage(_state.value.activePageId)
+        finishNote(note, "Deleted ${pluralize(gone, "page", "pages")}")
     }
 
     /**
@@ -4169,8 +5137,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             addNote("Pages are already in name order")
             return
         }
-        val updated = mutateProject { it.copy(pages = sorted) } ?: return
-        addNote("Sorted ${pluralize(updated.pages.size, "page", "pages")} by name")
+        val locks = lockKeys(listOf(project.id))
+        val note = startNote("Sorting ${pluralize(project.pages.size, "page", "pages")} by name", locks)
+        noteProgress(note, 0.4f)
+        val updated = mutateProject { it.copy(pages = sorted) }
+        if (updated == null) {
+            finishNote(note, "Could not sort the pages", failed = true)
+            return
+        }
+        finishNote(note, "Sorted ${pluralize(updated.pages.size, "page", "pages")} by name")
     }
 
     /** Clears every translation on [ids] in one undo step (1.475). */
@@ -4550,16 +5525,23 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun refreshModelState() {
         val missing = ModelLibrary.missing(settingsFiles())
+        val missingDefault = ModelLibrary.missing(defaultFiles())
         val missingAll = ModelLibrary.missing(allModelFiles())
         _state.value = _state.value.copy(
             missingModels = missing.size,
             missingModelBytes = missing.sumOf { it.bytes },
+            defaultMissingModels = missingDefault.size,
+            defaultMissingBytes = missingDefault.sumOf { it.bytes },
             settingsMissingModels = missing.size,
             settingsMissingBytes = missing.sumOf { it.bytes },
             missingAllModels = missingAll.size,
             missingAllBytes = missingAll.sumOf { it.bytes },
         )
     }
+
+    /** Every file the default choice of each stage names (1.537). */
+    private fun defaultFiles(): List<String> =
+        StageModels.defaultFiles(_settings.value.autoFitToBubble)
 
     /** Every file any stage can run, for the download-all button. */
     private fun allModelFiles(): List<String> =
@@ -4588,6 +5570,47 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         startModelDownload()
+    }
+
+    /** The banner's "Use defaults": select the default choice of every stage (1.537). */
+    fun useDefaultModels() {
+        applyDefaultModels()
+    }
+
+    /**
+     * The banner's "Download defaults · n MB" (1.537): select the default model
+     * of every stage and immediately download the default files that are
+     * missing, through the same metered prompt and progress path as a selected
+     * download.
+     */
+    fun requestDefaultModelDownload() {
+        if (downloadJob?.isActive == true) return
+        applyDefaultModels()
+        val files = defaultFiles()
+        if (ModelLibrary.missing(files).isEmpty()) {
+            refreshModelState()
+            return
+        }
+        requestedModels = files
+        if (metered() && !meteredApproved) {
+            promptStartsDownload = true
+            _state.value = _state.value.copy(modelPrompt = true)
+            return
+        }
+        startModelDownload()
+    }
+
+    private fun applyDefaultModels() {
+        updateSettings { state ->
+            state.copy(
+                detectorModel = StageModels.detector("").id,
+                ocrModel = StageModels.ocr("").id,
+                inpaintModel = StageModels.inpaint("").id,
+                maskModel = StageModels.masker("").id,
+                bubbleModel = StageModels.bubble("").id,
+            )
+        }
+        refreshModelState()
     }
 
     /**
@@ -4807,36 +5830,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun effectiveRun(project: Project): EffectiveRun {
         val s = _settings.value
         val profile = project.run.instructionsProfile
+        // Only a cached text means the profile is known here. A file that exists
+        // but could not be read keeps its cache from the last successful load;
+        // a missing profile file is restored from the project's own literal
+        // backup before this is asked (1.540).
         val profileText = if (profile.isBlank()) {
             null
         } else {
-            val cached = synchronized(profileTexts) { profileTexts[profile] }
-            when {
-                cached != null -> cached
-                // The file exists but could not be read: keep the profile
-                // linked and its scene copy as the fallback text.
-                profileFailed(profile) -> project.instructions
-                else -> null
-            }
+            synchronized(profileTexts) { profileTexts[profile] }
         }
         // The second profile is the same reference rule: a missing file is no
-        // second text, so the chapter runs with the one it still has (1.329).
-        // A chapter following Settings is named by Settings' active profile, so
-        // the second is compared with that name: the same profile twice is one
-        // profile, exactly as the card shows it (1.332).
-        val source = project.run.guidanceSource(profileKnown = profileText != null)
-        val primaryName = when (source) {
-            GuidanceSource.PROFILE -> profile
-            GuidanceSource.SETTINGS -> s.instructionProfile
-            GuidanceSource.OWN -> ""
+        // second text. A chapter following Settings is named by Settings' active
+        // profile, so the second is compared with that name (1.332).
+        val primaryNameForSecond = when {
+            profile.isNotBlank() -> profile
+            project.run.instructionsChosen -> ""
+            else -> s.instructionProfile
         }
         val second = project.run.instructionsProfile2
-        val secondText = if (second.isBlank() || second == primaryName) {
+        val secondNamed = second.isNotBlank() && second != primaryNameForSecond
+        val secondCached = if (secondNamed) synchronized(profileTexts) { profileTexts[second] } else null
+        val secondText = if (!secondNamed) {
             null
         } else {
-            val cached = synchronized(profileTexts) { profileTexts[second] }
             when {
-                cached != null -> cached
+                secondCached != null -> secondCached
                 profileFailed(second) -> ""
                 else -> null
             }
@@ -4902,6 +5920,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun setProjectInstructions(text: String) {
         val project = _state.value.project ?: return
         val profile = project.run.instructionsProfile
+        val editProfile = when {
+            profile.isNotBlank() -> profile
+            project.run.instructionsChosen -> ""
+            else -> _settings.value.instructionProfile
+        }
+        if (editProfile.isNotBlank() &&
+            blockLocked("editing the profile", profileLockKeys(setOf(editProfile)))
+        ) {
+            return
+        }
         val known = profile.isNotBlank() && profileKnown(profile)
         when (project.run.guidanceSource(profileKnown = known)) {
             GuidanceSource.SETTINGS -> {
@@ -4933,6 +5961,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
+            // The named profile's file is there (or was restored from its
+            // backup on open); editing the field edits that profile.
             GuidanceSource.PROFILE -> {
                 if (blockReadOnly(project.id)) return
                 if (!projects.instructionProfileExists(profile)) {
@@ -4998,7 +6028,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 } ?: return@withLock null
                                 FiledGuidance(ref, updated, created = false)
                             } else {
-                                val name = projects.uniqueProfileName(latest.name)
+                                val name = projects.uniqueProfileName(latest.name, avoidProjects = false)
                                 val wrote = projects.writeInstructionsResult(name, text, createIfMissing = true)
                                 if (wrote != InstructionWrite.WRITTEN) {
                                     writeResult = wrote
@@ -5089,7 +6119,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 val name = if (projects.readInstructions(preferred) == latest.instructions) {
                     preferred
                 } else {
-                    val unique = projects.uniqueProfileName(latest.name)
+                    val unique = projects.uniqueProfileName(latest.name, avoidProjects = false)
                     if (!projects.writeInstructions(unique, latest.instructions)) {
                         return@withLock null
                     }
@@ -5325,6 +6355,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val name = project.run.instructionsProfile2
         if (name.isBlank()) return
         if (!profileKnown(name)) return
+        if (blockLocked("editing the profile", profileLockKeys(setOf(name)))) return
         if (synchronized(profileTexts) { profileTexts[name] } == text) return
         if (blockReadOnly(project.id)) return
         if (!projects.instructionProfileExists(name)) {
@@ -6270,12 +7301,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun stepStrokeWidth(delta: Float) {
         if (_state.value.selectedTexts.isEmpty()) return
+        // The press step is a setting; a caller may still pass an exact delta.
+        val move = if (delta == 0f) _settings.value.borderWidthStep.toFloat() else delta
         updateTypography {
-            it.copy(strokeWidth = (it.strokeWidth + delta).coerceIn(0f, 32f))
+            it.copy(strokeWidth = (it.strokeWidth + move).coerceIn(0f, 32f))
         }
     }
 
-    fun stepFontSize(direction: Int, step: Int = FontSteps.STEP) {
+    fun stepFontSize(direction: Int, step: Int = _settings.value.fontSizeStep) {
         val ids = _state.value.selectedTexts
         val page = _state.value.page ?: return
         if (ids.isEmpty()) return
@@ -6579,11 +7612,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             // The eraser puts the artwork back, so it clears the mask under the
             // same stroke: a page that looks restored must not still hold a hole
-            // for the next Inpainting (1.296). Null when the page has no mask.
-            val mask = if (erase) {
-                withContext(Dispatchers.IO) { MaskPainter.erase(projects, project.id, page, boxes) }
-            } else {
-                null
+            // for the next Inpainting (1.296). The paint brush is the inverse:
+            // it paints the cleanup layer and marks the same area white in the
+            // mask (1.541). Null from the eraser when the page has no mask.
+            val mask = withContext(Dispatchers.IO) {
+                if (erase) {
+                    MaskPainter.erase(projects, project.id, page, boxes)
+                } else {
+                    MaskPainter.paint(projects, project.id, page, boxes)
+                }
             }
             // The stroke belongs to the page it was drawn on. If the user has
             // turned the page (or left the project) while the overlay was
@@ -6702,7 +7739,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // outside the app before the plan captures its text (1.235). The
         // chapter is the one on screen now; a project closed or swapped during
         // the read is not the one the sheet was opened for.
-        val projectId = _state.value.project?.id
+        val openProject = _state.value.project
+        val projectId = openProject?.id
         // Capture the ids with the scope: a later selection change must not
         // retarget the run, and Process never writes them to the state.
         val ids = if (scope == Scope.SELECTED_TEXT) {
@@ -6711,6 +7749,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             null
         }
         viewModelScope.launch {
+            if (openProject != null) restoreProfilesFor(listOf(openProject))
             refreshGuidanceForRun()
             if (projectId == null || _state.value.project?.id != projectId) return@launch
             runWithLoaded(requested, scope, ids)
@@ -6720,6 +7759,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun runWithLoaded(requested: Set<Stage>, scope: Scope, textIds: Set<String>?) {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
+        if (blockLocked("running it", lockKeys(listOf(project.id)))) return
         if (_state.value.running) return
         if (importing) {
             _state.value = _state.value.copy(error = Notice("An import is running; wait for it to finish."))
@@ -6784,6 +7824,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     pageIds = pages.map { it.id },
                     textIds = textIds,
                     run = effectiveRun(project),
+                    profileLocks = profileLocksFor(project),
                 ),
             ),
             stages,
@@ -6795,17 +7836,29 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun sessionFor(projectId: String): RunSession? =
         synchronized(sessions) { sessions.lastOrNull { session -> session.plans.any { it.projectId == projectId } } }
 
-    private fun titleFor(session: RunSession): String =
-        if (session.plans.size == 1) {
+    private fun titleFor(session: RunSession): String {
+        val plans = session.plans
+        if (plans.size == 1) {
             // A name in a row is quoted, like the result rows (1.275).
-            "Processing ${quoted(session.plans.first().projectName)}"
-        } else {
-            "Processing ${session.plans.size} projects"
+            return "Processing ${quoted(plans.first().projectName)}"
         }
+        // A batch names the project it is working on now (1.536): the first
+        // plan with a page left, or the last one when the run is finished.
+        val current = plans.firstOrNull { plan ->
+            plan.pageIds.any { pageId ->
+                session.stages.any { session.key(plan.projectId, pageId, it) !in session.finished }
+            }
+        } ?: plans.last()
+        return quoted(current.projectName)
+    }
 
     /** The project list's Run: every ticked project, one after another. */
     fun runProjects(projectIds: Set<String>, stagesOverride: Set<Stage>? = null) {
         viewModelScope.launch {
+            val selected = withContext(Dispatchers.IO) {
+                projects.list().filter { it.id in projectIds }
+            }
+            restoreProfilesFor(selected)
             refreshGuidanceForRun()
             runProjectsLoaded(projectIds, stagesOverride)
         }
@@ -6817,6 +7870,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (blockReadOnly(*projectIds.toTypedArray())) return
+        if (blockLocked("running them", lockKeys(projectIds))) return
         if (importing) {
             _state.value = _state.value.copy(error = Notice("An import is running; wait for it to finish."))
             return
@@ -6834,6 +7888,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     projectName = it.name,
                     pageIds = it.pages.map { page -> page.id },
                     run = effectiveRun(it),
+                    profileLocks = profileLocksFor(it),
                 )
             }
             .filter { it.pageIds.isNotEmpty() }
@@ -6916,6 +7971,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // Queued, exactly like the project row.
             state = if (activeSessionId != null) ActivityState.QUEUED else ActivityState.RUNNING,
             pausable = true,
+            locks = sessionLockKeys(session),
         )
         addActivity(entry)
         publishRuns()
@@ -7072,13 +8128,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         for (plan in session.plans) {
             if (session.stopped) return
             val project = loadProject(plan.projectId) ?: continue
-            // The run's models are fixed when its plans are built, so check
-            // each plan's own files rather than only the current Settings.
-            if (!ensureModelsFor(session.stages, entry, { session.stopped }, plan.run)) {
-                if (session.stopped) return
-                throw IllegalStateException("The run stopped because its models are not downloaded yet. Approve the download and resume the run.")
-            }
-            pipeline.useRun(plan.run ?: effectiveRun(project))
             // A run's pages are its plan's pages. Without this filter a
             // Current-page run processed the whole project: the project's
             // pages were filtered by "not finished" only, so the bar hit
@@ -7099,6 +8148,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             val pages = remaining
             if (pages.isEmpty()) continue
+            // A batch row names the project it is working on from the moment
+            // its turn begins, not only on the first progress callback (1.536).
+            if (session.plans.size > 1) {
+                updateActivity(entry.id) { it.copy(title = quoted(plan.projectName)) }
+            }
+            // The run's models are fixed when its plans are built, so check
+            // each plan's own files rather than only the current Settings.
+            if (!ensureModelsFor(session.stages, entry, { session.stopped }, plan.run)) {
+                if (session.stopped) return
+                throw IllegalStateException("The run stopped because its models are not downloaded yet. Approve the download and resume the run.")
+            }
+            pipeline.useRun(plan.run ?: effectiveRun(project))
             // A project-list batch run is undoable per project: record one
             // undo entry holding this project's pre-run scene before its first
             // page write. Already recorded plans are skipped on resume (1.449).
@@ -7413,6 +8474,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             titleFor(session),
             state = if (queued) ActivityState.QUEUED else ActivityState.RUNNING,
             pausable = true,
+            locks = sessionLockKeys(session),
         )
         if (_state.value.activity.any { it.id == session.id }) {
             reviveActivity(session.id, entry.state)
@@ -7641,7 +8703,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * session: the project row shows Paused and Resume continues from the first
      * page that was not finished.
      */
-    private fun restoreRuns() {
+    private suspend fun restoreRuns() {
         // A run left behind by a swiped task owns its log until it finishes;
         // this view model is only watching.
         if (BackgroundRuns.keepAlive) {
@@ -7653,8 +8715,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             publishRuns()
             return
         }
+        val knownProjects = projects.list()
+        // A resumed run captures its guidance now, so missing named profiles
+        // are restored from their project backups first (1.540).
+        restoreProfilesFor(knownProjects)
         synchronized(sessions) {
-            val known = projects.list().map { it.id }.toSet()
+            val known = knownProjects.map { it.id }.toSet()
             for (run in saved) {
                 // A failed run is already a live paused session in this view
                 // model; the watcher calls this again when the log still has it.
@@ -7673,6 +8739,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             // now; the log does not carry them, and the
                             // project is the source of truth (1.181).
                             run = loadProject(logged.projectId)?.let { p -> effectiveRun(p) },
+                            profileLocks = loadProject(logged.projectId)?.let { p -> profileLocksFor(p) } ?: emptySet(),
                         )
                     }
                 if (plans.isEmpty()) continue
@@ -7721,6 +8788,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         titleFor(session),
                         state = ActivityState.PAUSED,
                         pausable = true,
+                        locks = sessionLockKeys(session),
                     ),
                 )
             }
@@ -7771,6 +8839,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val page = _state.value.page ?: return
         if (boxes.isEmpty()) return
         if (blockReadOnly(project.id)) return
+        val locks = lockKeys(listOf(project.id))
+        if (blockLocked("inpainting it", locks)) return
         if (pipelineBusy()) {
             _state.value = _state.value.copy(
                 error = Notice("A run, import or export is still active; wait for it to finish."),
@@ -7778,7 +8848,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         recordUndo()
-        val entry = ActivityEntry(newId("a"), "Removing region", state = ActivityState.RUNNING)
+        val entry = ActivityEntry(newId("a"), "Removing region", state = ActivityState.RUNNING, locks = locks)
         addActivity(entry)
         pageActivityId = entry.id
         _state.value = _state.value.copy(running = true)
@@ -7787,7 +8857,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         pageJob = viewModelScope.launch {
             try {
                 val mask = Pipeline.maskFromStrokes(page.width, page.height, boxes)
-                val result = runCatching { pipeline.removeRegion(project.id, page, mask) }
+                val result = runCatching {
+                    val updated = pipeline.removeRegion(project.id, page, mask)
+                    // A successful fill also marks the inpainted area white in
+                    // the stored mask (1.542), so the mask layer shows it in red
+                    // when visible and page Inpainting sees those cells (trimmed
+                    // to text boxes). A failed/no-op fill leaves the mask alone.
+                    if (updated.cleanupFile != page.cleanupFile) {
+                        val maskFile = withContext(Dispatchers.IO) {
+                            MaskPainter.paint(projects, project.id, updated, boxes)
+                        }
+                        if (maskFile != null) updated.copy(maskFile = maskFile) else updated
+                    } else {
+                        updated
+                    }
+                }
                 result.onSuccess { updated -> applyPage(updated, entry.id) }
                     .onFailure { error ->
                         if (error is kotlinx.coroutines.CancellationException) return@onFailure
@@ -7806,6 +8890,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun inpaintPage(page: Page) {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
+        val locks = lockKeys(listOf(project.id))
+        if (blockLocked("inpainting it", locks)) return
         if (pipelineBusy()) {
             _state.value = _state.value.copy(
                 error = Notice("A run, import or export is still active; wait for it to finish."),
@@ -7813,7 +8899,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         recordUndo()
-        val entry = ActivityEntry(newId("a"), "Inpainting **${literalText(page.label)}**", state = ActivityState.RUNNING)
+        val entry = ActivityEntry(
+            newId("a"),
+            "Inpainting **${literalText(page.label)}**",
+            state = ActivityState.RUNNING,
+            locks = locks,
+        )
         addActivity(entry)
         pageActivityId = entry.id
         _state.value = _state.value.copy(running = true)
@@ -7893,6 +8984,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(readOnlyPrompt = true) }
             return
         }
+        val folderLocks = lockKeys(listOf(project.id)) + folderLockKeys(listOf(projects.directory(project.id)))
+        if (blockLocked("exporting it", folderLocks)) return
+        val locks = folderLocks + profileLocksFor(project)
         if (exportJob?.isActive == true || exportWriting) {
             _state.value = _state.value.copy(error = Notice("An export is running; wait for it to finish."))
             return
@@ -7927,6 +9021,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             newId("a"),
             "Exporting ${pluralize(pages.size, "page")} as **${format.label}**",
             state = ActivityState.RUNNING,
+            locks = locks,
         )
         addActivity(entry)
         exportActivityId = entry.id
@@ -7966,6 +9061,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
+                refreshProfilesAfterExport()
                 result.onSuccess { summary ->
                     stopServiceIfIdle()
                     playCompletion("Export finished", entry.startedAt)
@@ -8011,6 +9107,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         if (projectIds.isEmpty()) return
         if (blockReadOnly(*projectIds.toTypedArray())) return
+        val selectedProjects = _state.value.projects.filter { it.id in projectIds }
+        val folderLocks = lockKeys(projectIds) +
+            folderLockKeys(selectedProjects.map { projects.directory(it.id) })
+        if (blockLocked("exporting them", folderLocks)) return
+        val locks = folderLocks + _state.value.projects
+            .filter { it.id in projectIds }
+            .flatMap { profileLocksFor(it) }
         if (exportJob?.isActive == true || exportWriting) {
             _state.value = _state.value.copy(error = Notice("An export is running; wait for it to finish."))
             return
@@ -8039,6 +9142,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             newId("a"),
             "Exporting ${pluralize(projectIds.size, "project")} as **${format.label}**",
             state = ActivityState.RUNNING,
+            locks = locks,
         )
         addActivity(entry)
         exportActivityId = entry.id
@@ -8060,6 +9164,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 }
+                refreshProfilesAfterExport()
                 result.onSuccess { summary ->
                     stopServiceIfIdle()
                     playCompletion("Export finished", entry.startedAt)
@@ -8325,7 +9430,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateSettings(transform: (SettingsState) -> SettingsState) {
         val previous = _settings.value
-        val next = transform(previous)
+        val requested = transform(previous)
+        // Switching the primary to a candidate already in the fallback list
+        // swaps their places instead of duplicating it (1.540).
+        val oldPrimary = ProviderFallback(previous.provider, previous.geminiModel)
+        val newPrimary = ProviderFallback(requested.provider, requested.geminiModel)
+        val next = if (oldPrimary != newPrimary) {
+            val swapped = Providers.swapPrimaryWithFallback(oldPrimary, newPrimary, requested.fallbackEntries)
+            if (swapped != requested.fallbackEntries) requested.copy(fallbackEntries = swapped) else requested
+        } else requested
+        if (next.instructions != previous.instructions && previous.instructionProfile.isNotBlank() &&
+            blockLocked("editing the profile", profileLockKeys(setOf(previous.instructionProfile)))
+        ) {
+            return
+        }
         _settings.value = next
         // Only what changed is written: a field that updates per keystroke used
         // to rewrite every preference (and the instructions file) each time.
@@ -8455,6 +9573,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.rotateStep != previous.rotateStep) {
             settings.rotateStep = next.rotateStep
         }
+        if (next.fontSizeStep != previous.fontSizeStep) {
+            settings.fontSizeStep = next.fontSizeStep
+        }
+        if (next.borderWidthStep != previous.borderWidthStep) {
+            settings.borderWidthStep = next.borderWidthStep
+        }
         if (next.bubbleModel != previous.bubbleModel) {
             settings.bubbleModel = next.bubbleModel
             refreshModelState()
@@ -8579,6 +9703,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A profile that failed to read is never written back with stale or
         // empty text; a missing one is not recreated by a close-time flush.
         if (profileFailed(state.instructionProfile)) return
+        val profileKey = PROFILE_LOCK_PREFIX + state.instructionProfile
+        val locked = _state.value.activity.any {
+            (it.state == ActivityState.RUNNING || it.state == ActivityState.QUEUED) &&
+                profileKey in it.locks
+        }
+        if (locked) {
+            PipelineLog.line("instructions: ${state.instructionProfile} is in use; not saving on exit")
+            return
+        }
         val saved = runCatching {
             projects.writeInstructions(
                 state.instructionProfile,
@@ -8645,7 +9778,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (clean.isEmpty()) return
         val state = _settings.value
         if (clean == state.provider) return
-        settings.setProviderSelection(clean, state.fallbackEntries, state.fallbackEnabled)
+        // Picking a provider + its model that already sits in the fallback list
+        // swaps the old primary into that slot instead of duplicating it (1.540).
+        val oldPrimary = ProviderFallback(state.provider, state.geminiModel)
+        val newPrimary = ProviderFallback(clean, settings.model(clean))
+        val fallbacks = Providers.swapPrimaryWithFallback(oldPrimary, newPrimary, state.fallbackEntries)
+        settings.setProviderSelection(clean, fallbacks, state.fallbackEnabled)
         applyProviderState()
     }
 
@@ -8734,11 +9872,27 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (Providers.needsBaseUrl(id)) settings.setBase(id, cleanBase)
         val state = _settings.value
         if (state.provider == id) {
+            // The main provider's model changed: a matching fallback row swaps
+            // with the old primary instead of duplicating the new one (1.540).
+            val fallbacks = if (updateProviderModel) {
+                val swapped = Providers.swapPrimaryWithFallback(
+                    ProviderFallback(state.provider, state.geminiModel),
+                    ProviderFallback(id, cleanModel),
+                    state.fallbackEntries,
+                )
+                if (swapped != state.fallbackEntries) {
+                    settings.setProviderSelection(state.provider, swapped, state.fallbackEnabled)
+                }
+                swapped
+            } else {
+                state.fallbackEntries
+            }
             _settings.value = state.copy(
                 geminiKey = cleanKey,
                 geminiModel = if (updateProviderModel) cleanModel else state.geminiModel,
                 geminiModels = models,
                 providerBaseUrl = if (Providers.needsBaseUrl(id)) cleanBase else state.providerBaseUrl,
+                fallbackEntries = fallbacks,
             )
         }
     }
@@ -8800,6 +9954,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun undo() {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
+        // A job is writing files: an undo here would save a pre-job snapshot
+        // over the pages it just stored (1.528).
+        if (_state.value.busy) {
+            _state.value = _state.value.copy(
+                error = Notice("A process is still running. Wait for it to finish before undoing."),
+            )
+            return
+        }
         val current = HistoryEntry(project, _state.value.selectedTexts.toList())
         val previous = history.undo(current) ?: return
         historyDirty = true
@@ -8814,6 +9976,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun redo() {
         val project = _state.value.project ?: return
         if (blockReadOnly(project.id)) return
+        // Same rule as undo (1.528).
+        if (_state.value.busy) {
+            _state.value = _state.value.copy(
+                error = Notice("A process is still running. Wait for it to finish before redoing."),
+            )
+            return
+        }
         val current = HistoryEntry(project, _state.value.selectedTexts.toList())
         val next = history.redo(current) ?: return
         historyDirty = true
@@ -9015,6 +10184,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private val activityDismissals = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     /**
+     * The inverse a result row can run while it is still up (1.530). Keyed by
+     * entry id, so no new stack is needed and dismissing or expiring the row
+     * drops its undo with it.
+     */
+    private val activityUndo = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
+
+    /**
      * Puts a finished entry back to work. The failure's delayed removal is
      * cancelled, and a terminal entry restarts from zero; a paused one keeps
      * the progress it already had.
@@ -9085,6 +10261,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         activityDismissals.remove(id)?.cancel()
         val job = viewModelScope.launch {
             delay(6000)
+            // A result row's Undo expires with the row (1.534): every finished
+            // entry goes through here, not only the old addNote timer.
+            undoOnActivityExpiry(id)
             // A line revived by Resume is RUNNING/QUEUED again; the old failure
             // timer must not take the bar away from the run it came back from.
             _state.update { current ->
@@ -9097,6 +10276,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             activityDismissals.remove(id)
+            activityUndo.remove(id)
         }
         activityDismissals[id] = job
     }
@@ -9106,31 +10286,104 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * it, so a name that holds a verb ("Backup deleted") cannot read as the news
      * itself, and a rename cannot change the sentence around it (1.273).
      */
-    private fun quoted(name: String): String = "**${literalText(name)}**"
+    private fun quoted(name: String): String = "\"${literalText(name)}\""
 
     /**
-     * Posts a one-off result to the activity bar instead of a banner over the
-     * list (1.265): a created project, a delete, an archive, an export. It
-     * reads as a finished job and clears itself after six seconds, the same as
-     * one. Not for Settings actions, whose bar is covered by the Settings
-     * screen, and not for failures, which keep their error banner.
+     * Opens a tracked operation row (1.534): it starts RUNNING with a progress
+     * bar and no Stop (these jobs have no cancel handle), and [finishNote]
+     * turns the same row into its Done/Failed result with the old lead line,
+     * undo slot and six-second dismissal. Any action that posts a Done row
+     * runs through this, so no completed job stays silent while it works.
      */
-    private fun addNote(title: String, failed: Boolean = false) {
+    private fun startNote(title: String, locks: Set<String> = emptySet()): String {
         val entry = ActivityEntry(
             newId("a"),
             title,
-            state = if (failed) ActivityState.FAILED else ActivityState.DONE,
-            progress = 1f,
+            state = ActivityState.RUNNING,
+            progress = 0f,
+            stoppable = false,
+            pausable = false,
+            locks = locks,
         )
         addActivity(entry)
-        val job = viewModelScope.launch {
-            delay(6000)
-            _state.update { state ->
-                state.copy(activity = state.activity.filterNot { it.id == entry.id })
-            }
-            activityDismissals.remove(entry.id)
+        return entry.id
+    }
+
+    /** Reports a tracked operation's progress; the bar never moves backwards. */
+    private fun noteProgress(id: String, fraction: Float) {
+        val next = fraction.coerceIn(0f, 0.99f)
+        updateActivity(id) { entry ->
+            if (entry.progress >= next) entry else entry.copy(progress = next)
         }
-        activityDismissals[entry.id] = job
+    }
+
+    /** Per-item progress for a batch: [done] finished out of [total], plus [inner]. */
+    private fun noteFraction(id: String, done: Int, total: Int, inner: Float = 0f) {
+        if (total > 0) noteProgress(id, (done + inner) / total)
+    }
+
+    /**
+     * Ends a tracked row: DONE (or FAILED) with [title] as the result line and
+     * [undo] offered for six seconds, exactly as the old one-off note did.
+     */
+    private fun finishNote(
+        id: String,
+        title: String,
+        failed: Boolean = false,
+        undo: (() -> Unit)? = null,
+    ) {
+        if (undo != null) activityUndo[id] = undo
+        finishActivity(id, if (failed) ActivityState.FAILED else ActivityState.DONE, "", title)
+        if (undo != null) updateActivity(id) { it.copy(undoable = true) }
+    }
+
+    /** Ends a tracked row as failed, keeping its result line visible. */
+    private fun failNote(id: String, title: String) = finishNote(id, title, failed = true)
+
+    /**
+     * Posts a one-off result to the activity bar instead of a banner over the
+     * list (1.265): a no-op note or a validation refusal. Work that changes
+     * files opens a row with [startNote], shows progress and ends with
+     * [finishNote] (1.534). A result clears itself after six seconds.
+     */
+    private fun addNote(title: String, failed: Boolean = false, undo: (() -> Unit)? = null) {
+        finishNote(startNote(title), title, failed, undo)
+    }
+
+    /**
+     * The one-step undo on a result row (1.530): runs the inverse the row was
+     * given and retires it, so the same result cannot be undone twice.
+     *
+     * Nothing new is invented here - a delete's inverse is [restoreTrash] and an
+     * archive's is [restoreArchived], the same paths the bin and the archive
+     * window call, which is why a one-tap undo cannot replay a stale scene.
+     * A job running now refuses it, on the same rule as the editor's arrows
+     * (1.528): the folder has to be still before it moves again.
+     */
+    fun undoActivity(id: String) {
+        val action = activityUndo.remove(id) ?: return
+        if (_state.value.busy) {
+            // Put it back, so the row still offers the tap once the job ends.
+            activityUndo[id] = action
+            _state.value = _state.value.copy(
+                error = Notice("A process is still running. Wait for it to finish before undoing."),
+            )
+            return
+        }
+        dismissActivity(id)
+        action()
+    }
+
+    /** An entry left up too long loses its undo: the row is about to vanish. */
+    private fun undoOnActivityExpiry(id: String) {
+        if (activityUndo.remove(id) == null) return
+        _state.update { state ->
+            state.copy(
+                activity = state.activity.map {
+                    if (it.id == id) it.copy(undoable = false) else it
+                },
+            )
+        }
     }
 
     /**
@@ -9145,6 +10398,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissActivity(id: String) {
         activityDismissals.remove(id)?.cancel()
+        // A row the user closed cannot be undone from (1.530).
+        activityUndo.remove(id)
         _state.update { state -> state.copy(activity = state.activity.filterNot { it.id == id }) }
     }
 
@@ -9226,6 +10481,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun clearUndoHistoryFiles() {
         if (clearingHistory) return
+        // Clearing walks every history folder, so every active project is in
+        // use for as long as it runs (1.536).
+        val locks = lockKeys(
+            _state.value.projects.map { it.id },
+            _state.value.groups.map { it.name },
+        )
+        if (blockLocked("clearing the undo history", locks)) return
+        val note = startNote("Clearing undo history files", locks)
         clearingHistory = true
         historyClearGeneration++
         val previousUndo = history.undoEntries()
@@ -9241,7 +10504,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val folders = withContext(Dispatchers.IO) {
                 runCatching {
                     pending?.join()
-                    projects.clearHistoryFiles()
+                    projects.clearHistoryFiles { f -> noteProgress(note, f) }
                 }.getOrElse { error ->
                     PipelineLog.line("history: clear failed (${error.message})")
                     -1
@@ -9249,6 +10512,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             clearingHistory = false
             if (folders < 0) {
+                finishNote(note, "Could not clear the undo history files", failed = true)
                 // The disk clear failed; put back the live and session stacks
                 // it was about to clear, keeping any edits made meanwhile (1.400).
                 val newUndo = history.undoEntries()
@@ -9264,7 +10528,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 _state.value = _state.value.copy(error = Notice("Could not clear the undo history files."))
                 Toast.makeText(getApplication(), "Could not clear the undo history files", Toast.LENGTH_SHORT).show()
             } else {
-                addNote("Cleared undo history files")
+                finishNote(note, "Cleared undo history files")
                 Toast.makeText(getApplication(), "Undo history cleared", Toast.LENGTH_SHORT).show()
             }
             // An edit made while the clear was running gets its fresh history.

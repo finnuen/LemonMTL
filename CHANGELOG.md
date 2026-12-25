@@ -2,6 +2,188 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.547
+
+- **Page images can be replaced**
+  The page menu offers `Replace image…`, `Replace images on N selected pages…` when the row is ticked, and `Replace all images…`. Picked images map to pages by page id, unique page label, or natural file order, with a confirmation showing the mapping before anything is written. Replacement keeps the page id, text boxes, translations, cleanup and mask, updates width/height, bumps `Page.imageRevision` so the canvas and thumbnails reload, and warns that differing dimensions may misalign boxes and overlays; replacing image bytes is not undoable.
+
+## Lemon MTL v1.546
+
+- **Legacy root files are never deleted by profile name**
+  Dropped-profile backups, old combined snapshots and user `.txt` files stay in place; a current profile's legacy root backup is removed only when the `Instructions/` copy exists with identical bytes, and a root `.txt` byte-identical to a live profile is removed as a duplicate. Known-name cleanup (`knownProfileNames`, `sweep(..., keepProfiles)`, `HistoryStore.Stored.profiles`) was removed.
+- **Old snapshot recovery reads only the exact project name**
+  `readLegacySnapshot` and `readLegacyOwnGuidance` accept only `<project name> profile.txt` for the current project/folder, not an arbitrary `* profile.txt` from an older rename.
+- **Guidance restore is serialized with profile writes**
+  `restoreInstructionProfiles` now runs under `instructionWrites`, so it cannot race Settings profile creation or rename for the same free name.
+
+## Lemon MTL v1.545
+
+- **Read-only previews skip profile restore**
+  `openProject` now skips `restoreProfilesNow` for archived/Recycle bin previews as well as touch, history restore and sweep; a missing named profile uses live profiles only until the project is restored or opened normally. The 1.544 audit note claiming previews still ran sweep/history was wrong (the read-only branch already skipped them).
+- **History is decoded once**
+  `HistoryStore.Stored` and `references(snapshot)` carry profile names from the same read, and `sweep(..., keepProfiles)` uses them; `profileNamesIn` was removed.
+- **Legacy cleanup leaves user files alone**
+  A legacy root `.txt` is removed only when its profile was named by the previous scene/saved history or the file is byte-identical to a live profile (names ending in ` profile` included); old combined `* profile.txt` snapshots are no longer auto-deleted and remain as recovery copies.
+- **Trash locks and guidance bin**
+  Lock keys use pure trash-root paths and lexical normalization (no main-thread filesystem IO); trash-root notices read `Recycle bin`/`guidance Recycle bin`; `restoreInstructionProfiles` no longer locks the trashed profile name; the dimmed guidance `Recycle bin…` button stays clickable and `InstructionTrashDialog` refreshes on open.
+
+## Lemon MTL v1.544
+
+- **Profile backup cleanup is safer**
+  A failed 1.540-1.541 root-backup migration keeps the root file until the new `Instructions/` copy exists; legacy root backups of dropped profiles are removed when the previous scene or saved undo history names them or the root file matches a live profile name; old combined snapshots are cleaned only for the current and previous project names. `ModelBanner` copy during a download no longer names hidden buttons.
+- **Trash locks cover the whole folder**
+  `emptyTrash` locks `Trash/Projects` itself; guidance-trash actions lock `Trash/Instructions`, `emptyInstructionTrash` reads the actual folder instead of the cached list, `forgetInstructionProfiles` posts a tracked activity row, and folder lock keys are canonicalized.
+- **Accepted and recorded:** translated-mark actions still bypass run locks, and page-image sweep still runs on project open (keeping old-shape images for current page ids).
+
+## Lemon MTL v1.543
+
+- **Backups live in each project's `Instructions/` folder**
+  Profile backups moved from the project root to `<project>/Instructions/<profile>.txt`; a 1.540-1.541 root backup is migrated there and removed on save. Unrelated root `.txt` files are left alone; only the old combined `* profile.txt` snapshot is still cleaned from the root.
+- **Stale page images are swept**
+  `sweep()` now removes page images no current page or saved undo history references; `HistoryStore` collects page-image names so undo keeps its artwork.
+- **Lock fixes**
+  Switching or creating a profile from Settings refuses while the active profile is locked; `duplicateGroup` respects detached background runs; moving into an archived group locks that group's folder path. `Set as translated` stays intentionally unlocked.
+- **Export restores reload the profile cache**, the missing-model banner copy matches its buttons, and single-page delete and simple project rename now post tracked activity rows.
+
+## Lemon MTL v1.542
+
+- **The Remove/inpaint brush records its area in the stored mask**
+  After a successful manual fill, the stroke boxes are added to the page's mask (creating a half-page mask if none exists), so the red mask wash covers the inpainted area when the mask layer is shown and page Inpainting sees those cells inside text boxes. Undo restores both cleanup and mask; a failed/no-op fill leaves the mask unchanged.
+
+## Lemon MTL v1.541
+
+- **The paint brush paints the cleanup layer and the mask**
+  Brush strokes now add white to the stored mask under the same boxes as the cleanup stroke (creating a half-page mask when the page has none), while Eraser clears both; one Undo restores both files. Selecting Brush no longer previews the mask layer; the red wash appears only when the mask layer is shown by Properties eye or the eye opacity card. Page Inpainting still trims the mask to text boxes, so brush mask outside boxes is ignored there.
+
+## Lemon MTL v1.540
+
+- **A project folder backs up its guidance profiles literally**
+  `project.json` is now small: one `textboxes/<pageId>.json` per page, plus a literal copy of each profile the project names (`<profile name>.txt` in its folder), refreshed on every save. When a named profile file is missing from `Instructions/` on open, before a run or export, or for a resumed run, the backup is copied back into `Instructions/` byte-for-byte and used as a normal live profile; a live profile is never overwritten, and a Settings-following chapter's active profile is not backed up. Deleting or renaming a profile removes its backups from project folders. The old `<project name> profile.txt` combined snapshot and `Backup profile` state are gone.
+- **Adopt, Restore and Delete follow the ticks**
+  The Adopt, Archived and both Recycle bin windows read `Adopt selected`, `Restore selected` and `Delete selected` when entries are ticked, and keep `Adopt all`, `Restore all` and `Empty bin` with no ticks; `Delete selected` removes only the ticked entries. Each confirmation is sized to what it will do.
+- **Restore, Adopt, Recover and empty-bin rows lock their folders**
+  `restoreTrash`, `restoreArchived`, `forgetTrash`, `emptyTrash`, `adoptFolders`, `adoptFoldersToRoot` and `recoverFolders` publish `folder:` locks, with path-boundary ancestor matching so a locked group folder covers its child projects; batch exports lock project folder paths too, and `emptyInstructionTrash` is a tracked row with its trashed profiles' locks.
+- **Changing the main model swaps with its fallback**
+  A main provider/model change to a candidate already in the fallback list swaps the old primary into that fallback slot instead of duplicating the new main choice (`Providers.swapPrimaryWithFallback`, used by `updateSettings`, `selectProvider` and `saveProviderConfiguration`).
+- **The paint brush shows the mask wash**
+  Brush now includes the red mask preview at `maskOpacityView`, matching Eraser and Remove; it still paints only the cleanup overlay.
+
+## Lemon MTL v1.539
+
+- **Running projects lock their instruction profiles**
+  A running or queued run, and an export, lock every instruction profile they use: editing that profile, renaming, deleting, restoring or forgetting it is refused with a notice naming the profile until the job finishes. Switching a chapter's profile stays allowed.
+- **The backup profile is used when any live profile is missing**
+  A chapter now falls back to `<project name> profile.txt` when its primary profile, its secondary profile, or (for Settings-following own guidance) any named live profile it uses is unavailable, instead of dropping the secondary or falling back to Settings; without a snapshot the old fallback remains.
+- **Finished times never read 0 seconds**
+  Short result rows now show `Finished in 1 second` (display only; stored run timing is unchanged). Group renames also refuse while a child project has a detached background run.
+
+## Lemon MTL v1.538
+
+- **Internal files split by job**
+  `LayoutDetector` now lives beside `TextMask` and `TypographySampler` in their own files; `InferenceSheet` is split into `ProviderModelFields` and `StageControls`; `EditorScreen` into `RunBar` and `EditorChrome`; `StartScreen` into `ProjectRows` and `ModelBanner`; `SettingsScreen` into `PipelineSection`, `AppearanceSection`, `AboutSection` and `SettingsCommon`. No visible change; function bodies and names are unchanged.
+
+## Lemon MTL v1.537
+
+- **The missing-model banner can download defaults or the selected models**
+  When the selected models are missing, the project list banner now offers two buttons side by side: when the default models are also missing, `Download defaults · n MB` selects the defaults and downloads them immediately, beside `Choose models` (which opens Settings → Pipeline); when the defaults are already on the phone, `Use defaults` selects them with nothing to download beside `Download models · n MB` for the missing selected files. With the selected models downloaded there is no banner, even if some defaults are missing.
+
+## Lemon MTL v1.536
+
+- **List actions lock only the folder in use**
+  Rename, Archive, Move to the Recycle bin and Move to a group refuse with a notice only when the folder they would touch is busy with a running or queued job, and the notice names that project or group. Running project A no longer stops you moving or renaming project B - it goes ahead at once - while archiving a group that contains A is refused. Paused jobs and outside-folder downloads lock nothing; starting a run, export or import on a busy project is refused the same way.
+
+- **Page files keep the `pg-` prefix**
+  A page image is named `0003-pg-a1b2c3d4.png` for page id `pg-a1b2c3d4` - the order in front and the full id after it - matching the cleanup and mask files. Older `0003-a1b2c3d4.png`, `pg-0003-pg-a1b2c3d4.png` and `pg-a1b2c3d4.png` still read and are renamed the next time the project is saved.
+
+- **ETA stays on screen while a run is paused**
+  The `ETA: …` line above the activity rows no longer disappears when a run pauses or queues: the estimate freezes with the paused job and resumes ticking when it runs again.
+
+- **A batch run names the project it is working on**
+  When several projects run from the project list, the activity row changes its project name as the run moves to the next project, from the first moment that project's turn starts, instead of `Processing 2 projects` or the previous project's name. The stage stays beside it (`"isekai baby 11-2" — Detecting`).
+
+## Lemon MTL v1.534
+
+- **Every completed action shows its progress**
+  Any action that ends with a Done line on the activity bar - moving, archiving, restoring, deleting, adopting, recovering, duplicating, renaming, marking translated or clearing undo history - runs as one compact row with a live progress bar that turns into its result line. Duplicating a project or group no longer posts a second row.
+
+- **A project folder keeps its text boxes and a backup of its guidance**
+  `project.json` is now small: one `textboxes/<pageId>.json` per page and `<project name> profile.txt` holding the combined primary and secondary guidance the translator last received, refreshed on every save. The profiles in `Lemon MTL/Instructions/` stay live, so editing one applies at once; if a named profile file is missing, the chapter runs on its backup profile (`Backup profile` in the sheet) instead of falling back to Settings. An older project is converted the next time it is saved; an exported project archive stays one self-contained file. A folder whose `project.json` is lost still recovers its text boxes from `textboxes/` and its guidance from the snapshot.
+
+## Lemon MTL v1.533
+
+- **A project folder keeps its text boxes and guidance in their own files**
+  `project.json` is now small: one `textboxes/<pageId>.json` per page and the guidance in a `.txt` beside it, so a corrupt file costs only its own part and saving a page touches only that page's text. An older project is converted the next time it is saved; an exported project archive stays one self-contained file. A folder whose `project.json` is lost still recovers its text boxes from `textboxes/`.
+
+## Lemon MTL v1.532
+
+- **Projects can be read in the split layout**
+  The reader accepts both the old inline scene and the split one, so the format change landed before anything wrote it. No visible change.
+
+## Lemon MTL v1.531
+
+- **A project or group name in an activity row sits in quotes**
+  `Archived "note"`, `"note" moved to the Recycle bin`, `Created "note"`, `Moved 2 projects to "Title"` - plain straight quotes, not bold, so the name is set off from the sentence around it.
+
+- **Page files are the old name with the number in front**
+  A page image is `0003-a1b2c3d4.png` for page id `pg-a1b2c3d4` - the old file name with its `pg-` dropped and the order prepended. The 1.529 `pg-0003-pg-a1b2c3d4.png` and the earlier `pg-a1b2c3d4.png` both still read and are renamed on the next save.
+
+## Lemon MTL v1.530
+
+- **A list result offers Undo for a moment**
+  A row that reports a project moved to the Recycle bin or to Archived, or moved into a group, carries an `Undo` for six seconds. It calls the same restore path the bin and the archive window use, so nothing is replayed from a snapshot; one tap, one use, and afterwards the bin or the archive is the way back.
+
+## Lemon MTL v1.529
+
+- **Page files state their order**
+  A page image is named `pg-<0001>-<pageId>`, so the chapter order survives in the folder instead of only in the scene. Moving a page, deleting one or importing a set renames the files to match, and a project written by an older build is renumbered the first time it is saved. A recovered project therefore comes back in the right order rather than sorted by a random id.
+
+## Lemon MTL v1.528
+
+- **Undo and redo wait while a process runs**
+  The arrows beside the title dim while a run, an export, an import, a page job or a download is working, and the command refuses if it is reached anyway. An undo rewrites the scene from a snapshot taken before the job began and saves it, which wrote over the pages a run had just stored.
+
+- **A new name is unique across projects and guidance profiles**
+  Creating, importing or renaming to a name another chapter or profile already holds gets ` (2)`, ` (3)` instead of a second row reading the same. The check covers every group, not just the folder the project is going into, so a search across the list cannot show two identical names. A chapter's own guidance is still filed under its project name, as before.
+
+## Lemon MTL v1.527
+
+- **A rebuilt project keeps the id its overlays are named after**
+  Recovery from `pages/` gave every page a fresh id, so the cleanup overlay it had just re-attached could never match and stayed null - and was swept. The page id now comes from the image file name, which is what the overlay and mask names were built from.
+
+## Lemon MTL v1.526
+
+- **`Adopt all` recovers damaged projects too**
+  A folder whose scene file is missing is recovered by the same button instead of being skipped, and the confirmation counts them.
+
+- **A recovery keeps its cleanup layers and masks**
+  Rebuilding a project from `pages/` re-attaches the newest overlay and mask per page, which the open-time sweep had been deleting as unreferenced.
+
+- **Duplicate shows progress**
+  Copying a project or a group runs in the activity strip with a live bar and its own result line.
+
+- **Groups come first in Archived and the Recycle bin**
+  A group entry always sits above the projects at the same level, as it does in the project list.
+
+- **List actions wait for a running process**
+  Rename, Archive, Move to the Recycle bin and Move to a group refuse with a notice while any job is running, so a folder cannot move under a run.
+
+- **Font size step and Border width step**
+  Two new Settings → Fonts settings set how far one press of the size or outline buttons moves, so a scan of tall lettering is not 40 taps.
+
+## Lemon MTL v1.525
+
+- **Adopted folders show their pages**
+  An adopted folder kept its images in the project's root while pages are read from `pages/`, so every page came out blank. The images now move into `pages/`, and a file that cannot be read is left alone.
+
+- **Adopt can be entered, and a damaged project recovered**
+  A container's name opens it, and adopting one of its folders moves it out to the project list. A folder that still holds `pages/` but lost its `project.json` reads as one damaged project, and its menu offers `Recover`: the newest undo snapshot first (text and translations included), otherwise the pages alone.
+
+- **The Adopt window's actions say Adopt**
+  Its row action and footer read `Adopt` and `Adopt all`, and adopting all asks first.
+
+- **Restore all in the Archived window**
+  Restores the whole archive after a confirmation - every entry, not just the level on screen.
+
 ## Lemon MTL v1.524
 
 - **The export card names a preview's group too**

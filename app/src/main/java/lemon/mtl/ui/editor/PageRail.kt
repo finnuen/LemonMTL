@@ -14,9 +14,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
@@ -67,6 +71,7 @@ import lemon.mtl.model.Page
 import lemon.mtl.model.Stage
 import lemon.mtl.ui.components.CountPill
 import lemon.mtl.ui.components.DeleteSelectedDialog
+import lemon.mtl.ui.components.DialogContentMaxHeight
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.LemonTextField
@@ -98,6 +103,8 @@ fun PageRailContent(
     state: UiState,
     onImport: () -> Unit,
     onExport: () -> Unit,
+    onReplaceImage: (String) -> Unit,
+    onReplaceImages: (List<String>) -> Unit,
     onClose: () -> Unit,
     onRequestCloseProject: () -> Unit,
     onSettings: () -> Unit,
@@ -457,6 +464,26 @@ fun PageRailContent(
                         vm.dismissFailedStages(targets)
                         menuFor = null
                     }
+                    if (!selectionMode) {
+                        MenuRow("Replace image…", Icons.Filled.Image) {
+                            menuFor = null
+                            onReplaceImage(page.id)
+                        }
+                    } else {
+                        MenuRow(
+                            "Replace images on ${pluralize(targets.size, "selected page", "selected pages")}…",
+                            Icons.Filled.Image,
+                        ) {
+                            menuFor = null
+                            onReplaceImages(project.pages.filter { it.id in targets }.map { it.id })
+                        }
+                    }
+                    if (project.pages.size > 1) {
+                        MenuRow("Replace all images…", Icons.Filled.Image) {
+                            menuFor = null
+                            onReplaceImages(project.pages.map { it.id })
+                        }
+                    }
                     Spacer(Modifier.height(6.dp))
                     Divider()
                     Spacer(Modifier.height(6.dp))
@@ -569,6 +596,58 @@ fun PageRailContent(
             },
             dismissButton = { TextButton(onClick = apply) { Text("Move") } },
             confirmButton = { TextButton(onClick = { moving = null }) { Text("Cancel") } },
+            containerColor = colors.popover,
+        )
+    }
+
+    state.replaceImagePrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = vm::cancelReplaceImages,
+            title = {
+                Text(
+                    if (prompt.entries.size == 1) {
+                        "Replace image?"
+                    } else {
+                        "Replace ${pluralize(prompt.entries.size, "page image", "page images")}?"
+                    },
+                    style = LemonType.heading,
+                )
+            },
+            text = {
+                Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
+                    Text(
+                        "Matched ${prompt.modeLabel}. Text boxes, translations, cleanup and masks stay on each page. " +
+                            "Pressing Replace replaces the image files immediately and cannot be undone; if a new image " +
+                            "has different dimensions, boxes and overlays may not line up.",
+                        style = LemonType.tiny,
+                        color = colors.mutedForeground,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Column(
+                        Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        prompt.entries.forEach { entry ->
+                            Text(
+                                literalText("${entry.pagePosition}. ${entry.pageLabel} ← ${entry.fileName}"),
+                                style = LemonType.tiny,
+                                color = colors.foreground,
+                            )
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = vm::confirmReplaceImages) {
+                    Text("Replace", color = colors.primary)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = vm::cancelReplaceImages) {
+                    Text("Cancel", color = colors.primary)
+                }
+            },
             containerColor = colors.popover,
         )
     }
@@ -731,9 +810,9 @@ private fun failedStageLabel(page: Page): String {
 
 @Composable
 private fun PageThumbnail(vm: LemonViewModel, page: Page) {
-    val file = remember(page.id, page.imageFile) { vm.pageFile(page) }
-    var bitmap by remember(file?.absolutePath) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(file?.absolutePath) {
+    val file = remember(page.id, page.imageFile, page.imageRevision) { vm.pageFile(page) }
+    var bitmap by remember(file?.absolutePath, page.imageRevision) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(file?.absolutePath, page.imageRevision) {
         bitmap = withContext(Dispatchers.IO) {
             file?.takeIf { it.isFile }?.let { decodeThumbnail(it) }
         }

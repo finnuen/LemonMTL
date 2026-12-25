@@ -15,10 +15,12 @@ import lemon.mtl.model.ProjectGroup
 import lemon.mtl.ai.PipelineLog
 import lemon.mtl.domain.InstructionMigrationAction
 import lemon.mtl.domain.NaturalOrder
+import lemon.mtl.domain.PageNames
 import lemon.mtl.domain.StageMerge
 import lemon.mtl.domain.groupLanguageSummary
 import lemon.mtl.domain.instructionMigrationAction
 import lemon.mtl.domain.uniqueName
+import lemon.mtl.domain.uniqueSharedName
 import lemon.mtl.domain.wordCount
 import lemon.mtl.model.Project
 import lemon.mtl.model.RunChoices
@@ -73,6 +75,12 @@ class ProjectRepository(private val context: Context) {
 
     /** project id -> folder, so renames and saves do not rescan the tree. */
     private val folders = ConcurrentHashMap<String, File>()
+
+    /** What restoring a project's missing profile backups did (1.540). */
+    data class ProfileRestore(
+        val restored: List<String> = emptyList(),
+        val failed: List<String> = emptyList(),
+    )
 
     /**
      * Projects whose folder is being (or has been) moved to Trash or Archived.
@@ -248,6 +256,8 @@ class ProjectRepository(private val context: Context) {
         val children: List<File>,
         /** The group the folder already sits in, when it is not at the root. */
         val group: String? = null,
+        /** A project whose `project.json` is gone, with its pages still there. */
+        val damaged: Boolean = false,
     ) {
         val isGroup: Boolean get() = children.isNotEmpty()
     }
@@ -274,23 +284,38 @@ class ProjectRepository(private val context: Context) {
             ?.sortedBy { NaturalOrder.key(it.name) }
             ?.forEach { dir -> adoptable(dir)?.let(entries::add) }
         groups().sortedBy { NaturalOrder.key(it.name) }.forEach { group ->
-            group.folder.listFiles()
-                ?.filter { it.isDirectory && !isProjectFolder(it) }
-                ?.sortedBy { NaturalOrder.key(it.name) }
-                ?.forEach { dir ->
-                    // Inside a group only image folders are adoptable: a nested
-                    // group is not allowed, so subfolders of a subfolder are not.
-                    val pages = imageFiles(dir).size
-                    if (pages > 0) {
-                        entries += Adoptable(dir, dir.name, pages, emptyList(), group.name)
-                    }
-                }
+            entries += adoptablesInside(group.folder, group.name)
         }
         return entries
     }
 
+    /** The adoptable folders directly inside [folder], for the window's drill-down. */
+    fun adoptableChildren(folder: File): List<Adoptable> = adoptablesInside(folder, null)
+
+    /** Image folders directly inside [parent], as entries of [group] when it is one. */
+    private fun adoptablesInside(parent: File, group: String?): List<Adoptable> =
+        parent.listFiles()
+            ?.filter { it.isDirectory && !isProjectFolder(it) }
+            ?.sortedBy { NaturalOrder.key(it.name) }
+            ?.mapNotNull { dir ->
+                val pages = imageFiles(dir).size
+                if (pages > 0) Adoptable(dir, dir.name, pages, emptyList(), group) else null
+            }
+            .orEmpty()
+
     /** One candidate folder: its own images and the subfolders that could be projects. */
     private fun adoptable(dir: File): Adoptable? {
+        // A folder holding pages/ is a project whose scene file is gone, never
+        // a container: its cleanup/ and masks/ must not become "projects".
+        val pagesDir = File(dir, "pages")
+        if (pagesDir.isDirectory) {
+            val pages = imageFiles(pagesDir).size
+            return if (pages > 0) {
+                Adoptable(dir, dir.name, pages, emptyList(), damaged = true)
+            } else {
+                null
+            }
+        }
         val children = dir.listFiles()
             ?.filter { it.isDirectory && imageFiles(it).isNotEmpty() }
             ?.sortedBy { NaturalOrder.key(it.name) }
@@ -317,18 +342,27 @@ class ProjectRepository(private val context: Context) {
      * only when a group of that name already exists elsewhere. [AdoptResult]
      * counts what was adopted and how many images a failed move left behind.
      */
-    fun adopt(entry: Adoptable, targetLanguage: String): AdoptResult = synchronized(this) {
+    fun adopt(
+        entry: Adoptable,
+        targetLanguage: String,
+        onProgress: (Float) -> Unit = {},
+    ): AdoptResult = synchronized(this) {
         var projectsAdded = 0
         var groupsAdded = 0
         var stranded = 0
+        // A damaged project is recovered, never adopted as a container.
+        if (entry.damaged) return@synchronized AdoptResult(0, 0)
+        onProgress(0.05f)
         if (entry.group != null) {
             // Already inside its group: only the project metadata is missing.
             if (adoptImages(entry.folder, entry.folder.name, targetLanguage) != null) projectsAdded++
             imageCache.evictAll()
+            onProgress(0.95f)
             return@synchronized AdoptResult(projectsAdded, groupsAdded)
         }
         if (entry.children.isEmpty()) {
             if (adoptImages(entry.folder, entry.folder.name, targetLanguage) != null) projectsAdded++
+            onProgress(0.95f)
             return@synchronized AdoptResult(projectsAdded, groupsAdded)
         }
         var groupDir = groupDirectory(entry.name)
@@ -347,7 +381,7 @@ class ProjectRepository(private val context: Context) {
             }
             groupsAdded++
         }
-        for (child in entry.children) {
+        for ((childIndex, child) in entry.children.withIndex()) {
             val target = if (child.parentFile?.absolutePath == groupDir.absolutePath) {
                 child
             } else {
@@ -356,6 +390,7 @@ class ProjectRepository(private val context: Context) {
                 moved
             }
             if (adoptImages(target, target.name, targetLanguage) != null) projectsAdded++
+            onProgress(0.1f + 0.7f * (childIndex + 1) / entry.children.size.coerceAtLeast(1))
         }
         if (entry.pages > 0) {
             // The container's own images need a folder of their own inside the group.
@@ -366,6 +401,7 @@ class ProjectRepository(private val context: Context) {
             }
             if (adoptImages(folder, folder.name, targetLanguage) != null) projectsAdded++
         }
+        onProgress(0.95f)
         imageCache.evictAll()
         AdoptResult(projectsAdded, groupsAdded, stranded)
     }
@@ -378,18 +414,136 @@ class ProjectRepository(private val context: Context) {
         }.getOrDefault(false)
 
     /**
-     * One folder of images becomes a project in place: its files are the pages,
-     * nothing is copied, and `project.json` is the only file written.
+     * Adopts one folder found inside a container as a root project (1.525):
+     * the folder moves out to `Projects/` and its images into its own
+     * `pages/`. No group is made for the container.
+     */
+    fun adoptToRoot(
+        entry: Adoptable,
+        targetLanguage: String,
+        onProgress: (Float) -> Unit = {},
+    ): Project? = synchronized(this) {
+        if (entry.damaged) return@synchronized null
+        onProgress(0.1f)
+        val target = uniqueFolder(root(), entry.name)
+        if (!moveFolder(entry.folder, target)) return@synchronized null
+        onProgress(0.5f)
+        val project = adoptImages(target, target.name, targetLanguage)
+        onProgress(0.9f)
+        imageCache.evictAll()
+        project
+    }
+
+    /**
+     * One folder of images becomes a project in place: its images move into the
+     * project's `pages/` (the layout every reader and sweep expects), nothing is
+     * duplicated, and `project.json` is the only file written.
      */
     private fun adoptImages(folder: File, name: String, targetLanguage: String): Project? {
         val images = imageFiles(folder)
         if (images.isEmpty()) return null
+        // Only files that decode are taken; an unreadable one is left alone.
+        val readable = images.mapNotNull { file ->
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                null
+            } else {
+                Triple(file, bounds.outWidth, bounds.outHeight)
+            }
+        }
+        if (readable.isEmpty()) return null
+        val pagesDir = File(folder, "pages").apply { mkdirs() }
+        val projectId = newId("p")
+        folders[projectId] = folder
+        val pages = readable.mapIndexedNotNull { index, (file, width, height) ->
+            // The id is generated first so the file can be moved straight to its
+            // numbered name (1.529); an adopted folder is in the picker's order,
+            // which the number records.
+            val pageId = newId("pg")
+            val extension = file.extension.ifBlank { "png" }
+            val target = File(pagesDir, PageNames.pageImageName(index + 1, pageId, extension))
+            if (!moveFile(file, target)) return@mapIndexedNotNull null
+            Page(
+                id = pageId,
+                label = file.name.substringBeforeLast('.').ifBlank { "Page ${index + 1}" },
+                imageFile = target.name,
+                width = SceneFiles.clampEdge(width),
+                height = SceneFiles.clampEdge(height),
+            )
+        }
+        if (pages.isEmpty()) {
+            folders.remove(projectId)
+            return null
+        }
+        val now = System.currentTimeMillis()
+        val project = Project(
+            id = projectId,
+            name = name,
+            createdAt = now,
+            lastUsedAt = now,
+            targetLanguage = targetLanguage,
+            pages = pages,
+        )
+        save(project)
+        return project
+    }
+
+    /** What a recovery found: the project, and whether the undo history supplied its scene. */
+    data class Recovered(val project: Project?, val fromHistory: Boolean)
+
+    /**
+     * Rebuilds a project whose `project.json` was deleted (1.525).
+     *
+     * The newest readable undo snapshot comes first: it is the only surviving
+     * copy of the text, translations, typography and page order. A folder of
+     * pages alone is the last resort: it keeps the artwork and re-attaches the
+     * newest cleanup overlay and mask per page, which the open-time sweep would
+     * otherwise delete as unreferenced (1.526).
+     */
+    fun recover(
+        entry: Adoptable,
+        targetLanguage: String,
+        onProgress: (Float) -> Unit = {},
+    ): Recovered = synchronized(this) {
+        val folder = entry.folder
+        onProgress(0.05f)
+        val scene = HistoryStore(this).latestScene(folder)
+        if (scene != null) {
+            // Its stored id belongs to this project; mint a new one only if
+            // another folder still claims it.
+            val owner = folders[scene.id]
+            val id = if (owner != null && owner.absolutePath != folder.absolutePath) {
+                newId("p")
+            } else {
+                scene.id
+            }
+            val recovered = scene.copy(id = id, name = folder.name)
+            folders[recovered.id] = folder
+            onProgress(0.5f)
+            writeScene(folder, recovered)
+            onProgress(0.9f)
+            imageCache.evictAll()
+            return@synchronized Recovered(recovered, true)
+        }
+        val rebuilt = rebuildFromPages(folder, targetLanguage)
+        onProgress(0.9f)
+        imageCache.evictAll()
+        Recovered(rebuilt, false)
+    }
+
+    /** The last resort of [recover]: a project from the images in `pages/`. */
+    private fun rebuildFromPages(folder: File, targetLanguage: String): Project? {
+        val images = imageFiles(File(folder, "pages"))
         val pages = images.mapIndexedNotNull { index, file ->
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@mapIndexedNotNull null
             Page(
-                id = newId("pg"),
+                // The image is named after the page it belonged to, and the
+                // cleanup overlays and masks are named after that same id, so
+                // the id has to survive the rebuild (1.526).
+                id = pageIdOf(file) ?: newId("pg"),
                 label = file.name.substringBeforeLast('.').ifBlank { "Page ${index + 1}" },
                 imageFile = file.name,
                 width = SceneFiles.clampEdge(bounds.outWidth),
@@ -397,18 +551,66 @@ class ProjectRepository(private val context: Context) {
             )
         }
         if (pages.isEmpty()) return null
+        // Files are named `<pageId>-<millis>.png`, so a page's newest overlay and
+        // mask can be found again without the scene that named them.
+        val cleanup = latestPerPage(File(folder, "cleanup"))
+        val masks = latestPerPage(File(folder, "masks"))
+        // Text boxes are keyed by the page id that survives in the image name,
+        // so a project.json lost on its own gives them back too. The legacy
+        // combined snapshot (`<project name> profile.txt`, 1.534-1.539) is
+        // read as own guidance only; new literal profile backups are named
+        // after profiles, not the project, and are not read as own guidance.
+        val guidance = SceneSplit.readLegacySnapshot(folder, folder.name).orEmpty()
+        val attached = pages.map { page ->
+            page.copy(
+                cleanupFile = cleanup[page.id],
+                maskFile = masks[page.id],
+                text = SceneSplit.readTextBoxes(folder, page.id).orEmpty(),
+            )
+        }
         val now = System.currentTimeMillis()
         val project = Project(
             id = newId("p"),
-            name = name,
+            name = folder.name,
             createdAt = now,
             lastUsedAt = now,
             targetLanguage = targetLanguage,
-            pages = pages,
+            instructions = guidance,
+            // Guidance found in a .txt is the chapter's own: no profile is named
+            // in a missing scene, so mark it chosen or it would be ignored.
+            run = if (guidance.isBlank()) RunChoices.EMPTY else RunChoices(instructionsChosen = true),
+            pages = attached,
         )
         folders[project.id] = folder
         save(project)
         return project
+    }
+
+    /**
+     * The page id an image file was named after, when it carries one.
+     *
+     * [PageNames.pageIdOf] reads all four shapes (`pg-a1b2c3d4.png`,
+     * `pg-0003-pg-a1b2c3d4.png`, `0003-a1b2c3d4.png` and
+     * `0003-pg-a1b2c3d4.png`). The id is what the cleanup overlays and masks
+     * are named after - a freshly generated id could never match them, and the
+     * overlay was swept (1.526, 1.527).
+     */
+    private fun pageIdOf(file: File): String? =
+        PageNames.pageIdOf(file.name)?.takeIf { SceneFiles.isSafe(it) }
+
+    /** The newest `<pageId>-<millis>.<ext>` file per page id in [dir]. */
+    private fun latestPerPage(dir: File): Map<String, String> {
+        val newest = HashMap<String, Pair<Long, String>>()
+        dir.listFiles()?.forEach { file ->
+            if (!file.isFile) return@forEach
+            val stem = file.name.substringBeforeLast('.')
+            val pageId = stem.substringBeforeLast('-', "")
+            val stamp = stem.substringAfterLast('-').toLongOrNull() ?: return@forEach
+            if (pageId.isEmpty() || !SceneFiles.isSafe(file.name)) return@forEach
+            val current = newest[pageId]
+            if (current == null || stamp > current.first) newest[pageId] = stamp to file.name
+        }
+        return newest.mapValues { it.value.second }
     }
 
     fun touchGroup(name: String, at: Long = System.currentTimeMillis()): Boolean = synchronized(this) {
@@ -417,18 +619,21 @@ class ProjectRepository(private val context: Context) {
         true
     }
 
-    fun renameGroup(name: String, newName: String): String? = synchronized(this) {
+    fun renameGroup(name: String, newName: String, onProgress: (Float) -> Unit = {}): String? = synchronized(this) {
         val dir = groupDirectory(name) ?: return@synchronized null
         val clean = safeName(newName)
         if (clean == dir.name) return@synchronized dir.name
+        onProgress(0.1f)
         val target = uniqueChild(root(), clean, dir)
         if (!moveFolder(dir, target)) return@synchronized null
+        onProgress(0.8f)
         val oldParent = dir.absolutePath + File.separator
         folders.entries.forEach { entry ->
             if (entry.value.absolutePath.startsWith(oldParent)) {
                 folders[entry.key] = File(target, entry.value.name)
             }
         }
+        onProgress(0.95f)
         target.name
     }
 
@@ -437,9 +642,13 @@ class ProjectRepository(private val context: Context) {
      * its folder name unless the destination already has that name. A clash
      * gets " (2)" and the scene's name follows its folder (1.480).
      */
-    fun moveToGroup(project: Project, groupName: String?): Project? = synchronized(this) {
+    fun moveToGroup(
+        project: Project,
+        groupName: String?,
+        onProgress: (Float) -> Unit = {},
+    ): Project? = synchronized(this) {
         val targetParent = if (groupName == null) root() else groupDirectory(groupName) ?: return@synchronized null
-        moveProjectToParent(project, targetParent)
+        moveProjectToParent(project, targetParent, onProgress)
     }
 
     /**
@@ -448,14 +657,21 @@ class ProjectRepository(private val context: Context) {
      * archiving the group again. The moved project becomes part of that
      * archived group and leaves the active project list.
      */
-    fun moveToArchivedGroup(project: Project, group: Archived): Project? = synchronized(this) {
+    fun moveToArchivedGroup(
+        project: Project,
+        group: Archived,
+        onProgress: (Float) -> Unit = {},
+    ): Project? = synchronized(this) {
         if (!group.isGroup || !group.folder.isDirectory || !isGroupFolder(group.folder)) {
             return@synchronized null
         }
-        val moved = moveProjectToParent(project, group.folder) ?: return@synchronized null
+        val moved = moveProjectToParent(project, group.folder) { inner ->
+            onProgress(inner * 0.8f)
+        } ?: return@synchronized null
         val destination = folders[moved.id]
         if (destination != null) {
             val now = System.currentTimeMillis()
+            onProgress(0.85f)
             runCatching {
                 val meta = readGroupMeta(group.folder)
                 writeGroupMeta(
@@ -467,12 +683,18 @@ class ProjectRepository(private val context: Context) {
                     "archived group ${group.name}: could not record ${destination.name} as archived: ${error.message}",
                 )
             }
+            onProgress(0.95f)
         }
         moved
     }
 
-    private fun moveProjectToParent(project: Project, targetParent: File): Project? {
+    private fun moveProjectToParent(
+        project: Project,
+        targetParent: File,
+        onProgress: (Float) -> Unit = {},
+    ): Project? {
         if (project.id in deleting) return null
+        onProgress(0.05f)
         val source = folders[project.id]?.takeIf { it.isDirectory } ?: directory(project.id)
         if (source.parentFile?.absolutePath == targetParent.absolutePath) {
             return read(source) ?: project
@@ -481,23 +703,29 @@ class ProjectRepository(private val context: Context) {
         val target = try {
             val dest = uniqueChild(targetParent, source.name, source)
             if (!moveFolder(source, dest)) return null
+            onProgress(0.5f)
             folders[project.id] = dest
             dest
         } finally {
             deleting.remove(project.id)
         }
         val scene = read(target) ?: project
-        if (scene.name != target.name) writeScene(target, scene.copy(name = target.name))
+        if (scene.name != target.name) {
+            writeScene(target, scene.copy(name = target.name))
+        }
+        onProgress(0.85f)
         imageCache.evictAll()
         return read(target)
     }
 
-    fun ungroupProject(project: Project): Project? = moveToGroup(project, null)
+    fun ungroupProject(project: Project, onProgress: (Float) -> Unit = {}): Project? =
+        moveToGroup(project, null, onProgress)
 
-    fun disbandGroup(name: String): Boolean = synchronized(this) {
+    fun disbandGroup(name: String, onProgress: (Float) -> Unit = {}): Boolean = synchronized(this) {
         val dir = groupDirectory(name) ?: return@synchronized false
         val childDirs = dir.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }.orEmpty()
-        for (child in childDirs) {
+        onProgress(0.05f)
+        for ((index, child) in childDirs.withIndex()) {
             val scene = read(child) ?: return@synchronized false
             if (!deleting.add(scene.id)) return@synchronized false
             try {
@@ -508,6 +736,7 @@ class ProjectRepository(private val context: Context) {
                 }
                 folders[scene.id] = target
                 if (scene.name != target.name) writeScene(target, scene.copy(name = target.name))
+                onProgress(0.1f + 0.8f * (index + 1) / childDirs.size)
             } finally {
                 deleting.remove(scene.id)
             }
@@ -516,10 +745,14 @@ class ProjectRepository(private val context: Context) {
         // Keep any foreign leftover; only an empty shell disappears.
         if (dir.listFiles().orEmpty().isEmpty()) dir.delete()
         imageCache.evictAll()
+        onProgress(0.95f)
         true
     }
 
-    fun duplicateGroup(name: String): ProjectGroup? = synchronized(this) {
+    fun duplicateGroup(
+        name: String,
+        onProgress: (Float) -> Unit = {},
+    ): ProjectGroup? = synchronized(this) {
         val sourceDir = groupDirectory(name) ?: return@synchronized null
         val base = safeName(sourceDir.name)
         val originals = childProjects(sourceDir).distinctBy { it.id }
@@ -532,13 +765,15 @@ class ProjectRepository(private val context: Context) {
             if (!targetDir.exists()) break
             index++
         }
+        onProgress(0.05f)
         if (!runCatching { sourceDir.copyRecursively(targetDir, overwrite = false) }.getOrDefault(false)) {
             return@synchronized null
         }
+        onProgress(0.5f)
         val now = System.currentTimeMillis()
         try {
             val copiedChildren = targetDir.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }.orEmpty()
-            for (child in copiedChildren) {
+            for ((childIndex, child) in copiedChildren.withIndex()) {
                 val oldScene = originals.firstOrNull { it.name == child.name }
                     ?: read(child) ?: continue
                 val history = runCatching { HistoryStore(this).read(oldScene) }.getOrNull()
@@ -556,12 +791,14 @@ class ProjectRepository(private val context: Context) {
                         runCatching { HistoryStore(this).write(scene, rewritten) }
                     }
                 }
+                onProgress(0.5f + 0.4f * (childIndex + 1) / copiedChildren.size.coerceAtLeast(1))
             }
             val oldMeta = readGroupMeta(targetDir)
             writeGroupMeta(
                 targetDir,
                 oldMeta.copy(createdAt = now, lastUsedAt = now),
             )
+            onProgress(0.95f)
         } catch (error: Throwable) {
             targetDir.deleteRecursively()
             return@synchronized null
@@ -581,6 +818,16 @@ class ProjectRepository(private val context: Context) {
      */
     fun storageRoot(): File =
         if (hasPublicAccess()) PhoneStorage.root(context).apply { mkdirs() } else context.filesDir
+
+    /** The storage root path without creating it, for lock keys (1.545). */
+    private fun storageRootPath(): File =
+        if (hasPublicAccess()) PhoneStorage.root(context) else context.filesDir
+
+    /** The path of `Trash/Projects` without touching the filesystem (1.545). */
+    fun trashRootPath(): File = File(File(storageRootPath(), TRASH), PROJECTS)
+
+    /** The path of `Trash/Instructions` without touching the filesystem (1.545). */
+    fun instructionTrashRootPath(): File = File(File(storageRootPath(), TRASH), INSTRUCTIONS_DIR)
 
     /**
      * The downloaded update APK, kept in the app's tree rather than the cache.
@@ -861,9 +1108,10 @@ class ProjectRepository(private val context: Context) {
      * Moves a profile's guidance file into `Trash/Instructions/`, so a wrong
      * delete can be undone from the profiles window (1.222).
      */
-    fun deleteInstructionProfile(profile: String): Boolean {
+    fun deleteInstructionProfile(profile: String, onProgress: (Float) -> Unit = {}): Boolean {
         val source = instructionFile(profile)
         if (!source.isFile) return false
+        onProgress(0.1f)
         val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
         var target = File(instructionTrashRoot(), "${source.nameWithoutExtension} $stamp.txt")
         var index = 2
@@ -871,11 +1119,13 @@ class ProjectRepository(private val context: Context) {
             target = File(instructionTrashRoot(), "${source.nameWithoutExtension} $stamp ($index).txt")
             index++
         }
-        return runCatching { source.renameTo(target) }.getOrDefault(false) ||
+        val done = runCatching { source.renameTo(target) }.getOrDefault(false) ||
             runCatching {
                 source.copyTo(target, overwrite = false)
                 source.delete()
             }.getOrDefault(false)
+        if (done) onProgress(0.9f)
+        return done
     }
 
     /**
@@ -925,25 +1175,47 @@ class ProjectRepository(private val context: Context) {
             ?: emptyList()
 
     /** Puts a deleted guidance file back under `Instructions/`, unique-named. */
-    fun restoreInstructionProfile(entry: TrashedInstruction): Boolean {
+    fun restoreInstructionProfile(
+        entry: TrashedInstruction,
+        onProgress: (Float) -> Unit = {},
+    ): Boolean {
         if (!entry.file.isFile) return false
+        onProgress(0.1f)
         val target = instructionFile(uniqueProfileName(entry.name))
         if (target.exists()) return false
-        return runCatching { entry.file.renameTo(target) }.getOrDefault(false) ||
+        val done = runCatching { entry.file.renameTo(target) }.getOrDefault(false) ||
             runCatching {
                 entry.file.copyTo(target, overwrite = false)
                 entry.file.delete()
             }.getOrDefault(false)
+        if (done) onProgress(0.9f)
+        return done
     }
 
     /** Deletes one trashed guidance file for good. */
-    fun forgetInstructionProfile(entry: TrashedInstruction): Boolean = entry.file.delete()
+    fun forgetInstructionProfile(
+        entry: TrashedInstruction,
+        onProgress: (Float) -> Unit = {},
+    ): Boolean {
+        onProgress(0.1f)
+        val done = entry.file.delete()
+        if (done) onProgress(0.9f)
+        return done
+    }
 
     /** Empties `Trash/Instructions/` for good. Returns how many files remain. */
-    fun emptyInstructionTrash(): Int =
-        instructionTrashRoot().listFiles()
-            ?.count { it.isFile && it.extension.equals("txt", ignoreCase = true) && !it.delete() }
-            ?: 0
+    fun emptyInstructionTrash(onProgress: (Float) -> Unit = {}): Int {
+        val files = instructionTrashRoot().listFiles()
+            ?.filter { it.isFile && it.extension.equals("txt", ignoreCase = true) }
+            ?: return 0
+        if (files.isEmpty()) return 0
+        var failed = 0
+        files.forEachIndexed { index, file ->
+            if (!file.delete()) failed++
+            onProgress(0.95f * (index + 1) / files.size)
+        }
+        return failed
+    }
 
     /**
      * A profile name free for the taking, starting from [base] (1.189): an
@@ -951,29 +1223,103 @@ class ProjectRepository(private val context: Context) {
      * import of a chapter with the same name gets " (2)". [excluding] is a
      * profile name that does not count as taken, so a rename can keep its own
      * name (1.228).
+     *
+     * [avoidProjects] makes the name avoid every project folder as well
+     * (1.528): a profile and a chapter with the same name read as one thing in
+     * the same dialog, and the project side numbers itself against profiles, so
+     * both lists have to agree. The exception is the automatic filing of a
+     * chapter's **own** guidance, which is named after its project on purpose
+     * (1.189) - those three call sites pass `false`, and a project's name is
+     * unique across the tree anyway, so the only name it can meet is its own.
      */
-    fun uniqueProfileName(base: String, excluding: String? = null): String =
-        uniqueName(
+    fun uniqueProfileName(
+        base: String,
+        excluding: String? = null,
+        avoidProjects: Boolean = true,
+    ): String {
+        val taken = instructionProfiles().filter {
+            excluding == null || !it.equals(excluding, ignoreCase = true)
+        }
+        val avoid = if (avoidProjects) taken + allProjectFolderNames() else taken
+        return uniqueName(
             instructionFile(base).nameWithoutExtension,
-            instructionProfiles().filter {
-                excluding == null || !it.equals(excluding, ignoreCase = true)
-            },
-            MAX_PROFILE_NAME,
+            avoid,
+            SceneSplit.MAX_PROFILE_NAME,
         )
+    }
 
     /** The cleaned profile name a file called [name] would have on disk. */
     fun instructionProfileName(name: String): String = instructionFile(name).nameWithoutExtension
 
     /** A profile's file; the name is cleaned so it cannot leave the folder. */
-    private fun instructionFile(profile: String): File {
-        val name = profile.trim()
-            .map { if (it in "<>:\"/\\|?*" || it.isISOControl()) '_' else it }
-            .joinToString("")
-            .trim()
-            .trimEnd('.')
-            .ifBlank { DEFAULT_INSTRUCTION_PROFILE }
-            .take(MAX_PROFILE_NAME)
-        return File(instructionsDir(), "$name.txt")
+    private fun instructionFile(profile: String): File =
+        File(instructionsDir(), SceneSplit.profileFileName(profile))
+
+    /**
+     * Restores a project's missing named profiles from their literal backups
+     * in the project folder, copying each byte-for-byte into `Instructions/`
+     * (1.540). A live profile file is never overwritten. Open/run callers
+     * reload the profile cache after a non-empty [ProfileRestore.restored];
+     * the export path reads the restored file fresh and leaves the cache for
+     * the next reload.
+     */
+    fun restoreProfileBackups(project: Project): ProfileRestore {
+        val names = SceneSplit.backupProfileNames(project)
+        if (names.isEmpty()) return ProfileRestore()
+        val dir = directory(project.id)
+        if (!dir.isDirectory) return ProfileRestore()
+        val restored = ArrayList<String>()
+        val failed = ArrayList<String>()
+        for (name in names) {
+            when (SceneSplit.restoreProfileBackup(dir, name, instructionFile(name))) {
+                SceneSplit.RestoreResult.RESTORED -> restored += name
+                SceneSplit.RestoreResult.FAILED -> {
+                    failed += name
+                    PipelineLog.line("profiles: could not restore $name for ${project.name} from its backup")
+                }
+                SceneSplit.RestoreResult.LIVE_EXISTS, SceneSplit.RestoreResult.NO_BACKUP -> Unit
+            }
+        }
+        return ProfileRestore(restored, failed)
+    }
+
+    /**
+     * Removes the literal backups of deleted or renamed profiles from every
+     * project folder (active, archived and trashed, root and groups): both the
+     * `Instructions/` copy and a 1.540-1.541 root backup, so a profile deleted
+     * in the app cannot come back when an old project opens and finds its
+     * backup (1.540, 1.543).
+     */
+    fun removeProfileBackups(names: Set<String>) {
+        if (names.isEmpty()) return
+        val profiles = names.filter { it.isNotBlank() }
+        val targets = profiles
+            .mapTo(HashSet()) { SceneSplit.profileFileName(it).lowercase(java.util.Locale.ROOT) }
+        if (targets.isEmpty()) return
+        val bases = listOf(root(), archivedRoot(), trashRoot())
+        for (base in bases) {
+            base.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+                val projects = if (isProjectFolder(dir)) {
+                    listOf(dir)
+                } else if (isGroupFolder(dir)) {
+                    dir.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }.orEmpty()
+                } else {
+                    emptyList()
+                }
+                for (projectDir in projects) {
+                    val backupDirs = listOf(File(projectDir, SceneSplit.INSTRUCTIONS), projectDir)
+                    for (backupDir in backupDirs) {
+                        backupDir.listFiles()?.forEach { file ->
+                            if (file.isFile && file.extension.equals("txt", ignoreCase = true) &&
+                                file.name.lowercase(java.util.Locale.ROOT) in targets
+                            ) {
+                                file.delete()
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun root(): File {
@@ -1322,7 +1668,15 @@ class ProjectRepository(private val context: Context) {
     fun read(dir: File): Project? {
         val file = File(dir, "project.json")
         if (!file.isFile) return null
-        val project = decodeScene(file) ?: return null
+        val decoded = decodeScene(file) ?: return null
+        // Format 2 keeps text boxes in `textboxes/` and literal profile
+        // backups in the project root (1.540); format 1 (and every scene
+        // written before 1.533) already carries the text inline (1.532).
+        val project = if (decoded.format >= SceneSplit.FORMAT) {
+            SceneSplit.hydrate(dir, decoded)
+        } else {
+            decoded
+        }
         val unsafe = project.pages.any { page ->
             !SceneFiles.isSafe(page.imageFile) ||
                 page.cleanupFile?.let { !SceneFiles.isSafe(it) } == true ||
@@ -1375,12 +1729,19 @@ class ProjectRepository(private val context: Context) {
      * the list cannot write a stale snapshot over a page a run is saving. The
      * mark is manual: it stays until the user clears it.
      */
-    fun setTranslated(projectId: String, translated: Boolean): Boolean = synchronized(this) {
+    fun setTranslated(
+        projectId: String,
+        translated: Boolean,
+        onProgress: (Float) -> Unit = {},
+    ): Boolean = synchronized(this) {
         if (projectId in deleting) return@synchronized false
+        onProgress(0.1f)
         val folder = folders[projectId] ?: return@synchronized false
         val stored = read(folder) ?: return@synchronized false
         if (stored.translated == translated) return@synchronized true
+        onProgress(0.5f)
         save(stored.copy(translated = translated))
+        onProgress(0.9f)
         true
     }
 
@@ -1514,17 +1875,55 @@ class ProjectRepository(private val context: Context) {
             )
         }
 
+    /**
+     * The name a new project folder may take, unique across **every** project
+     * folder of `Projects/` (root and each group) **and** every guidance
+     * profile, in one step (1.528).
+     *
+     * This reverses the 1.480 rule that a name was only unique inside its own
+     * parent. That rule left two rows reading the same in a search across
+     * groups, and let a project and a profile share a name while meaning
+     * different things in the same dialog. An imported chapter still files its
+     * guidance under its own name, so the two lists have to agree *before* the
+     * folder is made - otherwise the profile gets numbered while the folder
+     * does not, and they drift apart for good.
+     *
+     * The numbering is ` (2)`, ` (3)`, … from [uniqueSharedName], sized so the
+     * suffix stays inside the 60-character cap. Existing duplicates are left
+     * alone: a rename that would collide is numbered, never merged.
+     */
+    private fun uniqueProjectName(base: String): String = uniqueSharedName(
+        base,
+        allProjectFolderNames(),
+        instructionProfiles(),
+        MAX_PROJECT_NAME,
+    )
+
+    /** Names of every project folder under `Projects/`, at the root and in any group. */
+    private fun allProjectFolderNames(): List<String> = buildList {
+        for (child in root().listFiles().orEmpty()) {
+            if (!child.isDirectory) continue
+            if (isProjectFolder(child)) {
+                add(child.name)
+            } else if (isGroupFolder(child)) {
+                child.listFiles().orEmpty().forEach { if (it.isDirectory) add(it.name) }
+            }
+        }
+    }
+
     fun create(
         name: String,
         targetLanguage: String = "English",
         groupName: String? = null,
+        onProgress: (Float) -> Unit = {},
     ): Project {
+        onProgress(0.1f)
         // The folder name is the project's name, so a clash gets " (2)" in both
-        // places; two projects with the same display name were otherwise
-        // indistinguishable in the list. Inside a group the clash is only among
-        // that group's projects (1.480).
+        // places. The clash is checked across the whole of `Projects/` and the
+        // guidance profiles, not just this parent (1.528).
         val parent = if (groupName == null) root() else groupDirectory(groupName) ?: root()
-        val dir = uniqueFolder(parent, safeName(name.ifBlank { "Untitled" }))
+        val dir = uniqueFolder(parent, uniqueProjectName(safeName(name.ifBlank { "Untitled" })))
+        onProgress(0.3f)
         val now = System.currentTimeMillis()
         val project = Project(
             id = newId("p"),
@@ -1541,6 +1940,7 @@ class ProjectRepository(private val context: Context) {
         )
         folders[project.id] = dir
         save(project)
+        onProgress(0.95f)
         return project
     }
 
@@ -1549,8 +1949,14 @@ class ProjectRepository(private val context: Context) {
      * The copy gets a fresh project id and timestamp so it is a separate row
      * and its history belongs to it; page, cleanup and mask files keep their
      * names inside the copied folder.
+     *
+     * [onProgress] reports 0..1 while the folder copies and the history is
+     * rewritten, so a chapter of 30 pages does not sit silent (1.526).
      */
-    fun duplicate(project: Project): Project? = synchronized(this) {
+    fun duplicate(
+        project: Project,
+        onProgress: (Float) -> Unit = {},
+    ): Project? = synchronized(this) {
         val sourceDir = directory(project.id)
         if (!sourceDir.isDirectory) return@synchronized null
         val source = read(sourceDir) ?: project
@@ -1567,6 +1973,7 @@ class ProjectRepository(private val context: Context) {
             targetName = candidateName(index)
         }
         val targetDir = File(parent, targetName)
+        onProgress(0.1f)
         val copied = runCatching {
             sourceDir.copyRecursively(targetDir, overwrite = false)
         }.getOrDefault(false)
@@ -1574,6 +1981,7 @@ class ProjectRepository(private val context: Context) {
             targetDir.deleteRecursively()
             return@synchronized null
         }
+        onProgress(0.6f)
         // Read the source history before the copy's folder is replaced; the
         // copied history folder is rebuilt below with the new project id.
         val history = runCatching { HistoryStore(this).read(source) }.getOrNull()
@@ -1607,6 +2015,7 @@ class ProjectRepository(private val context: Context) {
             }
         }
         imageCache.evictAll()
+        onProgress(0.95f)
         read(targetDir) ?: duplicate
     }
 
@@ -1620,7 +2029,7 @@ class ProjectRepository(private val context: Context) {
         name: String,
         groupName: String? = null,
     ): File {
-        val base = safeName(name)
+        val base = uniqueProjectName(safeName(name))
         val parent = if (groupName == null) root() else groupDirectory(groupName) ?: root()
         return uniqueFolder(parent, base)
     }
@@ -1640,33 +2049,131 @@ class ProjectRepository(private val context: Context) {
     }
 
     private fun writeScene(dir: File, project: Project) {
-        replaceFile(
-            File(dir, "project.json"),
-            json.encodeToString(Project.serializer(), project).toByteArray(),
+        // The split layout (1.533/1.540): textboxes/, a literal copy of every
+        // live profile the project names, then the small scene. Every write
+        // path goes through here or [save]. A profile that is missing or
+        // unreadable right now has no entry, so its last good backup stays.
+        val backups = HashMap<String, ByteArray>()
+        for (name in SceneSplit.backupProfileNames(project)) {
+            val file = instructionFile(name)
+            if (!file.isFile) continue
+            runCatching { file.readBytes() }.getOrNull()?.let { backups[name] = it }
+        }
+        val currentFiles = SceneSplit.backupProfileFileNames(project)
+            .mapTo(HashSet()) { it.lowercase(java.util.Locale.ROOT) }
+        val candidates = dir.listFiles()?.filter { f ->
+            f.isFile && f.extension.equals("txt", ignoreCase = true) &&
+                f.name.lowercase(java.util.Locale.ROOT) !in currentFiles
+        }.orEmpty()
+        val liveProfiles = HashMap<String, ByteArray>()
+        if (candidates.isNotEmpty()) {
+            // A root .txt byte-identical to a live profile is a duplicate old
+            // backup (1.545); different contents are left as user data.
+            for (name in instructionProfiles()) {
+                val backupName = SceneSplit.profileFileName(name)
+                if (candidates.none { it.name.equals(backupName, ignoreCase = true) }) continue
+                val file = instructionFile(name)
+                if (file.isFile) {
+                    runCatching { file.readBytes() }.getOrNull()?.let { liveProfiles[name] = it }
+                }
+            }
+        }
+        SceneSplit.write(
+            dir,
+            project,
+            backups,
+            liveProfiles = liveProfiles,
         )
     }
 
-    fun save(project: Project) {
+    fun save(project: Project, onProgress: (Float) -> Unit = {}) {
         // A close racing a delete must not create the folder again; delete()
         // adds the id before touching the folder and keeps it until restore().
         if (project.id in deleting) return
         synchronized(this) {
             if (project.id in deleting) return
+            onProgress(0.05f)
             val dir = ensureFolderName(project)
             // The folder is the project's name: a clash becomes " (2)" there,
             // and the scene must say the same or exports and rows disagree.
             val stored = if (project.name == dir.name) project else project.copy(name = dir.name)
-            val file = File(dir, "project.json")
-            replaceFile(file, json.encodeToString(Project.serializer(), stored).toByteArray())
+            // Page files carry their order (1.529). Doing it here rather than in
+            // every move command means one place covers a reorder, a delete, an
+            // import, an undo - anything that leaves the pages in a new order.
+            val numbered = renumberPages(dir, stored)
+            onProgress(0.3f)
+            writeScene(dir, numbered)
+            onProgress(0.95f)
         }
     }
 
-    /** Renames the folder when the project name changed; the folder *is* the name. */
+    /**
+     * Renames the page images so each one states its place in the chapter
+     * (1.529), and answers the scene naming them.
+     *
+     * A rename keeps the page **id**, so cleanup overlays, masks, history
+     * snapshots and `last_page_<id>` all keep pointing at the same page; only
+     * the order moves into the file name. A file that is already right is left
+     * alone, so an ordinary edit renames nothing.
+     *
+     * The rename happens only when the target name is free. A history snapshot
+     * or an older build can leave a stale file behind for a page that no longer
+     * exists; `sweep()` removes it on the next project open once no current
+     * page or saved undo history references it (1.543).
+     */
+    private fun renumberPages(dir: File, project: Project): Project {
+        val pagesDir = File(dir, "pages")
+        if (!pagesDir.isDirectory) return project
+        var changed = false
+        val pages = project.pages.mapIndexed { index, page ->
+            val current = File(pagesDir, page.imageFile)
+            val extension = page.imageFile.substringAfterLast('.', "").ifBlank {
+                current.extension.ifBlank { "png" }
+            }
+            val wanted = PageNames.pageImageName(index + 1, page.id, extension)
+            if (page.imageFile == wanted) return@mapIndexed page
+            val target = File(pagesDir, wanted)
+            val source = if (current.isFile) current else pageFile(project.id, page)
+            if (!source.isFile) return@mapIndexed page
+            if (target.exists()) {
+                // The page's own file is already at its new name (a scene saved
+                // from a snapshot read before a renumber points at the old one):
+                // just point the scene at it instead of leaving the stale name
+                // in project.json forever (1.536).
+                if (target.absolutePath == source.absolutePath || PageNames.matchesPage(target.name, page.id)) {
+                    changed = true
+                    return@mapIndexed page.copy(imageFile = wanted)
+                }
+                return@mapIndexed page
+            }
+            if (!runCatching { source.renameTo(target) }.getOrDefault(false)) return@mapIndexed page
+            changed = true
+            page.copy(imageFile = wanted)
+        }
+        return if (changed) project.copy(pages = pages) else project
+    }
+
+    /**
+     * Renames the folder when the project name changed; the folder *is* the name.
+     *
+     * An existing folder keeps its name unless the user typed a new one, so a
+     * project that already collides with another group is not renamed behind
+     * the user's back. A *new* name is made unique across `Projects/` and the
+     * guidance profiles first (1.528), so renaming into a name another group
+     * already holds gets " (2)" rather than a second identical row.
+     */
     private fun ensureFolderName(project: Project): File {
         val dir = directory(project.id)
         val desired = safeName(project.name)
         if (dir.name == desired) return dir
-        val target = uniqueFolder(dir.parentFile ?: root(), desired, dir)
+        val parent = dir.parentFile ?: root()
+        // The suffixed candidate when the plain name is taken anywhere; `dir`
+        // itself never counts as taken, so re-saving under the same name is a
+        // no-op rather than a rename to "(2)".
+        val taken = allProjectFolderNames().filter { !it.equals(dir.name, ignoreCase = true) } +
+            instructionProfiles()
+        val unique = uniqueName(desired, taken, MAX_PROJECT_NAME)
+        val target = uniqueFolder(parent, unique, dir)
         if (runCatching { dir.renameTo(target) }.getOrDefault(false)) {
             folders[project.id] = target
             return target
@@ -1716,13 +2223,13 @@ class ProjectRepository(private val context: Context) {
      */
     fun trashRoot(): File {
         ensureTrashLayout()
-        return File(File(storageRoot(), TRASH), PROJECTS).apply { mkdirs() }
+        return trashRootPath().apply { mkdirs() }
     }
 
     /** Where deleted instructions profiles wait: `Trash/Instructions`. */
     fun instructionTrashRoot(): File {
         ensureTrashLayout()
-        return File(File(storageRoot(), TRASH), INSTRUCTIONS_DIR).apply { mkdirs() }
+        return instructionTrashRootPath().apply { mkdirs() }
     }
 
     /**
@@ -1767,12 +2274,13 @@ class ProjectRepository(private val context: Context) {
      * so a wrong delete is recoverable. Nothing is copied when both live on the
      * same storage, which they do; the copy is only a fallback.
      */
-    fun delete(project: Project) {
+    fun delete(project: Project, onProgress: (Float) -> Unit = {}) {
         if (project.id in deleting) return
         // Resolve the real folder before the deleting mark: directory() uses
         // that mark to refuse creating a folder for a project already in Trash.
         val dir = directory(project.id)
         if (!deleting.add(project.id)) return
+        onProgress(0.05f)
         try {
             synchronized(this) {
                 val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
@@ -1783,11 +2291,14 @@ class ProjectRepository(private val context: Context) {
                     index++
                 }
                 if (!runCatching { dir.renameTo(target) }.getOrDefault(false)) {
+                    onProgress(0.4f)
                     if (!runCatching { dir.copyRecursively(target, overwrite = true) }.getOrDefault(false)) {
                         error("Could not move the folder for **${literalText(project.name)}** into the **Recycle bin**. Check free space and try again.")
                     }
+                    onProgress(0.75f)
                     if (!dir.deleteRecursively()) error("Could not remove the original folder for **${literalText(project.name)}** after copying it to the **Recycle bin**. Delete it from phone storage by hand.")
                 }
+                onProgress(0.9f)
                 folders.remove(project.id)
                 imageCache.evictAll()
             }
@@ -1804,13 +2315,14 @@ class ProjectRepository(private val context: Context) {
      * Every child project is marked deleting so a late page save cannot
      * recreate a folder inside Projects while the group is moving (1.480).
      */
-    fun deleteGroup(group: ProjectGroup) {
+    fun deleteGroup(group: ProjectGroup, onProgress: (Float) -> Unit = {}) {
         val dir = groupDirectory(group.name) ?: return
         val children = childProjects(dir)
         val marked = ArrayList<String>()
         for (project in children) {
             if (deleting.add(project.id)) marked += project.id
         }
+        onProgress(0.05f)
         try {
             synchronized(this) {
                 val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
@@ -1823,6 +2335,7 @@ class ProjectRepository(private val context: Context) {
                 if (!moveFolder(dir, target)) {
                     error("Could not move the group **${literalText(group.name)}** into the **Recycle bin**. Check free space and try again.")
                 }
+                onProgress(0.85f)
                 for (project in children) folders.remove(project.id)
                 imageCache.evictAll()
             }
@@ -1931,29 +2444,64 @@ class ProjectRepository(private val context: Context) {
     }
 
     /** Puts a trashed folder back under Projects, unique-named like a create. */
-    fun restore(trashed: Trashed): Boolean {
+    fun restore(trashed: Trashed, onProgress: (Float) -> Unit = {}): Boolean {
         if (!trashed.folder.isDirectory) return false
-        if (trashed.isGroup) return restoreGroupFolder(trashed.folder, trashed.name)
+        if (trashed.isGroup) return restoreGroupFolder(trashed.folder, trashed.name, onProgress)
         // A folder whose scene cannot be read is not a project to put back;
         // moving it would leave an unsavable project and block its id.
+        onProgress(0.1f)
         val restored = read(trashed.folder) ?: return false
         val target = uniqueChild(root(), safeName(trashed.name), trashed.folder)
         if (!moveFolder(trashed.folder, target)) return false
+        onProgress(0.7f)
         imageCache.evictAll()
         deleting.remove(restored.id)
         folders[restored.id] = target
         if (restored.name != target.name) writeScene(target, restored.copy(name = target.name))
+        onProgress(0.9f)
         // Restoring is using it: put it back at the top of a last-used list.
         touch(restored.id)
         return true
     }
 
+    /** Deletes one folder tree, reporting the share of files removed. */
+    private fun deleteTree(root: File, onProgress: (Float) -> Unit = {}): Boolean {
+        val files = root.walkTopDown().filter { it.isFile }.toList()
+        val total = files.size
+        if (total == 0) return root.deleteRecursively()
+        files.forEachIndexed { index, file ->
+            file.delete()
+            onProgress(0.9f * (index + 1) / total)
+        }
+        var ok = true
+        root.walkBottomUp().filter { it.isDirectory }.toList().forEach {
+            if (!it.delete()) ok = false
+        }
+        return ok
+    }
+
     /** Deletes one trashed folder for good. */
-    fun forget(trashed: Trashed): Boolean = trashed.folder.deleteRecursively()
+    fun forget(trashed: Trashed, onProgress: (Float) -> Unit = {}): Boolean {
+        onProgress(0.05f)
+        val ok = deleteTree(trashed.folder, onProgress)
+        if (ok) onProgress(0.95f)
+        return ok
+    }
 
     /** Empties `Trash/Projects` for good. Returns how many folders could not be removed. */
-    fun emptyTrash(): Int =
-        trashRoot().listFiles()?.count { it.isDirectory && !it.deleteRecursively() } ?: 0
+    fun emptyTrash(onProgress: (Float) -> Unit = {}): Int {
+        val folders = trashRoot().listFiles()?.filter { it.isDirectory } ?: return 0
+        if (folders.isEmpty()) return 0
+        var failed = 0
+        folders.forEachIndexed { index, dir ->
+            val ok = deleteTree(dir) { inner ->
+                onProgress((index + inner) / folders.size)
+            }
+            if (!ok) failed++
+            onProgress((index + 1f) / folders.size * 0.95f)
+        }
+        return failed
+    }
 
     /**
      * A finished project moved out of Projects, with its name and when it went.
@@ -1997,10 +2545,11 @@ class ProjectRepository(private val context: Context) {
      * deleted. The `deleting` mark keeps a page in flight from recreating the
      * folder after the move, exactly as the trash does.
      */
-    fun archive(project: Project) {
+    fun archive(project: Project, onProgress: (Float) -> Unit = {}) {
         if (project.id in deleting) return
         val dir = directory(project.id)
         if (!deleting.add(project.id)) return
+        onProgress(0.05f)
         try {
             synchronized(this) {
                 val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
@@ -2011,13 +2560,16 @@ class ProjectRepository(private val context: Context) {
                     index++
                 }
                 if (!runCatching { dir.renameTo(target) }.getOrDefault(false)) {
+                    onProgress(0.4f)
                     if (!runCatching { dir.copyRecursively(target, overwrite = true) }
                             .getOrDefault(false)
                     ) {
                         error("Could not move the folder for **${literalText(project.name)}** into **Archived**. Check free space and try again.")
                     }
+                    onProgress(0.75f)
                     if (!dir.deleteRecursively()) error("Could not remove the original folder for **${literalText(project.name)}** after copying it to **Archived**. Delete it from phone storage by hand.")
                 }
+                onProgress(0.9f)
                 folders.remove(project.id)
                 imageCache.evictAll()
             }
@@ -2029,13 +2581,14 @@ class ProjectRepository(private val context: Context) {
     }
 
     /** Moves a whole group and its contents into `Archived/`, as one entry. */
-    fun archiveGroup(group: ProjectGroup) {
+    fun archiveGroup(group: ProjectGroup, onProgress: (Float) -> Unit = {}) {
         val dir = groupDirectory(group.name) ?: return
         val children = childProjects(dir)
         val marked = ArrayList<String>()
         for (project in children) {
             if (deleting.add(project.id)) marked += project.id
         }
+        onProgress(0.05f)
         try {
             synchronized(this) {
                 val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
@@ -2048,6 +2601,7 @@ class ProjectRepository(private val context: Context) {
                 if (!moveFolder(dir, target)) {
                     error("Could not move the group **${literalText(group.name)}** into **Archived**. Check free space and try again.")
                 }
+                onProgress(0.8f)
                 // Every child is archived now; old per-child move-in stamps no
                 // longer describe this archive (1.492).
                 runCatching {
@@ -2055,6 +2609,7 @@ class ProjectRepository(private val context: Context) {
                 }.onFailure { error ->
                     PipelineLog.line("archived group ${group.name}: could not reset child archive dates: ${error.message}")
                 }
+                onProgress(0.9f)
                 for (project in children) folders.remove(project.id)
                 imageCache.evictAll()
             }
@@ -2110,9 +2665,7 @@ class ProjectRepository(private val context: Context) {
      * folders were removed, or -1 when any folder could not be read or deleted
      * (1.388: a partial failure is not reported as success).
      */
-    fun clearHistoryFiles(): Int {
-        var removed = 0
-        var failed = false
+    fun clearHistoryFiles(onProgress: (Float) -> Unit = {}): Int {
         val roots = listOf(
             root(),
             archivedRoot(),
@@ -2122,31 +2675,34 @@ class ProjectRepository(private val context: Context) {
             File(File(context.filesDir, TRASH), PROJECTS),
             File(context.filesDir, TRASH),
         ).distinctBy { it.absolutePath }
+        // Collect first so the bar can count the real folders as they go.
+        val targets = ArrayList<File>()
+        var unreadable = false
         for (parent in roots) {
             if (!parent.isDirectory) continue
             val children = parent.listFiles()
             if (children == null) {
-                failed = true
+                unreadable = true
                 continue
-            }
-            fun clearProject(dir: File) {
-                val history = File(dir, HistoryStore.FOLDER)
-                if (!history.isDirectory) return
-                if (history.deleteRecursively()) {
-                    removed++
-                } else {
-                    failed = true
-                }
             }
             children.forEach { dir ->
                 if (!dir.isDirectory) return@forEach
                 if (isProjectFolder(dir)) {
-                    clearProject(dir)
+                    File(dir, HistoryStore.FOLDER).takeIf { it.isDirectory }?.let(targets::add)
                 } else {
                     // One group level: clear each contained project's history.
-                    dir.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }?.forEach(::clearProject)
+                    dir.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }?.forEach { child ->
+                        File(child, HistoryStore.FOLDER).takeIf { it.isDirectory }?.let(targets::add)
+                    }
                 }
             }
+        }
+        if (targets.isEmpty()) return if (unreadable) -1 else 0
+        var removed = 0
+        var failed = unreadable
+        targets.forEachIndexed { index, history ->
+            if (history.deleteRecursively()) removed++ else failed = true
+            onProgress(0.95f * (index + 1) / targets.size)
         }
         return if (failed) -1 else removed
     }
@@ -2155,39 +2711,68 @@ class ProjectRepository(private val context: Context) {
      * Moves a folder back to Projects under a unique name and registers every
      * contained project. Group metadata keeps the actual restored folder name.
      */
-    private fun restoreGroupFolder(folder: File, originalName: String): Boolean {
+    private fun restoreGroupFolder(
+        folder: File,
+        originalName: String,
+        onProgress: (Float) -> Unit = {},
+    ): Boolean {
+        onProgress(0.1f)
         val target = uniqueChild(root(), safeName(originalName), folder)
         if (!moveFolder(folder, target)) return false
+        onProgress(0.5f)
         val children = target.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }.orEmpty()
         val now = System.currentTimeMillis()
-        for (child in children) {
+        for ((index, child) in children.withIndex()) {
             val project = read(child) ?: continue
             deleting.remove(project.id)
             folders[project.id] = child
+            onProgress(0.5f + 0.35f * (index + 1) / children.size)
         }
         val meta = readGroupMeta(target)
         writeGroupMeta(target, meta.copy(lastUsedAt = now))
         imageCache.evictAll()
+        onProgress(0.95f)
         return true
     }
 
     /** Puts an archived folder back under Projects, unique-named like a create. */
-    fun restoreArchived(entry: Archived): Boolean {
+    fun restoreArchived(entry: Archived, onProgress: (Float) -> Unit = {}): Boolean {
         if (!entry.folder.isDirectory) return false
-        if (entry.isGroup) return restoreGroupFolder(entry.folder, entry.name)
+        if (entry.isGroup) return restoreGroupFolder(entry.folder, entry.name, onProgress)
+        onProgress(0.1f)
         val restored = read(entry.folder) ?: return false
         val target = uniqueChild(root(), safeName(entry.name), entry.folder)
         if (!moveFolder(entry.folder, target)) return false
+        onProgress(0.7f)
         imageCache.evictAll()
         deleting.remove(restored.id)
         folders[restored.id] = target
         if (restored.name != target.name) writeScene(target, restored.copy(name = target.name))
+        onProgress(0.9f)
         // Restoring is using it: put it back at the top of a last-used list.
         touch(restored.id)
         return true
     }
 
-    fun pageFile(projectId: String, page: Page): File = File(directory(projectId), "pages/${page.imageFile}")
+    /**
+     * The artwork file for [page].
+     *
+     * `imageFile` is tried first. When it is not there - a scene written before
+     * 1.529, or an undo snapshot that recorded a name from before a renumber -
+     * the page is found by its **id** instead (1.529), which is the part that
+     * never changes: every `PageNames` shape for the same page resolves, e.g.
+     * `0003-pg-a1b2c3d4.png` and `pg-a1b2c3d4.png`. Falling back this way is
+     * what lets a renumber be a plain rename without rewriting the undo history
+     * that points at the old names.
+     */
+    fun pageFile(projectId: String, page: Page): File {
+        val dir = directory(projectId)
+        val named = File(dir, "pages/${page.imageFile}")
+        if (named.isFile) return named
+        val byId = File(dir, "pages").listFiles()
+            ?.firstOrNull { it.isFile && PageNames.matchesPage(it.name, page.id) }
+        return byId ?: named
+    }
 
     /**
      * Imported fonts live beside the project folders in phone storage, so they
@@ -2254,21 +2839,25 @@ class ProjectRepository(private val context: Context) {
         page.maskFile?.let { File(directory(projectId), "masks/$it") }
 
     /**
-     * Deletes cleanup overlays and masks no page refers to any more.
+     * Deletes cleanup overlays, masks, page images and textbox files no current
+     * page or stored undo history refers to any more (1.543 added page images).
+     * Legacy root `.txt` backups are not deleted here; they stay as user data
+     * unless a save finds one byte-identical to a live profile (1.546).
      *
      * Replaced overlays stay on disk so undo can point back at them; once the
      * project is closed (history cleared) those files are only taking space.
      * Called when a project is opened, before any editing.
      *
-     * [keepCleanup] and [keepMask] are the names a stored undo history still
-     * points at: with persistence on, those overlays are *not* orphans, and
-     * deleting one would make the first undo after reopening paint over the
-     * page with a missing file.
+     * [keepCleanup], [keepMask] and [keepPages] are the names a stored undo
+     * history still points at: with persistence on, those files are *not*
+     * orphans, and deleting one would make the first undo after reopening fail
+     * or paint over the page with a missing file.
      */
     fun sweep(
         project: Project,
         keepCleanup: Set<String> = emptySet(),
         keepMask: Set<String> = emptySet(),
+        keepPages: Set<String> = emptySet(),
     ) {
         val dir = directory(project.id)
         val cleanups = HashSet(keepCleanup)
@@ -2283,6 +2872,32 @@ class ProjectRepository(private val context: Context) {
         File(dir, "masks").listFiles()?.forEach { file ->
             if (file.isFile && file.name !in masks) file.delete()
         }
+        // Page images: keep every current page's image (any PageNames shape for
+        // its id) and every name a stored history entry still points at. A
+        // deleted page's image is removed once no history needs it (1.543).
+        val keepImages = HashSet(keepPages)
+        val pageIds = HashSet<String>()
+        for (page in project.pages) {
+            keepImages += page.imageFile
+            pageIds += page.id
+        }
+        File(dir, "pages").listFiles()?.forEach { file ->
+            if (!file.isFile) return@forEach
+            val pageId = PageNames.pageIdOf(file.name) ?: return@forEach
+            if (file.name in keepImages || pageId in pageIds) return@forEach
+            file.delete()
+        }
+        // A textbox file is named by its page id; one no page answers to is
+        // litter from a deleted page (1.533). History snapshots carry their
+        // text inline, so nothing else needs it kept.
+        val currentIds = project.pages.mapTo(HashSet()) { it.id }
+        File(dir, SceneSplit.TEXTBOXES).listFiles()?.forEach { file ->
+            if (file.isFile && file.extension.equals("json", ignoreCase = true) &&
+                file.nameWithoutExtension !in currentIds
+            ) {
+                file.delete()
+            }
+        }
     }
 
     /**
@@ -2296,9 +2911,20 @@ class ProjectRepository(private val context: Context) {
         return File(directory(projectId), child).apply { mkdirs() }
     }
 
-    fun newPageFile(projectId: String, pageId: String, extension: String): File {
+    /**
+     * The file a page's artwork is written to, named with its order (1.536):
+     * `pages/0003-pg-a1b2c3d4.png`. [position] is the page's 1-based place in
+     * the project; the page id is kept, because overlays and masks are named
+     * after it.
+     */
+    fun newPageFile(
+        projectId: String,
+        pageId: String,
+        extension: String,
+        position: Int,
+    ): File {
         val dir = writeDir(projectId, "pages")
-        return File(dir, "$pageId.$extension")
+        return File(dir, PageNames.pageImageName(position, pageId, extension))
     }
 
     /**
@@ -2330,7 +2956,7 @@ class ProjectRepository(private val context: Context) {
         // The file's stamp belongs in the key: a restore or an outside tool can
         // replace a page image under the same name, and the cache would serve
         // the old one for the rest of the process.
-        val key = "page:${projectId}:${page.id}:${page.imageFile}:" +
+        val key = "page:${projectId}:${page.id}:${page.imageFile}:${page.imageRevision}:" +
             "${file.length()}:${file.lastModified()}"
         imageCache.get(key)?.let { return it }
         val bitmap = decode(file, maxOf(page.width, page.height)) ?: return null
@@ -2467,8 +3093,8 @@ class ProjectRepository(private val context: Context) {
         /** A guidance copy pass that did not finish; retried (1.230). */
         private const val INSTRUCTIONS_MIGRATING = ".instructions-migrating"
 
-        /** The longest profile name, file extension aside (1.229). */
-        private const val MAX_PROFILE_NAME = 60
+        /** The longest project folder name, matching `safeName`'s cap (1.528). */
+        private const val MAX_PROJECT_NAME = 60
 
         /** The stamp a trash entry's name ends with (1.222). */
         private val TRASH_STAMP = Regex("""(\d{6}-\d{6})(?: \(\d+\))?$""")
@@ -2477,6 +3103,6 @@ class ProjectRepository(private val context: Context) {
         private const val MAX_SCENE_BYTES = 32L * 1024 * 1024
 
         /** The profile a fresh install starts in, and the one the old file became. */
-        const val DEFAULT_INSTRUCTION_PROFILE = "Default"
+        const val DEFAULT_INSTRUCTION_PROFILE = SceneSplit.DEFAULT_PROFILE
     }
 }

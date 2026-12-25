@@ -195,7 +195,7 @@ class KoharuImport(
         }
         width = SceneFiles.clampEdge(width)
         height = SceneFiles.clampEdge(height)
-        val imageFile = writeBackground(projectId, pageId, backgroundBytes, width, height)
+        val imageFile = writeBackground(projectId, pageId, index, backgroundBytes, width, height)
         val regions = ArrayList<Region>()
         val layers = ArrayList<TextLayer>()
         val cleanupIds = LinkedHashMap<String, Origin>()
@@ -234,6 +234,7 @@ class KoharuImport(
     private fun writeBackground(
         projectId: String,
         pageId: String,
+        index: Int,
         bytes: ByteArray?,
         width: Int,
         height: Int,
@@ -251,7 +252,7 @@ class KoharuImport(
             android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             bounds.outWidth > 0 && bounds.outHeight > 0
         }.getOrDefault(false)
-        val file = projects.newPageFile(projectId, pageId, if (valid) extension else "png")
+        val file = projects.newPageFile(projectId, pageId, if (valid) extension else "png", index + 1)
         if (valid && bytes != null) {
             file.writeBytes(bytes)
             return file.name

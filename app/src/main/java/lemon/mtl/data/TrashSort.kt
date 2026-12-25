@@ -20,7 +20,16 @@ enum class TrashSort(val label: String) {
     ;
 
     /** [entries] in this order; a tie sorts A → Z by name. */
-    fun sorted(entries: List<Trashed>): List<Trashed> = when (this) {
+    /**
+     * [entries] in this order, groups first: a group entry always sits above
+     * the projects at the same level, as it does in the project list (1.526).
+     */
+    fun sorted(entries: List<Trashed>): List<Trashed> {
+        val ordered = sortedInOrder(entries)
+        return ordered.filter { it.isGroup } + ordered.filter { !it.isGroup }
+    }
+
+    private fun sortedInOrder(entries: List<Trashed>): List<Trashed> = when (this) {
         NEWEST_DELETED -> entries.sortedWith(
             compareByDescending<Trashed> { it.deletedAt }.thenBy { NaturalOrder.key(it.name) },
         )
