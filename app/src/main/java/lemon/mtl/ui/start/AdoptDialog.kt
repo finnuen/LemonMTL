@@ -53,8 +53,10 @@ import java.io.File
  * reaches the list without being copied again.
  *
  * A container can be entered (1.525) to adopt one of its folders as a root
- * project; a folder holding `pages/` is a damaged project, offered for recovery
- * instead.
+ * project; a root-level folder holding `pages/` is a damaged project, offered
+ * for recovery instead. Damaged folders inside a group or container are not
+ * listed by [ProjectRepository.adoptableChildren] (see the 1.525-1.550 audit
+ * caveats).
  */
 @Stable
 class AdoptDialogState {

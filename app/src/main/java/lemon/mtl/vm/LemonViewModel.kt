@@ -155,7 +155,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         /** Banner shown while a second Find & replace is refused (1.468, 1.469). */
         private const val FIND_REPLACE_BUSY_MESSAGE = "Find & replace is already running."
 
-        /** Activity lock key prefixes (1.536, 1.539): project id, group name or profile name. */
+        /** Activity lock key prefixes (1.536, 1.539, 1.540): project id, group name, profile name or folder path. */
         const val PROJECT_LOCK_PREFIX = "project:"
         const val GROUP_LOCK_PREFIX = "group:"
         const val PROFILE_LOCK_PREFIX = "profile:"
@@ -2916,7 +2916,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * posted: `refreshTrash()` launches a coroutine, so the bin's list is still
      * the old one at the moment the note is built - reading it there gave null
      * every time and no `Undo` ever appeared. Matching is by the project name,
-     * which is what the trashed entry carries. A delete that moved nothing
+     * which is what the trashed entry carries; an older trashed entry with the
+     * same name is matched too, and a tap before the refresh finishes finds
+     * nothing (see the 1.525-1.550 audit caveats). A delete that moved nothing
      * passes an empty set and gets no undo.
      */
     private fun undoForTrashed(names: Set<String>): (() -> Unit)? {
@@ -2927,7 +2929,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** The one-tap inverse of an archive, on the same rule as [undoForTrashed]. */
+    /**
+     * The one-tap inverse of an archive, on the same rule as [undoForTrashed].
+     * Matching by name also picks an older archived entry with the same name
+     * when one exists (see the 1.525-1.550 audit caveats).
+     */
     private fun undoForArchived(names: Set<String>): (() -> Unit)? {
         if (names.isEmpty()) return null
         return {

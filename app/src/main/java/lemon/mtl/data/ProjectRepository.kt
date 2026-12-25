@@ -292,7 +292,12 @@ class ProjectRepository(private val context: Context) {
     /** The adoptable folders directly inside [folder], for the window's drill-down. */
     fun adoptableChildren(folder: File): List<Adoptable> = adoptablesInside(folder, null)
 
-    /** Image folders directly inside [parent], as entries of [group] when it is one. */
+    /**
+     * Image folders directly inside [parent], as entries of [group] when it is
+     * one. Only direct image folders are listed: a folder with `pages/` but no
+     * `project.json` is detected as damaged only by [adoptable] at the Projects
+     * root, not here (see the 1.525-1.550 audit caveats).
+     */
     private fun adoptablesInside(parent: File, group: String?): List<Adoptable> =
         parent.listFiles()
             ?.filter { it.isDirectory && !isProjectFolder(it) }
@@ -1260,8 +1265,8 @@ class ProjectRepository(private val context: Context) {
      * in the project folder, copying each byte-for-byte into `Instructions/`
      * (1.540). A live profile file is never overwritten. Open/run callers
      * reload the profile cache after a non-empty [ProfileRestore.restored];
-     * the export path reads the restored file fresh and leaves the cache for
-     * the next reload.
+     * the export path reads the restored file fresh and the view model reloads
+     * the cache after the export (1.543).
      */
     fun restoreProfileBackups(project: Project): ProfileRestore {
         val names = SceneSplit.backupProfileNames(project)
@@ -1288,7 +1293,9 @@ class ProjectRepository(private val context: Context) {
      * project folder (active, archived and trashed, root and groups): both the
      * `Instructions/` copy and a 1.540-1.541 root backup, so a profile deleted
      * in the app cannot come back when an old project opens and finds its
-     * backup (1.540, 1.543).
+     * backup (1.540, 1.543). The root pass matches the `.txt` by profile file
+     * name only, so it also removes a user file of that exact name in a project
+     * root (see the 1.525-1.550 audit caveats).
      */
     fun removeProfileBackups(names: Set<String>) {
         if (names.isEmpty()) return
@@ -1670,8 +1677,9 @@ class ProjectRepository(private val context: Context) {
         if (!file.isFile) return null
         val decoded = decodeScene(file) ?: return null
         // Format 2 keeps text boxes in `textboxes/` and literal profile
-        // backups in the project root (1.540); format 1 (and every scene
-        // written before 1.533) already carries the text inline (1.532).
+        // backups in the project's own `Instructions/` folder (1.540, 1.543);
+        // format 1 (and every scene written before 1.533) already carries the
+        // text inline (1.532).
         val project = if (decoded.format >= SceneSplit.FORMAT) {
             SceneSplit.hydrate(dir, decoded)
         } else {

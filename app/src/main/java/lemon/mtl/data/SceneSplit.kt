@@ -10,7 +10,8 @@ import java.nio.file.Files
 import java.util.Locale
 
 /**
- * Format 2 of a project folder: the scene is split into separate files (1.532).
+ * Format 2 of a project folder: the scene is split into separate files
+ * (accepted in 1.532, first written in 1.533).
  *
  * Format 1 kept everything in one `project.json`, which for a 32-page chapter
  * is ~370 KB - 72 % of it text boxes - and `savePage` reads and re-encodes the
@@ -61,7 +62,7 @@ object SceneSplit {
         prettyPrint = false
     }
 
-    /** The textbox file of one page. */
+    /** The textbox file of one page. [pageId] is joined as a bare name without a safety check (see caveats). */
     fun textBoxFile(dir: File, pageId: String): File =
         File(File(dir, TEXTBOXES), "$pageId.json")
 
@@ -260,11 +261,12 @@ object SceneSplit {
      * [backups] maps a named profile (see [backupProfileNames]) to the live
      * profile file's bytes. A profile without an entry here keeps the backup it
      * already has: a missing or unreadable live profile must not erase the last
-     * good copy. Backups live in the project's `Instructions/` folder, where a
-     * `.txt` the project no longer uses is removed; a 1.540-1.541 root backup is
-     * migrated there when absent, and the root copy is removed only when the
-     * `Instructions/` copy exists with identical bytes (1.544, 1.546). A
-     * differing root file is left in place as user data.
+     * good copy. Backups live in the project's `Instructions/` folder, where
+     * every `.txt` not named by a current backup is removed (including a user
+     * file placed there); a 1.540-1.541 root backup is migrated there when
+     * absent, and the root copy is removed only when the `Instructions/` copy
+     * exists with identical bytes (1.544, 1.546). A differing root file is left
+     * in place as user data.
      *
      * A root `.txt` whose bytes equal a live profile ([liveProfiles]) is removed
      * as a duplicate old backup (1.545); a user file with different contents is
@@ -275,9 +277,13 @@ object SceneSplit {
      * has no other home.
      *
      * Side files are written before the scene, so a kill halfway leaves the
-     * previous scene rather than a scene promising files that never landed. A
-     * page with no text has no file, a textbox file of a page that is gone is
-     * removed, and unchanged files are not rewritten.
+     * previous scene rather than a scene promising files that never landed.
+     * Stale textbox and backup files are deleted before the scene is written,
+     * however, so a kill between that deletion and the scene write can leave
+     * the previous scene referring to a removed textbox/backup (see the
+     * 1.525-1.550 audit caveats). A page with no text has no file, a textbox
+     * file of a page that is gone is removed, and unchanged files are not
+     * rewritten.
      */
     fun write(
         dir: File,

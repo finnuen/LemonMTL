@@ -129,10 +129,14 @@ class HistoryStore(private val projects: ProjectRepository) {
 
     /**
      * The newest scene a project folder's history holds, for recovering a
-     * project whose `project.json` was deleted (1.525). The newest undo entry
-     * is the last state the user had; redo entries are older. Entries are read
-     * with the same caps and file-name checks as [read], and an unsafe one is
-     * skipped rather than trusted.
+     * project whose `project.json` was deleted (1.525). History entries are
+     * states recorded *before* edits (or undone states in redo), not the
+     * current scene: the newest undo entry is therefore the state before the
+     * most recent edit, and redo entries are tried forward after undo. A
+     * recovery can be one edit behind or recover an undone state (see the
+     * 1.525-1.550 audit caveats). Entries are read with the same caps and
+     * file-name checks as [read], and an unsafe one is skipped rather than
+     * trusted.
      */
     @Synchronized
     fun latestScene(dir: File): Project? {
