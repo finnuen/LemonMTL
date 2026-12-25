@@ -177,7 +177,7 @@ on the release page and are not part of the changelog section.
 | `data/` | `SettingsRepository` (all saved preferences), `SettingsMirror` (their phone-storage copy), `UpdateChecker` (GitHub releases), `ProjectRepository` (projects and one-level groups under `Projects/`: group metadata `.group.json`, move/ungroup/into archived groups/disband/duplicate/archive/restore, Trash/Archived entries for projects and groups, reading a group's child projects for the Archived/Recycle bin group view, and the temporary read-only folder mapping for previewing an archived/trashed project), `ImportRepository`, `KoharuImport` (`.khr` reader), `StrokePainter` |
 | `data/SceneSplit.kt` | format 2 of a project folder: `textboxes/<pageId>.json` per page (page id checked, 8 MB cap) and literal profile backups plus `.profile-slots.json` in the project's own `Instructions/` folder, hydrated on read and written with the scene; stale side files are deleted after the scene write (1.551); JVM-tested |
 | `data/HistoryStore.kt` | a project's undo history on disk: `history/index.json` and `s-<hash>.json.gz` plus the current-scene snapshot (1.551), written on close and read on open; its references include cleanup, mask and page-image names so `sweep` keeps files undo needs |
-| `data/HistoryCodec.kt` | one entry as gzipped JSON, its content-addressed name, and the index that orders both stacks |
+| `data/HistoryCodec.kt` | one entry as gzipped JSON, its content-addressed name, and the index that orders both stacks and names the current-scene snapshot (1.551) |
 | `data/LogFiles.kt` | About → Logs: the current run log through the `FileProvider`, and its folder in the Files app |
 | `domain/HistoryEntry.kt` | a snapshot: the whole scene plus the text boxes that were selected |
 | `export/` | `ExportManager`, `ExportTypes` (format/scope/image format), `ExportSelection`, `ExportLocation`, `ExportNaming` (page file names plus `uniqueProjectExportName` so duplicate non-CSV or colliding output names in one batch get ` (2)` destinations), `CsvProjectNames` (`csvProjectBaseName` / `csvNameMatchesProject`: grouped CSV exports are `<group> -- <project>.csv` and match either that or the bare legacy name inside the group), `KoharuProjectWriter` (`.khr` writer) |
@@ -832,10 +832,12 @@ on the release page and are not part of the changelog section.
   project list.
   **A project whose scene file is missing is recovered, not lost** (1.525):
   `ProjectRepository.recover` reads the folder once - `HistoryStore.latestScene`
-  first (which now prefers the saved current-scene snapshot, so recovery is not
-  one edit behind; older folders fall back to undo/redo history, 1.551),
-  otherwise `rebuildFromPages` - and a `damaged` entry at the root, inside a
-  group or inside an entered container routes there. A rebuild gives each
+  first (which prefers the saved current-scene snapshot when present, so local
+  history recovery is not one edit behind; older folders and archive-imported
+  history fall back to undo/redo, 1.551), otherwise `rebuildFromPages` - and a
+  `damaged` entry at the root, inside a group or inside an entered container
+  routes there (container recovery is listed in the 1.551 review caveats). A
+  rebuild gives each
   page the id in its image file name (`pageIdOf`, any of the four `PageNames`
   shapes), because every cleanup overlay and mask is named after that id; a
   freshly generated id can never match, so the re-attached overlay would be
@@ -4120,7 +4122,7 @@ on the release page and are not part of the changelog section.
 
 ### 1.451 additions
 
-- **Imported project and guidance profile share one name:** `domain/UniqueName.kt` adds `uniqueSharedName(base, projectNames, profileNames, maxLength)`, which passes the union (lowercased) to `uniqueName`. 1.451 had `ProjectRepository.newFolder` use it when `reserveProfile` was true so the project folder and its later `fileImportedGuidance` profile got the same first `(n)` free in both trees. **Superseded in 1.480 for grouping:** `newFolder` now dedupes only within its parent folder and `fileImportedGuidance` / `uniqueProfileName` numbers the guidance profile independently, so the same project name can live in two groups without one global profile forcing a folder rename. `uniqueSharedName` remains a tested domain helper.
+- **Imported project and guidance profile share one name:** `domain/UniqueName.kt` adds `uniqueSharedName(base, projectNames, profileNames, maxLength)`, which passes the union (lowercased) to `uniqueName`. 1.451 had `ProjectRepository.newFolder` use it when `reserveProfile` was true so the project folder and its later `fileImportedGuidance` profile got the same first `(n)` free in both trees. **Superseded in 1.480 for grouping and restored in 1.528/1.551:** project, group and profile names are globally unique again, through `uniqueProjectFolderName` / `uniqueDuplicateName`; `uniqueSharedName` remains a tested domain helper.
 
 ### 1.450 additions
 
@@ -4391,7 +4393,7 @@ new request:
 ### Caveats from the 1.450-1.451 audit (recorded 1.451)
 
 - **The shared import name checks only active folders.** `newFolder(..., reserveProfile = true)` unions active `Projects/` entries with active `Instructions/` profiles; **superseded in 1.480** by parent-only project naming (`newFolder` no longer takes `reserveProfile`; the guidance profile is numbered independently by `uniqueProfileName`), so this caveat only applies to older builds/domain helper tests. **1.528 restored the shared rule** - see the name-uniqueness bullet below - so this caveat now applies only to builds before 1.528. Archived projects and trashed profiles are not counted. Importing `Project A` while an archived copy or trashed profile of that name exists still creates active `Project A` (and its `Project A (2)` profile when that name is taken), and restoring the archived/trashed copy later numbers it instead.
-- **Only archives that will file a profile reserve the shared name.** (Superseded in 1.480: `newFolder` no longer reserves profile names; the shared-name rule applies only to the domain helper and older builds.) The check had
+- **Only archives that will file a profile reserve the shared name.** (Superseded in 1.480, and the shared rule restored for every new folder in 1.528/1.551: `newFolder` always avoids every project, group and profile name regardless of guidance, so this caveat applies only to builds before 1.528.) The check had
   run when `parsed.run.instructionsChosen && parsed.instructions.isNotBlank()`;
   `.khr`, plain-image and no-guidance imports keep project-only naming, so a
   project created that way can still share a name with an existing profile
@@ -4714,6 +4716,84 @@ Accepted in 1.550 (user decision: ignored and recorded):
   `sampleSize` and then scales; rounding can differ by 1 px, so the
   confirmation's `dimensionsDiffer`/`canScale` can be off by a pixel for an
   oversized image.
+
+### Caveats after the 1.551 review (recorded 1.551)
+
+Narrow review of the v1.551 diff, plus a docs/comment audit. These are not yet
+fixed:
+
+- **Recovering a damaged folder inside an entered container leaves it there.**
+  `AdoptDialog` lists damaged folders inside a container, but both the footer
+  (`adoptOrRecover(..., toRoot = true)` -> `projects.recover`) and the row menu
+  (`recoverFolders`) call `ProjectRepository.recover`, which writes the scene in
+  place. A recovered project stays inside the container (not at `Projects/`
+  root), so the project list does not show it and the container may drop out of
+  Adopt. Fix: recover container children by moving the folder to the root with
+  a unique name and updated scene/history name, as `adoptToRoot` does for
+  undamaged folders.
+- **Blank profile slots compare as `Default.txt`.** `SceneSplit.profileFileName("")`
+  returns `Default.txt`, and both `ProjectRepository.removeProfileBackups`
+  (`sceneNames`) and `HistoryStore.referencesProfile` compare
+  `profileFileName(field)` without skipping blank fields. Deleting or renaming
+  the `Default` profile therefore treats every Settings-following project (blank
+  `instructionsProfile`/`instructionsProfile2`) as naming `Default`, and can
+  delete an unrelated root `Default.txt`. Fix: only compare non-blank profile
+  names.
+- **Backup cleanup is outside `profileFileLock`.** `renameInstructionProfile` /
+  `deleteInstructionProfile` take `profileFileLock`, but `removeProfileBackups`
+  runs afterwards (inside the VM's `instructionWrites` mutex, which restores do
+  not take) without the lock. A concurrent `restoreProfileBackups` (open, run or
+  export on IO) can restore a deleted/renamed profile's live file after the
+  rename, or race with backup deletion. Fix: serialize backup cleanup with
+  restores/writes under `profileFileLock` and make the rename/delete + cleanup
+  atomic with respect to restores.
+- **Case-only group rename is numbered.** `renameGroup` passes `except = dir` to
+  `uniqueProjectFolderName`, but that helper excludes it only from project
+  folders and parent files, not from `allGroupFolderDirs()`. Renaming `Title` to
+  `title` sees its own name in the group set and produces `title (2)`. Fix:
+  exclude the group being renamed from the group-name set too.
+- **Restore renames leave saved history names stale.** `restoreGroupFolder`
+  (new child renames in 1.551) and `restore` / `restoreArchived` (now more
+  likely to suffix on a profile/group clash) write the new scene name but do
+  not rewrite saved history entries. Undo/redo after a renamed restore can
+  restore the old `Project.name` and make the next save rename the folder back.
+  `HistoryStore.reassignProject` also gives up on the whole folder if any entry
+  is unreadable/mismatched, leaving old ids/names. Fix: reassign history names
+  when a restore renames a project, and report or handle partial history
+  failure.
+- **Pages-only profile-slot fallback can adopt a user `.txt`.** `SceneSplit.write`
+  writes no manifest when both profile slots are blank (and deletes it when they
+  become blank), while `readProfileSlots` falls back to every `.txt` in
+  `Instructions/` whenever the manifest is absent or blank. A preserved user
+  `notes.txt` in a 1.551 project with no named slots (or an older project) is
+  read as a profile slot after `project.json` is lost; opening then restores it
+  into live `Instructions/`. Fix: always write a manifest (including blank
+  slots) so the fallback is only for pre-1.551 folders, and/or ignore non-backup
+  files.
+- **Archive history does not carry the current-scene snapshot.**
+  `ExportManager.writeHistory` writes `encodeIndex(undo, redo)` with no
+  `current`, and `ImportRepository.adoptHistory` rewrites the index without
+  `current` and deletes any `current` entry. A project imported with undo
+  history that later loses `project.json` still recovers one edit behind. Fix:
+  include and rewrite the current-scene snapshot in archive history.
+- **`sweep()` can delete the only old image bytes after a crash.** A kill between
+  `installPageImage` replacing a same-name target and the scene save leaves the
+  old bytes only in `.replace-backup-*.tmp`; v1.551 `sweep()` deletes every
+  `.replace-*.tmp` on open. Fix: recover or keep a same-name backup until the
+  scene is known to reference the new image, rather than deleting it blindly.
+- **Stale backups are never cleaned after a missing/corrupt previous scene.**
+  `SceneSplit.write` only deletes `.txt` files named by the previous readable
+  `project.json`; if that scene is missing/corrupt (e.g. after recovery), old
+  backups not named by later scenes linger in `Instructions/`. Conservative, but
+  the folder can keep orphan backups indefinitely.
+- **Mixed Adopt/Recover copy stays Adopt.** For a mixed selection the
+  confirmation title/button still read `Adopt selected?`/`Adopt` while the body
+  says it will recover damaged projects; an all-damaged pass that throws reports
+  `Could not adopt the folders`. Minor wording only.
+- **Release-note indentation rule disagrees with the files.** Project `AGENTS.md`
+  says release-note descriptions sit at the left margin (unindented), while
+  `RELEASENOTE.md`, `CHANGELOG.md` and the global rule use two-space indentation.
+  Pick one before the next release note edit.
 
 ### Caveats after the 1.549 audit (fixed in 1.550; #4 accepted)
 

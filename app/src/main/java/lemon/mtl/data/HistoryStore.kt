@@ -11,15 +11,16 @@ import java.util.Locale
  * Undo history kept inside the project folder, so undo and redo survive closing
  * Lemon MTL.
  *
- * `<project>/history/index.json` names the entry files in stack order, and
- * `s-<hash>.json.gz` holds one scene each ([HistoryCodec]). Nothing else lives
- * there, so a project with history is still a folder a person can copy by hand,
- * and a project without one has no folder at all.
+ * `<project>/history/index.json` names the entry files in stack order and the
+ * current-scene snapshot, and `s-<hash>.json.gz` holds one scene each
+ * ([HistoryCodec]). Nothing else lives there, so a project with history is
+ * still a folder a person can copy by hand, and a project without one has no
+ * folder at all.
  *
- * The stored snapshots point at cleanup overlays, masks and page images that
+ * The stack snapshots point at cleanup overlays, masks and page images that
  * are no longer any page's current state. [read] returns those names, so the
  * sweep that runs when a project opens does not delete a file the first undo
- * needs.
+ * needs. The current-scene snapshot is kept for [latestScene] recovery (1.551).
  */
 class HistoryStore(private val projects: ProjectRepository) {
 
@@ -37,9 +38,10 @@ class HistoryStore(private val projects: ProjectRepository) {
     fun hasHistory(project: Project): Boolean = File(folder(project), HistoryCodec.INDEX).isFile
 
     /**
-     * Writes the two stacks, newest last, and drops every entry file the index
-     * no longer names. An empty snapshot deletes the folder: a project without
-     * history should not keep an empty directory behind.
+     * Writes the two stacks, newest last, and the current scene itself as
+     * `index.current` (1.551), and drops every entry file the index no longer
+     * names. An empty snapshot deletes the folder: a project without history
+     * should not keep an empty directory behind.
      */
     @Synchronized
     fun write(project: Project, snapshot: HistorySnapshot): Boolean {
@@ -138,6 +140,7 @@ class HistoryStore(private val projects: ProjectRepository) {
      * Reads the stacks back. Any entry that is missing, garbled or from another
      * version discards the whole history rather than leaving a gap in the undo
      * timeline - a stack that skips a state undoes something the user never did.
+     * The `current` snapshot is only for [latestScene] and is not read here.
      */
     @Synchronized
     fun read(project: Project): Stored? {

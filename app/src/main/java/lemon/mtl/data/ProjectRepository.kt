@@ -62,8 +62,8 @@ private fun groupLanguageSummaryOf(
  * the first time access is available.
  *
  * The folder is named after the project, so renaming a project renames its
- * folder; a clash gets " (2)". Names are unique within the project's parent
- * folder, so the same name can exist in different groups.
+ * folder; a clash gets " (2)". Names are unique across every project folder,
+ * group and guidance profile (1.528, 1.551).
  */
 class ProjectRepository(private val context: Context) {
 
@@ -276,9 +276,9 @@ class ProjectRepository(private val context: Context) {
     /**
      * The folders waiting to be adopted: direct children of `Projects/` that
      * are neither projects nor groups - what a folder copied in by a file
-     * manager looks like - and image folders kept inside an existing group,
-     * which adopt in place. Images inside a nested project are not counted:
-     * only what the folder holds itself.
+     * manager looks like - and image or damaged project folders kept inside an
+     * existing group (a damaged folder is offered for recovery). Images inside
+     * a nested project are not counted: only what the folder holds itself.
      */
     fun strays(): List<Adoptable> {
         val entries = ArrayList<Adoptable>()
@@ -558,11 +558,15 @@ class ProjectRepository(private val context: Context) {
     /**
      * Rebuilds a project whose `project.json` was deleted (1.525).
      *
-     * The newest readable undo snapshot comes first: it is the only surviving
-     * copy of the text, translations, typography and page order. A folder of
-     * pages alone is the last resort: it keeps the artwork and re-attaches the
-     * newest cleanup overlay and mask per page, which the open-time sweep would
-     * otherwise delete as unreferenced (1.526).
+     * The saved current-scene snapshot comes first when the history has one
+     * (1.551): it is the only surviving copy of the text, translations,
+     * typography and page order. An older folder without it falls back to the
+     * newest readable undo snapshot (the state before the latest edit), then
+     * redo entries. If recovery changes the project id or name, stored history
+     * entries are rewritten to match (1.551). A folder of pages alone is the
+     * last resort: it keeps the artwork and re-attaches the newest cleanup
+     * overlay and mask per page, which the open-time sweep would otherwise
+     * delete as unreferenced (1.526).
      */
     fun recover(
         entry: Adoptable,
@@ -2175,10 +2179,10 @@ class ProjectRepository(private val context: Context) {
     }
 
     /**
-     * An empty folder for an imported project. The name is unique only within
-     * its parent folder (Projects/ or one group), so the same chapter name can
-     * live in two groups; guidance filed for an import gets its own numbered
-     * profile name instead (1.480).
+     * An empty folder for an imported project. The name is unique across every
+     * project folder, group and guidance profile (1.528, 1.551), so the same
+     * chapter name cannot live in two groups; guidance filed for an import gets
+     * its own numbered profile name when the project name is taken.
      */
     fun newFolder(
         name: String,
@@ -2422,7 +2426,9 @@ class ProjectRepository(private val context: Context) {
     /**
      * Removes a project from the list by moving its folder into `Trash/Projects/`,
      * so a wrong delete is recoverable. Nothing is copied when both live on the
-     * same storage, which they do; the copy is only a fallback.
+     * same storage, which they do; the copy is only a fallback. Returns the
+     * moved folder, or null when nothing moved, for the result row's Undo
+     * (1.551).
      */
     fun delete(project: Project, onProgress: (Float) -> Unit = {}): File? {
         if (project.id in deleting) return null
@@ -2702,7 +2708,8 @@ class ProjectRepository(private val context: Context) {
     /**
      * Moves a project into `Archived/` so it leaves the list without being
      * deleted. The `deleting` mark keeps a page in flight from recreating the
-     * folder after the move, exactly as the trash does.
+     * folder after the move, exactly as the trash does. Returns the moved
+     * folder, or null when nothing moved, for the result row's Undo (1.551).
      */
     fun archive(project: Project, onProgress: (Float) -> Unit = {}): File? {
         if (project.id in deleting) return null
@@ -3033,6 +3040,8 @@ class ProjectRepository(private val context: Context) {
      * page or stored undo history refers to any more (1.543 added page images).
      * Legacy root `.txt` backups are not deleted here; they stay as user data
      * unless a save finds one byte-identical to a live profile (1.546).
+     * Hidden `.replace-*.tmp` staging or backup files left by a killed
+     * replacement are removed too (1.551).
      *
      * Replaced overlays stay on disk so undo can point back at them; once the
      * project is closed (history cleared) those files are only taking space.

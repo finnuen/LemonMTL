@@ -22,11 +22,14 @@ import java.util.Locale
  *     project.json                  id, name, dates, languages, run choices, page meta
  *     textboxes/<pageId>.json       one page's TextLayer list
  *     Instructions/<profile>.txt    literal backup copy of a profile the project uses
+ *     Instructions/.profile-slots.json  named slots, for pages-only recovery (1.551)
  *
  * Two things follow. The scene stays small, so writing it is cheap. And a
  * corrupt file costs only its own part: a textbox file that fails to parse
  * empties that one page, not the chapter; a missing profile backup simply
- * restores nothing.
+ * restores nothing. A save removes stale textbox and dropped-backup files only
+ * after `project.json` is written, and leaves unrelated user `.txt` files in
+ * the project's `Instructions/` folder in place (1.551).
  *
  * The page **id** names the textbox file, never its position, so moving a page
  * does not touch them. Every reader accepts format 1 as well, so an older

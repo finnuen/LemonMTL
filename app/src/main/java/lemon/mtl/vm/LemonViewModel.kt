@@ -3225,7 +3225,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Recovers projects whose `project.json` was deleted (1.525): from their
-     * undo history when it survived, otherwise from their page images.
+     * saved current-scene snapshot or undo history when either survived,
+     * otherwise from their page images.
      */
     fun recoverFolders(entries: List<ProjectRepository.Adoptable>) {
         if (entries.isEmpty()) return
