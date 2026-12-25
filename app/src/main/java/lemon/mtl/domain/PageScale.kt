@@ -17,7 +17,10 @@ import kotlin.math.max
  */
 object PageScale {
 
-    /** True when [newWidth] x [newHeight] has the same aspect ratio as the old page. */
+    /**
+     * True when [newWidth] x [newHeight] has the same aspect ratio as the old
+     * page, within a 1% ratio tolerance (1.549).
+     */
     fun sameAspect(oldWidth: Int, oldHeight: Int, newWidth: Int, newHeight: Int): Boolean {
         if (oldWidth <= 0 || oldHeight <= 0 || newWidth <= 0 || newHeight <= 0) return false
         val sx = newWidth.toDouble() / oldWidth
@@ -27,7 +30,8 @@ object PageScale {
 
     /**
      * Returns [page] with its width/height set to [newWidth] x [newHeight] and
-     * every page-pixel coordinate scaled by that ratio. Does nothing to the
+     * every page-pixel coordinate scaled by the x/y ratio (equal for a matching
+     * aspect ratio; typography uses the average of the two). Does nothing to the
      * coordinates when the page has no usable old size.
      */
     fun scaled(page: Page, newWidth: Int, newHeight: Int): Page {

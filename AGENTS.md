@@ -921,7 +921,9 @@ on the release page and are not part of the changelog section.
   typography `size`/`sizeOverride`/`strokeWidth` and `breakSize`; cleanup and
   mask bitmaps already stretch with the page. Existing undo/redo entries,
   `sessionHistory` and saved history are rebased through the same transform so
-  Undo cannot restore old metadata or box geometry over new artwork. `pageBitmap`
+  Undo cannot restore old metadata or box geometry over new artwork (a failed
+  saved-history rewrite leaves `historyDirty` for retry; see the 1.549 audit
+  caveats). `pageBitmap`
   keys on `imageRevision`; `EditorScreen`'s source loader and `PageThumbnail`
   reload on it; `ProjectRepository.clearCache()` runs after a batch. The work is
   a tracked activity row with `importing = true` while files are written; a run,
@@ -4630,6 +4632,32 @@ Residual:
   stay in project roots as user/recovery files.
 - `folderLockKeysFor` normalizes `.`/`..` lexically; symlink aliases are not
   resolved (app paths share one storage root).
+
+### Caveats after the 1.549 audit (recorded 1.549)
+
+- **A same-name overwrite cannot be rolled back when the scene save fails.**
+  `confirmReplaceImages` deletes differently-named new files when
+  `updateScene` returns null, but when the new image replaced the same path the
+  old bytes are already overwritten while `project.json` keeps the old
+  width/height/imageRevision. The page then decodes new bytes with old metadata.
+  Worth fixing by writing to a temp file, backing up the old file, and swapping
+  only after the scene saves.
+- **Saved-history rewrite is best-effort.** If `historyStore.write` fails, the
+  in-memory and session history are already rebased and `historyDirty` is set
+  for retry, but the disk history still holds old metadata/boxes until the next
+  write succeeds; a process kill before that, or a persistence-off folder, can
+  restore the old geometry. Worth retrying/joining the history write before
+  finishing, or treating its failure like a failed replacement.
+- **An unreadable replacement size disables scaling and gives a generic
+  warning.** `replacementImageSize` returning null sets `canScale = false`, and
+  the dialog says the dimensions or aspect ratio differ even when the size
+  simply could not be read. The URI is also opened once for the size and again
+  for bytes, so a one-shot provider stream can fail at replacement after the
+  prompt. Worth caching the bytes or showing a distinct unreadable warning.
+- **Aspect-ratio tolerance is 1%.** `PageScale.sameAspect` accepts ratios within
+  1%; boxes use separate x/y scales and typography uses their average, so a
+  slightly non-proportional image can be scaled with minor distortion. Use a
+  tighter/exact ratio test if that matters.
 
 ### Caveats after the 1.547 audit (fixed in 1.549; #3 accepted)
 

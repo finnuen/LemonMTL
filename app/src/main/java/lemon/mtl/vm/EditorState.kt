@@ -205,9 +205,12 @@ data class ReplaceImagePrompt(
     val entries: List<ReplaceImageEntry>,
     /** "by page id", "by page name" or "in page order". */
     val modeLabel: String,
-    /** True when at least one replacement image has different dimensions (1.549). */
+    /** True when at least one replacement image has different final dimensions (1.549). */
     val dimensionsDiffer: Boolean = false,
-    /** True when every differing image has the same aspect ratio and can be scaled (1.549). */
+    /**
+     * True when dimensions differ, every picked size is known, and every
+     * differing image has the same aspect ratio and can be scaled (1.549).
+     */
     val canScale: Boolean = false,
 )
 
