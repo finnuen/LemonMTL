@@ -388,6 +388,65 @@ class SceneSplitTest {
     }
 
     @Test
+    fun `profile slots manifest survives project json loss`() {
+        val dir = temp.newFolder("p")
+        val chapter = project(
+            emptyList(),
+            run = RunChoices(
+                instructionsChosen = false,
+                instructionsProfile = "general",
+                instructionsProfile2 = "names",
+            ),
+        )
+        SceneSplit.write(
+            dir,
+            chapter,
+            mapOf("general" to "general text".toByteArray(), "names" to "names text".toByteArray()),
+        )
+        assertEquals(
+            SceneSplit.ProfileSlots("general", "names", instructionsChosen = false),
+            SceneSplit.readProfileSlots(dir),
+        )
+        File(dir, "project.json").delete()
+        assertEquals("general", SceneSplit.readProfileSlots(dir)?.primary)
+        assertEquals("names", SceneSplit.readProfileSlots(dir)?.secondary)
+
+        // A project that no longer names profiles drops the manifest too.
+        val dir2 = temp.newFolder("q")
+        SceneSplit.write(
+            dir2,
+            chapter,
+            mapOf("general" to "general text".toByteArray(), "names" to "names text".toByteArray()),
+        )
+        SceneSplit.write(dir2, project(emptyList(), run = RunChoices.EMPTY), emptyMap())
+        assertNull(SceneSplit.readProfileSlots(dir2))
+    }
+
+    @Test
+    fun `a user txt in project Instructions is preserved on save`() {
+        val dir = temp.newFolder("p")
+        val chapter = project(
+            emptyList(),
+            run = RunChoices(instructionsChosen = true, instructionsProfile = "general"),
+        )
+        SceneSplit.write(dir, chapter, mapOf("general" to "first".toByteArray()))
+        File(dir, "Instructions/notes.txt").writeText("my own notes")
+        SceneSplit.write(dir, chapter, mapOf("general" to "second".toByteArray()))
+        assertEquals("my own notes", File(dir, "Instructions/notes.txt").readText())
+        assertFalse(File(dir, "Instructions/general.txt").exists().not())
+    }
+
+    @Test
+    fun `oversized and unsafe textbox side files are refused`() {
+        val dir = temp.newFolder("p")
+        val file = SceneSplit.textBoxFile(dir, "pg-aaaaaaaa")
+        file.parentFile?.mkdirs()
+        java.io.RandomAccessFile(file, "rw").use { it.setLength(SceneSplit.MAX_TEXTBOX_BYTES + 1L) }
+        assertNull(SceneSplit.readTextBoxes(dir, "pg-aaaaaaaa"))
+        assertNull(SceneSplit.readTextBoxes(dir, "../outside"))
+    }
+
+    @Test
     fun `a textbox file of a deleted page is removed`() {
         val dir = temp.newFolder("p")
         SceneSplit.write(

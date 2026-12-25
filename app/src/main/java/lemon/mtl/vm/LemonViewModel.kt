@@ -211,6 +211,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var saveJob: Job? = null
     /** The newest history-folder write, so a background stop can wait for it. */
     private var historyWriteJob: Job? = null
+    /** The async history read launched by [openProject], joined before replacement (1.551). */
+    private var historyLoadJob: Job? = null
     /** True while "Clear all undo history files" is deleting, so no write races it (1.388). */
     @Volatile
     private var clearingHistory = false
@@ -265,6 +267,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         pendingReplace = null
     }
 
+    /** Counts from one Adopt/Recover pass (1.551). */
+    private data class AdoptCounts(
+        val projects: Int = 0,
+        val groups: Int = 0,
+        val stranded: Int = 0,
+        val scenes: Int = 0,
+        val pagesOnly: Int = 0,
+        val failed: Int = 0,
+    )
+
     /** New metadata for one replaced page, used to rebase live scene and history (1.549). */
     private data class ReplaceInfo(
         val newWidth: Int,
@@ -312,6 +324,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // here froze the first screen after the grant.
         val migrateModels = projects.hasPublicAccess()
         viewModelScope.launch(Dispatchers.IO) {
+            imports.pruneReplacementCache()
             if (migrateModels) ModelLibrary.migrateFrom(File(app.filesDir, "models"))
             ModelLibrary.sweepNow()
             withContext(Dispatchers.Main) { refreshModelState() }
@@ -2203,6 +2216,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     PipelineLog.line("project: could not record last use of ${project.name}: ${it.message}")
                 }
         }
+        historyLoadJob?.cancel()
+        historyLoadJob = null
         history.clear()
         historyDirty = false
         if (readOnlyOpen) sessionHistory.remove(opened.id)
@@ -2287,7 +2302,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // the setting was on - gets its arrows, and nothing is deleted on the
             // way in.
             val clearGeneration = historyClearGeneration
-            viewModelScope.launch(Dispatchers.IO) {
+            historyLoadJob = viewModelScope.launch(Dispatchers.IO) {
                 // A clear is deleting these folders; skip the read and sweep
                 // rather than restoring a stack that is being removed (1.400).
                 if (clearingHistory) return@launch
@@ -2425,6 +2440,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             showMask = false,
         )
         publishRuns()
+        historyLoadJob?.cancel()
+        historyLoadJob = null
         history.clear()
         syncHistory()
         clearPendingReplace()
@@ -2561,7 +2578,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     projects.delete(project) { f -> noteProgress(note, f) }
                 }
             }
-            if (result.isFailure) {
+            val moved = result.getOrNull()
+            if (result.isFailure || moved == null) {
                 finishNote(note, "Could not move ${quoted(project.name)} to the **Recycle bin**", failed = true)
                 _state.value = _state.value.copy(
                     error = Notice(result.exceptionOrNull()?.message
@@ -2576,7 +2594,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 note,
                 "${quoted(project.name)} moved to the **Recycle bin**",
                 // One tap brings it back while the row is up (1.530).
-                undo = undoForTrashed(setOf(project.name)),
+                undo = undoForTrashedFolders(setOf(moved.absolutePath)),
             )
         }
     }
@@ -2752,7 +2770,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     projects.archive(project) { f -> noteProgress(note, f) }
                 }
             }
-            if (result.isFailure) {
+            val moved = result.getOrNull()
+            if (result.isFailure || moved == null) {
                 finishNote(note, "Could not archive ${quoted(project.name)}", failed = true)
                 _state.value = _state.value.copy(
                     error = Notice(result.exceptionOrNull()?.message
@@ -2766,7 +2785,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             finishNote(
                 note,
                 "Archived ${quoted(project.name)}",
-                undo = undoForArchived(setOf(project.name)),
+                undo = undoForArchivedFolders(setOf(moved.absolutePath)),
             )
         }
     }
@@ -2870,7 +2889,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // delete calls it from the main thread, and the batch must too.
             for (project in chosen) sessionFor(project.id)?.let { stopRun(it.id) }
             var failed = 0
-            val movedNames = java.util.Collections.synchronizedSet(HashSet<String>())
+            val movedPaths = java.util.Collections.synchronizedSet(HashSet<String>())
             withContext(Dispatchers.IO) {
                 for ((index, project) in chosen.withIndex()) {
                     val result = runCatching {
@@ -2878,11 +2897,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             noteProgress(note, (index + f) / chosen.size)
                         }
                     }
-                    if (result.isFailure) {
+                    val moved = result.getOrNull()
+                    if (result.isFailure || moved == null) {
                         failed++
                         PipelineLog.line("delete: ${project.name} failed (${result.exceptionOrNull()?.message})")
                     } else {
-                        movedNames += project.name
+                        movedPaths += moved.absolutePath
                     }
                     noteProgress(note, (index + 1f) / chosen.size)
                 }
@@ -2891,10 +2911,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshProjects()
             refreshTrash()
             // One tap brings the batch back while the row is up (1.530). The
-            // inverse is the Recycle bin's own restore, looked up from the bin
-            // by the names that really moved, so no scene is replayed and a
-            // failed move is not offered as undoable.
-            val undo: (() -> Unit)? = undoForTrashed(movedNames)
+            // inverse is the Recycle bin's own restore, looked up by the moved
+            // folder paths, so no scene is replayed and a failed move is not
+            // offered as undoable.
+            val undo: (() -> Unit)? = undoForTrashedFolders(movedPaths)
             finishNote(
                 note,
                 if (failed == 0) {
@@ -2910,35 +2930,34 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * The one-tap inverse of a delete (1.530).
+     * The one-tap inverse of a delete (1.530, exact folder paths 1.551).
      *
-     * The entries are resolved **when the row is tapped**, not when the note is
-     * posted: `refreshTrash()` launches a coroutine, so the bin's list is still
-     * the old one at the moment the note is built - reading it there gave null
-     * every time and no `Undo` ever appeared. Matching is by the project name,
-     * which is what the trashed entry carries; an older trashed entry with the
-     * same name is matched too, and a tap before the refresh finishes finds
-     * nothing (see the 1.525-1.550 audit caveats). A delete that moved nothing
+     * The paths are the moved folders returned by `ProjectRepository.delete`.
+     * They are resolved when the row is tapped by reading the bin directly, so
+     * an older same-named entry is not restored and a tap before the list
+     * refresh finishes still finds the new entry. A delete that moved nothing
      * passes an empty set and gets no undo.
      */
-    private fun undoForTrashed(names: Set<String>): (() -> Unit)? {
-        if (names.isEmpty()) return null
+    private fun undoForTrashedFolders(paths: Set<String>): (() -> Unit)? {
+        if (paths.isEmpty()) return null
         return {
-            val entries = _state.value.trash.filter { it.name in names || it.folder.name in names }
-            if (entries.isNotEmpty()) restoreTrash(entries)
+            viewModelScope.launch {
+                val entries = withContext(Dispatchers.IO) { projects.trash() }
+                    .filter { it.folder.absolutePath in paths }
+                if (entries.isNotEmpty()) restoreTrash(entries)
+            }
         }
     }
 
-    /**
-     * The one-tap inverse of an archive, on the same rule as [undoForTrashed].
-     * Matching by name also picks an older archived entry with the same name
-     * when one exists (see the 1.525-1.550 audit caveats).
-     */
-    private fun undoForArchived(names: Set<String>): (() -> Unit)? {
-        if (names.isEmpty()) return null
+    /** The one-tap inverse of an archive, on the same rule as [undoForTrashedFolders]. */
+    private fun undoForArchivedFolders(paths: Set<String>): (() -> Unit)? {
+        if (paths.isEmpty()) return null
         return {
-            val entries = _state.value.archived.filter { it.name in names || it.folder.name in names }
-            if (entries.isNotEmpty()) restoreArchived(entries)
+            viewModelScope.launch {
+                val entries = withContext(Dispatchers.IO) { projects.archived() }
+                    .filter { it.folder.absolutePath in paths }
+                if (entries.isNotEmpty()) restoreArchived(entries)
+            }
         }
     }
 
@@ -3040,7 +3059,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // A run in flight would write into the folder while it moves.
             for (project in chosen) sessionFor(project.id)?.let { stopRun(it.id) }
             var failed = 0
-            val movedNames = java.util.Collections.synchronizedSet(HashSet<String>())
+            val movedPaths = java.util.Collections.synchronizedSet(HashSet<String>())
             withContext(Dispatchers.IO) {
                 for ((index, project) in chosen.withIndex()) {
                     val result = runCatching {
@@ -3048,11 +3067,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             noteProgress(note, (index + f) / chosen.size)
                         }
                     }
-                    if (result.isFailure) {
+                    val moved = result.getOrNull()
+                    if (result.isFailure || moved == null) {
                         failed++
                         PipelineLog.line("archive: ${project.name} failed (${result.exceptionOrNull()?.message})")
                     } else {
-                        movedNames += project.name
+                        movedPaths += moved.absolutePath
                     }
                     noteProgress(note, (index + 1f) / chosen.size)
                 }
@@ -3068,7 +3088,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     "Archived ${chosen.size - failed} of ${chosen.size} projects; $failed could not be moved"
                 },
                 failed = failed > 0,
-                undo = undoForArchived(movedNames),
+                undo = undoForArchivedFolders(movedPaths),
             )
         }
     }
@@ -3076,83 +3096,126 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Adopts the folders ticked in the Adopt window (1.512): an image folder
      * becomes a project in place, a folder of image subfolders becomes a group
-     * with one project per subfolder. Nothing is copied.
+     * with one project per subfolder. Nothing is copied. Damaged entries in the
+     * same selection are recovered in the same activity row (1.551).
      */
-    fun adoptFolders(entries: List<ProjectRepository.Adoptable>) {
+    fun adoptFolders(entries: List<ProjectRepository.Adoptable>) =
+        adoptOrRecover(entries, toRoot = false)
+
+    /**
+     * Adopts the folders entered inside a container as root projects (1.525):
+     * each moves out to `Projects/`, and no group is made for the container.
+     * Damaged entries are recovered in the same activity row (1.551).
+     */
+    fun adoptFoldersToRoot(entries: List<ProjectRepository.Adoptable>) =
+        adoptOrRecover(entries, toRoot = true)
+
+    private fun adoptOrRecover(entries: List<ProjectRepository.Adoptable>, toRoot: Boolean) {
         if (entries.isEmpty()) return
-        val damaged = entries.filter { it.damaged }
-        val adoptable = entries.filter { !it.damaged }
-        if (damaged.isNotEmpty()) recoverFolders(damaged)
-        if (adoptable.isEmpty()) return
-        val locks = folderLockKeys(adoptable.map { it.folder })
+        val locks = folderLockKeys(entries.map { it.folder })
         if (blockLocked("adopting them", locks)) return
         viewModelScope.launch {
-            val note = startNote("Adopting ${pluralize(adoptable.size, "folder")}", locks)
+            val adoptable = entries.filter { !it.damaged }
+            val damaged = entries.filter { it.damaged }
+            val title = when {
+                adoptable.isEmpty() -> "Recovering ${pluralize(damaged.size, "folder")}"
+                damaged.isEmpty() -> "Adopting ${pluralize(adoptable.size, "folder")}"
+                else -> "Adopting and recovering ${pluralize(entries.size, "folder")}"
+            }
+            val note = startNote(title, locks)
+            val total = entries.size.coerceAtLeast(1)
             val result = runCatching {
                 withContext(Dispatchers.IO) {
                     var projectsAdded = 0
                     var groupsAdded = 0
                     var stranded = 0
-                    for ((index, entry) in adoptable.withIndex()) {
-                        val done = projects.adopt(entry, settings.targetLanguage) { f ->
-                            noteProgress(note, (index + f) / adoptable.size)
+                    var scenes = 0
+                    var pagesOnly = 0
+                    var failed = 0
+                    var step = 0
+                    for (entry in adoptable) {
+                        if (toRoot) {
+                            val project = projects.adoptToRoot(entry, settings.targetLanguage) { f ->
+                                noteProgress(note, (step + f) / total)
+                            }
+                            if (project == null) failed++ else projectsAdded++
+                        } else {
+                            val done = projects.adopt(entry, settings.targetLanguage) { f ->
+                                noteProgress(note, (step + f) / total)
+                            }
+                            projectsAdded += done.projects
+                            groupsAdded += done.groups
+                            stranded += done.stranded
+                            if (done.projects == 0 && done.groups == 0) failed++
                         }
-                        projectsAdded += done.projects
-                        groupsAdded += done.groups
-                        stranded += done.stranded
-                        noteProgress(note, (index + 1f) / adoptable.size)
+                        step++
+                        noteProgress(note, step.toFloat() / total)
                     }
-                    Triple(projectsAdded, groupsAdded, stranded)
+                    for (entry in damaged) {
+                        val done = projects.recover(entry, settings.targetLanguage) { f ->
+                            noteProgress(note, (step + f) / total)
+                        }
+                        when {
+                            done.project == null -> failed++
+                            done.fromHistory -> scenes++
+                            else -> pagesOnly++
+                        }
+                        step++
+                        noteProgress(note, step.toFloat() / total)
+                    }
+                    AdoptCounts(projectsAdded, groupsAdded, stranded, scenes, pagesOnly, failed)
                 }
             }
-            val (projectsAdded, groupsAdded, stranded) = result.getOrNull()
-                ?: Triple(0, 0, 0)
-            if (result.isFailure) {
+            refreshProjects()
+            val counts = result.getOrNull()
+            if (counts == null) {
                 finishNote(note, "Could not adopt the folders", failed = true)
                 _state.value = _state.value.copy(
                     error = Notice("Could not adopt the folders. Check phone storage and try again."),
                 )
                 return@launch
             }
-            refreshProjects()
-            finishNote(
-                note,
-                "Adopted " +
-                    pluralize(projectsAdded, "project") +
-                    (if (groupsAdded > 0) " and ${pluralize(groupsAdded, "group")}" else "") +
-                    (if (stranded > 0) ", ${pluralize(stranded, "image")} left behind" else ""),
-                failed = stranded > 0,
-            )
-        }
-    }
-
-    /**
-     * Adopts the folders entered inside a container as root projects (1.525):
-     * each moves out to `Projects/`, and no group is made for the container.
-     */
-    fun adoptFoldersToRoot(entries: List<ProjectRepository.Adoptable>) {
-        if (entries.isEmpty()) return
-        val locks = folderLockKeys(entries.map { it.folder })
-        if (blockLocked("adopting them", locks)) return
-        viewModelScope.launch {
-            val note = startNote("Adopting ${pluralize(entries.size, "folder")}", locks)
-            val added = runCatching {
-                withContext(Dispatchers.IO) {
-                    var count = 0
-                    for ((index, entry) in entries.withIndex()) {
-                        if (projects.adoptToRoot(entry, settings.targetLanguage) { f ->
-                                noteProgress(note, (index + f) / entries.size)
-                            } != null
-                        ) {
-                            count++
-                        }
-                        noteProgress(note, (index + 1f) / entries.size)
-                    }
-                    count
-                }
-            }.getOrDefault(0)
-            refreshProjects()
-            finishNote(note, "Adopted ${pluralize(added, "project")}")
+            val projectsAdded = counts.projects
+            val groupsAdded = counts.groups
+            val stranded = counts.stranded
+            val scenes = counts.scenes
+            val pagesOnly = counts.pagesOnly
+            val failed = counts.failed
+            if (damaged.isEmpty() && failed == 0) {
+                finishNote(
+                    note,
+                    "Adopted " +
+                        pluralize(projectsAdded, "project") +
+                        (if (groupsAdded > 0) " and ${pluralize(groupsAdded, "group")}" else "") +
+                        (if (stranded > 0) ", ${pluralize(stranded, "image")} left behind" else ""),
+                    failed = stranded > 0,
+                )
+            } else if (adoptable.isEmpty()) {
+                val parts = buildList {
+                    if (scenes > 0) add("recovered ${pluralize(scenes, "project")} from undo history")
+                    if (pagesOnly > 0) add("rebuilt ${pluralize(pagesOnly, "project")} from pages only")
+                    if (failed > 0) add("${pluralize(failed, "folder")} could not be recovered")
+                }.joinToString(", ")
+                finishNote(
+                    note,
+                    parts.ifEmpty { "Nothing was recovered" }.replaceFirstChar { it.uppercase() },
+                    failed = failed > 0,
+                )
+            } else {
+                val parts = buildList {
+                    if (projectsAdded > 0) add("adopted ${pluralize(projectsAdded, "project")}")
+                    if (groupsAdded > 0) add("created ${pluralize(groupsAdded, "group")}")
+                    if (scenes > 0) add("recovered ${pluralize(scenes, "project")} from undo history")
+                    if (pagesOnly > 0) add("rebuilt ${pluralize(pagesOnly, "project")} from pages only")
+                    if (stranded > 0) add("${pluralize(stranded, "image")} left behind")
+                    if (failed > 0) add("${pluralize(failed, "folder")} could not be adopted or recovered")
+                }.joinToString(", ")
+                finishNote(
+                    note,
+                    parts.ifEmpty { "Nothing was adopted" }.replaceFirstChar { it.uppercase() },
+                    failed = failed > 0 || stranded > 0,
+                )
+            }
         }
     }
 
@@ -4271,6 +4334,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 fun rebaseEntry(entry: HistoryEntry): HistoryEntry =
                     entry.copy(project = transform(entry.project))
 
+                // Let a history read still in flight restore its stack first, so
+                // the replacement snapshot includes and rewrites it (1.551).
+                historyLoadJob?.join()
                 val snapshot = HistorySnapshot(
                     undo = history.undoEntries().map(::rebaseEntry).takeLast(PERSISTED_STEPS),
                     redo = history.redoEntries().map(::rebaseEntry).takeLast(PERSISTED_STEPS),
@@ -8094,7 +8160,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             null
         }
         viewModelScope.launch {
-            if (openProject != null) restoreProfilesFor(listOf(openProject))
+            if (openProject != null && !isReadOnly(openProject.id)) restoreProfilesFor(listOf(openProject))
             refreshGuidanceForRun()
             if (projectId == null || _state.value.project?.id != projectId) return@launch
             runWithLoaded(requested, scope, ids)
@@ -9396,8 +9462,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     project.name
                 }
+                val previewExport = _state.value.openedReadOnly != null &&
+                    _state.value.project?.id == project.id
                 val result = runCatching {
-                    exports.export(project, pages, format, imageFormat, quality, archiveHistory, exportName, group) { fraction ->
+                    exports.export(
+                        project,
+                        pages,
+                        format,
+                        imageFormat,
+                        quality,
+                        archiveHistory,
+                        exportName,
+                        group,
+                        restoreProfiles = !previewExport,
+                    ) { fraction ->
                         updateActivity(entry.id) { it.copy(progress = fraction) }
                         notifyProgress(
                             title = "Lemon MTL · Export",

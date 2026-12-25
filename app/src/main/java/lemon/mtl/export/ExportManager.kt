@@ -88,6 +88,8 @@ class ExportManager(
         exportName: String = project.name,
         /** The project's group: its exports land under the group's folder (1.507). */
         group: String? = null,
+        /** False for a read-only preview export: read backups without writing `Instructions/` (1.551). */
+        restoreProfiles: Boolean = true,
         onProgress: (Float) -> Unit = {},
     ): ExportSummary = withContext(Dispatchers.IO) {
         require(pages.isNotEmpty()) { "There are no pages to export." }
@@ -133,7 +135,7 @@ class ExportManager(
                     // the importer strips it.
                     output.write(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()))
                     // The guidance the project actually translates with (1.194).
-                    val guidance = guidanceOf(project).text
+                    val guidance = guidanceOf(project, restoreProfiles).text
                     val (source, target) = languagesOf(project)
                     val named = project.copy(sourceLanguage = source, targetLanguage = target)
                     output.write(TranslationCsv.write(named, pages, guidance, outputName).toByteArray(Charsets.UTF_8))
@@ -151,6 +153,7 @@ class ExportManager(
                         pages,
                         output,
                         history.within(pages.mapTo(HashSet()) { it.id }),
+                        restoreProfiles,
                     )
                 }
                 written += name
@@ -236,19 +239,25 @@ class ExportManager(
         val source: GuidanceSource,
     )
 
-    private fun guidanceOf(project: Project): Guidance {
+    private fun guidanceOf(project: Project, restoreProfiles: Boolean = true): Guidance {
         // A closed project exported from the list may name a profile whose
         // live file is gone; its literal backup in the project folder is put
         // back into Instructions/ first (1.540), exactly as opening it does.
         // Remember what was restored so the view model can reload its cache
-        // after the export (1.543).
-        val restored = projects.restoreProfileBackups(project)
-        if (restored.restored.isNotEmpty()) restoredProfiles.addAll(restored.restored)
+        // after the export (1.543). A preview export must not write the live
+        // folder; it reads the backup only for this export's guidance (1.551).
+        if (restoreProfiles) {
+            val restored = projects.restoreProfileBackups(project)
+            if (restored.restored.isNotEmpty()) restoredProfiles.addAll(restored.restored)
+        }
+        fun profileText(name: String, fallback: String): String? =
+            profileForExport(name, fallback)
+                ?: if (!restoreProfiles) projects.readProfileBackup(project, name) else null
         val ref = project.run.instructionsProfile
         val fileText = if (ref.isBlank()) {
             null
         } else {
-            profileForExport(ref, project.instructions)
+            profileText(ref, project.instructions)
         }
         // A provisional primary name resolves which second slot is distinct
         // before the source is known.
@@ -260,7 +269,7 @@ class ExportManager(
         }
         val secondCandidate = project.run.instructionsProfile2
             .takeIf { it.isNotBlank() && it != provisionalPrimary }
-        val secondText = secondCandidate?.let { profileForExport(it, "") }
+        val secondText = secondCandidate?.let { profileText(it, "") }
         val source = project.run.guidanceSource(profileKnown = fileText != null)
         // The second slot is a name too; a file that is gone is not named and
         // not sent, so the chapter exports what it still runs with (1.329). A
@@ -311,6 +320,7 @@ class ExportManager(
         pages: List<Page>,
         output: OutputStream,
         history: HistorySnapshot,
+        restoreProfiles: Boolean = true,
     ) {
         val json = Json { prettyPrint = true; encodeDefaults = true }
         // The archive carries the pair and the guidance the run used, both
@@ -319,7 +329,7 @@ class ExportManager(
         // The guidance has to be written into the scene: the notes beside the
         // scene are a record and are never read back.
         val (source, target) = languagesOf(project)
-        val guidance = guidanceOf(project)
+        val guidance = guidanceOf(project, restoreProfiles)
         val pinned = guidance.text.isNotBlank()
         val archive = project.copy(
             pages = pages,
@@ -352,7 +362,7 @@ class ExportManager(
             // notes beside the scene (1.188). The scene now also carries the
             // resolved guidance (1.209), so an import keeps it; these files say
             // where it came from.
-            writeRunNotes(zip, project, pages.size, written)
+            writeRunNotes(zip, project, pages.size, written, restoreProfiles)
 
             for (page in pages) {
                 val source = projects.pageFile(project.id, page)
@@ -393,8 +403,9 @@ class ExportManager(
         project: Project,
         pageCount: Int,
         written: MutableSet<String>,
+        restoreProfiles: Boolean = true,
     ) {
-        val guidance = guidanceOf(project)
+        val guidance = guidanceOf(project, restoreProfiles)
         val settingsProfile = settings.instructionProfile.ifBlank { "Default" }
         // A project whose guidance lives in a profile (an imported chapter,
         // 1.189) files it under that name; one holding its own text is named for

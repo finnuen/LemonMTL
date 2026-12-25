@@ -70,12 +70,17 @@ class HistoryCodecTest {
     }
 
     @Test
-    fun `the index keeps the order of both stacks`() {
+    fun `the index keeps the order of both stacks and the current snapshot`() {
         val index = HistoryCodec.decodeIndex(
-            HistoryCodec.encodeIndex(listOf("s-1.json.gz", "s-2.json.gz"), listOf("s-3.json.gz")),
+            HistoryCodec.encodeIndex(
+                listOf("s-1.json.gz", "s-2.json.gz"),
+                listOf("s-3.json.gz"),
+                current = "s-4.json.gz",
+            ),
         )
         assertEquals(listOf("s-1.json.gz", "s-2.json.gz"), index?.undo)
         assertEquals(listOf("s-3.json.gz"), index?.redo)
+        assertEquals("s-4.json.gz", index?.current)
     }
 
     @Test

@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.551
+
+- **Audit fixes across Adopt, recovery, naming, Undo, profiles, side files and replacement**
+  History recovery saves the current-scene snapshot and rewrites history ids after recovery; damaged projects inside groups and entered containers appear in Adopt and mixed adopt/recover selections run as one activity row with failure reporting and `Recover` labels. Global shared-name uniqueness is enforced by duplicate, move/ungroup/disband, restores, adopt and group create/rename. Result-row Undo matches exact moved folder paths and reads the bin/archive directly. Read-only previews no longer restore profiles on Run or Export, and preview export reads backup bytes only. Format-2 side files validate page ids, cap textbox files at 8 MB, delete stale side files only after the scene writes and keep user `.txt` files; profile backups save a slot manifest for pages-only recovery, `removeProfileBackups` verifies root files, and profile restores use a unique temp file under a lock. Replacement joins the asynchronous history load and sweeps leftover hidden files/cached picks at startup. The one-pixel predicted-size difference for odd oversized replacement images remains accepted and recorded.
+
 ## Lemon MTL v1.550
 
 - **Replacement is validated before confirmation and can be rolled back**

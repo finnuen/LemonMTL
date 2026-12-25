@@ -175,8 +175,8 @@ on the release page and are not part of the changelog section.
 | `ai/TextMaskModel.kt` | `comic-text-mask` on ONNX Runtime: one 384 px letterboxed crop per text box, thresholded into the page mask |
 | `ai/InpaintTiles.kt` | mask components and the 512-crop plan (per panel); pure functions, JVM-tested |
 | `data/` | `SettingsRepository` (all saved preferences), `SettingsMirror` (their phone-storage copy), `UpdateChecker` (GitHub releases), `ProjectRepository` (projects and one-level groups under `Projects/`: group metadata `.group.json`, move/ungroup/into archived groups/disband/duplicate/archive/restore, Trash/Archived entries for projects and groups, reading a group's child projects for the Archived/Recycle bin group view, and the temporary read-only folder mapping for previewing an archived/trashed project), `ImportRepository`, `KoharuImport` (`.khr` reader), `StrokePainter` |
-| `data/SceneSplit.kt` | format 2 of a project folder: `textboxes/<pageId>.json` per page and literal profile backups in the project's own `Instructions/` folder, hydrated on read and written with the scene; JVM-tested |
-| `data/HistoryStore.kt` | a project's undo history on disk: `history/index.json` and `s-<hash>.json.gz`, written on close and read on open; its references include cleanup, mask and page-image names so `sweep` keeps files undo needs |
+| `data/SceneSplit.kt` | format 2 of a project folder: `textboxes/<pageId>.json` per page (page id checked, 8 MB cap) and literal profile backups plus `.profile-slots.json` in the project's own `Instructions/` folder, hydrated on read and written with the scene; stale side files are deleted after the scene write (1.551); JVM-tested |
+| `data/HistoryStore.kt` | a project's undo history on disk: `history/index.json` and `s-<hash>.json.gz` plus the current-scene snapshot (1.551), written on close and read on open; its references include cleanup, mask and page-image names so `sweep` keeps files undo needs |
 | `data/HistoryCodec.kt` | one entry as gzipped JSON, its content-addressed name, and the index that orders both stacks |
 | `data/LogFiles.kt` | About → Logs: the current run log through the `FileProvider`, and its folder in the Files app |
 | `domain/HistoryEntry.kt` | a snapshot: the whole scene plus the text boxes that were selected |
@@ -198,7 +198,7 @@ on the release page and are not part of the changelog section.
 | `ui/components/RowActionMenu.kt` | the row-level three-dot menu (`Restore`, `Delete forever`, …) shared by Archived and both Recycle bin windows |
 | `ui/start/ArchivedDialog.kt` | the archived projects and groups: restore, tap a group row to enter it and restore individual projects, and tap a project row to open it read-only (1.489, 1.490) |
 | `ui/start/TrashDialog.kt` | the deleted projects and groups: restore, delete forever, empty the bin, tap a group row to enter it and restore or delete individual projects, and tap a project row to open it read-only (1.489, 1.490) |
-| `ui/start/AdoptDialog.kt` | the Adopt window: folders in `Projects/` that are not projects yet (root or inside a group), ticked and imported in place - an image folder as a project, image subfolders as a group with one project each (1.512, 1.513). A container can be entered and its children adopted **to the root** with no group made (1.525). A root-level folder holding `pages/` but no `project.json` reads `scene missing · n pages` in red and is recovered instead of adopted: `Adopt`/`Adopt selected` (when entries are ticked) route it to `vm.recoverFolders`, which asks first with `Recover n damaged project(s)?`; no ticks keeps `Adopt all` (1.525-1.527, 1.540). A damaged folder inside a group or an entered container is not listed by `adoptableChildren` (see the 1.525-1.550 audit caveats) |
+| `ui/start/AdoptDialog.kt` | the Adopt window: folders in `Projects/` that are not projects yet (root or inside a group), ticked and imported in place - an image folder as a project, image subfolders as a group with one project each (1.512, 1.513). A container can be entered and its children adopted **to the root** with no group made (1.525). A folder holding `pages/` but no `project.json` reads `scene missing · n pages` in red and is recovered instead of adopted, at the root, inside a group or inside an entered container (1.551): `Adopt`/`Adopt selected` (when entries are ticked) route damaged entries to recovery in the same activity row, with `Recover` labels when every target is damaged; no ticks keeps `Adopt all` (1.525-1.527, 1.540, 1.551) |
 | `ui/start/AdvancedRenameDialog.kt` | the advanced rename window and its `[Advanced…]` link under a rename field: the rule stack over the ticked entries with an old → new preview (1.513) |
 | `data/AdoptSort.kt` | the Adopt window's orders (name, pages, modified time), persisted in `adopt_sort` (1.513) |
 | `domain/RenameRules.kt` | the advanced renamer's pure rule stack - base, find & replace, removed words, prefix/suffix, numbering, CSV overrides - and `RenameTarget` (1.513) |
@@ -745,10 +745,11 @@ on the release page and are not part of the changelog section.
   (1.546). `rebuildFromPages` (the recovery path, 1.525)
   reads `textboxes/` by the page id in the image name and the exact
   `<project name> profile.txt` snapshot via `readLegacySnapshot` as own guidance
-  (`instructionsChosen = true`); a lost `project.json` therefore costs metadata,
-  `regions`, named-profile links and any literal profile backups (those stay in
-  the project's `Instructions/` folder but cannot be attached without profile
-  names; see the 1.525-1.550 audit caveats), not the text boxes. Project **archives** are always
+  (`instructionsChosen = true`); a lost `project.json` keeps its text boxes and
+  named profile slots: `SceneSplit.readProfileSlots` reads `.profile-slots.json`
+  beside the backups (falling back to the backup file names for older folders)
+  and the next open restores missing live profiles from those backups (1.551).
+  `regions` and other metadata not stored in the manifest are still lost. Project **archives** are always
   written in format 1 - `ExportManager.writeProjectArchive` pins `format = 1`
   with text and guidance inline - so an exported zip is self-contained and
   importable by an older build. **Format 2 is one-way by design**: an older
@@ -831,10 +832,10 @@ on the release page and are not part of the changelog section.
   project list.
   **A project whose scene file is missing is recovered, not lost** (1.525):
   `ProjectRepository.recover` reads the folder once - `HistoryStore.latestScene`
-  first (a saved history snapshot; note the current scene is not itself in
-  history, so this can be one edit behind or an undone state; see the
-  1.525-1.550 audit caveats), otherwise `rebuildFromPages` - and a root-level
-  `damaged` entry routes there. A rebuild gives each
+  first (which now prefers the saved current-scene snapshot, so recovery is not
+  one edit behind; older folders fall back to undo/redo history, 1.551),
+  otherwise `rebuildFromPages` - and a `damaged` entry at the root, inside a
+  group or inside an entered container routes there. A rebuild gives each
   page the id in its image file name (`pageIdOf`, any of the four `PageNames`
   shapes), because every cleanup overlay and mask is named after that id; a
   freshly generated id can never match, so the re-attached overlay would be
@@ -943,7 +944,7 @@ on the release page and are not part of the changelog section.
   a tracked activity row with `importing = true` while files are written; a run,
   export or page job blocks it.
 - **One level of groups under Projects/** (1.480). A group is a folder beside the project folders at `Lemon MTL/Projects/<group>/`; its folder name is its name and its `.group.json` holds only `translated`, `createdAt`, `lastUsedAt` (`ProjectRepository.GroupMeta`) while active, plus `childArchivedAt` once archived (1.492). Projects stay in `Projects/<project>/` or `Projects/<group>/<project>/`; there are no nested groups. `ProjectGroup` (`model/ProjectGroup.kt`, `ProjectSort.sortedGroups`) is the list view; scanning, listing, `groups()`, `rootProjects()`, `projectsInGroup(name)`, `groupOf(projectId)` and the `folders` map all understand one group level, so page files, overlays, masks, history, sweep and cleanup keep using the resolved project folder. `groups()` counts `projectIds` and sums `pages`; page-count sorts use that total; root rows show groups first and then root projects, each block in the chosen `projectSort`, and inside a group its projects use the same sort. A group row reads `<n> projects · <language summary>` plus its independent `Translated` mark; its `Translated` flag edits only `.group.json`, never a child project. The summary is `domain/groupLanguageSummary`: distinct effective target languages (`project.languages(settings...).second`), one keeps the full language name, several become sorted uppercase BCP-47 tags such as `EN, ES, PT-BR`. `Archived`/`Trashed` group entries store each child's chosen flag and target language so `groupLanguage(defaultSource, defaultTarget)` resolves the same summary in the Archived and Recycle bin windows; when a group is moved to Trash/Archived its folder name gets the same timestamp suffix as a project and its original name is recovered as the name before the stamp (`groupNameOf`).
-  **Creating, importing and projects inside groups.** `ProjectRepository.create(name, target, groupName)`, `newFolder(name, groupName)` and imports (`ImportRepository.importProject`, batch images, `KoharuImport`, plus new-archive imports inside `importUris` using `groupOf(current.id)`) place new projects in the open group; at the root they go in `Projects/`. An empty group remains (`0 projects`) until `Disband`. **Names are unique across all of `Projects/` and `Instructions/`** (1.528, reversing the 1.480 parent-only rule): `create` and `newFolder` go through `uniqueProjectName`, which unions every project folder name - root and inside each group - with `instructionProfiles()` through `domain/uniqueSharedName`, so a clash anywhere becomes `name (2)`. `ensureFolderName` applies the same rule on rename (an existing collision is never renamed behind the user's back; only a newly typed name is numbered), and `uniqueProfileName(base, excluding, avoidProjects = true)` avoids project folders too. The one exception is filing a chapter's **own** guidance (`fileImportedGuidance` and the two `latest.name` calls), which pass `avoidProjects = false` because that profile is named after its project on purpose (1.189). `rename` and `newFolder`/`create` use that shared rule; `duplicate`/`duplicateGroup`, `moveToGroup`/`ungroupProject`/`disbandGroup`, trash/archive restores and group create/rename only check the destination folder (or, for duplicate, the parent folder) and can still create a name shared with a profile or a project in another group (see the 1.525-1.550 audit caveats). Batch `exportProjectsNow` gives duplicate chapter names unique output names via `uniqueProjectExportName` (`Name`, `Name (2)`) for non-CSV formats, and grouped CSV names use `csvProjectBaseName` first.
+  **Creating, importing and projects inside groups.** `ProjectRepository.create(name, target, groupName)`, `newFolder(name, groupName)` and imports (`ImportRepository.importProject`, batch images, `KoharuImport`, plus new-archive imports inside `importUris` using `groupOf(current.id)`) place new projects in the open group; at the root they go in `Projects/`. An empty group remains (`0 projects`) until `Disband`. **Names are unique across all of `Projects/` and `Instructions/`** (1.528, reversing the 1.480 parent-only rule): `create`, `newFolder`, rename, duplicate, group duplicate, move/ungroup/disband, trash/archive restores, adopt and group create/rename go through `uniqueProjectFolderName` / `uniqueDuplicateName`, which unions every project folder name - root and inside each group - with group names, `instructionProfiles()` and the destination's files, so a clash anywhere becomes `name (2)` or `name-2` (1.551). `uniqueProfileName(base, excluding, avoidProjects = true)` avoids project and group folders too. The one exception is filing a chapter's **own** guidance (`fileImportedGuidance` and the two `latest.name` calls), which pass `avoidProjects = false` because that profile is named after its project on purpose (1.189). Existing duplicate folders from older builds are left alone unless renamed or moved. Batch `exportProjectsNow` gives duplicate chapter names unique output names via `uniqueProjectExportName` (`Name`, `Name (2)`) for non-CSV formats, and grouped CSV names use `csvProjectBaseName` first.
   **Group actions and selection.** `StartScreen` shows `GroupRow`s before root `ProjectRow`s; `Move to a group` (or `Move N projects to a group` when several are ticked) on a project's menu sits below `Archive` and opens the move picker directly. The picker lists active groups excluding the one the project is already in, archived groups marked `Archived` (1.489: picking one calls `vm.moveProjectsToArchivedGroup`, which moves the project folder into that archived group and leaves the active list), `Create new group`, and - only while the project is inside a group - `Ungroup` to move the target projects back to `Projects/`. The project menu inside a group keeps the label `Move to a group`, never `Ungroup` (1.489). A group row's menu mirrors a project's (`Delete`, `Archive`, `Disband`, `Set as translated`, `Find & replace`, `Duplicate`, `Rename`) with `Disband` in place of `Move to a group`; Delete/Archive/Disband ask first. `Disband` removes only the group shell and moves contained projects to the root, never deleting them. Group and project ticks stay in separate state sets, but a ticked row's menu acts on all visible ticked entries together: `TickedEntries` labels the count `entries` when both groups and projects are ticked (`Delete 3 entries`, mixed confirm dialogs use `vm.deleteEntries`, `vm.archiveEntries`, `vm.setEntriesTranslated`), `groups` when only groups, `projects` when only projects; `Move to a group`/`Ungroup` and `Disband` act on their own kind only. `Delete`/`Archive` on a group moves the whole folder as one Trash/Archived entry (`deleteGroup`/`archiveGroup`, marking every child `deleting`); restoring that entry brings the whole group back, while deleting/archiving an individual project inside a group stays a normal project entry that restores to `Projects/` root. `Select…` covers visible rows in display order (groups then projects); `Export`/`Run...` expand ticked groups to all contained project ids. `Back`/back arrow leaves an open group to the root. The root and group title rows share a 30 dp minimum height so entering a group keeps the card below in the same place, and the group header subtitle is the single line `New projects and imports land in this group.`; the new-project card keeps the same one-line description as the root list (`Create a new project for your pages, translations and exports.`).
   **Archived and Recycle bin groups open to their projects** (1.489): tapping a group row in either window loads its child project folders via `ProjectRepository.archivedChildren`/`trashChildren` and enters the group view (the title is the group name, and the back link or system Back returns to the full list); row menus and selection then act on those child projects, so one project can be restored or (in the Recycle bin) deleted forever while the group stays as the entry, and `Empty bin` is hidden inside a group. Entering a group sets `loadingGroup = true` before the load starts, so no empty-group line flashes; a failed load is logged with `PipelineLog.line` and shows `Could not read the projects in this group. Check phone storage and try again.` instead of looking empty. `ArchivedDialogState`/`TrashDialogState` live in `LemonApp` (1.492), so leaving a read-only preview returns to the same dialog, entered group, `ScrollState` offset and ticks; `prepareOpen` resets them for a fresh opening, and `close`/`leaveGroup` clear them. Non-group archived/trash rows in project search (`SearchResultRow`) are clickable to open the same read-only preview. A project moved into an archived group later stores its move time in `.group.json`'s `childArchivedAt` map (keyed by folder name), so `archivedChildren` gives it its own `archivedAt` (and sort order) instead of the group's original timestamp; `archiveGroup` clears that map because all children are archived together.
 -  **CSV and safety in groups.** A root-list `.csv` matches only ungrouped projects; if the name exists inside a group the failed row says `Can't find the project. It might be inside a group.` Inside a group a `.csv` matches only that group's projects, otherwise `Can't find the project in this group. It might be in the project list or another group.` The one exception is a sheet opened from another app (`Open with Lemon MTL`, `ACTION_VIEW`): there is no list level to be scoped to, so `LemonViewModel.importProject(matchAcrossGroups = true)` matches a grouped project by its prefixed name as well, and refuses when the bare name fits several groups (1.516, 1.520). `MainActivity.handleCsvIntent` hands the intent's URI to `LemonViewModel.openCsv`, which routes it: a sheet with `source`/`translation` header cells goes to that import, any other two-column sheet becomes a name map for the advanced renamer (read with `TranslationCsv.records`). Open-project import still targets the open project. **Grouped CSV exports are prefixed with the group name and ` -- `** (`csvProjectBaseName`: `Title -- chapter 1.csv`; root projects stay `chapter 1.csv`), only CSV changes—other formats keep their existing names—and the CSV prompt asks for `Title -- chapter 1 translated.csv`. Shared `csvNameMatchesProject` matches inside group `G` either `G -- <project>` or the legacy bare `<project>` (wrong-group prefixes are rejected); both the preflight `csvTargetsWithTranslations` and the import loop use it, and failure hints recognize the prefixed form. `ExportFormat.CSV.detail` warns not to alter the group, project or CSV file name and that the chatbot's `translated` suffix before `.csv` is correct (1.487). The double hyphen removes the ordinary space-boundary collision (group `A` project `B C` is `A -- B C`, group `A B` project `C` is `A B -- C`); a name that itself contains ` -- `, or a root project literally named `A -- B`, remains an accepted filename collision. **Accepted CSV filename caveats (1.488):** batch export still caps combined `<group> -- <project>` names at 60 characters, so a very long combined name truncates and will not auto-import (single-project export does not truncate); and renaming a group or moving the project between root and group after export leaves the old prefix unable to auto-match until the CSV is renamed. Group move/ungroup/disband/archive/delete block when any child is read-only or holds a matching target lock (`blockLocked`, with the target's own run excluded for archive/delete); archive/delete stop running sessions first, matching single-project archive/delete. Private-storage groups migrate across on the storage grant once, copying only missing child projects (so relaunching never creates `Group (2)` copies). A just-imported project is also merged into its group in `refreshProjects(also)` even if FUSE omits the new folder from that listing. Tests: `GroupSummaryTest`, `ListSortTest` group sort, `ExportNamingTest` duplicate export names, `CsvProjectNamesTest` grouped CSV naming/matching.
@@ -3931,9 +3932,10 @@ on the release page and are not part of the changelog section.
   is resolved **when the row is tapped**, never when the note is posted:
   `refreshTrash()`/`refreshArchived()` launch a coroutine, so at note time the
   list is still the old one and an eager lookup returned null (the bug that
-  made no `Undo` appear). Matching by project name can also pick an older
-  bin/archive entry with the same name, and a tap before that refresh finishes
-  finds nothing (see the 1.525-1.550 audit caveats). One slot, consumed once - `undoActivity` removes the
+  made no `Undo` appear). Matching uses the exact moved folder paths returned by
+  the delete/archive call and reads the bin/archive directly when tapped, so an
+  older same-named entry is not restored and a tap before the list refresh
+  finishes still works (1.551). One slot, consumed once - `undoActivity` removes the
   action and dismisses the row, and a tap while `UiState.busy` is refused with
   the same notice as the editor arrows and puts the action back. A row
   dismissed or expired drops its undo.
@@ -4638,9 +4640,10 @@ Fixed in 1.546:
   1.546), and a root `.txt` byte-identical to a live profile is removed as a
   duplicate (1.545). `knownProfileNames`, `sweep(..., keepProfiles)` and
   `HistoryStore.Stored.profiles` were removed, so `sweep` again deletes only
-  cleanup/masks/page images/textboxes. In-app profile deletion/rename still
-  calls `removeProfileBackups`, which matches root `.txt` files by name (see
-  the 1.525-1.550 audit caveats).
+  cleanup/masks/page images/textboxes. In-app profile deletion/rename calls
+  `removeProfileBackups`, which now removes a root `.txt` only when it matches
+  the project's `Instructions/` backup or the project scene/history names the
+  profile (1.551).
 - **Old combined snapshot recovery** reads only the exact
   `<project name> profile.txt` for the current project/folder name; old renamed
   snapshots are no longer used as guidance.
@@ -4654,84 +4657,57 @@ Residual:
 - `folderLockKeysFor` normalizes `.`/`..` lexically; symlink aliases are not
   resolved (app paths share one storage root).
 
-### Caveats after the 1.525-1.550 audit (recorded 1.550)
+### Caveats after the 1.525-1.550 audit (fixed in 1.551; #13 accepted)
 
-- **History recovery can be one edit behind or restore an undone state.**
-  `HistoryStore.latestScene` picks the newest undo entry (the state recorded
-  *before* the latest edit; the current scene is never stored in history) and
-  then redo entries forward, so losing `project.json` can lose the last edit or
-  recover a state the user had undone. If `ProjectRepository.recover` mints a
-  new project id because another folder claims the stored id, the history
-  entries still carry the old id and `HistoryStore.read` discards them.
-- **Damaged projects inside groups or entered containers are invisible to
-  Adopt.** `adoptablesInside` only lists folders with direct images; only the
-  root `adoptable()` flags a `pages/` folder as damaged. A mixed root
-  Adopt-selected/Adopt-all launches separate recovery and adoption activity
-  rows, and `adoptFoldersToRoot` reports Done `Adopted 0 projects` when a move
-  fails or throws. The damaged-only confirmation button also still reads
-  `Adopt`.
-- **Global shared-name uniqueness is not enforced everywhere.** `create`,
-  `newFolder` and rename use `uniqueProjectName`, but `duplicate` /
-  `duplicateGroup` check only the parent/root folder, and
-  `moveToGroup`/`ungroupProject`/`disbandGroup`, trash/archive restores,
-  `restoreGroupFolder`, `adoptToRoot` and group create/rename check only the
-  destination folder; `ensureFolderName` returns early when the folder already
-  has the requested name. A duplicate can therefore share a name with a
-  profile or a project in another group.
-- **Result-row Undo matches by name and can restore older entries too.**
-  `undoForTrashed`/`undoForArchived` resolve entries by `name` in the refreshed
-  bin/archive list, so an older trashed or archived project with the same name
-  is restored as well; a tap before the async `refreshTrash`/`refreshArchived`
-  completes finds no entry and silently loses the undo.
-- **Read-only previews still write live profiles on Run and Export.**
-  `openProject` skips profile restore for archived/trash previews, but
-  `runWith` calls `restoreProfilesFor` before `runWithLoaded` refuses the
-  read-only run, and `ExportManager.guidanceOf` restores profile backups for a
-  preview export (its mapped folder is the archived/trash folder). A missing
-  profile backup is copied into the live `Instructions/` folder and the cache
-  reloaded, unlike opening the preview.
-- **Format-2 side files trust page ids and read textbox files without a size
-  cap.** `SceneSplit.textBoxFile` joins `$pageId.json`; `ProjectRepository.read`
-  and `ImportRepository.importProject` validate `imageFile`/`cleanupFile`/
-  `maskFile` but not `page.id`, so a tampered scene or archive with `../` in a
-  page id can read/write outside the project folder through `textboxes/` (and
-  later cleanup/mask names). `SceneSplit.readTextBoxes` reads the whole file
-  with no byte limit, so a huge corrupt side file can exhaust memory on open.
-- **SceneSplit deletes stale side files before writing the scene, and deletes
-  any `.txt` in a project's `Instructions/` folder.** A kill after a removed
-  page's textbox or a dropped profile backup is deleted but before
-  `project.json` is written leaves the previous scene referring to a missing
-  textbox (empty page text) or backup. Separately, any `.txt` a user places in
-  `<project>/Instructions/` that is not named after a current backup is removed
-  on the next save.
-- **`removeProfileBackups` still deletes root `.txt` files by profile name.**
-  Deleting or renaming a profile removes any root `<profile>.txt` in every
-  active, archived and trashed project folder regardless of its contents
-  (including a user file or old combined snapshot with that name), contrary to
-  the 1.546 rule that save/sweep preserve root `.txt` files.
-- **Pages-only recovery does not reattach named-profile links or literal
-  backups.** `rebuildFromPages` only reads the exact old combined
-  `<project name> profile.txt` snapshot as own guidance; literal backups in the
-  project's `Instructions/` folder cannot be attached without profile names, so
-  a recovered chapter loses its named profile slots and any missing live
-  profile cannot be restored from that backup.
-- **Profile backup restore uses a fixed temp name and is not serialized with
-  profile writes.** `SceneSplit.restoreProfileBackup` writes
-  `<live>.restore.tmp` and open/run/export callers of
-  `restoreProfileBackups` do not hold `instructionWrites`; concurrent restores
-  of the same missing profile can race on the temp file (moving a partial temp)
-  or let one project's backup win over another's.
-- **Replacement can race with the asynchronous history load.** If the page
-  image is replaced before `openProject`'s IO history read completes, the live
-  stack is still empty, so `confirmReplaceImages` sees an empty snapshot and
-  skips rewriting saved history; `applyReplacedState` leaves `historyDirty`
-  false, and the later load restores the old snapshots with old image
-  metadata/geometry over the new artwork.
-- **Replacement temp/backup files and cached picks can linger after a crash.**
-  A killed replacement leaves `.replace-*.tmp` / `.replace-backup-*.tmp` in
-  `pages/`, which `sweep()` ignores because they are not page names; cached
-  picks in `cacheDir/replace-picks` are only pruned after 24 hours on the next
-  preparation, not at startup.
+Fixed in 1.551:
+- **History recovery stores the current scene.** `HistoryCodec.Index` carries
+  `current`; `HistoryStore.write` saves the current scene snapshot, and
+  `latestScene` returns it before falling back to undo/redo for older folders.
+  If recovery mints a new project id, `HistoryStore.reassignProject` rewrites
+  every entry and the current snapshot under the new id/name.
+- **Adopt finds and recovers damaged folders everywhere.** `adoptablesInside`
+  now flags `pages/` folders as damaged in groups and entered containers; the
+  Adopt window uses one `adoptOrRecover` activity row for mixed selections,
+  reports failures instead of Done `Adopted 0 projects`, and labels damaged-only
+  actions `Recover`.
+- **Global shared-name uniqueness is enforced on every folder path.** Duplicate,
+  duplicate group, move/ungroup/disband, trash/archive restores, group restore
+  children, adopt and group create/rename all use `uniqueProjectFolderName` or
+  `uniqueDuplicateName`; existing old duplicates are left alone.
+- **Result-row Undo uses exact folder paths.** `delete`/`archive` return the
+  moved folder; the Undo action reads the bin/archive directly and restores only
+  entries at those paths, avoiding older same-named entries and the refresh
+  race.
+- **Read-only previews never restore live profiles.** `runWith` skips profile
+  restore for read-only projects, and preview exports pass
+  `restoreProfiles = false` so `ExportManager.guidanceOf` reads backup bytes
+  without writing `Instructions/`.
+- **Format-2 side files are validated and bounded.** `SceneFiles.isSafePageId`
+  is checked on project read, archive import, history decode and textbox access;
+  `SceneSplit.readTextBoxes` refuses files over 8 MB.
+- **SceneSplit writes the scene before deleting stale side files.** Stale
+  textboxes and dropped profile backups are deleted only after `project.json`
+  commits; only files named by the previous scene's profile slots are removed
+  from `Instructions/`, preserving unrelated user `.txt` files.
+- **`removeProfileBackups` verifies root files.** A root `.txt` is removed only
+  when it matches the project's `Instructions/` backup or the project scene or
+  saved history names the profile.
+- **Pages-only recovery reattaches profile slots.** `SceneSplit.write` saves
+  `.profile-slots.json` beside the backups; `rebuildFromPages` reads it (or
+  falls back to backup file names) so named profile slots return and missing
+  live profiles restore on open.
+- **Profile restore is serialized and uses a unique temp file.**
+  `SceneSplit.restoreProfileBackup` uses a unique temp file, and
+  `ProjectRepository` serializes backup restores with profile writes under
+  `profileFileLock`.
+- **Replacement joins the async history load.** `confirmReplaceImages` joins
+  `historyLoadJob` before taking its history snapshot; `openProject`/`closeProject`
+  cancel stale load jobs.
+- **Replacement leftovers are cleaned.** `sweep()` removes `.replace-*.tmp`
+  files in `pages/`, and `ImportRepository.pruneReplacementCache()` runs at
+  startup as well as on each preparation.
+
+Accepted in 1.550 (user decision: ignored and recorded):
 - **Replacement's predicted output size can differ by one pixel for odd
   oversized sources.** `prepareReplacementPick` computes `outputSize` from the
   original bounds while `encodePageImage` first decodes with a power-of-two
@@ -4805,10 +4781,13 @@ Accepted in 1.549 (user decision: ignored and recorded):
   but slow shared storage can delay opening); runs, exports and restored runs
   use the suspend/IO paths `restoreProfilesFor` and `ExportManager.guidanceOf`.
   An export's restore writes to `Instructions/` on its IO thread and now
-  reloads the profile cache after the export (1.543). Opening an archived or
-  trashed read-only preview skips the restore (1.545), so it cannot write a
-  profile into `Instructions/`; a missing named profile falls back until the
-  project is restored or opened normally.
+  reloads the profile cache after the export (1.543); profile backup restores
+  use a unique temp file and are serialized with profile writes (1.551).
+  Opening an archived or trashed read-only preview skips the restore (1.545),
+  and Run/Export on a preview also skip it (1.551), so it cannot write a
+  profile into `Instructions/`; a preview export reads the backup bytes only
+  for its guidance. A missing named profile falls back until the project is
+  restored or opened normally.
 - **Old combined snapshots are not migrated.** A project saved by 1.534-1.539
   has `<project name> profile.txt` but no literal profile backup; if its profile
   is already missing on upgrade, restore finds no backup and the old fallback
@@ -4818,11 +4797,10 @@ Accepted in 1.549 (user decision: ignored and recorded):
   for the current project/folder (1.546).
 - **Deleting or renaming a profile removes its backups across active, archived
   and trashed project folders** (not stray/adoptable folders, which have no
-  scene yet) from both the project `Instructions/` folder and a legacy root
-  copy. The root pass matches by profile file name, so a user file of that
-  exact name in a project root is removed too (see the 1.525-1.550 audit
-  caveats). A failed removal is not reported separately; a later open could
-  then restore the old profile from its remaining backup.
+  scene yet) from both the project `Instructions/` folder and a verified legacy
+  root copy; an unrelated root `.txt` is kept (1.551). A failed removal is not
+  reported separately; a later open could then restore the old profile from its
+  remaining backup.
 - **Folder/profile lock edges remaining after 1.546.** Batch export locks folder
   paths only for selected projects present in `_state.value.projects`. (1.543
   fixed `moveProjectsToArchivedGroup` folder-path locking and `duplicateGroup`

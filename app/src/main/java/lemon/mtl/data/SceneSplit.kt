@@ -1,5 +1,6 @@
 package lemon.mtl.data
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import lemon.mtl.ai.PipelineLog
@@ -50,6 +51,15 @@ object SceneSplit {
     /** The folder holding the project's literal profile backups, named like the live one. */
     const val INSTRUCTIONS = "Instructions"
 
+    /** Small manifest naming the profile slots a project used, read when project.json is lost (1.551). */
+    const val PROFILE_MANIFEST = ".profile-slots.json"
+
+    /** A textbox side file larger than this is refused instead of being read into memory (1.551). */
+    const val MAX_TEXTBOX_BYTES = 8 * 1024 * 1024
+
+    /** A scene larger than this is not read when looking up the previous profile backups. */
+    private const val MAX_SCENE_BYTES = 32 * 1024 * 1024
+
     /** The longest profile file name base, matching `Instructions/` (1.229). */
     const val MAX_PROFILE_NAME = 60
 
@@ -62,9 +72,11 @@ object SceneSplit {
         prettyPrint = false
     }
 
-    /** The textbox file of one page. [pageId] is joined as a bare name without a safety check (see caveats). */
-    fun textBoxFile(dir: File, pageId: String): File =
-        File(File(dir, TEXTBOXES), "$pageId.json")
+    /** The textbox file of one page. [pageId] must be a bare id (1.551). */
+    fun textBoxFile(dir: File, pageId: String): File {
+        require(SceneFiles.isSafePageId(pageId)) { "unsafe page id" }
+        return File(File(dir, TEXTBOXES), "$pageId.json")
+    }
 
     fun encodeTextBoxes(text: List<TextLayer>): String =
         json.encodeToString(ListSerializer(TextLayer.serializer()), text)
@@ -76,8 +88,16 @@ object SceneSplit {
      * textbox file must not hide the rest of the chapter.
      */
     fun readTextBoxes(dir: File, pageId: String): List<TextLayer>? {
+        if (!SceneFiles.isSafePageId(pageId)) {
+            PipelineLog.line("textboxes: unsafe page id $pageId refused")
+            return null
+        }
         val file = textBoxFile(dir, pageId)
         if (!file.isFile) return null
+        if (file.length() > MAX_TEXTBOX_BYTES) {
+            PipelineLog.line("textboxes: ${file.name} is too large (${file.length()} bytes), ignored")
+            return null
+        }
         return runCatching {
             json.decodeFromString(
                 ListSerializer(TextLayer.serializer()),
@@ -132,13 +152,60 @@ object SceneSplit {
     fun backupProfileFile(dir: File, profile: String): File =
         File(File(dir, INSTRUCTIONS), profileFileName(profile))
 
-    /**
-     * A 1.540-1.541 backup that sat in the project root before the folder moved
-     * to `Instructions/`; read as a fallback when the new file is absent and
-     * migrated on the next save.
-     */
+    /** A 1.540-1.541 backup that sat in the project root before the folder moved. */
     private fun legacyBackupProfileFile(dir: File, profile: String): File =
         File(dir, profileFileName(profile))
+
+    /** Reads a profile backup without copying it into the live `Instructions/` folder (1.551). */
+    fun readProfileBackup(dir: File, profile: String): String? {
+        val file = backupProfileFile(dir, profile).takeIf { it.isFile }
+            ?: legacyBackupProfileFile(dir, profile).takeIf { it.isFile }
+            ?: return null
+        return runCatching { file.readText().removePrefix("\uFEFF") }.getOrNull()
+    }
+
+    /** The profile slots a project used, saved beside its backups for pages-only recovery (1.551). */
+    data class ProfileSlots(
+        val primary: String = "",
+        val secondary: String = "",
+        val instructionsChosen: Boolean = false,
+    )
+
+    @Serializable
+    private data class ProfileManifest(
+        val version: Int = 1,
+        val primary: String = "",
+        val secondary: String = "",
+        val instructionsChosen: Boolean = false,
+    )
+
+    /**
+     * Reads the profile-slot manifest from `<project>/Instructions/` (1.551).
+     * Old folders without a manifest fall back to the backup file names, one
+     * slot per `.txt`; the fallback cannot know which slot came first.
+     */
+    fun readProfileSlots(dir: File): ProfileSlots? {
+        val manifest = File(File(dir, INSTRUCTIONS), PROFILE_MANIFEST)
+        if (manifest.isFile && manifest.length() <= 64 * 1024) {
+            val decoded = runCatching {
+                json.decodeFromString(ProfileManifest.serializer(), manifest.readText().removePrefix("\uFEFF"))
+            }.getOrNull()
+            if (decoded != null && decoded.version == 1 &&
+                (decoded.primary.isNotBlank() || decoded.secondary.isNotBlank())
+            ) {
+                return ProfileSlots(decoded.primary.trim(), decoded.secondary.trim(), decoded.instructionsChosen)
+            }
+        }
+        val files = File(dir, INSTRUCTIONS).listFiles()
+            ?.filter { it.isFile && it.extension.equals("txt", ignoreCase = true) }
+            ?.sortedBy { it.name.lowercase(Locale.ROOT) }
+            .orEmpty()
+        if (files.isEmpty()) return null
+        return ProfileSlots(
+            primary = files.first().nameWithoutExtension,
+            secondary = files.getOrNull(1)?.nameWithoutExtension.orEmpty(),
+        )
+    }
 
     /** What copying a backup back into `Instructions/` did. */
     enum class RestoreResult {
@@ -161,8 +228,9 @@ object SceneSplit {
      *
      * A live profile is never overwritten: the copy only fills a missing file,
      * so an edited profile in `Instructions/` stays the source of truth. The
-     * bytes are copied verbatim through a sibling temp file, so a kill mid-copy
-     * cannot leave a truncated live profile under the real name.
+     * bytes are copied verbatim through a unique sibling temp file, so a kill
+     * or concurrent restore cannot leave a truncated live profile under the
+     * real name (1.551).
      */
     fun restoreProfileBackup(projectDir: File, profile: String, liveFile: File): RestoreResult {
         if (liveFile.exists()) return RestoreResult.LIVE_EXISTS
@@ -170,19 +238,24 @@ object SceneSplit {
             ?: legacyBackupProfileFile(projectDir, profile).takeIf { it.isFile }
             ?: return RestoreResult.NO_BACKUP
         val parent = liveFile.parentFile ?: return RestoreResult.FAILED
-        val temp = File(parent, "${liveFile.name}.restore.tmp")
         return runCatching {
             parent.mkdirs()
-            temp.writeBytes(backup.readBytes())
-            val moved = runCatching { Files.move(temp.toPath(), liveFile.toPath()) }.isSuccess
-            if (moved) {
-                RestoreResult.RESTORED
-            } else {
-                temp.delete()
-                if (liveFile.exists()) RestoreResult.LIVE_EXISTS else RestoreResult.FAILED
+            // A unique temp file per restore keeps two callers from writing or
+            // moving the same partial file (1.551).
+            val temp = File.createTempFile("profile-restore-", ".tmp", parent)
+            try {
+                temp.writeBytes(backup.readBytes())
+                val moved = runCatching { Files.move(temp.toPath(), liveFile.toPath()) }.isSuccess
+                if (moved) {
+                    RestoreResult.RESTORED
+                } else {
+                    temp.delete()
+                    if (liveFile.exists()) RestoreResult.LIVE_EXISTS else RestoreResult.FAILED
+                }
+            } finally {
+                if (temp.exists()) temp.delete()
             }
         }.getOrElse { error ->
-            runCatching { temp.delete() }
             PipelineLog.line("profiles: could not restore $profile: ${error.message}")
             if (liveFile.exists()) RestoreResult.LIVE_EXISTS else RestoreResult.FAILED
         }
@@ -261,12 +334,12 @@ object SceneSplit {
      * [backups] maps a named profile (see [backupProfileNames]) to the live
      * profile file's bytes. A profile without an entry here keeps the backup it
      * already has: a missing or unreadable live profile must not erase the last
-     * good copy. Backups live in the project's `Instructions/` folder, where
-     * every `.txt` not named by a current backup is removed (including a user
-     * file placed there); a 1.540-1.541 root backup is migrated there when
-     * absent, and the root copy is removed only when the `Instructions/` copy
-     * exists with identical bytes (1.544, 1.546). A differing root file is left
-     * in place as user data.
+     * good copy. Backups live in the project's `Instructions/` folder; a `.txt`
+     * named by the previous scene's profile slots but not by the new one is
+     * removed, while an unrelated user `.txt` placed there is kept (1.551). A
+     * 1.540-1.541 root backup is migrated there when absent, and the root copy
+     * is removed only when the `Instructions/` copy exists with identical bytes
+     * (1.544, 1.546). A differing root file is left in place as user data.
      *
      * A root `.txt` whose bytes equal a live profile ([liveProfiles]) is removed
      * as a duplicate old backup (1.545); a user file with different contents is
@@ -278,12 +351,12 @@ object SceneSplit {
      *
      * Side files are written before the scene, so a kill halfway leaves the
      * previous scene rather than a scene promising files that never landed.
-     * Stale textbox and backup files are deleted before the scene is written,
-     * however, so a kill between that deletion and the scene write can leave
-     * the previous scene referring to a removed textbox/backup (see the
-     * 1.525-1.550 audit caveats). A page with no text has no file, a textbox
-     * file of a page that is gone is removed, and unchanged files are not
-     * rewritten.
+     * Stale textbox and backup files are deleted only after the scene is
+     * written (1.551), so a kill before that leaves the previous scene and its
+     * files intact. Only files named by the previous scene's profile slots are
+     * removed from `Instructions/`; a user `.txt` placed there is kept. A page
+     * with no text has no file, a textbox file of a page that is gone is
+     * removed, and unchanged files are not rewritten.
      */
     fun write(
         dir: File,
@@ -291,13 +364,27 @@ object SceneSplit {
         backups: Map<String, ByteArray> = emptyMap(),
         liveProfiles: Map<String, ByteArray> = emptyMap(),
     ) {
+        val previousBackupFiles = runCatching {
+            val old = File(dir, "project.json")
+            if (old.isFile && old.length() <= MAX_SCENE_BYTES) {
+                val scene = json.decodeFromString(
+                    Project.serializer(),
+                    old.readText().removePrefix("\uFEFF"),
+                )
+                backupProfileFileNames(scene).mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
+            } else {
+                emptySet()
+            }
+        }.getOrDefault(emptySet())
+
         val boxDir = File(dir, TEXTBOXES).apply { mkdirs() }
         val kept = HashSet<String>()
+        val staleTextBoxes = ArrayList<File>()
         for (page in project.pages) {
             val file = textBoxFile(dir, page.id)
             kept += file.name
             if (page.text.isEmpty()) {
-                if (file.isFile) file.delete()
+                if (file.isFile) staleTextBoxes += file
                 continue
             }
             val encoded = encodeTextBoxes(page.text)
@@ -305,7 +392,7 @@ object SceneSplit {
             replaceFile(file, encoded.toByteArray())
         }
         boxDir.listFiles()?.forEach { f ->
-            if (f.isFile && f.name !in kept) f.delete()
+            if (f.isFile && f.name !in kept) staleTextBoxes += f
         }
 
         val names = backupProfileNames(project)
@@ -340,11 +427,13 @@ object SceneSplit {
             }.getOrDefault(false)
             if (same) legacy.delete()
         }
+        val staleBackups = ArrayList<File>()
         backupDir.listFiles()?.forEach { f ->
             if (f.isFile && f.extension.equals("txt", ignoreCase = true) &&
-                f.name.lowercase(Locale.ROOT) !in backupFiles
+                f.name.lowercase(Locale.ROOT) !in backupFiles &&
+                f.name.lowercase(Locale.ROOT) in previousBackupFiles
             ) {
-                f.delete()
+                staleBackups += f
             }
         }
         // A root `.txt` byte-identical to a live profile is a duplicate old
@@ -365,6 +454,25 @@ object SceneSplit {
             }
         }
 
+        // Record the named slots beside the backups so pages-only recovery can
+        // reattach them after project.json is lost (1.551).
+        val manifestFile = File(backupDir, PROFILE_MANIFEST)
+        val primary = project.run.instructionsProfile.trim()
+        val secondary = project.run.instructionsProfile2.trim()
+        val removeManifest = primary.isBlank() && secondary.isBlank()
+        if (!removeManifest) {
+            val manifest = ProfileManifest(
+                primary = primary,
+                secondary = secondary,
+                instructionsChosen = project.run.instructionsChosen,
+            )
+            val bytes = json.encodeToString(ProfileManifest.serializer(), manifest).toByteArray()
+            if (!manifestFile.isFile || runCatching { manifestFile.readBytes().contentEquals(bytes) }.getOrDefault(false).not()) {
+                runCatching { replaceFile(manifestFile, bytes) }
+                    .onFailure { PipelineLog.line("backup: could not write ${manifestFile.name}: ${it.message}") }
+            }
+        }
+
         val own = project.run.instructionsChosen && project.run.instructionsProfile.isBlank()
         val stored = project.copy(
             format = FORMAT,
@@ -372,5 +480,11 @@ object SceneSplit {
             pages = project.pages.map { it.copy(text = emptyList()) },
         )
         replaceFile(File(dir, "project.json"), json.encodeToString(Project.serializer(), stored).toByteArray())
+
+        // Delete only once the new scene is in place, so a kill mid-save cannot
+        // leave the previous scene referring to a removed side file (1.551).
+        staleTextBoxes.forEach { runCatching { it.delete() } }
+        staleBackups.forEach { runCatching { it.delete() } }
+        if (removeManifest) runCatching { manifestFile.delete() }
     }
 }

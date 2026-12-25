@@ -44,12 +44,13 @@ object HistoryCodec {
         val selected: List<String> = emptyList(),
     )
 
-    /** The order of the stacks: file names, oldest first. */
+    /** The order of the stacks: file names, oldest first, and the current scene snapshot (1.551). */
     @Serializable
     data class Index(
         val version: Int = VERSION,
         val undo: List<String> = emptyList(),
         val redo: List<String> = emptyList(),
+        val current: String? = null,
     )
 
     fun encode(entry: HistoryEntry): ByteArray {
@@ -65,14 +66,15 @@ object HistoryCodec {
         val text = gunzip(bytes) ?: return null
         val stored = json.decodeFromString(Stored.serializer(), text.toString(Charsets.UTF_8))
         if (stored.version != VERSION) return null
+        if (stored.project.pages.any { !SceneFiles.isSafePageId(it.id) }) return null
         HistoryEntry(stored.project, stored.selected)
     }.getOrNull()
 
     /** `s-<hash>.json.gz`: the same state always gets the same name. */
     fun name(encoded: ByteArray): String = "s-" + digest(encoded).take(16) + ".json.gz"
 
-    fun encodeIndex(undo: List<String>, redo: List<String>): ByteArray =
-        json.encodeToString(Index.serializer(), Index(undo = undo, redo = redo))
+    fun encodeIndex(undo: List<String>, redo: List<String>, current: String? = null): ByteArray =
+        json.encodeToString(Index.serializer(), Index(undo = undo, redo = redo, current = current))
             .toByteArray(Charsets.UTF_8)
 
     fun decodeIndex(bytes: ByteArray): Index? = runCatching {

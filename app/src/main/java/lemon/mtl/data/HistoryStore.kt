@@ -5,6 +5,7 @@ import lemon.mtl.domain.HistoryEntry
 import lemon.mtl.domain.HistorySnapshot
 import lemon.mtl.model.Project
 import java.io.File
+import java.util.Locale
 
 /**
  * Undo history kept inside the project folder, so undo and redo survive closing
@@ -71,7 +72,62 @@ class HistoryStore(private val projects: ProjectRepository) {
 
         val undo = names(snapshot.undo)
         val redo = names(snapshot.redo)
-        writeAtomically(File(dir, HistoryCodec.INDEX), HistoryCodec.encodeIndex(undo, redo))
+        // Also keep the current scene itself, so losing project.json recovers
+        // the latest state rather than the pre-edit undo entry (1.551).
+        val currentEntry = HistoryEntry(project, emptyList())
+        val currentBytes = HistoryCodec.encode(currentEntry)
+        val currentName = HistoryCodec.name(currentBytes)
+        val currentFile = File(dir, currentName)
+        if (!currentFile.isFile || currentFile.length() != currentBytes.size.toLong()) {
+            writeAtomically(currentFile, currentBytes)
+        }
+        keep += currentName
+        writeAtomically(
+            File(dir, HistoryCodec.INDEX),
+            HistoryCodec.encodeIndex(undo, redo, currentName),
+        )
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && isEntryName(file.name) && file.name !in keep) file.delete()
+        }
+        return true
+    }
+
+    /**
+     * Rewrites every stored entry (including the current snapshot) under a new
+     * project id/name after recovery had to mint a fresh id (1.551). Returns
+     * false without touching the folder when any entry cannot be read.
+     */
+    @Synchronized
+    fun reassignProject(projectDir: File, fromId: String, toId: String, newName: String): Boolean {
+        val dir = File(projectDir, FOLDER)
+        val indexFile = File(dir, HistoryCodec.INDEX)
+        if (!indexFile.isFile) return true
+        val index = runCatching { HistoryCodec.decodeIndex(indexFile.readBytes()) }.getOrNull() ?: return false
+        val oldNames = index.undo + index.redo + listOfNotNull(index.current)
+        if (oldNames.isEmpty()) return true
+        val decoded = HashMap<String, HistoryEntry>()
+        for (name in oldNames) {
+            val file = File(dir, name)
+            if (!isEntryName(name) || !file.isFile || file.length() > MAX_ENTRY_BYTES) return false
+            val entry = HistoryCodec.decode(file.readBytes()) ?: return false
+            if (entry.project.id != fromId) return false
+            decoded[name] = entry
+        }
+        val encoded = HashMap<String, Pair<ByteArray, String>>()
+        for ((name, entry) in decoded) {
+            val updated = entry.copy(project = entry.project.copy(id = toId, name = newName))
+            val bytes = HistoryCodec.encode(updated)
+            encoded[name] = bytes to HistoryCodec.name(bytes)
+        }
+        val newUndo = index.undo.map { encoded.getValue(it).second }
+        val newRedo = index.redo.map { encoded.getValue(it).second }
+        val newCurrent = index.current?.let { encoded.getValue(it).second }
+        encoded.values.forEach { (bytes, name) ->
+            val file = File(dir, name)
+            if (!file.isFile || file.length() != bytes.size.toLong()) writeAtomically(file, bytes)
+        }
+        writeAtomically(File(dir, HistoryCodec.INDEX), HistoryCodec.encodeIndex(newUndo, newRedo, newCurrent))
+        val keep = (newUndo + newRedo + listOfNotNull(newCurrent)).toSet()
         dir.listFiles()?.forEach { file ->
             if (file.isFile && isEntryName(file.name) && file.name !in keep) file.delete()
         }
@@ -129,14 +185,12 @@ class HistoryStore(private val projects: ProjectRepository) {
 
     /**
      * The newest scene a project folder's history holds, for recovering a
-     * project whose `project.json` was deleted (1.525). History entries are
-     * states recorded *before* edits (or undone states in redo), not the
-     * current scene: the newest undo entry is therefore the state before the
-     * most recent edit, and redo entries are tried forward after undo. A
-     * recovery can be one edit behind or recover an undone state (see the
-     * 1.525-1.550 audit caveats). Entries are read with the same caps and
-     * file-name checks as [read], and an unsafe one is skipped rather than
-     * trusted.
+     * project whose `project.json` was deleted (1.525). Since 1.551 [write]
+     * stores the current scene itself as `index.current`; it is returned first.
+     * An older folder without that entry falls back to the newest undo entry
+     * (the state before the latest edit) and then redo entries. Entries are
+     * read with the same caps and file-name checks as [read], and an unsafe one
+     * is skipped rather than trusted.
      */
     @Synchronized
     fun latestScene(dir: File): Project? {
@@ -144,17 +198,21 @@ class HistoryStore(private val projects: ProjectRepository) {
         if (!indexFile.isFile || indexFile.length() > MAX_INDEX_BYTES) return null
         val index = runCatching { HistoryCodec.decodeIndex(indexFile.readBytes()) }.getOrNull()
             ?: return null
-        for (name in index.undo.asReversed() + index.redo) {
+        // The current scene snapshot is the exact state at the last save; try
+        // it before the undo/redo history (1.551).
+        fun loadScene(name: String?): Project? {
+            if (name == null || !isEntryName(name)) return null
             val file = File(dir, name)
-            if (!isEntryName(name) || !file.isFile || file.length() > MAX_ENTRY_BYTES) continue
-            val entry = HistoryCodec.decode(file.readBytes()) ?: continue
+            if (!file.isFile || file.length() > MAX_ENTRY_BYTES) return null
+            val entry = HistoryCodec.decode(file.readBytes()) ?: return null
             val project = entry.project
             val unsafe = project.pages.any { page ->
-                !SceneFiles.isSafe(page.imageFile) ||
+                !SceneFiles.isSafePageId(page.id) ||
+                    !SceneFiles.isSafe(page.imageFile) ||
                     page.cleanupFile?.let { !SceneFiles.isSafe(it) } == true ||
                     page.maskFile?.let { !SceneFiles.isSafe(it) } == true
             }
-            if (unsafe) continue
+            if (unsafe) return null
             return project.copy(
                 pages = project.pages.map { page ->
                     page.copy(
@@ -163,6 +221,10 @@ class HistoryStore(private val projects: ProjectRepository) {
                     )
                 },
             )
+        }
+        loadScene(index.current)?.let { return it }
+        for (name in index.undo.asReversed() + index.redo) {
+            loadScene(name)?.let { return it }
         }
         return null
     }
@@ -186,6 +248,30 @@ class HistoryStore(private val projects: ProjectRepository) {
             }
         }
         return Stored(snapshot, cleanup, masks, images)
+    }
+
+    /** True when any stored scene entry names [profile] as a primary or secondary slot (1.551). */
+    @Synchronized
+    fun referencesProfile(projectDir: File, profile: String): Boolean {
+        val dir = File(projectDir, FOLDER)
+        val indexFile = File(dir, HistoryCodec.INDEX)
+        if (!indexFile.isFile || indexFile.length() > MAX_INDEX_BYTES) return false
+        val index = runCatching { HistoryCodec.decodeIndex(indexFile.readBytes()) }.getOrNull() ?: return false
+        val target = SceneSplit.profileFileName(profile).lowercase(Locale.ROOT)
+        if (target.isEmpty()) return false
+        val names = index.undo + index.redo + listOfNotNull(index.current)
+        for (name in names) {
+            if (!isEntryName(name)) continue
+            val file = File(dir, name)
+            if (!file.isFile || file.length() > MAX_ENTRY_BYTES) continue
+            val project = HistoryCodec.decode(file.readBytes())?.project ?: continue
+            if (SceneSplit.profileFileName(project.run.instructionsProfile).lowercase(Locale.ROOT) == target ||
+                SceneSplit.profileFileName(project.run.instructionsProfile2).lowercase(Locale.ROOT) == target
+            ) {
+                return true
+            }
+        }
+        return false
     }
 
     /** Deletes what this store wrote, and the folder when it is empty. */
@@ -238,7 +324,8 @@ class HistoryStore(private val projects: ProjectRepository) {
         val project = entry.project
         if (project.id != projectId) return null
         val unsafe = project.pages.any { page ->
-            !SceneFiles.isSafe(page.imageFile) ||
+            !SceneFiles.isSafePageId(page.id) ||
+                !SceneFiles.isSafe(page.imageFile) ||
                 page.cleanupFile?.let { !SceneFiles.isSafe(it) } == true ||
                 page.maskFile?.let { !SceneFiles.isSafe(it) } == true
         }

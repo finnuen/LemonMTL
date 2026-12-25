@@ -53,10 +53,8 @@ import java.io.File
  * reaches the list without being copied again.
  *
  * A container can be entered (1.525) to adopt one of its folders as a root
- * project; a root-level folder holding `pages/` is a damaged project, offered
- * for recovery instead. Damaged folders inside a group or container are not
- * listed by [ProjectRepository.adoptableChildren] (see the 1.525-1.550 audit
- * caveats).
+ * project; a folder holding `pages/` is a damaged project, offered for recovery
+ * instead (root-level, inside a group, or inside an entered container, 1.551).
  */
 @Stable
 class AdoptDialogState {
@@ -314,8 +312,15 @@ fun AdoptDialog(
                 onClick = { confirmAll = true },
                 enabled = sorted.isNotEmpty(),
             ) {
+                val selectedAllDamaged = selectedEntries.isNotEmpty() && selectedEntries.all { it.damaged }
+                val allDamaged = sorted.isNotEmpty() && sorted.all { it.damaged }
+                val label = when {
+                    selectedEntries.isNotEmpty() -> if (selectedAllDamaged) "Recover selected" else "Adopt selected"
+                    allDamaged -> "Recover all"
+                    else -> "Adopt all"
+                }
                 Text(
-                    if (selectedEntries.isNotEmpty()) "Adopt selected" else "Adopt all",
+                    label,
                     color = if (sorted.isEmpty()) colors.mutedForeground else colors.primary,
                 )
             }
@@ -330,10 +335,19 @@ fun AdoptDialog(
         val confirmTargets = if (selectedEntries.isNotEmpty()) selectedEntries else sorted
         val damaged = confirmTargets.count { it.damaged }
         val adoptCount = confirmTargets.size - damaged
+        val allDamaged = confirmTargets.isNotEmpty() && damaged == confirmTargets.size
         AlertDialog(
             onDismissRequest = { confirmAll = false },
             title = {
-                Text(if (selectedEntries.isNotEmpty()) "Adopt selected?" else "Adopt all?", style = LemonType.heading)
+                Text(
+                    when {
+                        selectedEntries.isNotEmpty() && allDamaged -> "Recover selected?"
+                        selectedEntries.isNotEmpty() -> "Adopt selected?"
+                        allDamaged -> "Recover all?"
+                        else -> "Adopt all?"
+                    },
+                    style = LemonType.heading,
+                )
             },
             text = {
                 Text(
@@ -349,7 +363,7 @@ fun AdoptDialog(
                 TextButton(onClick = {
                     confirmAll = false
                     adopt(confirmTargets)
-                }) { Text("Adopt", color = colors.primary) }
+                }) { Text(if (allDamaged) "Recover" else "Adopt", color = colors.primary) }
             },
             confirmButton = {
                 TextButton(onClick = { confirmAll = false }) { Text("Cancel", color = colors.primary) }

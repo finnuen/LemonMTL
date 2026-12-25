@@ -169,7 +169,8 @@ class ImportRepository(
         // The scene comes from the archive, so its file names are untrusted:
         // `../` in a page name would escape the project folder.
         val unsafe = parsed.pages.any { page ->
-            !SceneFiles.isSafe(page.imageFile) ||
+            !SceneFiles.isSafePageId(page.id) ||
+                !SceneFiles.isSafe(page.imageFile) ||
                 page.cleanupFile?.let { !SceneFiles.isSafe(it) } == true ||
                 page.maskFile?.let { !SceneFiles.isSafe(it) } == true
         }
@@ -515,10 +516,7 @@ class ImportRepository(
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return PickedReplacement(name, null, null)
         val dir = File(context.cacheDir, "replace-picks").apply { mkdirs() }
-        val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000
-        dir.listFiles()?.forEach { file ->
-            if (file.isFile && file.lastModified() < cutoff) file.delete()
-        }
+        pruneReplacementCache()
         val source = File(dir, "pick-${System.nanoTime()}.img")
         val written = runCatching { source.writeBytes(bytes) }.isSuccess
         if (!written) {
@@ -526,6 +524,16 @@ class ImportRepository(
             return PickedReplacement(name, null, null)
         }
         return PickedReplacement(name, outputSize(bounds.outWidth, bounds.outHeight), source)
+    }
+
+    /** Removes cached replacement picks older than a day; safe to call at startup (1.551). */
+    fun pruneReplacementCache() {
+        val dir = File(context.cacheDir, "replace-picks")
+        if (!dir.isDirectory) return
+        val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() < cutoff) file.delete()
+        }
     }
 
     /** Removes a cached pick after cancel, failure or a committed replacement (1.550). */

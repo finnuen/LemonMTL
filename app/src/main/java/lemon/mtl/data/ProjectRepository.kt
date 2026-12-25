@@ -103,6 +103,9 @@ class ProjectRepository(private val context: Context) {
     /** Serializes the guidance copy; it sleeps between retries (1.230). */
     private val migrationLock = Any()
 
+    /** Serializes profile backup restores with live profile writes (1.551). */
+    private val profileFileLock = Any()
+
     @Volatile
     private var straysMoved = false
 
@@ -230,7 +233,7 @@ class ProjectRepository(private val context: Context) {
 
     fun createGroup(name: String): ProjectGroup? = synchronized(this) {
         val clean = safeName(name)
-        val dir = uniqueFolder(root(), clean)
+        val dir = uniqueFolder(root(), uniqueProjectFolderName(root(), clean))
         val now = System.currentTimeMillis()
         writeGroupMeta(dir, GroupMeta(translated = false, createdAt = now, lastUsedAt = now))
         groups().firstOrNull { it.folder.absolutePath == dir.absolutePath }
@@ -294,17 +297,26 @@ class ProjectRepository(private val context: Context) {
 
     /**
      * Image folders directly inside [parent], as entries of [group] when it is
-     * one. Only direct image folders are listed: a folder with `pages/` but no
-     * `project.json` is detected as damaged only by [adoptable] at the Projects
-     * root, not here (see the 1.525-1.550 audit caveats).
+     * one. A folder with `pages/` but no `project.json` is listed as damaged
+     * here too, so recovery works inside groups and entered containers (1.551).
      */
     private fun adoptablesInside(parent: File, group: String?): List<Adoptable> =
         parent.listFiles()
             ?.filter { it.isDirectory && !isProjectFolder(it) }
             ?.sortedBy { NaturalOrder.key(it.name) }
             ?.mapNotNull { dir ->
-                val pages = imageFiles(dir).size
-                if (pages > 0) Adoptable(dir, dir.name, pages, emptyList(), group) else null
+                val pagesDir = File(dir, "pages")
+                if (pagesDir.isDirectory) {
+                    val pages = imageFiles(pagesDir).size
+                    if (pages > 0) {
+                        Adoptable(dir, dir.name, pages, emptyList(), group, damaged = true)
+                    } else {
+                        null
+                    }
+                } else {
+                    val pages = imageFiles(dir).size
+                    if (pages > 0) Adoptable(dir, dir.name, pages, emptyList(), group) else null
+                }
             }
             .orEmpty()
 
@@ -360,13 +372,41 @@ class ProjectRepository(private val context: Context) {
         onProgress(0.05f)
         if (entry.group != null) {
             // Already inside its group: only the project metadata is missing.
-            if (adoptImages(entry.folder, entry.folder.name, targetLanguage) != null) projectsAdded++
+            val parent = entry.folder.parentFile ?: root()
+            val name = uniqueProjectFolderName(
+                parent,
+                entry.folder.name,
+                except = entry.folder,
+                excludingDirs = listOf(entry.folder),
+            )
+            val folder = if (name == entry.folder.name) {
+                entry.folder
+            } else {
+                val moved = File(parent, name)
+                if (!moveFolder(entry.folder, moved)) return@synchronized AdoptResult(0, 0)
+                moved
+            }
+            if (adoptImages(folder, folder.name, targetLanguage) != null) projectsAdded++
             imageCache.evictAll()
             onProgress(0.95f)
             return@synchronized AdoptResult(projectsAdded, groupsAdded)
         }
         if (entry.children.isEmpty()) {
-            if (adoptImages(entry.folder, entry.folder.name, targetLanguage) != null) projectsAdded++
+            val parent = entry.folder.parentFile ?: root()
+            val name = uniqueProjectFolderName(
+                parent,
+                entry.folder.name,
+                except = entry.folder,
+                excludingDirs = listOf(entry.folder),
+            )
+            val folder = if (name == entry.folder.name) {
+                entry.folder
+            } else {
+                val moved = File(parent, name)
+                if (!moveFolder(entry.folder, moved)) return@synchronized AdoptResult(0, 0)
+                moved
+            }
+            if (adoptImages(folder, folder.name, targetLanguage) != null) projectsAdded++
             onProgress(0.95f)
             return@synchronized AdoptResult(projectsAdded, groupsAdded)
         }
@@ -387,10 +427,16 @@ class ProjectRepository(private val context: Context) {
             groupsAdded++
         }
         for ((childIndex, child) in entry.children.withIndex()) {
-            val target = if (child.parentFile?.absolutePath == groupDir.absolutePath) {
+            val childName = uniqueProjectFolderName(
+                groupDir,
+                child.name,
+                except = child,
+                excludingDirs = listOf(child),
+            )
+            val target = if (child.parentFile?.absolutePath == groupDir.absolutePath && childName == child.name) {
                 child
             } else {
-                val moved = uniqueFolder(groupDir, child.name)
+                val moved = File(groupDir, childName)
                 if (!moveFolder(child, moved)) continue
                 moved
             }
@@ -399,7 +445,13 @@ class ProjectRepository(private val context: Context) {
         }
         if (entry.pages > 0) {
             // The container's own images need a folder of their own inside the group.
-            val folder = uniqueFolder(groupDir, entry.name)
+            val ownName = uniqueProjectFolderName(
+                groupDir,
+                entry.name,
+                except = entry.folder,
+                excludingDirs = listOf(entry.folder),
+            )
+            val folder = File(groupDir, ownName)
             folder.mkdirs()
             for (image in imageFiles(entry.folder)) {
                 if (!moveFile(image, File(folder, image.name))) stranded++
@@ -430,7 +482,13 @@ class ProjectRepository(private val context: Context) {
     ): Project? = synchronized(this) {
         if (entry.damaged) return@synchronized null
         onProgress(0.1f)
-        val target = uniqueFolder(root(), entry.name)
+        val targetName = uniqueProjectFolderName(
+            root(),
+            entry.name,
+            except = entry.folder,
+            excludingDirs = listOf(entry.folder),
+        )
+        val target = File(root(), targetName)
         if (!moveFolder(entry.folder, target)) return@synchronized null
         onProgress(0.5f)
         val project = adoptImages(target, target.name, targetLanguage)
@@ -527,6 +585,12 @@ class ProjectRepository(private val context: Context) {
             folders[recovered.id] = folder
             onProgress(0.5f)
             writeScene(folder, recovered)
+            if (scene.id != id || scene.name != folder.name) {
+                val rewritten = HistoryStore(this).reassignProject(folder, scene.id, id, folder.name)
+                if (!rewritten) {
+                    PipelineLog.line("recover: could not rewrite history for ${folder.name}")
+                }
+            }
             onProgress(0.9f)
             imageCache.evictAll()
             return@synchronized Recovered(recovered, true)
@@ -563,9 +627,12 @@ class ProjectRepository(private val context: Context) {
         // Text boxes are keyed by the page id that survives in the image name,
         // so a project.json lost on its own gives them back too. The legacy
         // combined snapshot (`<project name> profile.txt`, 1.534-1.539) is
-        // read as own guidance only; new literal profile backups are named
-        // after profiles, not the project, and are not read as own guidance.
+        // read as own guidance only; literal profile backups are named after
+        // profiles and the slot manifest saved beside them restores the named
+        // profile links (1.551).
         val guidance = SceneSplit.readLegacySnapshot(folder, folder.name).orEmpty()
+        val slots = SceneSplit.readProfileSlots(folder)
+        val hasNamedSlots = slots != null && (slots.primary.isNotBlank() || slots.secondary.isNotBlank())
         val attached = pages.map { page ->
             page.copy(
                 cleanupFile = cleanup[page.id],
@@ -574,16 +641,26 @@ class ProjectRepository(private val context: Context) {
             )
         }
         val now = System.currentTimeMillis()
+        val run = when {
+            hasNamedSlots -> RunChoices(
+                instructionsChosen = slots!!.instructionsChosen,
+                instructionsProfile = slots.primary,
+                instructionsProfile2 = slots.secondary,
+            )
+            guidance.isNotBlank() -> RunChoices(instructionsChosen = true)
+            else -> RunChoices.EMPTY
+        }
+        val ownText = hasNamedSlots && slots!!.instructionsChosen && slots.primary.isBlank()
         val project = Project(
             id = newId("p"),
             name = folder.name,
             createdAt = now,
             lastUsedAt = now,
             targetLanguage = targetLanguage,
-            instructions = guidance,
+            instructions = if (hasNamedSlots && !ownText) "" else guidance,
             // Guidance found in a .txt is the chapter's own: no profile is named
             // in a missing scene, so mark it chosen or it would be ignored.
-            run = if (guidance.isBlank()) RunChoices.EMPTY else RunChoices(instructionsChosen = true),
+            run = run,
             pages = attached,
         )
         folders[project.id] = folder
@@ -629,7 +706,7 @@ class ProjectRepository(private val context: Context) {
         val clean = safeName(newName)
         if (clean == dir.name) return@synchronized dir.name
         onProgress(0.1f)
-        val target = uniqueChild(root(), clean, dir)
+        val target = File(root(), uniqueProjectFolderName(root(), clean, except = dir, excludingDirs = listOf(dir)))
         if (!moveFolder(dir, target)) return@synchronized null
         onProgress(0.8f)
         val oldParent = dir.absolutePath + File.separator
@@ -706,7 +783,13 @@ class ProjectRepository(private val context: Context) {
         }
         if (!deleting.add(project.id)) return null
         val target = try {
-            val dest = uniqueChild(targetParent, source.name, source)
+            val destName = uniqueProjectFolderName(
+                targetParent,
+                source.name,
+                except = source,
+                excludingDirs = listOf(source),
+            )
+            val dest = File(targetParent, destName)
             if (!moveFolder(source, dest)) return null
             onProgress(0.5f)
             folders[project.id] = dest
@@ -734,7 +817,10 @@ class ProjectRepository(private val context: Context) {
             val scene = read(child) ?: return@synchronized false
             if (!deleting.add(scene.id)) return@synchronized false
             try {
-                val target = uniqueChild(root(), child.name, child)
+                val target = File(
+                    root(),
+                    uniqueProjectFolderName(root(), child.name, except = child, excludingDirs = listOf(child)),
+                )
                 if (!moveFolder(child, target)) {
                     deleting.remove(scene.id)
                     return@synchronized false
@@ -761,15 +847,7 @@ class ProjectRepository(private val context: Context) {
         val sourceDir = groupDirectory(name) ?: return@synchronized null
         val base = safeName(sourceDir.name)
         val originals = childProjects(sourceDir).distinctBy { it.id }
-        var index = 2
-        var targetDir: File
-        while (true) {
-            val suffix = "-$index"
-            val candidate = base.take((60 - suffix.length).coerceAtLeast(1)) + suffix
-            targetDir = File(root(), candidate)
-            if (!targetDir.exists()) break
-            index++
-        }
+        val targetDir = File(root(), uniqueDuplicateName(base, root()))
         onProgress(0.05f)
         if (!runCatching { sourceDir.copyRecursively(targetDir, overwrite = false) }.getOrDefault(false)) {
             return@synchronized null
@@ -783,15 +861,28 @@ class ProjectRepository(private val context: Context) {
                     ?: read(child) ?: continue
                 val history = runCatching { HistoryStore(this).read(oldScene) }.getOrNull()
                 val newId = newId("p")
-                val scene = oldScene.copy(id = newId, name = child.name, createdAt = now, lastUsedAt = now)
-                File(child, HistoryStore.FOLDER).deleteRecursively()
-                writeScene(child, scene)
-                folders[newId] = child
+                val newName = uniqueProjectFolderName(
+                    targetDir,
+                    child.name,
+                    except = child,
+                    excludingDirs = listOf(child),
+                )
+                val childDir = if (newName == child.name) {
+                    child
+                } else {
+                    val moved = File(targetDir, newName)
+                    if (!moveFolder(child, moved)) error("could not rename duplicated child")
+                    moved
+                }
+                val scene = oldScene.copy(id = newId, name = childDir.name, createdAt = now, lastUsedAt = now)
+                File(childDir, HistoryStore.FOLDER).deleteRecursively()
+                writeScene(childDir, scene)
+                folders[newId] = childDir
                 history?.snapshot?.let { snapshot ->
                     if (!snapshot.isEmpty) {
                         val rewritten = lemon.mtl.domain.HistorySnapshot(
-                            undo = snapshot.undo.map { it.copy(project = it.project.copy(id = newId, name = child.name)) },
-                            redo = snapshot.redo.map { it.copy(project = it.project.copy(id = newId, name = child.name)) },
+                            undo = snapshot.undo.map { it.copy(project = it.project.copy(id = newId, name = childDir.name)) },
+                            redo = snapshot.redo.map { it.copy(project = it.project.copy(id = newId, name = childDir.name)) },
                         )
                         runCatching { HistoryStore(this).write(scene, rewritten) }
                     }
@@ -1059,10 +1150,10 @@ class ProjectRepository(private val context: Context) {
         profile: String,
         text: String,
         createIfMissing: Boolean = true,
-    ): InstructionWrite {
+    ): InstructionWrite = synchronized(profileFileLock) {
         val file = instructionFile(profile)
-        if (!createIfMissing && !file.exists()) return InstructionWrite.MISSING
-        return if (runCatching { file.writeText(text, Charsets.UTF_8) }.isSuccess) {
+        if (!createIfMissing && !file.exists()) return@synchronized InstructionWrite.MISSING
+        return@synchronized if (runCatching { file.writeText(text, Charsets.UTF_8) }.isSuccess) {
             InstructionWrite.WRITTEN
         } else {
             InstructionWrite.FAILED
@@ -1079,8 +1170,9 @@ class ProjectRepository(private val context: Context) {
     fun instructionProfileExists(profile: String): Boolean = instructionFile(profile).isFile
 
     /** Removes a profile file created by an operation that then failed. */
-    fun discardInstructionProfile(profile: String): Boolean =
+    fun discardInstructionProfile(profile: String): Boolean = synchronized(profileFileLock) {
         runCatching { instructionFile(profile).delete() }.getOrDefault(false)
+    }
 
     /**
      * Renames a profile's file. Returns the name it ended up with (a profile
@@ -1088,21 +1180,21 @@ class ProjectRepository(private val context: Context) {
      * nothing to rename or the rename fails. A name another profile holds is
      * numbered, not refused.
      */
-    fun renameInstructionProfile(from: String, to: String): String? {
+    fun renameInstructionProfile(from: String, to: String): String? = synchronized(profileFileLock) {
         val source = instructionFile(from)
-        if (!source.isFile) return null
+        if (!source.isFile) return@synchronized null
         // A name another profile already holds gets " (2)", " (3)" ..., like a
         // project rename (1.228); the profile being renamed does not count, so
         // keeping its own name is a no-op.
         val target = instructionFile(uniqueProfileName(to, excluding = from))
-        if (target.absolutePath == source.absolutePath) return source.nameWithoutExtension
+        if (target.absolutePath == source.absolutePath) return@synchronized source.nameWithoutExtension
         // A case-only change points at the same file on a case-insensitive
         // filesystem; keep the name as it is rather than fail the rename.
-        if (target.name.equals(source.name, ignoreCase = true)) return source.nameWithoutExtension
+        if (target.name.equals(source.name, ignoreCase = true)) return@synchronized source.nameWithoutExtension
         // The numbered name is free by construction; this guards a race or a
         // name the cap changed, and must never replace another profile (1.229).
-        if (target.exists()) return null
-        return if (runCatching { source.renameTo(target) }.getOrDefault(false)) {
+        if (target.exists()) return@synchronized null
+        return@synchronized if (runCatching { source.renameTo(target) }.getOrDefault(false)) {
             target.nameWithoutExtension
         } else {
             null
@@ -1113,25 +1205,26 @@ class ProjectRepository(private val context: Context) {
      * Moves a profile's guidance file into `Trash/Instructions/`, so a wrong
      * delete can be undone from the profiles window (1.222).
      */
-    fun deleteInstructionProfile(profile: String, onProgress: (Float) -> Unit = {}): Boolean {
-        val source = instructionFile(profile)
-        if (!source.isFile) return false
-        onProgress(0.1f)
-        val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
-        var target = File(instructionTrashRoot(), "${source.nameWithoutExtension} $stamp.txt")
-        var index = 2
-        while (target.exists()) {
-            target = File(instructionTrashRoot(), "${source.nameWithoutExtension} $stamp ($index).txt")
-            index++
+    fun deleteInstructionProfile(profile: String, onProgress: (Float) -> Unit = {}): Boolean =
+        synchronized(profileFileLock) {
+            val source = instructionFile(profile)
+            if (!source.isFile) return@synchronized false
+            onProgress(0.1f)
+            val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
+            var target = File(instructionTrashRoot(), "${source.nameWithoutExtension} $stamp.txt")
+            var index = 2
+            while (target.exists()) {
+                target = File(instructionTrashRoot(), "${source.nameWithoutExtension} $stamp ($index).txt")
+                index++
+            }
+            val done = runCatching { source.renameTo(target) }.getOrDefault(false) ||
+                runCatching {
+                    source.copyTo(target, overwrite = false)
+                    source.delete()
+                }.getOrDefault(false)
+            if (done) onProgress(0.9f)
+            done
         }
-        val done = runCatching { source.renameTo(target) }.getOrDefault(false) ||
-            runCatching {
-                source.copyTo(target, overwrite = false)
-                source.delete()
-            }.getOrDefault(false)
-        if (done) onProgress(0.9f)
-        return done
-    }
 
     /**
      * Saves `This project` guidance that has no profile file into
@@ -1183,18 +1276,18 @@ class ProjectRepository(private val context: Context) {
     fun restoreInstructionProfile(
         entry: TrashedInstruction,
         onProgress: (Float) -> Unit = {},
-    ): Boolean {
-        if (!entry.file.isFile) return false
+    ): Boolean = synchronized(profileFileLock) {
+        if (!entry.file.isFile) return@synchronized false
         onProgress(0.1f)
         val target = instructionFile(uniqueProfileName(entry.name))
-        if (target.exists()) return false
+        if (target.exists()) return@synchronized false
         val done = runCatching { entry.file.renameTo(target) }.getOrDefault(false) ||
             runCatching {
                 entry.file.copyTo(target, overwrite = false)
                 entry.file.delete()
             }.getOrDefault(false)
         if (done) onProgress(0.9f)
-        return done
+        done
     }
 
     /** Deletes one trashed guidance file for good. */
@@ -1245,7 +1338,11 @@ class ProjectRepository(private val context: Context) {
         val taken = instructionProfiles().filter {
             excluding == null || !it.equals(excluding, ignoreCase = true)
         }
-        val avoid = if (avoidProjects) taken + allProjectFolderNames() else taken
+        val avoid = if (avoidProjects) {
+            taken + allProjectFolderNames() + allGroupFolderDirs().map { it.name }
+        } else {
+            taken
+        }
         return uniqueName(
             instructionFile(base).nameWithoutExtension,
             avoid,
@@ -1268,11 +1365,11 @@ class ProjectRepository(private val context: Context) {
      * the export path reads the restored file fresh and the view model reloads
      * the cache after the export (1.543).
      */
-    fun restoreProfileBackups(project: Project): ProfileRestore {
+    fun restoreProfileBackups(project: Project): ProfileRestore = synchronized(profileFileLock) {
         val names = SceneSplit.backupProfileNames(project)
-        if (names.isEmpty()) return ProfileRestore()
+        if (names.isEmpty()) return@synchronized ProfileRestore()
         val dir = directory(project.id)
-        if (!dir.isDirectory) return ProfileRestore()
+        if (!dir.isDirectory) return@synchronized ProfileRestore()
         val restored = ArrayList<String>()
         val failed = ArrayList<String>()
         for (name in names) {
@@ -1285,24 +1382,33 @@ class ProjectRepository(private val context: Context) {
                 SceneSplit.RestoreResult.LIVE_EXISTS, SceneSplit.RestoreResult.NO_BACKUP -> Unit
             }
         }
-        return ProfileRestore(restored, failed)
+        ProfileRestore(restored, failed)
+    }
+
+    /** Reads a named profile's project backup without restoring it into `Instructions/` (1.551). */
+    fun readProfileBackup(project: Project, name: String): String? {
+        val dir = directory(project.id)
+        if (!dir.isDirectory) return null
+        return SceneSplit.readProfileBackup(dir, name)
     }
 
     /**
      * Removes the literal backups of deleted or renamed profiles from every
      * project folder (active, archived and trashed, root and groups): both the
-     * `Instructions/` copy and a 1.540-1.541 root backup, so a profile deleted
-     * in the app cannot come back when an old project opens and finds its
-     * backup (1.540, 1.543). The root pass matches the `.txt` by profile file
-     * name only, so it also removes a user file of that exact name in a project
-     * root (see the 1.525-1.550 audit caveats).
+     * `Instructions/` copy and a legacy root backup (1.540, 1.543, 1.551).
+     * A root `.txt` is removed only when its bytes match the project's
+     * `Instructions/` backup, or the project scene or saved history still names
+     * the profile; an unrelated user file of that name is kept.
      */
     fun removeProfileBackups(names: Set<String>) {
         if (names.isEmpty()) return
         val profiles = names.filter { it.isNotBlank() }
-        val targets = profiles
-            .mapTo(HashSet()) { SceneSplit.profileFileName(it).lowercase(java.util.Locale.ROOT) }
-        if (targets.isEmpty()) return
+        val targetByFile = profiles.associateBy {
+            SceneSplit.profileFileName(it).lowercase(java.util.Locale.ROOT)
+        }
+        if (targetByFile.isEmpty()) return
+        val targets = targetByFile.keys
+        val history = HistoryStore(this)
         val bases = listOf(root(), archivedRoot(), trashRoot())
         for (base in bases) {
             base.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
@@ -1314,14 +1420,36 @@ class ProjectRepository(private val context: Context) {
                     emptyList()
                 }
                 for (projectDir in projects) {
-                    val backupDirs = listOf(File(projectDir, SceneSplit.INSTRUCTIONS), projectDir)
-                    for (backupDir in backupDirs) {
-                        backupDir.listFiles()?.forEach { file ->
-                            if (file.isFile && file.extension.equals("txt", ignoreCase = true) &&
-                                file.name.lowercase(java.util.Locale.ROOT) in targets
-                            ) {
-                                file.delete()
-                            }
+                    val backupDir = File(projectDir, SceneSplit.INSTRUCTIONS)
+                    val backupsByFile = HashMap<String, ByteArray>()
+                    backupDir.listFiles()?.forEach { file ->
+                        if (!file.isFile || !file.extension.equals("txt", ignoreCase = true)) return@forEach
+                        val lower = file.name.lowercase(java.util.Locale.ROOT)
+                        if (lower in targets) {
+                            runCatching { file.readBytes() }.getOrNull()?.let { backupsByFile[lower] = it }
+                            file.delete()
+                        }
+                    }
+                    val scene = runCatching { decodeScene(File(projectDir, "project.json")) }.getOrNull()
+                    fun sceneNames(profile: String): Boolean {
+                        val target = SceneSplit.profileFileName(profile).lowercase(java.util.Locale.ROOT)
+                        return scene != null && (
+                            SceneSplit.profileFileName(scene.run.instructionsProfile)
+                                .lowercase(java.util.Locale.ROOT) == target ||
+                                SceneSplit.profileFileName(scene.run.instructionsProfile2)
+                                    .lowercase(java.util.Locale.ROOT) == target
+                            )
+                    }
+                    projectDir.listFiles()?.forEach { file ->
+                        if (!file.isFile || !file.extension.equals("txt", ignoreCase = true)) return@forEach
+                        val lower = file.name.lowercase(java.util.Locale.ROOT)
+                        val profile = targetByFile[lower] ?: return@forEach
+                        val backup = backupsByFile[lower]
+                        val sameAsBackup = backup != null && runCatching {
+                            file.readBytes().contentEquals(backup)
+                        }.getOrDefault(false)
+                        if (sameAsBackup || sceneNames(profile) || history.referencesProfile(projectDir, profile)) {
+                            file.delete()
                         }
                     }
                 }
@@ -1686,7 +1814,8 @@ class ProjectRepository(private val context: Context) {
             decoded
         }
         val unsafe = project.pages.any { page ->
-            !SceneFiles.isSafe(page.imageFile) ||
+            !SceneFiles.isSafePageId(page.id) ||
+                !SceneFiles.isSafe(page.imageFile) ||
                 page.cleanupFile?.let { !SceneFiles.isSafe(it) } == true ||
                 page.maskFile?.let { !SceneFiles.isSafe(it) } == true
         }
@@ -1884,40 +2013,68 @@ class ProjectRepository(private val context: Context) {
         }
 
     /**
-     * The name a new project folder may take, unique across **every** project
-     * folder of `Projects/` (root and each group) **and** every guidance
-     * profile, in one step (1.528).
-     *
-     * This reverses the 1.480 rule that a name was only unique inside its own
-     * parent. That rule left two rows reading the same in a search across
-     * groups, and let a project and a profile share a name while meaning
-     * different things in the same dialog. An imported chapter still files its
-     * guidance under its own name, so the two lists have to agree *before* the
-     * folder is made - otherwise the profile gets numbered while the folder
-     * does not, and they drift apart for good.
-     *
-     * The numbering is ` (2)`, ` (3)`, … from [uniqueSharedName], sized so the
-     * suffix stays inside the 60-character cap. Existing duplicates are left
-     * alone: a rename that would collide is numbered, never merged.
+     * A folder name free for a project under [parent], unique across all project
+     * folders, group names, guidance profiles and the files in [parent] (1.528,
+     * 1.551). [except] is an existing folder that does not count as taken (the
+     * project being renamed); [excludingDirs] are other folders being moved
+     * together with it.
      */
-    private fun uniqueProjectName(base: String): String = uniqueSharedName(
-        base,
-        allProjectFolderNames(),
-        instructionProfiles(),
-        MAX_PROJECT_NAME,
-    )
+    private fun uniqueProjectFolderName(
+        parent: File,
+        base: String,
+        except: File? = null,
+        excludingDirs: Collection<File> = emptyList(),
+    ): String {
+        val excluded = (excludingDirs + listOfNotNull(except))
+            .mapTo(HashSet()) { it.absolutePath.lowercase(Locale.ROOT) }
+        val taken = HashSet<String>()
+        for (dir in allProjectFolderDirs()) {
+            if (dir.absolutePath.lowercase(Locale.ROOT) !in excluded) {
+                taken += dir.name.lowercase(Locale.ROOT)
+            }
+        }
+        for (group in allGroupFolderDirs()) taken += group.name.lowercase(Locale.ROOT)
+        for (profile in instructionProfiles()) taken += profile.lowercase(Locale.ROOT)
+        parent.listFiles()?.forEach { file ->
+            if (file.absolutePath.lowercase(Locale.ROOT) !in excluded) {
+                taken += file.name.lowercase(Locale.ROOT)
+            }
+        }
+        return uniqueName(safeName(base), taken, MAX_PROJECT_NAME)
+    }
 
-    /** Names of every project folder under `Projects/`, at the root and in any group. */
-    private fun allProjectFolderNames(): List<String> = buildList {
+    /** The `<name>-2`, `<name>-3` name a duplicate takes, avoiding all shared names (1.551). */
+    private fun uniqueDuplicateName(base: String, parent: File): String {
+        val clean = safeName(base)
+        val taken = HashSet<String>()
+        allProjectFolderDirs().mapTo(taken) { it.name.lowercase(Locale.ROOT) }
+        allGroupFolderDirs().mapTo(taken) { it.name.lowercase(Locale.ROOT) }
+        instructionProfiles().mapTo(taken) { it.lowercase(Locale.ROOT) }
+        parent.listFiles()?.forEach { taken += it.name.lowercase(Locale.ROOT) }
+        var index = 2
+        while (true) {
+            val suffix = "-$index"
+            val candidate = clean.take((MAX_PROJECT_NAME - suffix.length).coerceAtLeast(1)) + suffix
+            if (candidate.lowercase(Locale.ROOT) !in taken) return candidate
+            index++
+        }
+    }
+
+    private fun allProjectFolderDirs(): List<File> = buildList {
         for (child in root().listFiles().orEmpty()) {
             if (!child.isDirectory) continue
             if (isProjectFolder(child)) {
-                add(child.name)
+                add(child)
             } else if (isGroupFolder(child)) {
-                child.listFiles().orEmpty().forEach { if (it.isDirectory) add(it.name) }
+                child.listFiles().orEmpty().forEach { if (it.isDirectory && isProjectFolder(it)) add(it) }
             }
         }
     }
+
+    private fun allGroupFolderDirs(): List<File> =
+        root().listFiles()?.filter { it.isDirectory && isGroupFolder(it) }.orEmpty()
+
+    private fun allProjectFolderNames(): List<String> = allProjectFolderDirs().map { it.name }
 
     fun create(
         name: String,
@@ -1930,7 +2087,7 @@ class ProjectRepository(private val context: Context) {
         // places. The clash is checked across the whole of `Projects/` and the
         // guidance profiles, not just this parent (1.528).
         val parent = if (groupName == null) root() else groupDirectory(groupName) ?: root()
-        val dir = uniqueFolder(parent, uniqueProjectName(safeName(name.ifBlank { "Untitled" })))
+        val dir = uniqueFolder(parent, uniqueProjectFolderName(parent, safeName(name.ifBlank { "Untitled" })))
         onProgress(0.3f)
         val now = System.currentTimeMillis()
         val project = Project(
@@ -1969,17 +2126,7 @@ class ProjectRepository(private val context: Context) {
         if (!sourceDir.isDirectory) return@synchronized null
         val source = read(sourceDir) ?: project
         val parent = sourceDir.parentFile ?: root()
-        val base = safeName(source.name)
-        var index = 2
-        fun candidateName(n: Int): String {
-            val suffix = "-$n"
-            return base.take((60 - suffix.length).coerceAtLeast(1)) + suffix
-        }
-        var targetName = candidateName(index)
-        while (File(parent, targetName).exists()) {
-            index++
-            targetName = candidateName(index)
-        }
+        val targetName = uniqueDuplicateName(source.name, parent)
         val targetDir = File(parent, targetName)
         onProgress(0.1f)
         val copied = runCatching {
@@ -2037,8 +2184,8 @@ class ProjectRepository(private val context: Context) {
         name: String,
         groupName: String? = null,
     ): File {
-        val base = uniqueProjectName(safeName(name))
         val parent = if (groupName == null) root() else groupDirectory(groupName) ?: root()
+        val base = uniqueProjectFolderName(parent, safeName(name))
         return uniqueFolder(parent, base)
     }
 
@@ -2175,12 +2322,7 @@ class ProjectRepository(private val context: Context) {
         val desired = safeName(project.name)
         if (dir.name == desired) return dir
         val parent = dir.parentFile ?: root()
-        // The suffixed candidate when the plain name is taken anywhere; `dir`
-        // itself never counts as taken, so re-saving under the same name is a
-        // no-op rather than a rename to "(2)".
-        val taken = allProjectFolderNames().filter { !it.equals(dir.name, ignoreCase = true) } +
-            instructionProfiles()
-        val unique = uniqueName(desired, taken, MAX_PROJECT_NAME)
+        val unique = uniqueProjectFolderName(parent, desired, except = dir, excludingDirs = listOf(dir))
         val target = uniqueFolder(parent, unique, dir)
         if (runCatching { dir.renameTo(target) }.getOrDefault(false)) {
             folders[project.id] = target
@@ -2282,14 +2424,14 @@ class ProjectRepository(private val context: Context) {
      * so a wrong delete is recoverable. Nothing is copied when both live on the
      * same storage, which they do; the copy is only a fallback.
      */
-    fun delete(project: Project, onProgress: (Float) -> Unit = {}) {
-        if (project.id in deleting) return
+    fun delete(project: Project, onProgress: (Float) -> Unit = {}): File? {
+        if (project.id in deleting) return null
         // Resolve the real folder before the deleting mark: directory() uses
         // that mark to refuse creating a folder for a project already in Trash.
         val dir = directory(project.id)
-        if (!deleting.add(project.id)) return
+        if (!deleting.add(project.id)) return null
         onProgress(0.05f)
-        try {
+        return try {
             synchronized(this) {
                 val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
                 var target = File(trashRoot(), "${dir.name} $stamp")
@@ -2309,6 +2451,7 @@ class ProjectRepository(private val context: Context) {
                 onProgress(0.9f)
                 folders.remove(project.id)
                 imageCache.evictAll()
+                target
             }
         } catch (error: Throwable) {
             // The move failed; the original folder may still be usable, so a
@@ -2459,7 +2602,15 @@ class ProjectRepository(private val context: Context) {
         // moving it would leave an unsavable project and block its id.
         onProgress(0.1f)
         val restored = read(trashed.folder) ?: return false
-        val target = uniqueChild(root(), safeName(trashed.name), trashed.folder)
+        val target = File(
+            root(),
+            uniqueProjectFolderName(
+                root(),
+                trashed.name,
+                except = trashed.folder,
+                excludingDirs = listOf(trashed.folder),
+            ),
+        )
         if (!moveFolder(trashed.folder, target)) return false
         onProgress(0.7f)
         imageCache.evictAll()
@@ -2553,12 +2704,12 @@ class ProjectRepository(private val context: Context) {
      * deleted. The `deleting` mark keeps a page in flight from recreating the
      * folder after the move, exactly as the trash does.
      */
-    fun archive(project: Project, onProgress: (Float) -> Unit = {}) {
-        if (project.id in deleting) return
+    fun archive(project: Project, onProgress: (Float) -> Unit = {}): File? {
+        if (project.id in deleting) return null
         val dir = directory(project.id)
-        if (!deleting.add(project.id)) return
+        if (!deleting.add(project.id)) return null
         onProgress(0.05f)
-        try {
+        return try {
             synchronized(this) {
                 val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
                 var target = File(archivedRoot(), "${dir.name} $stamp")
@@ -2580,6 +2731,7 @@ class ProjectRepository(private val context: Context) {
                 onProgress(0.9f)
                 folders.remove(project.id)
                 imageCache.evictAll()
+                target
             }
         } catch (error: Throwable) {
             // The move failed; the original folder may still be usable.
@@ -2725,7 +2877,15 @@ class ProjectRepository(private val context: Context) {
         onProgress: (Float) -> Unit = {},
     ): Boolean {
         onProgress(0.1f)
-        val target = uniqueChild(root(), safeName(originalName), folder)
+        val target = File(
+            root(),
+            uniqueProjectFolderName(
+                root(),
+                originalName,
+                except = folder,
+                excludingDirs = listOf(folder),
+            ),
+        )
         if (!moveFolder(folder, target)) return false
         onProgress(0.5f)
         val children = target.listFiles()?.filter { it.isDirectory && isProjectFolder(it) }.orEmpty()
@@ -2733,7 +2893,21 @@ class ProjectRepository(private val context: Context) {
         for ((index, child) in children.withIndex()) {
             val project = read(child) ?: continue
             deleting.remove(project.id)
-            folders[project.id] = child
+            val newName = uniqueProjectFolderName(
+                target,
+                project.name,
+                except = child,
+                excludingDirs = listOf(child),
+            )
+            val dest = if (newName == child.name) {
+                child
+            } else {
+                val moved = File(target, newName)
+                if (!moveFolder(child, moved)) continue
+                moved
+            }
+            folders[project.id] = dest
+            if (project.name != dest.name) writeScene(dest, project.copy(name = dest.name))
             onProgress(0.5f + 0.35f * (index + 1) / children.size)
         }
         val meta = readGroupMeta(target)
@@ -2749,7 +2923,15 @@ class ProjectRepository(private val context: Context) {
         if (entry.isGroup) return restoreGroupFolder(entry.folder, entry.name, onProgress)
         onProgress(0.1f)
         val restored = read(entry.folder) ?: return false
-        val target = uniqueChild(root(), safeName(entry.name), entry.folder)
+        val target = File(
+            root(),
+            uniqueProjectFolderName(
+                root(),
+                entry.name,
+                except = entry.folder,
+                excludingDirs = listOf(entry.folder),
+            ),
+        )
         if (!moveFolder(entry.folder, target)) return false
         onProgress(0.7f)
         imageCache.evictAll()
@@ -2891,6 +3073,12 @@ class ProjectRepository(private val context: Context) {
         }
         File(dir, "pages").listFiles()?.forEach { file ->
             if (!file.isFile) return@forEach
+            // Hidden replacement staging/backup files left by a killed
+            // replacement are not page names; clean them on open (1.551).
+            if (file.name.startsWith(".replace-") && file.name.endsWith(".tmp")) {
+                file.delete()
+                return@forEach
+            }
             val pageId = PageNames.pageIdOf(file.name) ?: return@forEach
             if (file.name in keepImages || pageId in pageIds) return@forEach
             file.delete()

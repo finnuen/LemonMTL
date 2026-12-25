@@ -10,6 +10,9 @@ object SceneFiles {
         name.isNotBlank() && name != "." && name != ".." &&
             !name.contains('/') && !name.contains('\\')
 
+    /** A page id names sidecar files; it must stay a bare, non-hidden file base (1.551). */
+    fun isSafePageId(id: String): Boolean = isSafe(id) && !id.startsWith(".")
+
     /**
      * The largest page a scene may claim. A page is rendered into a bitmap of
      * `width x height` ARGB, so a scene asking for 60,000 px would allocate
