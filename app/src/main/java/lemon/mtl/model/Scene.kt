@@ -262,8 +262,9 @@ data class Project(
     val run: RunChoices = RunChoices.EMPTY,
     /**
      * The scene file's layout on disk: 1 = everything inline in `project.json`;
-     * 2 = text boxes in `textboxes/` and literal profile backups in the project
-     * root (1.533, 1.540; see [lemon.mtl.data.SceneSplit]).
+     * 2 = text boxes in `textboxes/` and literal profile backups in the project's
+     * own `Instructions/` folder (1.533, 1.540, 1.543; see
+     * [lemon.mtl.data.SceneSplit]).
      *
      * Only the reader looks at this: a scene saying 2 takes its text from the
      * side files, and one saying 1 (or nothing, for every scene written before

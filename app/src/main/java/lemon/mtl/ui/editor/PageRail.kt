@@ -390,6 +390,27 @@ fun PageRailContent(
             title = { Text(literalText(page.label), style = LemonType.heading) },
             text = {
                 Column {
+                    // Replace is rare, so it sits above the everyday actions.
+                    if (!selectionMode) {
+                        MenuRow("Replace image…", Icons.Filled.Image) {
+                            menuFor = null
+                            onReplaceImage(page.id)
+                        }
+                    } else {
+                        MenuRow(
+                            "Replace images on ${pluralize(targets.size, "selected page", "selected pages")}…",
+                            Icons.Filled.Image,
+                        ) {
+                            menuFor = null
+                            onReplaceImages(project.pages.filter { it.id in targets }.map { it.id })
+                        }
+                    }
+                    if (project.pages.size > 1) {
+                        MenuRow("Replace all images…", Icons.Filled.Image) {
+                            menuFor = null
+                            onReplaceImages(project.pages.map { it.id })
+                        }
+                    }
                     MenuRow("Rename", Icons.Filled.Edit) {
                         renameValue = page.label
                         renaming = page
@@ -463,26 +484,6 @@ fun PageRailContent(
                     ) {
                         vm.dismissFailedStages(targets)
                         menuFor = null
-                    }
-                    if (!selectionMode) {
-                        MenuRow("Replace image…", Icons.Filled.Image) {
-                            menuFor = null
-                            onReplaceImage(page.id)
-                        }
-                    } else {
-                        MenuRow(
-                            "Replace images on ${pluralize(targets.size, "selected page", "selected pages")}…",
-                            Icons.Filled.Image,
-                        ) {
-                            menuFor = null
-                            onReplaceImages(project.pages.filter { it.id in targets }.map { it.id })
-                        }
-                    }
-                    if (project.pages.size > 1) {
-                        MenuRow("Replace all images…", Icons.Filled.Image) {
-                            menuFor = null
-                            onReplaceImages(project.pages.map { it.id })
-                        }
                     }
                     Spacer(Modifier.height(6.dp))
                     Divider()

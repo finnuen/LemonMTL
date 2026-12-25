@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.548
+
+- **Replace image actions sit above Rename**
+  The page menu now places `Replace image…`, `Replace images on N selected pages…` and `Replace all images…` at the top, above the everyday actions, because replacing images is rare.
+
 ## Lemon MTL v1.547
 
 - **Page images can be replaced**

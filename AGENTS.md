@@ -894,9 +894,10 @@ on the release page and are not part of the changelog section.
   uses
   `TextOverflow.MiddleEllipsis` (Compose 1.9) so the end of a long title stays
   visible: `Backwater Du…Me chapter 10`.
-- **Page images can be replaced in place** (1.547). The page menu offers
-  *Replace image…* for its own page, *Replace images on N selected pages…*
-  when the row is ticked, and *Replace all images…*; `EditorScreen` launches
+- **Page images can be replaced in place** (1.547, menu order 1.548). At the top
+  of the page menu, above *Rename*, are *Replace image…* for its own page,
+  *Replace images on N selected pages…* when the row is ticked, and *Replace all
+  images…*; `EditorScreen` launches
   the single or multiple image picker and refuses read-only projects through
   `warnReadOnlyEdit`. `PageImageMapping.plan` maps picked display names (sorted
   naturally) to target pages by exact page id (`PageNames.pageIdOf`), then by a
@@ -4617,6 +4618,31 @@ Residual:
   stay in project roots as user/recovery files.
 - `folderLockKeysFor` normalizes `.`/`..` lexically; symlink aliases are not
   resolved (app paths share one storage root).
+
+### Caveats after the 1.547 audit (recorded 1.548)
+
+- **Closing or switching projects during a replacement can leave the scene
+  stale.** `confirmReplaceImages` writes page files in IO and only updates and
+  saves the scene after the IO returns; if the project is closed or another is
+  opened meanwhile, the live project is null or different and the scene is not
+  saved. A same-name overwrite still shows the new image, but an extension
+  change deletes the old file while `project.json` still names it (and
+  width/height stay old). `closeProject` does not wait for `importing`. Guard
+  close/switch while replacing, or save through `updateScene` in IO before
+  deleting the old file.
+- **Replacement is not recorded in undo history.** Existing history snapshots
+  still hold the old `width`/`height`/`imageFile`/`imageRevision`; pressing Undo
+  for an earlier edit can restore those over the new artwork (and `pageFile`
+  falls back by page id). Either record replacement with the old image kept, or
+  prevent metadata rollback over replaced artwork.
+- **Bulk mapping is a filename heuristic.** When picked files do not match page
+  ids or unique labels, natural order is assigned; a wrong order is caught only
+  by reading the confirmation list (no thumbnails). Count mismatches are
+  refused, but a same-count wrong order applies if confirmed.
+- **Dimension changes are not scaled.** Replacing an image with different
+  dimensions updates `width`/`height` but leaves text boxes, cleanup and mask
+  coordinates in the old page space; the confirmation warns, but there is no
+  automatic scaling or clearing.
 
 ### Caveats after the 1.540 literal profile backup and lock pass (recorded 1.540)
 
