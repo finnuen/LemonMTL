@@ -37,6 +37,9 @@ class ImportRepository(
 
     data class ImportResult(val project: Project, val added: Int, val skipped: Int)
 
+    /** One replacement written to disk; the old file is kept for the caller to remove after saving (1.549). */
+    data class ReplacedPageImage(val page: Page, val oldFile: File?, val newFile: File)
+
     private data class WrittenPageImage(val file: File, val width: Int, val height: Int)
 
     private val imageExtensions = SceneFiles.IMAGE_EXTENSIONS
@@ -462,26 +465,51 @@ class ImportRepository(
     }
 
     /**
+     * The final size a replacement image would be stored at, without decoding
+     * the whole bitmap (same 3000 px cap as import). Null when unreadable.
+     */
+    fun replacementImageSize(uri: Uri): Pair<Int, Int>? = runCatching {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeStream(input, null, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
+            outputSize(bounds.outWidth, bounds.outHeight)
+        }
+    }.getOrNull()
+
+    /**
      * Replaces the artwork of [page] with the image at [uri], keeping its id,
      * label, text boxes, translations, cleanup and masks. The new file keeps
-     * the page's current order position; the old image file is removed when
-     * the new name differs. Returns the updated page, or null when the image
-     * cannot be read or decoded (1.547).
+     * the page's current order position. The old file is returned rather than
+     * deleted so the caller can remove it only after the scene is saved
+     * (1.547, 1.549).
      */
-    fun replacePageImage(projectId: String, page: Page, position: Int, uri: Uri): Page? {
+    fun replacePageImage(projectId: String, page: Page, position: Int, uri: Uri): ReplacedPageImage? {
         val name = displayName(uri)
         val bytes = runCatching {
             context.contentResolver.openInputStream(uri)?.use { readLimited(it, MAX_IMAGE_BYTES) }
         }.getOrNull() ?: return null
         val old = projects.pageFile(projectId, page)
         val written = writePageImage(projectId, page.id, position, name, bytes) ?: return null
-        if (old.isFile && old.absolutePath != written.file.absolutePath) old.delete()
-        return page.copy(
-            imageFile = written.file.name,
-            width = written.width,
-            height = written.height,
-            imageRevision = page.imageRevision + 1,
+        val oldFile = old.takeIf { it.isFile && it.absolutePath != written.file.absolutePath }
+        return ReplacedPageImage(
+            page = page.copy(
+                imageFile = written.file.name,
+                width = written.width,
+                height = written.height,
+                imageRevision = page.imageRevision + 1,
+            ),
+            oldFile = oldFile,
+            newFile = written.file,
         )
+    }
+
+    /** Final page dimensions after the same 3000 px cap import applies. */
+    private fun outputSize(width: Int, height: Int): Pair<Int, Int> {
+        val longest = maxOf(width, height)
+        if (longest <= MAX_EDGE) return width to height
+        val scale = MAX_EDGE.toFloat() / longest
+        return (width * scale).toInt().coerceAtLeast(1) to (height * scale).toInt().coerceAtLeast(1)
     }
 
     private fun createPage(projectId: String, name: String, bytes: ByteArray, index: Int): Page? {

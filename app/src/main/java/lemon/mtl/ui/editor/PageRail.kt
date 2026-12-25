@@ -78,6 +78,7 @@ import lemon.mtl.ui.components.LemonTextField
 import lemon.mtl.ui.components.PrimaryButton
 import lemon.mtl.ui.components.RowTick
 import lemon.mtl.ui.components.SelectRangeDialog
+import lemon.mtl.ui.components.ToggleRow
 import lemon.mtl.ui.components.dragSelectItem
 import lemon.mtl.ui.components.dragSelectSurface
 import lemon.mtl.ui.components.rememberDragSelect
@@ -602,6 +603,7 @@ fun PageRailContent(
     }
 
     state.replaceImagePrompt?.let { prompt ->
+        var scaleBoxes by remember(prompt) { mutableStateOf(prompt.canScale) }
         AlertDialog(
             onDismissRequest = vm::cancelReplaceImages,
             title = {
@@ -618,11 +620,32 @@ fun PageRailContent(
                 Column(Modifier.heightIn(max = DialogContentMaxHeight)) {
                     Text(
                         "Matched ${prompt.modeLabel}. Text boxes, translations, cleanup and masks stay on each page. " +
-                            "Pressing Replace replaces the image files immediately and cannot be undone; if a new image " +
-                            "has different dimensions, boxes and overlays may not line up.",
+                            "Pressing Replace replaces the image files immediately and cannot be undone.",
                         style = LemonType.tiny,
                         color = colors.mutedForeground,
                     )
+                    if (prompt.dimensionsDiffer) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            if (prompt.canScale) {
+                                "Some replacement images have different dimensions. Scale boxes and typography " +
+                                    "below to keep the layout aligned with the new image size."
+                            } else {
+                                "Some replacement images have different dimensions or aspect ratio; boxes and " +
+                                    "overlays may not line up."
+                            },
+                            style = LemonType.tiny,
+                            color = colors.mutedForeground,
+                        )
+                    }
+                    if (prompt.canScale) {
+                        ToggleRow(
+                            title = "Scale boxes and typography",
+                            description = "Multiplies text boxes, regions, cleanup areas, font sizes and border widths to the new image size.",
+                            checked = scaleBoxes,
+                            onCheckedChange = { scaleBoxes = it },
+                        )
+                    }
                     Spacer(Modifier.height(6.dp))
                     Column(
                         Modifier
@@ -640,7 +663,7 @@ fun PageRailContent(
                 }
             },
             dismissButton = {
-                TextButton(onClick = vm::confirmReplaceImages) {
+                TextButton(onClick = { vm.confirmReplaceImages(scale = prompt.canScale && scaleBoxes) }) {
                     Text("Replace", color = colors.primary)
                 }
             },

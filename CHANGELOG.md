@@ -2,6 +2,12 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.549
+
+- **Replacement saves safely and scales same-ratio images**
+  Replacement now saves the scene through `updateScene` before deleting old image files, and open/close/shutdown refuse while it runs. Undo/redo history, session history and saved history are rebased so Undo cannot restore old metadata or boxes over the new artwork. When replacement images have the same aspect ratio at another resolution, the confirmation offers `Scale boxes and typography` (`PageScale`), scaling boxes, regions, cleanup areas, font sizes and border widths.
+- **Bulk mapping remains a filename heuristic** (accepted): wrong same-count natural-order mappings are caught only by the confirmation list.
+
 ## Lemon MTL v1.548
 
 - **Replace image actions sit above Rename**

@@ -32,6 +32,9 @@ class HistoryStore(private val projects: ProjectRepository) {
         val images: Set<String> = emptySet(),
     )
 
+    /** True when the project folder already has a saved history index (1.549). */
+    fun hasHistory(project: Project): Boolean = File(folder(project), HistoryCodec.INDEX).isFile
+
     /**
      * Writes the two stacks, newest last, and drops every entry file the index
      * no longer names. An empty snapshot deletes the folder: a project without
