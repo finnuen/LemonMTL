@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.566
+
+- **A stage that keeps failing is skipped instead of stopping the run**
+  With `Skip failed pages` on, three consecutive failed pages for one stage give that stage up for the rest of the run: later pages still run the stages before it, the run ends `Paused` with a note naming the skipped stage, and `Resume` retries it. A provider-wide translation failure (401/403/404) skips translation immediately instead of stopping the whole run; with `Skip failed pages` off the first failure still stops the run.
+
 ## Lemon MTL v1.565
 
 - **`Create new group` stays on one line**

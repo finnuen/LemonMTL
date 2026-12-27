@@ -42,7 +42,9 @@ import kotlin.math.roundToInt
  * stages the run log has not marked finished, and a page with no source text
  * is not translated. A stage that fails on a page skips that page's later
  * stages and the run continues with the next page, unless *Skip failed pages*
- * is off.
+ * is off. After repeated failures for one stage the caller gives that stage up
+ * for the rest of the run (1.566): later pages stop at it, so its earlier
+ * stages still run while it and the stages after it are skipped.
  */
 class Pipeline(
     private val context: Context,
@@ -408,8 +410,12 @@ class Pipeline(
          * the stage ran from the stage's own change.
          */
         onPageUpdated: (page: Page, stage: Stage, previous: Page?) -> Unit = { _, _, _ -> },
-        /** A stage failed on one page; the run may skip it and carry on. */
-        onPageFailed: (page: Page, stage: Stage, message: String) -> Unit = { _, _, _ -> },
+        /** A stage failed on one page; true when that stage is given up for the rest of the run. */
+        onPageFailed: (page: Page, stage: Stage, message: String) -> Boolean = { _, _, _ -> false },
+        /** True when a previous plan in this session already gave [stage] up (1.566). */
+        isStageSkipped: (Stage) -> Boolean = { false },
+        /** Called once when [stage] is given up for the rest of the run (1.566). */
+        onStageSkipped: (Stage, String) -> Unit = { _, _ -> },
         /**
          * Called where the run may stop safely - before every stage of every
          * page, the translation request included. Suspends while the run is
@@ -421,6 +427,9 @@ class Pipeline(
     ): Project = withContext(Threading.cpu) {
         applyThreading()
         var current = project
+        // Stages given up for the rest of this run after repeated failures
+        // (1.566). A page stops at such a stage; earlier stages still run.
+        val skippedStages = HashSet<Stage>()
         val ordered = pages.sortedBy { page -> project.pages.indexOfFirst { it.id == page.id } }
         /**
          * A page as the run's progress messages name it (1.223): `page 4` - its
@@ -639,10 +648,15 @@ class Pipeline(
             }
             for (failed in batch.failures) {
                 val failedPage = current.pages.firstOrNull { it.id == failed.page.id } ?: failed.page
-                onPageFailed(failedPage, Stage.TRANSLATION, failed.message)
+                if (onPageFailed(failedPage, Stage.TRANSLATION, failed.message)) {
+                    if (skippedStages.add(Stage.TRANSLATION)) {
+                        onStageSkipped(Stage.TRANSLATION, failed.message)
+                    }
+                }
             }
-            // A provider-wide failure stops the run; the pages already saved
-            // keep their work.
+            // A provider-wide failure stops translation; with Skip failed pages
+            // on the page loop below gives the stage up instead of stopping the
+            // whole run (1.566).
             batch.failure?.let { throw RunStopped(it) }
         }
 
@@ -657,6 +671,10 @@ class Pipeline(
                 for (next in Stage.entries) {
                     stage = next
                     if (stage !in stages || isCancelled()) continue
+                    // A stage given up for this run (this plan or an earlier
+                    // plan in the session): skip it and every later stage on
+                    // this page; stages before it still run (1.566).
+                    if (stage in skippedStages || isStageSkipped(stage)) break
                     // A pause is honored at every stage boundary, so a press
                     // during detection does not wait for the page's fill and
                     // reading too. No native engine is held here.
@@ -676,7 +694,16 @@ class Pipeline(
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
             } catch (stop: RunStopped) {
-                throw stop
+                if (!settings.skipFailedPages) throw stop
+                // Provider-wide translation failure with skip on: mark this
+                // page failed and give translation up for the rest of the run
+                // instead of stopping the other stages on later pages (1.566).
+                val reason = stop.message ?: "Translation failed"
+                val currentPage = current.pages.firstOrNull { it.id == page.id } ?: page
+                onPageFailed(currentPage, Stage.TRANSLATION, reason)
+                if (skippedStages.add(Stage.TRANSLATION)) {
+                    onStageSkipped(Stage.TRANSLATION, reason)
+                }
             } catch (error: Exception) {
                 if (!settings.skipFailedPages) throw error
                 // The page's later stages are skipped: an unread page must not
@@ -687,7 +714,9 @@ class Pipeline(
                 PipelineLog.line("run: $message")
                 report(index, stage, "${stage.label} failed", 1f)
                 val currentPage = current.pages.firstOrNull { it.id == page.id } ?: page
-                onPageFailed(currentPage, stage, message)
+                if (onPageFailed(currentPage, stage, message)) {
+                    if (skippedStages.add(stage)) onStageSkipped(stage, message)
+                }
             }
         }
         current
@@ -1173,10 +1202,10 @@ class Pipeline(
     )
 
     /**
-     * A provider-wide translation failure (401/403/404, or a run of failures the
-     * provider will repeat): the run stops rather than skipping the page, even
-     * with *Skip failed pages* on. It is thrown past the per-page catch in
-     * [run].
+     * A provider-wide translation failure (401/403/404): the page's translation
+     * cannot succeed. With *Skip failed pages* on the page loop catches it and
+     * gives translation up for the rest of the run (1.566); with the switch off
+     * it propagates and stops the run.
      */
     private class RunStopped(message: String) : Exception(message)
 

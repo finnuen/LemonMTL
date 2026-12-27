@@ -48,10 +48,20 @@ internal class RunSession(
     val failedPages: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
     /**
      * Projects whose plan has finished its turn in this session without a
-     * failed page (1.561): their Running label, locks and read-only view clear
-     * while the rest of the batch continues.
+     * failed page or a stage given up before it (1.561, 1.566): their Running
+     * label, locks and read-only view clear while the rest of the batch
+     * continues.
      */
     val completedPlans: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
+    /**
+     * Consecutive failed pages per stage in this run (1.566). A successful
+     * page resets that stage's count; reaching [STAGE_FAILURE_LIMIT] gives the
+     * stage up for the rest of the run instead of stopping it.
+     */
+    val consecutiveStageFailures: MutableMap<Stage, Int> =
+        java.util.Collections.synchronizedMap(mutableMapOf()),
+    /** Stages given up after repeated failures in this run (1.566). */
+    val skippedStages: MutableSet<Stage> = java.util.Collections.synchronizedSet(mutableSetOf()),
     /** The first skipped page's reason, for the paused banner (1.249). */
     @Volatile var failureNote: String? = null,
     /** The mask dilation this run fills with, fixed when it starts. */
@@ -76,4 +86,9 @@ internal class RunSession(
      */
     fun key(projectId: String, pageId: String, stage: Stage): String =
         "$projectId/$pageId/${stage.name}"
+
+    companion object {
+        /** Consecutive failed pages after which a stage is skipped for the rest of the run (1.566). */
+        const val STAGE_FAILURE_LIMIT = 3
+    }
 }

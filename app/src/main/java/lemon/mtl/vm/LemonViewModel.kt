@@ -8836,6 +8836,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     } else {
                         session.finished += session.key(plan.projectId, page.id, stage)
+                        // A successful page resets this stage's failure streak (1.566).
+                        synchronized(session.consecutiveStageFailures) {
+                            session.consecutiveStageFailures.remove(stage)
+                        }
                     }
                     persistRuns()
                     val open = _state.value.project
@@ -8882,6 +8886,26 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                     }
+                    // Enough consecutive failed pages for this stage: give the
+                    // stage up for the rest of the run instead of stopping it
+                    // (1.566). The pipeline skips it (and later stages) on the
+                    // remaining pages; Resume retries it.
+                    val failures = synchronized(session.consecutiveStageFailures) {
+                        val next = (session.consecutiveStageFailures[stage] ?: 0) + 1
+                        session.consecutiveStageFailures[stage] = next
+                        next
+                    }
+                    failures >= RunSession.STAGE_FAILURE_LIMIT
+                },
+                isStageSkipped = { stage -> stage in session.skippedStages },
+                onStageSkipped = { stage, reason ->
+                    if (session.skippedStages.add(stage)) {
+                        if (session.failureNote.isNullOrBlank()) session.failureNote = reason
+                        PipelineLog.line(
+                            "run: ${stage.label} skipped for the rest of the run: " +
+                                (reason.lineSequence().firstOrNull()?.take(160) ?: "repeated failures"),
+                        )
+                    }
                 },
                 onPausePoint = { pausePoint(session) },
                 timing = session.timing,
@@ -8895,10 +8919,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // The pages were written one by one above; flush any edit the user
             // has pending rather than replacing the state with the run's copy.
             if (_state.value.project?.id == plan.projectId) saveNow()
-            // A plan with no failed page is done now: release its Running
-            // label, locks and read-only view while the batch moves on. A plan
-            // with a failed page stays marked because Resume may retry it.
-            if (!session.stopped && plan.pageIds.none { it in session.failedPages }) {
+            // A plan with no failed page and no unfinished skipped stage is
+            // done now: release its Running label, locks and read-only view
+            // while the batch moves on. A plan with a failed page, or one that
+            // stopped at a given-up stage, stays marked because Resume may
+            // retry it (1.566).
+            val skippedUnfinished = synchronized(session.skippedStages) {
+                session.skippedStages.toList()
+            }.any { stage ->
+                stage in session.stages && plan.pageIds.any { pageId ->
+                    session.key(plan.projectId, pageId, stage) !in session.finished
+                }
+            }
+            if (!session.stopped &&
+                plan.pageIds.none { it in session.failedPages } &&
+                !skippedUnfinished
+            ) {
                 completePlan(session, entry, plan)
             }
         }
@@ -8928,10 +8964,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // true on disk but left no Resume, so a new run re-sent every page. It
         // waits as a paused session instead; Stop still throws it away.
         // A run that skipped pages is the same: it finished its pass, but the
-        // skipped stages are unfinished, so Resume retries them.
+        // skipped stages are unfinished, so Resume retries them. A stage given
+        // up after repeated failures (1.566) also pauses the run with its own
+        // note, even when no page was marked failed.
         val failedPages = session.failedPages.size
-        val pausedWithFailures = state == ActivityState.DONE && failedPages > 0
-        val resumable = (state == ActivityState.FAILED || pausedWithFailures) && !session.stopped
+        val skipped = synchronized(session.skippedStages) { session.skippedStages.toList() }
+        val skippedNote = if (skipped.isEmpty()) {
+            null
+        } else {
+            "${skipped.joinToString(", ") { it.label }} skipped after failures"
+        }
+        val pausedWithIncomplete = state == ActivityState.DONE && (failedPages > 0 || skippedNote != null)
+        val resumable = (state == ActivityState.FAILED || pausedWithIncomplete) && !session.stopped
         if (!resumable) {
             val removed = synchronized(sessions) { sessions.remove(session) }
             if (!removed) return
@@ -8942,17 +8986,29 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         persistRuns()
         when (state) {
             ActivityState.DONE -> {
-                if (pausedWithFailures) {
+                if (pausedWithIncomplete) {
                     val cause = session.failureNote
                         ?.lineSequence()?.firstOrNull()?.trim()?.take(160)
-                    finishActivity(
-                        session.id,
-                        ActivityState.PAUSED,
-                        "${pluralize(failedPages, "page")} failed; choose **Resume** to retry",
-                    )
+                    val detailText = when {
+                        failedPages > 0 && skippedNote != null ->
+                            "${pluralize(failedPages, "page")} failed, $skippedNote; choose **Resume** to retry"
+                        failedPages > 0 ->
+                            "${pluralize(failedPages, "page")} failed; choose **Resume** to retry"
+                        else ->
+                            "$skippedNote; choose **Resume** to retry"
+                    }
+                    finishActivity(session.id, ActivityState.PAUSED, detailText)
                     playCompletion("Processing paused", startedAt, failed = true)
-                    val headline = "Paused because ${pluralize(failedPages, "page")} failed. " +
-                        "Choose **Resume** to retry."
+                    val headline = when {
+                        failedPages > 0 && skippedNote != null ->
+                            "Paused: ${pluralize(failedPages, "page")} failed and $skippedNote. " +
+                                "Choose **Resume** to retry."
+                        failedPages > 0 ->
+                            "Paused because ${pluralize(failedPages, "page")} failed. " +
+                                "Choose **Resume** to retry."
+                        else ->
+                            "Paused: $skippedNote. Choose **Resume** to retry."
+                    }
                     _state.value = _state.value.copy(
                         // The reason the first page failed goes on a second
                         // line: the count alone does not say whether the
@@ -9094,6 +9150,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     // The skipped pages from the pass just finished are retried
                     // now; a page that fails again adds itself back.
                     session.failedPages.clear()
+                    // A given-up stage is tried again from a fresh streak (1.566).
+                    session.skippedStages.clear()
+                    synchronized(session.consecutiveStageFailures) {
+                        session.consecutiveStageFailures.clear()
+                    }
                     session.paused = false
                     activeSessionId = session.id
                     reviveActivity(session.id, ActivityState.RUNNING)
@@ -9120,6 +9181,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         session.paused = false
         session.autoPaused = false
         session.failedPages.clear()
+        session.skippedStages.clear()
+        synchronized(session.consecutiveStageFailures) {
+            session.consecutiveStageFailures.clear()
+        }
         session.job = BackgroundRuns.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 startWhenFree(session)

@@ -268,7 +268,7 @@ on the release page and are not part of the changelog section.
   `BackgroundRuns.executing`, and `stopServiceIfIdle` ignores a paused session's
   waiting job so a user-paused run cannot keep the notification forever.
   **A project opened while its run is still writing it is read-only too** (1.560). `liveRunLocked(projectId)` is true while a session for that project has an active job and is not at a pause gate - running, queued, or paused in flight until it reaches the gate - and its plan is not in `completedPlans`. `openProject` then sets `UiState.openedReadOnly = ReadOnlySource.RUNNING`, skips touch, profile restore and history keeping, and the editor draws the same *Run in progress* banner with *Stop run*; every edit entry point refuses through `blockReadOnly`, and `saveNow`/`writeProject`/`closeProject` write nothing. That *Stop run* asks first and stops the open project's session (the whole batch session, since a batch is one session). `openProject` reads the scene fresh from disk under the repository lock whenever the project still has a session (running, paused or with a finished plan), and the `liveSession` refresh reads it once more on open. When the run pauses, finishes, or completes that project's plan, `publishRuns` sees `liveRunLocked` false and calls `releaseRunReadOnly`: it cancels pending saves and history reads, reloads the scene from disk through `reloadFinishedReadOnly` (identity-guarded so an edit cannot be overwritten), restores the saved per-project undo history, and only then clears `openedReadOnly`. If that reload fails while the project is still open, `releaseRunReadOnly` closes the read-only view and shows `Could not reload **<name>**. Reopen it from the list.` instead of unlocking a stale snapshot (1.561). A paused session at its gate stays editable, as before.
-  **A finished plan releases its project before the batch ends** (1.561). `execute` adds the project to `RunSession.completedPlans` after a plan whose pages have no failed page (and on the `pages.isEmpty()` skip for a resumed plan), then updates the activity entry's locks with `sessionLockKeys` (which skips completed plans) and calls `publishRuns`. `publishRuns` skips completed plans in `runIndicators`, `liveRunLocked` ignores them, `titleFor` skips them, `sessionFor` ignores them (so deleting or archiving a finished project does not stop the rest of the batch), and `BackgroundRuns.projectIds()`/`progressFor` leave them out. A plan with a failed page is not completed, because Resume may retry it. `completedPlans` is in-memory only; a restored session clears its finished plans as `execute` passes them on Resume.
+  **A finished plan releases its project before the batch ends** (1.561). `execute` adds the project to `RunSession.completedPlans` after a plan whose pages have no failed page and no unfinished skipped stage (and on the `pages.isEmpty()` skip for a resumed plan), then updates the activity entry's locks with `sessionLockKeys` (which skips completed plans) and calls `publishRuns`. `publishRuns` skips completed plans in `runIndicators`, `liveRunLocked` ignores them, `titleFor` skips them, `sessionFor` ignores them (so deleting or archiving a finished project does not stop the rest of the batch), and `BackgroundRuns.projectIds()`/`progressFor` leave them out. A plan with a failed page, or one that stopped at a given-up stage, is not completed because Resume may retry it. `completedPlans` is in-memory only; a restored session clears its finished plans as `execute` passes them on Resume.
   **The notification is immediate.** `setForegroundServiceBehavior(
   FOREGROUND_SERVICE_IMMEDIATE)` on API 31+ stops the system holding the FGS
   notification back for several seconds. **Wi-Fi stays awake too**: a
@@ -1978,11 +1978,13 @@ on the release page and are not part of the changelog section.
   401 goes straight to the report (`ai/TransientFailures.kt`). Each page's
   answer is applied as it arrives, and the caller commits **only the pages
   whose translation really arrived** (`TranslationResult.translated`). With
-  skipping off, or on a provider-wide failure, a batch that stops at page 7 of
-  12 leaves the first six on disk and the run fails with *"Translation stopped
-  at <page> (…). The N page(s) translated so far are saved; resume from the run
-  bar to finish the rest."*; the run waits as a paused session, and Resume sends
-  only the pages whose translation is still missing. Before 1.73 the whole batch
+  skipping off a batch that stops at page 7 of 12 leaves the first six on disk
+  and the run fails with *"Translation stopped at <page> (…). The N page(s)
+  translated so far are saved; resume from the run bar to finish the rest."*;
+  with skipping on a non-fatal page failure skips that page and a provider-wide
+  failure gives translation up for the rest of the run (1.566). Either way the
+  run waits as a paused session, and Resume sends only the pages whose
+  translation is still missing. Before 1.73 the whole batch
   was returned in one piece, so one dropped connection threw away ten minutes of
   paid requests (the 1.72 log: 38 pages, 12 requests, seven minutes in,
   `Software caused connection abort`).
@@ -2006,10 +2008,24 @@ on the release page and are not part of the changelog section.
   retries the stages that never finished. Translation failures use the same
   path: a network
   error, a 400, or a short answer skips that page, while a provider-wide
-  401/403/404 still stops the run. When the pass ends with any failed page,
-  `finishSession` keeps the session and shows *Paused* instead of *Done*;
-  Resume clears `RunSession.failedPages` and retries only the unfinished
-  stages. With the switch off, the first failure stops the run as before.
+  401/403/404 with the switch off stops the run. When the pass ends with any
+  failed page, `finishSession` keeps the session and shows *Paused* instead of
+  *Done*; Resume clears `RunSession.failedPages` and retries only the
+  unfinished stages. With the switch off, the first failure stops the run as
+  before. **Enough failures give a stage up instead of stopping the run**
+  (1.566): `RunSession.consecutiveStageFailures` counts consecutive failed
+  pages per stage and a successful page resets that stage's count; at
+  `RunSession.STAGE_FAILURE_LIMIT` (3) the stage joins
+  `RunSession.skippedStages`. `Pipeline.run` stops each remaining page at a
+  skipped stage - skipping it and every later stage, while earlier stages
+  still run - and calls `onStageSkipped` once. With the switch on, the page
+  loop catches `RunStopped` from a provider-wide translation failure and gives
+  translation up immediately after the fallback chain instead of stopping the
+  run. `finishSession` treats
+  `skippedStages` as unfinished: the run ends `Paused` with a note naming the
+  skipped stage(s), and Resume clears the counters and skipped set and retries
+  only missing stages. With the switch off a provider-wide failure still stops
+  the run.
   **The pause banner's second line is the reason** (1.249): `onPageFailed`
   keeps the pipeline's `<stage> failed on <page>: <reason>` message on
   `RunSession.failureNote` (the first one), `finishSession` appends it under
@@ -4299,11 +4315,11 @@ composited over it, so two runs are a diff.
 
 These were reviewed and are intended. Do not "fix" them unless the user asks:
 
-- **A late provider-wide failure costs the later pages' local work on resume.**
-  Page-major runs one page at a time (1.224), so a 401 at page 7 of 12 leaves
-  pages 8-12 unprocessed; Resume redoes their detection, masking, fill and OCR.
-  A single skipped page still costs only that page, and a stop leaves the pages
-  before it whole.
+- **A provider-wide translation failure now skips translation only (1.566).**
+  Page-major runs one page at a time (1.224); with Skip failed pages on, a
+  401/403/404 gives translation up for the rest of the run while detection,
+  masking, filling and OCR still run on later pages, and Resume retries the
+  missing translations. With the switch off it still stops the run.
 - **Run choices belong to the chapter, models and provider to the app.** Stage
   ticks, scope, ticked pages, languages and guidance are saved with the project
   on this phone; a project zip carries only the pair and the guidance, and an
@@ -4312,8 +4328,9 @@ These were reviewed and are intended. Do not "fix" them unless the user asks:
   follows Settings unless its value differs from the old Japanese/English
   default; a deliberate English/Japanese choice made in 1.181-1.198 cannot be
   told apart, and a hand-edited scene needs `languagesChosen` to pin a pair.
-- **A skipped page ends the run Paused.** Skip failed pages is on by default;
-  Resume retries the page. A provider-wide 401/403/404 still stops the run.
+- **A skipped page or given-up stage ends the run Paused.** Skip failed pages
+  is on by default; Resume retries the page/stage. With it off, a provider-wide
+  401/403/404 still stops the run.
 - **Two recycle bins.** `Trash/Projects` for project folders (old folders
   migrated once) and `Trash/Instructions` for guidance profiles; each Empty bin
   touches only its own kind.

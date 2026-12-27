@@ -18,8 +18,10 @@ internal fun isTransientTranslationFailure(error: Throwable): Boolean {
 
 /**
  * A failure that is about the provider, not the page: a wrong key, a missing
- * model or a forbidden request fails every page the same way. Skipping pages
- * would only send the same request again and again, so it still stops the run.
+ * model or a forbidden request fails every page the same way. Skipping single
+ * pages would only send the same request again and again, so with *Skip failed
+ * pages* on the run gives translation up for the rest of the run (1.566); with
+ * the switch off it stops the run.
  */
 internal fun isProviderWideTranslationFailure(error: Throwable): Boolean {
     val code = error.message?.trim()?.takeWhile { it.isDigit() }?.toIntOrNull()
