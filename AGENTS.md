@@ -267,7 +267,7 @@ on the release page and are not part of the changelog section.
   task. The service's `onTaskRemoved` keeps the service only while
   `BackgroundRuns.executing`, and `stopServiceIfIdle` ignores a paused session's
   waiting job so a user-paused run cannot keep the notification forever.
-  **A project opened while its run is still writing it is read-only too** (1.560). `liveRunLocked(projectId)` is true while a session for that project has an active job and is not at a pause gate - running, queued, or paused in flight until it reaches the gate - and its plan is not in `completedPlans`. `openProject` then sets `UiState.openedReadOnly = ReadOnlySource.RUNNING`, skips touch, profile restore and history keeping, and the editor draws the same *Run in progress* banner with *Stop run*; every edit entry point refuses through `blockReadOnly`, and `saveNow`/`writeProject`/`closeProject` write nothing. `openProject` reads the scene fresh from disk under the repository lock whenever the project still has a session (running, paused or with a finished plan), and the `liveSession` refresh reads it once more on open. When the run pauses, finishes, or completes that project's plan, `publishRuns` sees `liveRunLocked` false and calls `releaseRunReadOnly`: it cancels pending saves and history reads, reloads the scene from disk through `reloadFinishedReadOnly` (identity-guarded so an edit cannot be overwritten), restores the saved per-project undo history, and only then clears `openedReadOnly`. If that reload fails while the project is still open, `releaseRunReadOnly` closes the read-only view and shows `Could not reload **<name>**. Reopen it from the list.` instead of unlocking a stale snapshot (1.561). A paused session at its gate stays editable, as before.
+  **A project opened while its run is still writing it is read-only too** (1.560). `liveRunLocked(projectId)` is true while a session for that project has an active job and is not at a pause gate - running, queued, or paused in flight until it reaches the gate - and its plan is not in `completedPlans`. `openProject` then sets `UiState.openedReadOnly = ReadOnlySource.RUNNING`, skips touch, profile restore and history keeping, and the editor draws the same *Run in progress* banner with *Stop run*; every edit entry point refuses through `blockReadOnly`, and `saveNow`/`writeProject`/`closeProject` write nothing. That *Stop run* asks first and stops the open project's session (the whole batch session, since a batch is one session). `openProject` reads the scene fresh from disk under the repository lock whenever the project still has a session (running, paused or with a finished plan), and the `liveSession` refresh reads it once more on open. When the run pauses, finishes, or completes that project's plan, `publishRuns` sees `liveRunLocked` false and calls `releaseRunReadOnly`: it cancels pending saves and history reads, reloads the scene from disk through `reloadFinishedReadOnly` (identity-guarded so an edit cannot be overwritten), restores the saved per-project undo history, and only then clears `openedReadOnly`. If that reload fails while the project is still open, `releaseRunReadOnly` closes the read-only view and shows `Could not reload **<name>**. Reopen it from the list.` instead of unlocking a stale snapshot (1.561). A paused session at its gate stays editable, as before.
   **A finished plan releases its project before the batch ends** (1.561). `execute` adds the project to `RunSession.completedPlans` after a plan whose pages have no failed page (and on the `pages.isEmpty()` skip for a resumed plan), then updates the activity entry's locks with `sessionLockKeys` (which skips completed plans) and calls `publishRuns`. `publishRuns` skips completed plans in `runIndicators`, `liveRunLocked` ignores them, `titleFor` skips them, `sessionFor` ignores them (so deleting or archiving a finished project does not stop the rest of the batch), and `BackgroundRuns.projectIds()`/`progressFor` leave them out. A plan with a failed page is not completed, because Resume may retry it. `completedPlans` is in-memory only; a restored session clears its finished plans as `execute` passes them on Resume.
   **The notification is immediate.** `setForegroundServiceBehavior(
   FOREGROUND_SERVICE_IMMEDIATE)` on API 31+ stops the system holding the FGS
@@ -1704,12 +1704,14 @@ on the release page and are not part of the changelog section.
   session, so a run waiting behind a paused one stays paused with its Resume
   button. `stopRun`/`stop` are per session; `shutdown` cancels the jobs but leaves the
   log, so closing the app is a pause. **Stop asks first**: the bar and the strip
-  call `requestStop`/`requestStopOpenRun`, the read-only banner and the project
-  list's card for that run call `requestStopBackgroundRun` (prompt id
-  `STOP_PROMPT_BACKGROUND`, which `confirmStop` routes to `stopBackgroundRun`,
-  and whose dialog drops the *pause it instead* sentence since a read-only
-  project offers no Pause), which set `UiState.stopPrompt`;
-  `LemonApp` shows the dialog and `confirmStop` calls `stopRun`. Pause never
+  call `requestStop`/`requestStopOpenRun`; a read-only banner for a same-session
+  running project (`ReadOnlySource.RUNNING`) calls `requestStopOpenRun`, while
+  the detached-run banner and the project list's card for that run call
+  `requestStopBackgroundRun` (prompt id `STOP_PROMPT_BACKGROUND`, which
+  `confirmStop` routes to `stopBackgroundRun`, and whose dialog drops the
+  *pause it instead* sentence since a detached run offers no Pause), which set
+  `UiState.stopPrompt`; `LemonApp` shows the dialog and `confirmStop` calls
+  `stopRun`. Pause never
   asks. A page job, an export and the model download stop at once — none has a
   place to lose — and an import or a font download carries `stoppable = false`,
   so its row shows no Stop rather than one that does nothing.

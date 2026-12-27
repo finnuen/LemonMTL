@@ -57,8 +57,9 @@ internal object BackgroundRuns {
         private set
 
     /**
-     * The projects the runs still executing are writing. A reopened app opens
-     * these read-only: the old run owns their pages until it finishes.
+     * The projects the runs still executing have left to write. A reopened app
+     * opens these read-only: the old run owns their pages until it finishes. A
+     * plan whose turn has finished is left out (1.561).
      */
     fun projectIds(): Set<String> = synchronized(sessions) {
         sessions.asSequence()
@@ -75,8 +76,9 @@ internal object BackgroundRuns {
      * How far the run writing [projectId] has got, and which of its pages it is
      * on: the read-only banner shows both. The sessions are the detached run's
      * own, so a reopened app reads real progress without a second process or a
-     * file (1.277). The page is the first one with a stage left, since a run
-     * works its plan in order (1.280).
+     * file (1.277). Returns null once that project's plan is completed (1.561).
+     * The page is the first one with a stage left, since a run works its plan
+     * in order (1.280).
      */
     fun progressFor(projectId: String): RunProgress? = synchronized(sessions) {
         val session = sessions.firstOrNull { live ->
