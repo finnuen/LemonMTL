@@ -117,13 +117,6 @@ internal fun InstructionsEditor(
                 onDraftChange = onSecondDraftChange,
                 // One button, one text box: an unused slot has nothing to edit.
                 showField = secondProfile.isNotBlank(),
-                // The way back to one profile is not obvious: naming the primary
-                // again is what clears this slot (1.329).
-                hint = if (secondProfile.isNotBlank()) {
-                    "Re-select **Primary instructions profile** to return to a single profile."
-                } else {
-                    null
-                },
             )
         }
         if (pendingImports.isNotEmpty()) {

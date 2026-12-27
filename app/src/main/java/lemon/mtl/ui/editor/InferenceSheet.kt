@@ -120,9 +120,11 @@ fun InferenceSheet(
     }
     // Guidance the chapter holds itself, with no file behind it: picking another
     // profile warns before dropping it, now that the copy action is gone (1.330).
+    // Only the primary text counts: a `None` primary with a live secondary has
+    // non-blank combined instructions but no own primary guidance (1.574).
     val ownGuidance = run != null &&
         run.guidanceSource == GuidanceSource.OWN &&
-        run.instructions.isNotBlank()
+        run.primaryInstructions.isNotBlank()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // A modal sheet measures its content with an unbounded height; cap it so
     // the column can scroll instead of pushing Run off the screen.

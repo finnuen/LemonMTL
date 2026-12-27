@@ -541,23 +541,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Reads the profiles folder and the active profile's text. Seeds a Default
-     * profile from the stored preference when the folder is empty and a profile
-     * is active, and falls back to the first profile when the saved one was
-     * deleted. A blank saved profile is the explicit `None` choice (1.573) and
-     * stays blank instead of selecting a profile or seeding Default.
+     * profile from the stored preference when the folder is empty and the saved
+     * active profile is the default one (the fresh-install migration). A blank
+     * saved profile is the explicit `None` choice, and a saved profile that is
+     * gone also becomes `None` instead of selecting another profile or creating
+     * a replacement (1.573, 1.574).
      */
     private fun loadInstructions(preserveTextFrom: String? = null): Instructions {
         val pending = projects.migrateInstructions()
         var profiles = projects.instructionProfiles()
         val saved = settings.instructionProfile
-        if (profiles.isEmpty() && saved.isNotBlank()) {
+        if (profiles.isEmpty() && saved == ProjectRepository.DEFAULT_INSTRUCTION_PROFILE) {
             projects.writeInstructions(ProjectRepository.DEFAULT_INSTRUCTION_PROFILE, settings.instructions)
             profiles = projects.instructionProfiles()
         }
         val active = when {
             saved.isBlank() -> ""
             saved in profiles -> saved
-            else -> profiles.firstOrNull() ?: ""
+            else -> ""
         }
         if (active != saved) settings.instructionProfile = active
         val (fresh, failed) = readProfiles(profiles)
@@ -5517,9 +5518,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Removes one profile, or every ticked one (1.190). A profile always
-     * exists: if the set would leave none, a blank `untitled N` replaces it and
-     * becomes the active one (1.372).
+     * Removes one profile, or every ticked one (1.190). A deleted active profile
+     * leaves Settings on `None`; no blank replacement is created and no other
+     * profile is selected automatically (1.574).
      */
     fun deleteInstructionProfiles(names: Set<String>) {
         if (names.isEmpty()) return
@@ -5529,27 +5530,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // draft goes to the Recycle bin with its profile and no queued write
             // can recreate the file afterwards.
             settleInstructionWrites()
-            var replacement: String? = null
             val failedDeletes = ArrayList<String>()
             val loaded: Instructions? = withContext(Dispatchers.IO) {
                 instructionWrites.withLock {
-                    val all = projects.instructionProfiles()
-                    val deletingAll = all.isNotEmpty() && all.all { it in names }
-                    // With Settings on None, deleting every profile leaves None
-                    // and creates no replacement (1.573). With an active profile
-                    // the old blank-replacement rule still keeps Settings on a
-                    // profile.
-                    val needsReplacement = deletingAll && settings.instructionProfile.isNotBlank()
-                    if (needsReplacement) {
-                        // Write the blank replacement BEFORE trashing anything, so a
-                        // failed write leaves every old profile untouched (1.389).
-                        // The name is past the profiles about to go, and the counter.
-                        val created = Untitled.profileName(settings.untitledProfileCounter, all)
-                        if (!projects.writeInstructions(created, "")) {
-                            return@withLock null
-                        }
-                        replacement = created
-                    }
                     // Remove their literal backups from every project folder first,
                     // so opening an old project cannot restore a deleted profile from
                     // its backup (1.540). The cleanup and the live-file moves share
@@ -5561,31 +5544,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             if (!projects.deleteInstructionProfile(name)) failedDeletes += name
                         }
                     }
-                    val kept = projects.instructionProfiles()
-                    if (needsReplacement) {
-                        val created = replacement ?: return@withLock null
-                        if (failedDeletes.isNotEmpty()) {
-                            // At least one old profile is still there: keep the
-                            // set as it was rather than activating a blank one.
-                            projects.discardInstructionProfile(created)
-                            replacement = null
-                            if (settings.instructionProfile in names) {
-                                settings.instructionProfile = kept.firstOrNull() ?: return@withLock null
-                            }
-                        } else {
-                            settings.instructionProfile = created
-                        }
-                    } else if (settings.instructionProfile in names && settings.instructionProfile !in kept) {
-                        settings.instructionProfile = kept.firstOrNull() ?: ""
+                    if (settings.instructionProfile in names) {
+                        settings.instructionProfile = ""
                     }
                     loadInstructions()
                 }
             }
             if (loaded == null) {
-                _state.value = _state.value.copy(error = Notice("Could not save a replacement profile. Check that phone storage is writable and try again."))
+                _state.value = _state.value.copy(error = Notice("Could not delete the profile. Check that phone storage is writable and try again."))
             } else {
                 // State writes stay on the main thread (1.388).
-                replacement?.let(::noteUntitledProfile)
                 applyInstructions(loaded)
                 if (failedDeletes.isNotEmpty()) {
                     _state.value = _state.value.copy(
@@ -6974,11 +6942,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val text = targetProfileText(project, name) ?: return
         val ref = project.run.instructionsProfile
         val known = ref.isNotBlank() && profileKnown(ref)
-        if (project.run.guidanceSource(known) == GuidanceSource.OWN) {
+        if (project.run.guidanceSource(known) == GuidanceSource.OWN && project.instructions.isNotBlank()) {
             // Switching away from `This project` keeps that text: it is filed
             // in `Trash/Instructions/` under the project's name first, so the
             // Recycle bin restores it and nothing is lost (1.412). A failed
-            // copy asks before switching without it (1.413).
+            // copy asks before switching without it (1.413). A `None` primary
+            // is OWN with blank text and takes the direct path below (1.574).
             switchOwnProjectProfile(project, name, text, force = false)
             return
         }

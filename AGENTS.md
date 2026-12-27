@@ -965,8 +965,9 @@ on the release page and are not part of the changelog section.
   pipeline reads `settings.instructions` when it sends a page, so a draft typed
   in the same second must be written before the first request, not a frame
   later by the sheet's dispose. **The window holds `[+ New profile]`** (switch,
-  rename, delete; the last profile can go too, and a blank `untitled N`
-  replaces it, 1.372). **A new profile is named by the input bar, not a dialog** (1.334, 1.450):
+  rename, delete; the last profile can go too. Since 1.574 deleting the active
+  profile leaves Settings on `None`: no blank `untitled N` replacement is
+  created and no other profile is selected). **A new profile is named by the input bar, not a dialog** (1.334, 1.450):
   `+ New profile` creates immediately with the trimmed input, or `untitled N`
   from `Untitled.profileName` when the field is blank - the next number past the
   stored counter and the profiles already on disk, like a project import (1.335).
@@ -1064,8 +1065,8 @@ on the release page and are not part of the changelog section.
   `RowTickAndNumber`, a long
   press slides a selection, and `Select…` opens the shared dialog. The trash
   still deletes its own row when nothing is ticked, or the ticks when some are;
-  deleting the last profile is allowed, and the VM writes a blank `untitled N`
-  and makes it active (1.372). Ticks are filtered through `ListSelection.existing`
+  deleting the last profile is allowed and leaves Settings on `None` with no
+  replacement profile (1.372; changed in 1.574). Ticks are filtered through `ListSelection.existing`
   so a rename or external delete drops stale names before the count or trash
   sees them; a `LaunchedEffect` also prunes the raw `selected` set when the
   profiles change, and `FontsTab` does the same for font ids, so restoring an
@@ -1396,16 +1397,22 @@ on the release page and are not part of the changelog section.
   it clears the primary profile and guidance while keeping a secondary; in the
   secondary slot it clears that slot. A project with blank own text
   (`instructionsChosen = true`, blank profile, blank instructions) displays
-  `None`; deleting every profile while Settings is on `None` leaves `None`
-  without creating an `untitled` replacement.
+  `None`. Since 1.574 a saved active profile whose file is missing also becomes
+  `None` in `loadInstructions` instead of selecting the first profile (only the
+  fresh-install default seeds `Default` from `settings.instructions`), and
+  deleting the active profile always leaves Settings on `None` with no
+  replacement or auto-selection. The `Switch profile?` guard counts only
+  `run.primaryInstructions`, so a `None` primary with a secondary profile does
+  not claim own guidance, and the obsolete “Re-select Primary instructions
+  profile…” hint is gone (1.574).
   **A chapter can add one more profile, never more than two** (1.329). The
   chapter's card carries two buttons - *Primary instructions profile* and
   *Secondary instructions profile* - and one field per profile; each field saves
   into its own file, and an empty second slot shows no second field. Naming the
   profile the primary already shows clears the slot (`selectProjectInstructionProfile2`),
   in either direction, so one profile stays one profile. The profiles window it
-  opens is titled for the slot it fills, and a chosen second slot carries the
-  line about re-selecting the primary profile to go back to one. Nothing is merged on
+  opens is titled for the slot it fills; the old “Re-select Primary instructions
+  profile…” line under the second slot was removed in 1.574. Nothing is merged on
   disk: `domain/combineGuidance` joins the two texts with `\n\n---\n\n` at the
   moment a run, a `.csv` export or a project zip needs one string, so an edit to
   either file is what the next send carries and a paused run keeps the text it
@@ -3289,7 +3296,7 @@ on the release page and are not part of the changelog section.
   - projects - *Delete*, *Archive*, *Set as translated*, *Find & replace* act on the ticks when the row is ticked, otherwise on that row alone; `Delete` and `Archive` ask first. `deleteProjects` stops each session then moves folders to `Trash/`; `archiveProjects` moves to `Archived/`; `setProjectsTranslated` uses the targets' own state. Rename, Duplicate and Find & replace are covered in the project list section above. Do not add a "Delete selected" row under Export/Run: one was tried in 1.50 and it was not what the delete button was supposed to mean. The one exception is the trash the RunBar carries beside Run (1.68): it acts on the canvas *selection*, not the layer ticks. With a selection it is the red trash: a quick tap deletes the boxes, and a **400 ms hold** also clears the cleanup areas and mask under them (1.200, 1.342, 1.390). **With nothing selected it is the broom** (`Tool.BROOM`, 1.390): tap to enter, tap again or Back leaves; a tap deletes a box alone, a **200 ms hold** also clears its cleanup and mask (1.415). The Gestures card lists both holds; Broom mode keeps text visible and pans on empty canvas.
   - pages - *Delete page* / *Move up* / *Move down* / *Move…* / *Dismiss error* / `Reviewed` act on the ticks when the tapped page is ticked, otherwise on that page alone. `deletePages` is one `mutateProject`, so Undo restores pages and text. `setPagesReviewed` marks or clears `Page.reviewed` in one undo step; a reviewed page shows a `Reviewed` line on its row.
   - text boxes - the row trash deletes the ticked boxes when that row is ticked, otherwise only that box; more than one asks first. The list header's trash keeps its older job (ticked boxes if any, otherwise every box on the page) and asks first. Labels are `<project> / <page> / <text>` via `domain/textBoxLabel`.
-  - profiles and fonts - a ticked row's trash acts on the ticked set after `DeleteSelectedDialog`; an unticked row acts on its own profile/font. The font star is the same: ticked row sets the ticked set to the inverse of their state, unticked row toggles itself. Profiles still write a blank `untitled N` when the last one goes; deleted profiles and projects go to their own Recycle bins.
+  - profiles and fonts - a ticked row's trash acts on the ticked set after `DeleteSelectedDialog`; an unticked row acts on its own profile/font. The font star is the same: ticked row sets the ticked set to the inverse of their state, unticked row toggles itself. Deleting the active profile leaves Settings on `None` (1.574); deleted profiles and projects go to their own Recycle bins.
 - **Deleting a text box leaves that area alone.** The page mask is built once by
   detection and outlives the boxes it was built from, so a page-level inpaint
   used to repaint a box the user had just deleted (ten boxes, two deleted, ten
