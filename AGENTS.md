@@ -4777,6 +4777,20 @@ Accepted in 1.550 (user decision: ignored and recorded):
   confirmation's `dimensionsDiffer`/`canScale` can be off by a pixel for an
   oversized image.
 
+### Caveats after the 1.572 review (recorded 1.572)
+
+- **Disbanding a group whose child project has the group's name leaves the
+  project `(2)`.** `disbandGroup` moves children to root while the group folder
+  still occupies that root name, so a child project `Sekai` of group `Sekai`
+  lands as `Sekai (2)` even though the group folder is deleted right after.
+  Accepted as is (user decision, 1.572).
+- **Importing a project archive with guidance can show `(2)` because of a
+  guidance profile.** Only that import path makes the project folder avoid
+  active `Instructions/*.txt` names, so an existing `Sekai` profile turns an
+  imported `Sekai` (with guidance) into `Sekai (2)` and its filed profile into
+  `Sekai (2)` even when no project or group is named Sekai. Accepted as is
+  (user decision, 1.572).
+
 ### Caveats after the 1.569 review (recorded 1.570)
 
 - **No automated test covers the profile-collision rename/restore path.**
