@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.562
+
+- **Failed page saves show the failed stage on the page**
+  When a page cannot be saved during a run, the run still ends `Paused` for `Resume`, and the pages drawer now also shows the red `<stage> stage failed` mark when that write succeeds.
+
 ## Lemon MTL v1.561
 
 - **Each project unlocks when its turn ends**

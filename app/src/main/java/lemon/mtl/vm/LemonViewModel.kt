@@ -8721,6 +8721,31 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         // Keep the page in the failed set so the run ends Paused
                         // and Resume retries it instead of reporting Done (1.561).
                         session.failedPages += page.id
+                        // Also write the red failed-stage mark the drawer shows;
+                        // if the disk is still failing this second write fails
+                        // too and the paused banner stays the only sign (1.562).
+                        val marked = projects.markStageFailed(plan.projectId, page.id, stage)
+                        if (marked == null) {
+                            PipelineLog.line("run: ${page.label} ${stage.label} failure mark was not saved")
+                        } else {
+                            val open = _state.value.project
+                            if (open != null && open.id == plan.projectId) {
+                                _state.update { state ->
+                                    val current = state.project
+                                    if (current == null || current.id != plan.projectId) {
+                                        state
+                                    } else {
+                                        state.copy(
+                                            project = current.copy(
+                                                pages = current.pages.map {
+                                                    if (it.id == marked.id) marked else it
+                                                },
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     } else {
                         session.finished += session.key(plan.projectId, page.id, stage)
                     }

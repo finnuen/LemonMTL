@@ -1876,7 +1876,8 @@ on the release page and are not part of the changelog section.
   reach the saved page; a box the user moved, resized or restyled during the
   stage stays theirs. The page counts finished for that stage only
   when it was actually written; a failed save is logged, adds the page to
-  `session.failedPages`, and the run ends Paused so Resume retries it (1.561).
+  `session.failedPages`, and tries to write the stage's `failedStages` mark so
+  the drawer names it; the run ends Paused so Resume retries it (1.561/1.562).
   An import is refused while a run, page job or export is active.
   **Resume is per stage, and per page.** `RunSession.finished` holds
   `project/page/STAGE`, so a run killed after detection lists the project as
@@ -4749,6 +4750,19 @@ Accepted in 1.550 (user decision: ignored and recorded):
   `sampleSize` and then scales; rounding can differ by 1 px, so the
   confirmation's `dimensionsDiffer`/`canScale` can be off by a pixel for an
   oversized image.
+
+### Caveats after the 1.561 audit (recorded 1.562)
+
+- **`completedPlans` is in-memory only.** A session restored from the run log
+  after a process kill shows plans that already finished as `Paused` until
+  Resume passes them and clears them; the projects stay editable while paused.
+  Accepted as is (user decision, 1.562).
+- **A plan with a failed page stays `Running` and locked until the batch ends
+  or pauses, and `completePlan` refreshes the list outside the repository
+  lock.** The lock is intentional because Resume may retry that plan; the
+  refresh's `projects.list()` read can briefly show a list row mid-save, with
+  no data effect because opening a live project reads under the repository
+  lock. Accepted as is (user decision, 1.562).
 
 ### Caveats after the 1.560 review (recorded 1.560)
 
