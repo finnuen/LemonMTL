@@ -2,6 +2,7 @@ package lemon.mtl.vm
 
 import kotlinx.coroutines.Job
 import lemon.mtl.ai.RunTiming
+import lemon.mtl.domain.StageFailureTracker
 import lemon.mtl.model.EffectiveRun
 import lemon.mtl.model.Stage
 
@@ -54,14 +55,11 @@ internal class RunSession(
      */
     val completedPlans: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
     /**
-     * Consecutive failed pages per stage in this run (1.566). A successful
-     * page resets that stage's count; reaching [STAGE_FAILURE_LIMIT] gives the
-     * stage up for the rest of the run instead of stopping it.
+     * Consecutive failed pages per stage and the stages given up for this run
+     * (1.566). A successful page resets that stage's streak; reaching the
+     * tracker's limit gives the stage up for the rest of the run.
      */
-    val consecutiveStageFailures: MutableMap<Stage, Int> =
-        java.util.Collections.synchronizedMap(mutableMapOf()),
-    /** Stages given up after repeated failures in this run (1.566). */
-    val skippedStages: MutableSet<Stage> = java.util.Collections.synchronizedSet(mutableSetOf()),
+    val stageFailures: StageFailureTracker = StageFailureTracker(),
     /** The first skipped page's reason, for the paused banner (1.249). */
     @Volatile var failureNote: String? = null,
     /** The mask dilation this run fills with, fixed when it starts. */
@@ -86,9 +84,4 @@ internal class RunSession(
      */
     fun key(projectId: String, pageId: String, stage: Stage): String =
         "$projectId/$pageId/${stage.name}"
-
-    companion object {
-        /** Consecutive failed pages after which a stage is skipped for the rest of the run (1.566). */
-        const val STAGE_FAILURE_LIMIT = 3
-    }
 }

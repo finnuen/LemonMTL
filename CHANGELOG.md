@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.567
+
+- **Pages skipped by a given-up stage are marked**
+  When a stage is given up after repeated failures, the remaining pages that stop at it now show the red `<stage> stage failed` mark in the pages drawer too, not only the pages that actually failed; `Resume` retries the missing stage. The failure-streak logic moved into a tested `StageFailureTracker`.
+
 ## Lemon MTL v1.566
 
 - **A stage that keeps failing is skipped instead of stopping the run**

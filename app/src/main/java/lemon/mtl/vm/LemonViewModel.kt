@@ -8837,9 +8837,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     } else {
                         session.finished += session.key(plan.projectId, page.id, stage)
                         // A successful page resets this stage's failure streak (1.566).
-                        synchronized(session.consecutiveStageFailures) {
-                            session.consecutiveStageFailures.remove(stage)
-                        }
+                        session.stageFailures.succeeded(stage)
                     }
                     persistRuns()
                     val open = _state.value.project
@@ -8890,21 +8888,45 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     // stage up for the rest of the run instead of stopping it
                     // (1.566). The pipeline skips it (and later stages) on the
                     // remaining pages; Resume retries it.
-                    val failures = synchronized(session.consecutiveStageFailures) {
-                        val next = (session.consecutiveStageFailures[stage] ?: 0) + 1
-                        session.consecutiveStageFailures[stage] = next
-                        next
-                    }
-                    failures >= RunSession.STAGE_FAILURE_LIMIT
+                    session.stageFailures.failed(stage)
                 },
-                isStageSkipped = { stage -> stage in session.skippedStages },
+                isStageSkipped = { stage -> session.stageFailures.isSkipped(stage) },
                 onStageSkipped = { stage, reason ->
-                    if (session.skippedStages.add(stage)) {
+                    if (session.stageFailures.giveUp(stage)) {
                         if (session.failureNote.isNullOrBlank()) session.failureNote = reason
                         PipelineLog.line(
                             "run: ${stage.label} skipped for the rest of the run: " +
                                 (reason.lineSequence().firstOrNull()?.take(160) ?: "repeated failures"),
                         )
+                    }
+                },
+                onPageSkipped = { page, stage ->
+                    // A remaining page stopped at a stage already given up: it
+                    // never got that stage, so mark it like a failed page
+                    // (1.567). It stays out of failedPages, which counts pages
+                    // that actually failed; the given-up stage in stageFailures
+                    // pauses the run.
+                    val marked = projects.markStageFailed(plan.projectId, page.id, stage)
+                    if (marked == null) {
+                        PipelineLog.line("run: ${page.label} ${stage.label} skipped mark was not saved")
+                    } else {
+                        val open = _state.value.project
+                        if (open != null && open.id == plan.projectId) {
+                            _state.update { state ->
+                                val current = state.project
+                                if (current == null || current.id != plan.projectId) {
+                                    state
+                                } else {
+                                    state.copy(
+                                        project = current.copy(
+                                            pages = current.pages.map {
+                                                if (it.id == marked.id) marked else it
+                                            },
+                                        ),
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
                 onPausePoint = { pausePoint(session) },
@@ -8924,9 +8946,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // while the batch moves on. A plan with a failed page, or one that
             // stopped at a given-up stage, stays marked because Resume may
             // retry it (1.566).
-            val skippedUnfinished = synchronized(session.skippedStages) {
-                session.skippedStages.toList()
-            }.any { stage ->
+            val skippedUnfinished = session.stageFailures.skipped().any { stage ->
                 stage in session.stages && plan.pageIds.any { pageId ->
                     session.key(plan.projectId, pageId, stage) !in session.finished
                 }
@@ -8968,7 +8988,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // up after repeated failures (1.566) also pauses the run with its own
         // note, even when no page was marked failed.
         val failedPages = session.failedPages.size
-        val skipped = synchronized(session.skippedStages) { session.skippedStages.toList() }
+        val skipped = session.stageFailures.skipped().toList()
         val skippedNote = if (skipped.isEmpty()) {
             null
         } else {
@@ -9151,10 +9171,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     // now; a page that fails again adds itself back.
                     session.failedPages.clear()
                     // A given-up stage is tried again from a fresh streak (1.566).
-                    session.skippedStages.clear()
-                    synchronized(session.consecutiveStageFailures) {
-                        session.consecutiveStageFailures.clear()
-                    }
+                    session.stageFailures.reset()
                     session.paused = false
                     activeSessionId = session.id
                     reviveActivity(session.id, ActivityState.RUNNING)
@@ -9181,10 +9198,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         session.paused = false
         session.autoPaused = false
         session.failedPages.clear()
-        session.skippedStages.clear()
-        synchronized(session.consecutiveStageFailures) {
-            session.consecutiveStageFailures.clear()
-        }
+        session.stageFailures.reset()
         session.job = BackgroundRuns.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 startWhenFree(session)

@@ -2013,19 +2013,20 @@ on the release page and are not part of the changelog section.
   *Done*; Resume clears `RunSession.failedPages` and retries only the
   unfinished stages. With the switch off, the first failure stops the run as
   before. **Enough failures give a stage up instead of stopping the run**
-  (1.566): `RunSession.consecutiveStageFailures` counts consecutive failed
-  pages per stage and a successful page resets that stage's count; at
-  `RunSession.STAGE_FAILURE_LIMIT` (3) the stage joins
-  `RunSession.skippedStages`. `Pipeline.run` stops each remaining page at a
-  skipped stage - skipping it and every later stage, while earlier stages
+  (1.566): `RunSession.stageFailures` (`domain/StageFailureTracker`, JVM-tested
+  in `StageFailureTrackerTest`) counts consecutive failed pages per stage and
+  a successful page resets that stage's count; at
+  `StageFailureTracker.DEFAULT_LIMIT` (3) the stage is given up for the run.
+  `Pipeline.run` stops each remaining page at a skipped stage - calling
+  `onPageSkipped(page, stage)` so that page gets the red `<stage> stage failed`
+  mark too (1.567), then skipping it and every later stage while earlier stages
   still run - and calls `onStageSkipped` once. With the switch on, the page
   loop catches `RunStopped` from a provider-wide translation failure and gives
   translation up immediately after the fallback chain instead of stopping the
-  run. `finishSession` treats
-  `skippedStages` as unfinished: the run ends `Paused` with a note naming the
-  skipped stage(s), and Resume clears the counters and skipped set and retries
-  only missing stages. With the switch off a provider-wide failure still stops
-  the run.
+  run. `finishSession` treats given-up stages as unfinished: the run ends
+  `Paused` with a note naming the skipped stage(s), and Resume resets the
+  tracker and retries only missing stages. With the switch off a provider-wide
+  failure still stops the run.
   **The pause banner's second line is the reason** (1.249): `onPageFailed`
   keeps the pipeline's `<stage> failed on <page>: <reason>` message on
   `RunSession.failureNote` (the first one), `finishSession` appends it under
@@ -4771,6 +4772,17 @@ Accepted in 1.550 (user decision: ignored and recorded):
   `sampleSize` and then scales; rounding can differ by 1 px, so the
   confirmation's `dimensionsDiffer`/`canScale` can be off by a pixel for an
   oversized image.
+
+### Caveats after the 1.567 review (recorded 1.567)
+
+- **Provider-wide translation failures give translation up immediately.** With
+  `Skip failed pages` on, a 401/403/404 skips translation for the rest of the
+  run at once instead of waiting for the 3-page streak; with the switch off it
+  stops the run. Accepted as is (user decision, 1.567).
+- **Failure streaks and given-up stages are in-memory only.**
+  `RunSession.stageFailures` is not written to the run log, so a paused session
+  restored after a process kill starts a fresh streak; Resume retries the
+  missing stages anyway. Accepted as is (user decision, 1.567).
 
 ### Caveats after the 1.564 review (recorded 1.564)
 

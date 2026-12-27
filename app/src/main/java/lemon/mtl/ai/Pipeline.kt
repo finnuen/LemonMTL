@@ -416,6 +416,8 @@ class Pipeline(
         isStageSkipped: (Stage) -> Boolean = { false },
         /** Called once when [stage] is given up for the rest of the run (1.566). */
         onStageSkipped: (Stage, String) -> Unit = { _, _ -> },
+        /** A remaining page stopped at an already given-up [stage]; mark it (1.567). */
+        onPageSkipped: (page: Page, stage: Stage) -> Unit = { _, _ -> },
         /**
          * Called where the run may stop safely - before every stage of every
          * page, the translation request included. Suspends while the run is
@@ -672,9 +674,13 @@ class Pipeline(
                     stage = next
                     if (stage !in stages || isCancelled()) continue
                     // A stage given up for this run (this plan or an earlier
-                    // plan in the session): skip it and every later stage on
-                    // this page; stages before it still run (1.566).
-                    if (stage in skippedStages || isStageSkipped(stage)) break
+                    // plan in the session): mark this page for the stage it
+                    // never got, then skip it and every later stage on this
+                    // page; stages before it still run (1.566/1.567).
+                    if (stage in skippedStages || isStageSkipped(stage)) {
+                        onPageSkipped(page, stage)
+                        break
+                    }
                     // A pause is honored at every stage boundary, so a press
                     // during detection does not wait for the page's fill and
                     // reading too. No native engine is held here.
