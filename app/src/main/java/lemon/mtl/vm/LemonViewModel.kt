@@ -1018,8 +1018,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun locksOverlap(a: String, b: String): Boolean = lockKeysOverlap(a, b)
 
-    private fun sessionLockKeys(session: RunSession): Set<String> =
-        lockKeys(session.plans.map { it.projectId }) + session.plans.flatMap { it.profileLocks }
+    /** Lock keys of the plans still waiting for their turn (completed plans release theirs, 1.561). */
+    private fun sessionLockKeys(session: RunSession): Set<String> {
+        val active = session.plans.filter { it.projectId !in session.completedPlans }
+        return lockKeys(active.map { it.projectId }) + active.flatMap { it.profileLocks }
+    }
 
     /** Settings → Project list: creates a group at Projects/ root (1.480). */
     fun createGroupAndMoveProjects(ids: Set<String>, name: String) {
@@ -2236,13 +2239,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A run in this session that is still writing the project owns its
         // scene; opening it gives the same read-only view as a reopened app
         // after a swipe (1.560). A paused run is not writing and stays
-        // editable, as before.
+        // editable, as before. A plan that has finished still has a session in
+        // the list; its fresh disk scene must be read too, because the row is
+        // a snapshot from before the run wrote it (1.561).
+        val liveSession = synchronized(sessions) {
+            sessions.any { session ->
+                !session.stopped && session.plans.any { it.projectId == project.id }
+            }
+        } || (BackgroundRuns.keepAlive && project.id in BackgroundRuns.projectIds())
         val source = readOnlySource
             ?: if (liveRunLocked(project.id)) ReadOnlySource.RUNNING else null
         val readOnlyOpen = source != null || isReadOnly(project.id)
         if (!readOnlyOpen) restoreProfilesNow(project)
         val openedAt = System.currentTimeMillis()
-        val opened = project.copy(lastUsedAt = openedAt)
+        val opened = (if (liveSession) projects.read(project.id) ?: project else project)
+            .copy(lastUsedAt = openedAt)
         if (!readOnlyOpen) {
             runCatching { projects.touch(project.id, openedAt) }
                 .onFailure {
@@ -2257,11 +2268,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A run for this project may still be writing pages and overlays. The
         // project object from the list is a snapshot from before those writes;
         // do not sweep with it (that deleted the live run's new overlays).
-        val liveSession = synchronized(sessions) {
-            sessions.any { session ->
-                !session.stopped && session.plans.any { it.projectId == opened.id }
-            }
-        } || (BackgroundRuns.keepAlive && opened.id in BackgroundRuns.projectIds())
         val pageIds = opened.pages.mapTo(HashSet()) { it.id }
         _state.value = _state.value.copy(
             project = opened,
@@ -8307,14 +8313,17 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      * True while a session is actually writing or waiting to write [projectId]:
      * running, queued behind another run, or paused in flight until it reaches
      * a gate. A paused session at its gate, or one restored from the run log,
-     * holds no job and leaves the project editable (1.560).
+     * holds no job and leaves the project editable (1.560). A plan whose turn
+     * has finished no longer locks its project (1.561).
      */
     private fun liveRunLocked(projectId: String): Boolean = synchronized(sessions) {
         sessions.any { session ->
             !session.stopped &&
-                session.plans.any { it.projectId == projectId } &&
                 session.job?.isActive == true &&
-                !session.atGate
+                !session.atGate &&
+                session.plans.any {
+                    it.projectId == projectId && it.projectId !in session.completedPlans
+                }
         }
     }
 
@@ -8327,9 +8336,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // A batch names the project it is working on now (1.536): the first
         // plan with a page left, or the last one when the run is finished.
         val current = plans.firstOrNull { plan ->
-            plan.pageIds.any { pageId ->
-                session.stages.any { session.key(plan.projectId, pageId, it) !in session.finished }
-            }
+            plan.projectId !in session.completedPlans &&
+                plan.pageIds.any { pageId ->
+                    session.stages.any { session.key(plan.projectId, pageId, it) !in session.finished }
+                }
         } ?: plans.last()
         return quoted(current.projectName)
     }
@@ -8629,7 +8639,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             val pages = remaining
-            if (pages.isEmpty()) continue
+            if (pages.isEmpty()) {
+                if (!session.stopped) completePlan(session, entry, plan)
+                continue
+            }
             // A batch row names the project it is working on from the moment
             // its turn begins, not only on the first progress callback (1.536).
             if (session.plans.size > 1) {
@@ -8699,6 +8712,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     val merged = projects.savePage(plan.projectId, page, stage, previous)
                     if (merged == null) {
                         PipelineLog.line("run: ${page.label} ${stage.label} was not saved")
+                        // Keep the page in the failed set so the run ends Paused
+                        // and Resume retries it instead of reporting Done (1.561).
+                        session.failedPages += page.id
                     } else {
                         session.finished += session.key(plan.projectId, page.id, stage)
                     }
@@ -8760,8 +8776,26 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // The pages were written one by one above; flush any edit the user
             // has pending rather than replacing the state with the run's copy.
             if (_state.value.project?.id == plan.projectId) saveNow()
+            // A plan with no failed page is done now: release its Running
+            // label, locks and read-only view while the batch moves on. A plan
+            // with a failed page stays marked because Resume may retry it.
+            if (!session.stopped && plan.pageIds.none { it in session.failedPages }) {
+                completePlan(session, entry, plan)
+            }
         }
         if (session.stopped) return
+        if (_state.value.project == null) refreshProjects()
+    }
+
+    /**
+     * Marks [plan] finished for this session and publishes the change: its
+     * project leaves the Running indicators, drops its folder/profile locks,
+     * and an open read-only view of it reloads and unlocks (1.561).
+     */
+    private fun completePlan(session: RunSession, entry: ActivityEntry, plan: RunPlan) {
+        if (!session.completedPlans.add(plan.projectId)) return
+        updateActivity(entry.id) { it.copy(locks = sessionLockKeys(session)) }
+        publishRuns()
         if (_state.value.project == null) refreshProjects()
     }
 
@@ -9129,7 +9163,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     session.job == null -> RunStatus.PAUSED
                     else -> RunStatus.QUEUED
                 }
-                for (plan in session.plans) indicators[plan.projectId] = status
+                for (plan in session.plans) {
+                    // A finished plan releases its project's Running label
+                    // while the batch moves on to the next one (1.561).
+                    if (plan.projectId in session.completedPlans) continue
+                    indicators[plan.projectId] = status
+                }
             }
         }
         val running = synchronized(sessions) {
@@ -9162,9 +9201,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Reloads an open project that was opened read-only under a live run once
-     * that run pauses or finishes, then clears the read-only source. The
-     * project stays read-only until the disk read lands, so a stale snapshot
-     * cannot be saved in the gap (1.560).
+     * that run pauses, finishes or completes this project's plan, then clears
+     * the read-only source. The project stays read-only until the disk read
+     * lands, so a stale snapshot cannot be saved in the gap; if the read fails,
+     * the read-only view is closed with an error notice instead (1.560/1.561).
      */
     private fun releaseRunReadOnly(projectId: String) {
         if (!synchronized(releasingRunReadOnly) { releasingRunReadOnly.add(projectId) }) return
@@ -9172,14 +9212,33 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 if (liveRunLocked(projectId)) return@launch
                 val reloaded = reloadFinishedReadOnly(setOf(projectId))
-                if (reloaded && !liveRunLocked(projectId)) {
-                    _state.update { state ->
-                        if (state.project?.id == projectId &&
-                            state.openedReadOnly == ReadOnlySource.RUNNING
-                        ) {
-                            state.copy(openedReadOnly = null)
-                        } else {
-                            state
+                if (reloaded) {
+                    if (!liveRunLocked(projectId)) {
+                        _state.update { state ->
+                            if (state.project?.id == projectId &&
+                                state.openedReadOnly == ReadOnlySource.RUNNING
+                            ) {
+                                state.copy(openedReadOnly = null)
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                } else {
+                    // The disk read failed: never leave a stale snapshot
+                    // editable under the run banner. Close the read-only view
+                    // and ask for the project to be reopened (1.561).
+                    val state = _state.value
+                    val open = state.project
+                    if (open?.id == projectId && state.openedReadOnly == ReadOnlySource.RUNNING) {
+                        val name = open.name
+                        closeProject()
+                        _state.update {
+                            it.copy(
+                                error = Notice(
+                                    "Could not reload **${literalText(name)}**. Reopen it from the list.",
+                                ),
+                            )
                         }
                     }
                 }

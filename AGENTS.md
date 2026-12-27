@@ -166,7 +166,7 @@ on the release page and are not part of the changelog section.
 | `model/TextDefaults.kt` | forced colours and border; the global minimum size is a one-time Settings action, not a render floor |
 | `domain/` | pure Kotlin: `BoxMath`, `Frames` (`bubbleFrame` gives the bubble fit its 100 % rectangle), `BubbleFit` (the hidden 100 % bubble frame and percentage scaling Detection applies and Apply re-fits), `FontSteps` (the font-size stepper; default one point, Settings supplies `fontSizeStep` since 1.526), `LayerEdits`, `Selection`, `History`, `StageMerge` (what a stage may overwrite), `Untitled` (the import counter), `PageOrder` (the page drawer's moves over the ticked pages), `PageNames` (page image filename shapes and page-id parsing; JVM-tested), `PageImageMapping` (replace-image mapping: page id, unique label, natural order; JVM-tested), `PageScale` (scales page boxes, regions, cleanup rectangles and typography when an image is replaced at another same-ratio resolution; JVM-tested), `FolderLocks` (normalized folder lock keys and path-boundary overlap; JVM-tested), `ScrollBar` (the scroll thumb's geometry, JVM-tested), `GroupSummary` (`groupLanguageSummary`: one target language keeps its full name, several become sorted uppercase BCP-47 tags like `EN, ES, PT-BR`) |
 | `domain/Markup.kt` | `literalText` escapes user-supplied names/text before `**...**` copy interpolation or display; `plainCopy` strips markers for notifications and logs |
-| `vm/RunSession.kt` | a run's plans, stage flags, per-stage finished keys and profile locks (1.539) |
+| `vm/RunSession.kt` | a run's plans, stage flags, per-stage finished keys, completed plans and profile locks (1.539, completed plans 1.561) |
 | `vm/BackgroundRuns.kt` | the app-scoped run job/log writer, the swipe hand-off, and Stop for a detached run |
 | `render/PageRenderer.kt` | artwork + cleanup + text into one bitmap |
 | `render/TextFit.kt` | exact-size box fitting, the one-time minimum, the project bubble re-fit, the crop (bubble boxes crop too, keeping their hidden `bubbleBox`) and the grow-to-fit rule |
@@ -267,7 +267,8 @@ on the release page and are not part of the changelog section.
   task. The service's `onTaskRemoved` keeps the service only while
   `BackgroundRuns.executing`, and `stopServiceIfIdle` ignores a paused session's
   waiting job so a user-paused run cannot keep the notification forever.
-  **A project opened while its run is still writing it is read-only too** (1.560). `liveRunLocked(projectId)` is true while a session for that project has an active job and is not at a pause gate - running, queued, or paused in flight until it reaches the gate. `openProject` then sets `UiState.openedReadOnly = ReadOnlySource.RUNNING`, skips touch, profile restore and history keeping, and the editor draws the same *Run in progress* banner with *Stop run*; every edit entry point refuses through `blockReadOnly`, and `saveNow`/`writeProject`/`closeProject` write nothing. The `liveSession` refresh reads the current disk scene on open. When the run pauses or finishes, `publishRuns` sees `liveRunLocked` false and calls `releaseRunReadOnly`: it cancels pending saves and history reads, reloads the scene from disk through `reloadFinishedReadOnly` (identity-guarded so an edit cannot be overwritten), restores the saved per-project undo history, and only then clears `openedReadOnly`. A paused session at its gate stays editable, as before.
+  **A project opened while its run is still writing it is read-only too** (1.560). `liveRunLocked(projectId)` is true while a session for that project has an active job and is not at a pause gate - running, queued, or paused in flight until it reaches the gate - and its plan is not in `completedPlans`. `openProject` then sets `UiState.openedReadOnly = ReadOnlySource.RUNNING`, skips touch, profile restore and history keeping, and the editor draws the same *Run in progress* banner with *Stop run*; every edit entry point refuses through `blockReadOnly`, and `saveNow`/`writeProject`/`closeProject` write nothing. `openProject` reads the scene fresh from disk under the repository lock whenever the project still has a session (running, paused or with a finished plan), and the `liveSession` refresh reads it once more on open. When the run pauses, finishes, or completes that project's plan, `publishRuns` sees `liveRunLocked` false and calls `releaseRunReadOnly`: it cancels pending saves and history reads, reloads the scene from disk through `reloadFinishedReadOnly` (identity-guarded so an edit cannot be overwritten), restores the saved per-project undo history, and only then clears `openedReadOnly`. If that reload fails while the project is still open, `releaseRunReadOnly` closes the read-only view and shows `Could not reload **<name>**. Reopen it from the list.` instead of unlocking a stale snapshot (1.561). A paused session at its gate stays editable, as before.
+  **A finished plan releases its project before the batch ends** (1.561). `execute` adds the project to `RunSession.completedPlans` after a plan whose pages have no failed page (and on the `pages.isEmpty()` skip for a resumed plan), then updates the activity entry's locks with `sessionLockKeys` (which skips completed plans) and calls `publishRuns`. `publishRuns` skips completed plans in `runIndicators`, `liveRunLocked` ignores them, `titleFor` skips them, and `BackgroundRuns.projectIds()`/`progressFor` leave them out. A plan with a failed page is not completed, because Resume may retry it. `completedPlans` is in-memory only; a restored session clears its finished plans as `execute` passes them on Resume.
   **The notification is immediate.** `setForegroundServiceBehavior(
   FOREGROUND_SERVICE_IMMEDIATE)` on API 31+ stops the system holding the FGS
   notification back for several seconds. **Wi-Fi stays awake too**: a
@@ -1874,8 +1875,9 @@ on the release page and are not part of the changelog section.
   layout too. That is how `TextFit.applyMinimumOnce` and `ensureExactBoxes`
   reach the saved page; a box the user moved, resized or restyled during the
   stage stays theirs. The page counts finished for that stage only
-  when it was actually written; a failed save is logged and the page is retried on
-  resume. An import is refused while a run, page job or export is active.
+  when it was actually written; a failed save is logged, adds the page to
+  `session.failedPages`, and the run ends Paused so Resume retries it (1.561).
+  An import is refused while a run, page job or export is active.
   **Resume is per stage, and per page.** `RunSession.finished` holds
   `project/page/STAGE`, so a run killed after detection lists the project as
   Paused and redoes OCR, translation and inpainting; the old one-key-per-page log
@@ -4750,6 +4752,12 @@ Accepted in 1.550 (user decision: ignored and recorded):
 
 ### Caveats after the 1.560 review (recorded 1.560)
 
+- **Partial OCR only marks the page; it does not pause or retry the run.**
+  `Page.OCR_PARTIAL` keeps the failed boxes' previous text and shows
+  `OCR stage partially failed`, but the page still counts as OCR-finished for
+  the session and the run continues; retrying the failed boxes is a manual OCR
+  rerun, and a complete OCR, Detection or `Dismiss error` clears the mark.
+  Accepted as is (user decision, 1.561).
 - **The batch confirmation does not spell out what the stages overwrite.**
   The dialog only says each changed project keeps its own Undo step. Detection
   replaces the whole page analysis (boxes, translations, mask and cleanup

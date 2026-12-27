@@ -1873,7 +1873,11 @@ class ProjectRepository(private val context: Context) {
         return clamped
     }
 
-    fun read(projectId: String): Project? = read(directory(projectId))
+    /**
+     * Reads one project under the repository lock, so an open during a live
+     * run cannot catch a page save halfway (1.561).
+     */
+    fun read(projectId: String): Project? = synchronized(this) { read(directory(projectId)) }
 
     /**
      * Records that [projectId] was opened, without touching anything else.

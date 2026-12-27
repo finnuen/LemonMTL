@@ -46,6 +46,12 @@ internal class RunSession(
     val finished: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
     /** Pages that failed a stage and were skipped in this run. */
     val failedPages: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
+    /**
+     * Projects whose plan has finished its turn in this session without a
+     * failed page (1.561): their Running label, locks and read-only view clear
+     * while the rest of the batch continues.
+     */
+    val completedPlans: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
     /** The first skipped page's reason, for the paused banner (1.249). */
     @Volatile var failureNote: String? = null,
     /** The mask dilation this run fills with, fixed when it starts. */

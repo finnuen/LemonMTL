@@ -63,7 +63,11 @@ internal object BackgroundRuns {
     fun projectIds(): Set<String> = synchronized(sessions) {
         sessions.asSequence()
             .filter { !it.stopped }
-            .flatMap { session -> session.plans.asSequence().map { it.projectId } }
+            .flatMap { session ->
+                session.plans.asSequence()
+                    .filter { it.projectId !in session.completedPlans }
+                    .map { it.projectId }
+            }
             .toSet()
     }
 
@@ -76,14 +80,16 @@ internal object BackgroundRuns {
      */
     fun progressFor(projectId: String): RunProgress? = synchronized(sessions) {
         val session = sessions.firstOrNull { live ->
-            !live.stopped && live.plans.any { it.projectId == projectId }
+            !live.stopped && live.plans.any {
+                it.projectId == projectId && it.projectId !in live.completedPlans
+            }
         } ?: return null
         var done = 0
         var total = 0
         var pagesDone = 0
         var pages = 0
         for (plan in session.plans) {
-            if (plan.projectId != projectId) continue
+            if (plan.projectId != projectId || plan.projectId in session.completedPlans) continue
             for (pageId in plan.pageIds) {
                 pages++
                 total += session.stages.size
