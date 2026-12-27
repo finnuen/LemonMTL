@@ -8,7 +8,7 @@ Newest first, one section per release.
   In a batch run a project stops showing `Running` and becomes editable as soon as its own plan finishes, instead of waiting for the whole batch; a project with a failed page stays marked for Resume. If a run-opened project cannot be reloaded when its run ends, the editor closes it with an error notice to reopen it from the list.
 
 - **A failed page save pauses the run**
-  If a page cannot be saved during a run, the page is marked failed and the run ends `Paused` so `Resume` retries it instead of reporting `Done`.
+  If a page cannot be saved during a run, the page counts as failed and the run ends `Paused` so `Resume` retries it instead of reporting `Done`.
 
 ## Lemon MTL v1.560
 
