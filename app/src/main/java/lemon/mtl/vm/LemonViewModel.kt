@@ -8307,7 +8307,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     // ---- runs -------------------------------------------------------------
 
     private fun sessionFor(projectId: String): RunSession? =
-        synchronized(sessions) { sessions.lastOrNull { session -> session.plans.any { it.projectId == projectId } } }
+        synchronized(sessions) {
+            sessions.lastOrNull { session ->
+                session.plans.any {
+                    it.projectId == projectId && it.projectId !in session.completedPlans
+                }
+            }
+        }
 
     /**
      * True while a session is actually writing or waiting to write [projectId]:
