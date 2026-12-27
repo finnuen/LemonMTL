@@ -2,6 +2,20 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.574
+
+- **Failing stages are skipped and counted**
+  With `Skip failed pages` on, three consecutive failed pages give a stage up; remaining pages that stop there get the red mark and count as failed, and `Resume` retries the unfinished stages. A provider-wide translation failure skips translation at once.
+
+- **Project and group naming is simpler**
+  Project and group names are unique only within their list; guidance profile names no longer block project or group names, and only project-archive imports carrying guidance check them.
+
+- **Each project keeps its own instructions profile**
+  New projects copy Settings' active profile once and existing follow-Settings projects are pinned once at startup; profile edits still update every project using that file. Filing own guidance reuses an identical project-named profile instead of creating a `(2)` copy.
+
+- **`None` can be chosen as an instructions profile**
+  `None` sits left of `Recycle bin…`; choose it to clear a project's primary profile while keeping its secondary, or make new projects start without a primary profile. Deleting or losing the active profile leaves Settings on `None` instead of creating or selecting another.
+
 ## Lemon MTL v1.572
 
 - **Names are unique per list level only**
