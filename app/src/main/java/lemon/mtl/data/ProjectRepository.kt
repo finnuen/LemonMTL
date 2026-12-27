@@ -732,7 +732,16 @@ class ProjectRepository(private val context: Context) {
         val clean = safeName(newName)
         if (clean == dir.name) return@synchronized dir.name
         onProgress(0.1f)
-        val target = File(root(), uniqueProjectFolderName(root(), clean, except = dir, excludingDirs = listOf(dir)))
+        val target = File(
+            root(),
+            uniqueProjectFolderName(
+                root(),
+                clean,
+                except = dir,
+                excludingDirs = listOf(dir),
+                avoidProfiles = false,
+            ),
+        )
         if (!moveFolder(dir, target)) return@synchronized null
         onProgress(0.8f)
         val oldParent = dir.absolutePath + File.separator
@@ -869,9 +878,10 @@ class ProjectRepository(private val context: Context) {
     /**
      * Undoes a disband (1.564): recreates the group with its original metadata
      * and moves each captured project back under its original name. The exact
-     * group name is used when free; a name taken meanwhile gets a numbered
-     * fallback. Returns false before creating the group if any project is
-     * missing, or after a move fails.
+     * group name is used when no project or group folder holds it (a same-named
+     * guidance profile does not block it, 1.569); a folder conflict gets a
+     * numbered fallback. Returns false before creating the group if any project
+     * is missing, or after a move fails.
      */
     fun restoreDisbandedGroup(
         group: ProjectGroup,
@@ -892,7 +902,10 @@ class ProjectRepository(private val context: Context) {
             }
             children += id to source
         }
-        val dir = uniqueFolder(root(), uniqueProjectFolderName(root(), safeName(group.name)))
+        val dir = uniqueFolder(
+            root(),
+            uniqueProjectFolderName(root(), safeName(group.name), avoidProfiles = false),
+        )
         writeGroupMeta(
             dir,
             GroupMeta(
@@ -2126,15 +2139,18 @@ class ProjectRepository(private val context: Context) {
     /**
      * A folder name free for a project under [parent], unique across all project
      * folders, group names, guidance profiles and the files in [parent] (1.528,
-     * 1.551). [except] is an existing folder that does not count as taken (the
-     * project being renamed); [excludingDirs] are other folders being moved
-     * together with it.
+     * 1.551); [avoidProfiles] false skips guidance profiles so a group can keep
+     * a name an imported chapter's profile already shares (1.569). [except] is
+     * an existing folder that does not count as taken (the project being
+     * renamed); [excludingDirs] are other folders being moved together with it.
      */
     private fun uniqueProjectFolderName(
         parent: File,
         base: String,
         except: File? = null,
         excludingDirs: Collection<File> = emptyList(),
+        /** Group rename and disband Undo tolerate a same-named guidance profile (1.569). */
+        avoidProfiles: Boolean = true,
     ): String {
         val excluded = (excludingDirs + listOfNotNull(except))
             .mapTo(HashSet()) { it.absolutePath.lowercase(Locale.ROOT) }
@@ -2149,7 +2165,9 @@ class ProjectRepository(private val context: Context) {
                 taken += group.name.lowercase(Locale.ROOT)
             }
         }
-        for (profile in instructionProfiles()) taken += profile.lowercase(Locale.ROOT)
+        if (avoidProfiles) {
+            for (profile in instructionProfiles()) taken += profile.lowercase(Locale.ROOT)
+        }
         parent.listFiles()?.forEach { file ->
             if (file.absolutePath.lowercase(Locale.ROOT) !in excluded) {
                 taken += file.name.lowercase(Locale.ROOT)

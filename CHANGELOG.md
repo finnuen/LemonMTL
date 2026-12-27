@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.569
+
+- **A group name is no longer blocked by a guidance profile**
+  `Disband` Undo restores the exact original group name when no project or group folder holds it, and `Rename` can use a name shared by an instruction profile; previously `sekai.txt` made Undo restore `sekai (2)` and blocked renaming back to `sekai`.
+
 ## Lemon MTL v1.568
 
 - **Skipped pages count as failed pages too**
