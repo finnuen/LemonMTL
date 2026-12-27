@@ -822,14 +822,18 @@ private fun PageRow(
 }
 
 private fun failedStageLabel(page: Page): String {
-    val labels = page.failedStages.map { name ->
+    val labels = page.failedStages.filterNot { it == Page.OCR_PARTIAL }.map { name ->
         Stage.entries.firstOrNull { it.name == name }?.label ?: name
     }
-    return if (labels.size == 1) {
-        "${labels.first()} stage failed"
-    } else {
-        "${labels.joinToString(", ")} stages failed"
+    val parts = buildList {
+        if (Page.OCR_PARTIAL in page.failedStages) add("OCR stage partially failed")
+        if (labels.size == 1) {
+            add("${labels.first()} stage failed")
+        } else if (labels.size > 1) {
+            add("${labels.joinToString(", ")} stages failed")
+        }
     }
+    return parts.joinToString(", ")
 }
 
 @Composable

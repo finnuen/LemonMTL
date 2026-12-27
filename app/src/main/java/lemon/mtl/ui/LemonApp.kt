@@ -387,7 +387,7 @@ fun LemonApp(vm: LemonViewModel, onQuit: () -> Unit) {
                             ReadOnlySource.RECYCLE_BIN ->
                                 "This project is in the **Recycle bin**. You can browse its pages and text, " +
                                     "but editing is disabled. Restore the project to the project list to edit it."
-                            null ->
+                            ReadOnlySource.RUNNING, null ->
                                 "This project is still being processed in the background. Editing is " +
                                     "disabled until the run finishes; use **Stop run** in the banner if you " +
                                     "want to edit now. Other projects stay editable."

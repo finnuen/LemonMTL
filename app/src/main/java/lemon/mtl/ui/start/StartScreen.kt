@@ -102,6 +102,7 @@ import lemon.mtl.ui.editor.InferenceSheet
 import lemon.mtl.ui.components.Divider
 import lemon.mtl.ui.editor.ProcessingPanel
 import lemon.mtl.domain.ListSelection
+import lemon.mtl.domain.NaturalOrder
 import lemon.mtl.domain.RenameTarget
 import lemon.mtl.domain.ReplaceScope
 import lemon.mtl.domain.groupLanguageSummary
@@ -1816,12 +1817,16 @@ fun StartScreen(
                 containerColor = colors.popover,
             )
         } else if (groupPickerOpen) {
-            val activeGroups = if (insideGroup) {
+            // Active groups first A to Z, then archived groups A to Z, so the
+            // two blocks read in the same order (1.560).
+            val activeGroups = (if (insideGroup) {
                 state.groups.filterNot { it.name == currentGroup?.name }
             } else {
                 state.groups
-            }
-            val archivedGroups = state.archived.filter { it.isGroup }
+            }).sortedBy { NaturalOrder.key(it.name) }
+            val archivedGroups = state.archived
+                .filter { it.isGroup }
+                .sortedBy { NaturalOrder.key(it.name) }
             AlertDialog(
                 onDismissRequest = {
                     groupMoveIds = null
@@ -1841,6 +1846,9 @@ fun StartScreen(
                             Modifier
                                 .weight(1f, fill = false)
                                 .scrollIndicator(groupPickerScroll)
+                                // The scroll thumb sits in this gutter instead of
+                                // over the folder icons (1.560).
+                                .padding(start = 14.dp)
                                 .verticalScroll(groupPickerScroll),
                         ) {
                             activeGroups.forEach { group ->
@@ -1888,6 +1896,11 @@ fun StartScreen(
                                         )
                                     }
                                 }
+                            }
+                            if (activeGroups.isNotEmpty() && archivedGroups.isNotEmpty()) {
+                                Spacer(Modifier.height(4.dp))
+                                Divider()
+                                Spacer(Modifier.height(4.dp))
                             }
                             archivedGroups.forEach { group ->
                                 Row(

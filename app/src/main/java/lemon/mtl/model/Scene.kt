@@ -227,7 +227,9 @@ data class Page(
     val status: PageStatus = PageStatus.PENDING,
     /**
      * Stages that failed on this page, by name. The pages drawer shows them in
-     * red; a successful run of that stage removes it again.
+     * red; a successful run of that stage removes it again. [OCR_PARTIAL] is
+     * the one non-stage entry: OCR read some boxes and left the failed ones
+     * with their previous text, so the drawer says "OCR stage partially failed".
      */
     val failedStages: List<String> = emptyList(),
     /** Marked as proofread from the page's menu or by holding next/previous. */
@@ -239,6 +241,11 @@ data class Page(
     val imageRevision: Long = 0,
 ) {
     val hasText: Boolean get() = text.isNotEmpty()
+
+    companion object {
+        /** [failedStages] entry for an OCR pass in which some boxes failed (1.560). */
+        const val OCR_PARTIAL = "OCR:partial"
+    }
 }
 
 @Serializable

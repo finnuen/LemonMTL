@@ -561,9 +561,10 @@ class Pipeline(
             if (Stage.OCR !in stagesForPage(working) || isCancelled()) return
             val targets = working.text.filter { it.visible && (textIds == null || it.id in textIds) }
             if (targets.isEmpty()) return
-            // Read, then commit. recognize() blanks each targeted box's old
-            // translation only when it has the new source, so a failed read
-            // leaves the previous text in place instead of erasing it on disk.
+            // Read, then commit. A box whose crop fails keeps its previous
+            // source and translation and marks the page as partially read; a
+            // read in which every crop fails throws, so the previous text stays
+            // on disk and the stage is not marked finished (1.560).
             val before = working
             val started = System.nanoTime()
             working = recognize(
@@ -1051,9 +1052,19 @@ class Pipeline(
                     "on **${literalText(page.label)}**. Check the OCR model in **Settings → Pipeline** and try again.",
             )
         }
+        val failed = targets.filter { it.id !in texts }
+        if (failed.isNotEmpty()) {
+            PipelineLog.line(
+                "ocr: ${failed.size} of ${targets.size} box(es) failed on ${page.label}; " +
+                    "kept their previous text",
+            )
+        }
         val updated = HashMap<String, TextLayer>(targets.size)
         for (layer in targets) {
-            val text = texts[layer.id].orEmpty()
+            // A failed crop is not a read of nothing: the box keeps its
+            // previous source, translation and wrap so nothing is lost, and
+            // the page carries the partial-failure mark for the drawer (1.560).
+            val text = texts[layer.id] ?: continue
             val readBox = layer.detectionBox
             val direction = when {
                 layer.direction != WritingMode.AUTO -> layer.direction
@@ -1073,9 +1084,13 @@ class Pipeline(
             )
         }
         onProgress(1f, "Read $name (${targets.size} boxes)")
+        val keptFailures = page.failedStages.filterNot {
+            it == Stage.OCR.name || it == Page.OCR_PARTIAL
+        }
         val result = page.copy(
             text = page.text.map { updated[it.id] ?: it },
             status = PageStatus.READ,
+            failedStages = if (failed.isNotEmpty()) keptFailures + Page.OCR_PARTIAL else keptFailures,
         )
         // The text now exists, so the global minimum can be applied once to a
         // box that would otherwise be too small, and an exact size from a

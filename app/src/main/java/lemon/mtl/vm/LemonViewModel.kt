@@ -232,6 +232,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private var runLogWriter: Job? = null
     @Volatile
     private var activeSessionId: String? = null
+    /** Projects whose running read-only view is being reloaded before it unlocks (1.560). */
+    private val releasingRunReadOnly = HashSet<String>()
     /** Serialises starting and resuming, so two runs cannot begin together. */
     private val runGate = kotlinx.coroutines.sync.Mutex()
     private var pageJob: Job? = null
@@ -2076,19 +2078,30 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     /**
-     * Replaces the open scene after a background run finished. The snapshot
-     * held in memory predates the run's page writes, so keeping it would let a
-     * later save overwrite them; the undo stack is stale for the same reason.
+     * Replaces the open scene after a run finished or paused: a detached
+     * background run's project, or one opened read-only while this session's
+     * run was writing it (1.560). The snapshot held in memory predates the
+     * run's page writes, so keeping it would let a later save overwrite them;
+     * the undo stack is stale for the same reason.
      */
-    private suspend fun reloadFinishedReadOnly(ids: Set<String>) {
-        if (ids.isEmpty()) return
-        val open = _state.value.project ?: return
-        if (open.id !in ids) return
+    private suspend fun reloadFinishedReadOnly(ids: Set<String>): Boolean {
+        if (ids.isEmpty()) return false
+        val open = _state.value.project ?: return false
+        if (open.id !in ids) return false
+        // While a run-opened project is still marked RUNNING it cannot be
+        // edited, so any scene with the same id is this read-only view (the
+        // open-time refresh may have swapped its object). The detached-run
+        // caller clears readOnlyProjects before reloading, so there the exact
+        // opened object is the guard against overwriting a user edit.
+        val releaseReadOnly = _state.value.openedReadOnly == ReadOnlySource.RUNNING
         // A save scheduled before the run finished would carry the stale scene,
         // and the read-only flag is already cleared here.
         saveJob?.cancel()
         saveJob = null
-        val current = withContext(Dispatchers.IO) { projects.read(open.id) } ?: return
+        // An older stored-history read must not land after this reload's stack.
+        historyLoadJob?.cancel()
+        historyLoadJob = null
+        val current = withContext(Dispatchers.IO) { projects.read(open.id) } ?: return false
         // The batch run saved one undo step per project before writing it, so
         // reload that saved history instead of dropping every step (1.449).
         val clearGeneration = historyClearGeneration
@@ -2096,11 +2109,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (clearingHistory) null
             else runCatching { historyStore.read(current)?.snapshot }.getOrNull()
         }
-        history.clear()
-        historyDirty = false
-        sessionHistory.remove(open.id)
+        val stateNow = _state.value
+        if (stateNow.project?.id != open.id) return false
+        if (!releaseReadOnly && stateNow.project !== open) return false
+        var applied = false
         _state.update { state ->
-            if (state.project?.id != open.id) return@update state
+            if (state.project?.id != open.id ||
+                (!releaseReadOnly && state.project !== open)
+            ) {
+                applied = false
+                return@update state
+            }
+            applied = true
             val pageIds = current.pages.mapTo(HashSet()) { it.id }
             val textIds = current.pages.flatMapTo(HashSet()) { page -> page.text.map { it.id } }
             state.copy(
@@ -2112,6 +2132,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 sizeEditing = false,
             )
         }
+        if (!applied) return false
+        history.clear()
+        historyDirty = false
+        sessionHistory.remove(open.id)
         if (
             !clearingHistory &&
             clearGeneration == historyClearGeneration &&
@@ -2121,13 +2145,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         syncHistory()
         ensurePageFonts(current)
+        return true
     }
 
     /**
-     * True when [projectId] is the background run's project or an archived/trash preview (1.490).
-     *
-     * Exports may run on a preview but never on a project a run is writing
-     * (1.522); every edit entry point blocks both.
+     * True when [projectId] is the background run's project, a project opened
+     * read-only while this session's run was writing it (1.560), or an
+     * archived/trash preview (1.490). Exports may run on a preview but never on
+     * a project a run is writing (1.522); every edit entry point blocks all of
+     * them.
      */
     private fun isReadOnly(projectId: String?): Boolean {
         if (projectId == null) return false
@@ -2207,7 +2233,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         // open, a named profile missing from Instructions/ is copied back from
         // this project's own backup before anything resolves its guidance
         // (1.540, 1.545).
-        val readOnlyOpen = readOnlySource != null || isReadOnly(project.id)
+        // A run in this session that is still writing the project owns its
+        // scene; opening it gives the same read-only view as a reopened app
+        // after a swipe (1.560). A paused run is not writing and stays
+        // editable, as before.
+        val source = readOnlySource
+            ?: if (liveRunLocked(project.id)) ReadOnlySource.RUNNING else null
+        val readOnlyOpen = source != null || isReadOnly(project.id)
         if (!readOnlyOpen) restoreProfilesNow(project)
         val openedAt = System.currentTimeMillis()
         val opened = project.copy(lastUsedAt = openedAt)
@@ -2233,10 +2265,11 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val pageIds = opened.pages.mapTo(HashSet()) { it.id }
         _state.value = _state.value.copy(
             project = opened,
-            openedReadOnly = readOnlySource,
+            openedReadOnly = source,
             // A preview's export lands under the group it came from; the card
-            // has no active group to read it from (1.524).
-            openedReadOnlyGroup = if (readOnlySource != null) {
+            // has no active group to read it from (1.524). A running project
+            // is in the active tree, so its group is found normally.
+            openedReadOnlyGroup = if (source == ReadOnlySource.ARCHIVED || source == ReadOnlySource.RECYCLE_BIN) {
                 projects.groupOfPreview(opened.id)
             } else {
                 null
@@ -2345,13 +2378,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         // A live run's pages are on disk while the list row is stale; show them
         // once it settles, but only if the user has not edited the open scene in
-        // the meantime (the state still points at the object just opened).
+        // the meantime (the state still points at the object just opened). A
+        // running project is read-only, so the run's own page patches may have
+        // replaced the object without any user edit; reloading from disk is
+        // still safe and is what keeps the first pages from staying stale.
         if (liveSession) {
             viewModelScope.launch(Dispatchers.IO) {
                 val current = projects.read(opened.id) ?: return@launch
                 withContext(Dispatchers.Main) {
                     val state = _state.value
-                    if (state.project === opened) {
+                    val sameScene = state.project === opened ||
+                        (source == ReadOnlySource.RUNNING && state.project?.id == opened.id)
+                    if (sameScene) {
                         val active = state.activePageId
                             ?.takeIf { id -> current.pages.any { it.id == id } }
                             ?: current.pages.firstOrNull()?.id
@@ -8265,6 +8303,21 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun sessionFor(projectId: String): RunSession? =
         synchronized(sessions) { sessions.lastOrNull { session -> session.plans.any { it.projectId == projectId } } }
 
+    /**
+     * True while a session is actually writing or waiting to write [projectId]:
+     * running, queued behind another run, or paused in flight until it reaches
+     * a gate. A paused session at its gate, or one restored from the run log,
+     * holds no job and leaves the project editable (1.560).
+     */
+    private fun liveRunLocked(projectId: String): Boolean = synchronized(sessions) {
+        sessions.any { session ->
+            !session.stopped &&
+                session.plans.any { it.projectId == projectId } &&
+                session.job?.isActive == true &&
+                !session.atGate
+        }
+    }
+
     private fun titleFor(session: RunSession): String {
         val plans = session.plans
         if (plans.size == 1) {
@@ -9097,6 +9150,43 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             // A small page job also holds the pipeline; keep the run guards on.
             running = (open != null && indicators.containsKey(open)) || pageJob?.isActive == true,
         )
+        // A project opened read-only while its run was writing becomes editable
+        // once that run pauses or finishes; reload from disk before unlocking.
+        if (open != null &&
+            _state.value.openedReadOnly == ReadOnlySource.RUNNING &&
+            !liveRunLocked(open)
+        ) {
+            releaseRunReadOnly(open)
+        }
+    }
+
+    /**
+     * Reloads an open project that was opened read-only under a live run once
+     * that run pauses or finishes, then clears the read-only source. The
+     * project stays read-only until the disk read lands, so a stale snapshot
+     * cannot be saved in the gap (1.560).
+     */
+    private fun releaseRunReadOnly(projectId: String) {
+        if (!synchronized(releasingRunReadOnly) { releasingRunReadOnly.add(projectId) }) return
+        viewModelScope.launch {
+            try {
+                if (liveRunLocked(projectId)) return@launch
+                val reloaded = reloadFinishedReadOnly(setOf(projectId))
+                if (reloaded && !liveRunLocked(projectId)) {
+                    _state.update { state ->
+                        if (state.project?.id == projectId &&
+                            state.openedReadOnly == ReadOnlySource.RUNNING
+                        ) {
+                            state.copy(openedReadOnly = null)
+                        } else {
+                            state
+                        }
+                    }
+                }
+            } finally {
+                synchronized(releasingRunReadOnly) { releasingRunReadOnly.remove(projectId) }
+            }
+        }
     }
 
     /** The runs as the log stores them, newest state first. */

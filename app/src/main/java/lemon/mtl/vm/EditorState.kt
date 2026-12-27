@@ -44,7 +44,17 @@ enum class Tool(val label: String) {
 enum class RunStatus { IDLE, QUEUED, RUNNING, PAUSED }
 
 /** Where a project opened read-only was inspected from (1.490). */
-enum class ReadOnlySource { ARCHIVED, RECYCLE_BIN }
+enum class ReadOnlySource {
+    ARCHIVED,
+    RECYCLE_BIN,
+
+    /**
+     * Opened while this session's run is still writing it (1.560). Unlike the
+     * other two this clears once the run pauses or finishes and the open scene
+     * has been reloaded from disk, so an old snapshot is never saved over it.
+     */
+    RUNNING,
+}
 
 /** Everything the editor screen draws from. */
 data class UiState(

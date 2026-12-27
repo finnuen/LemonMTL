@@ -2,6 +2,17 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.560
+
+- **Running projects open read-only**
+  Tapping a project while its run is still writing it now opens it view-only with the run banner and `Stop run`; when the run pauses or finishes, the scene reloads from disk with its saved undo history, so closing the project can no longer save an older snapshot over pages the run wrote.
+
+- **Partial OCR failures are marked on the page**
+  When OCR reads some boxes and fails on others, the failed boxes keep their previous source and translation and the pages drawer shows `OCR stage partially failed`; a later successful OCR, Detection or `Dismiss error` clears the mark.
+
+- **Move to a group sorts and separates its list**
+  Active groups are listed A to Z first, then a divider and the archived groups A to Z with the `Archived` label; the list is indented so the scroll thumb no longer touches the folder icons.
+
 ## Lemon MTL v1.559
 
 - **Carries the 1.555–1.556 provider updates without the reverted model migration**

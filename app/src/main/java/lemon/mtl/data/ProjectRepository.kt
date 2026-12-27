@@ -1997,7 +1997,14 @@ class ProjectRepository(private val context: Context) {
         val stored = read(projectId) ?: return@synchronized null
         val page = stored.pages.firstOrNull { it.id == pageId } ?: return@synchronized null
         if (stage.name in page.failedStages) return@synchronized page
-        val updated = page.copy(failedStages = page.failedStages + stage.name)
+        // A total OCR failure replaces the partial marker: the page did not
+        // read any of its boxes, so "partially failed" would understate it.
+        val kept = if (stage == Stage.OCR) {
+            page.failedStages.filterNot { it == Page.OCR_PARTIAL }
+        } else {
+            page.failedStages
+        }
+        val updated = page.copy(failedStages = kept + stage.name)
         save(stored.copy(pages = stored.pages.map { if (it.id == pageId) updated else it }))
         updated
     }
@@ -2022,11 +2029,14 @@ class ProjectRepository(private val context: Context) {
             )
 
             // OCR owns source and translation; the user's box, typography and
-            // a translation typed while it ran stay.
+            // a translation typed while it ran stay. A partial read marks the
+            // page; a complete read clears the old mark (1.560).
             Stage.OCR -> current.copy(
                 text = StageMerge.text(current.text, incoming.text, previous?.text, source = true),
                 status = incoming.status,
-                failedStages = current.failedStages - Stage.OCR.name,
+                failedStages = current.failedStages.filterNot {
+                    it == Stage.OCR.name || it == Page.OCR_PARTIAL
+                } + if (Page.OCR_PARTIAL in incoming.failedStages) listOf(Page.OCR_PARTIAL) else emptyList(),
             )
 
             // Translation owns the words only.

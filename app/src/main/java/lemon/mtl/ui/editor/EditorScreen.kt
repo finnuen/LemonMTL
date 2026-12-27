@@ -455,13 +455,16 @@ fun EditorScreen(
             )
 
             if (readOnly) {
-                // A background run's progress comes from BackgroundRuns; an
-                // archived or Recycle bin preview is a static read-only view
+                // A run's progress (detached, or this session's run when the
+                // project was opened while it writes) comes from BackgroundRuns;
+                // an archived or Recycle bin preview is a static read-only view
                 // with no run controls (1.490).
                 val readOnlyPlace = state.openedReadOnly
                 var runProgress by remember { mutableStateOf<BackgroundRuns.RunProgress?>(null) }
                 LaunchedEffect(state.project?.id, readOnly, readOnlyPlace) {
-                    if (!readOnly || readOnlyPlace != null) {
+                    if (!readOnly ||
+                        (readOnlyPlace != null && readOnlyPlace != ReadOnlySource.RUNNING)
+                    ) {
                         runProgress = null
                         return@LaunchedEffect
                     }
@@ -490,7 +493,7 @@ fun EditorScreen(
                                 when (readOnlyPlace) {
                                     ReadOnlySource.ARCHIVED -> "Archived project"
                                     ReadOnlySource.RECYCLE_BIN -> "Project in Recycle bin"
-                                    null -> runProgress?.takeIf { it.pages > 1 }
+                                    ReadOnlySource.RUNNING, null -> runProgress?.takeIf { it.pages > 1 }
                                         ?.let { "Run in progress (page ${it.page} of ${it.pages})" }
                                         ?: "Run in progress"
                                 },
@@ -504,13 +507,14 @@ fun EditorScreen(
                                         "This project is read-only. Restore it from **Archived** to edit it."
                                     ReadOnlySource.RECYCLE_BIN ->
                                         "This project is read-only. Restore it from the **Recycle bin** to edit it."
-                                    null -> "This project is read-only until the run finishes."
+                                    ReadOnlySource.RUNNING, null ->
+                                        "This project is read-only until the run finishes."
                                 },
                                 style = LemonType.small,
                                 color = colors.mutedForeground,
                             )
                         }
-                        if (readOnlyPlace == null) {
+                        if (readOnlyPlace == null || readOnlyPlace == ReadOnlySource.RUNNING) {
                             runProgress?.let { progress ->
                                 Spacer(Modifier.width(8.dp))
                                 Text(
@@ -528,7 +532,13 @@ fun EditorScreen(
                                     .height(34.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(colors.destructive.copy(alpha = 0.85f))
-                                    .clickable(onClick = vm::requestStopBackgroundRun)
+                                    .clickable(
+                                        onClick = if (readOnlyPlace == ReadOnlySource.RUNNING) {
+                                            vm::requestStopOpenRun
+                                        } else {
+                                            vm::requestStopBackgroundRun
+                                        },
+                                    )
                                     .padding(horizontal = 16.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -538,7 +548,7 @@ fun EditorScreen(
                     }
                     // The hairline rule a strip row draws, on the banner's own
                     // bottom edge: a run in flight has a progress bar.
-                    if (readOnlyPlace == null) {
+                    if (readOnlyPlace == null || readOnlyPlace == ReadOnlySource.RUNNING) {
                         runProgress?.let { progress ->
                             Box(
                                 Modifier
