@@ -1187,9 +1187,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (blockReadOnly(*ids.toTypedArray())) return
         val locks = lockKeys(ids)
         if (blockLocked("ungrouping them", locks)) return
+        // Remember the group each project leaves so the result row's Undo can
+        // put it back there (1.564).
+        val origins = HashMap<String, String>()
+        for (group in _state.value.groups) {
+            for (id in group.projectIds) if (id in ids) origins[id] = group.name
+        }
         viewModelScope.launch {
             val note = startNote("Moving ${pluralize(ids.size, "project")} back to **Projects**", locks)
             val targets = _state.value.projects.filter { it.id in ids }
+            val moved = ArrayList<String>()
             val failed = withContext(Dispatchers.IO) {
                 var count = 0
                 for ((index, project) in targets.withIndex()) {
@@ -1198,6 +1205,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         } == null
                     ) {
                         count++
+                    } else {
+                        moved += project.id
                     }
                     noteProgress(note, (index + 1f) / targets.size.coerceAtLeast(1))
                 }
@@ -1210,8 +1219,25 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     error = Notice("${pluralize(failed, "project")} could not be moved out of the group."),
                 )
             } else {
-                finishNote(note, "Moved ${pluralize(ids.size, "project")} back to **Projects**")
+                val restore = origins.filterKeys { it in moved }
+                finishNote(
+                    note,
+                    "Moved ${pluralize(ids.size, "project")} back to **Projects**",
+                    undo = if (restore.isEmpty()) null else {
+                        { restoreUngroupedProjects(restore) }
+                    },
+                )
             }
+        }
+    }
+
+    /**
+     * Undoes an ungroup: moves the projects back into the group(s) they came
+     * from, grouped so a normal one-group undo makes one result row (1.564).
+     */
+    private fun restoreUngroupedProjects(origins: Map<String, String>) {
+        for ((group, ids) in origins.entries.groupBy({ it.value }, { it.key })) {
+            moveProjectsToGroup(ids.toSet(), group)
         }
     }
 
@@ -1700,6 +1726,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (blockReadOnly(*childIds.toTypedArray())) return
         val locks = lockKeys(childIds, groups.map { it.name })
         if (blockLocked("disbanding the group", locks)) return
+        // Snapshot each group and its projects' original names before the
+        // folders move, so Undo can put back exactly what was there (1.564).
+        val namesById = _state.value.projects.associate { it.id to it.name }
+        val snapshots = groups.map { group ->
+            group to group.projectIds.mapNotNull { id ->
+                namesById[id]?.let { id to it }
+            }.toMap()
+        }
         viewModelScope.launch {
             val note = startNote(
                 if (groups.size == 1) "Disbanding ${quoted(groups.single().name)}"
@@ -1730,9 +1764,63 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     error = Notice("Could not disband ${pluralize(failed, "group")}; projects still inside were kept."),
                 )
             } else if (groups.size == 1) {
-                finishNote(note, "Disbanded ${quoted(groups.single().name)}")
+                finishNote(
+                    note,
+                    "Disbanded ${quoted(groups.single().name)}",
+                    undo = { restoreDisbandedGroups(snapshots) },
+                )
             } else {
-                finishNote(note, "Disbanded ${pluralize(groups.size, "group")}")
+                finishNote(
+                    note,
+                    "Disbanded ${pluralize(groups.size, "group")}",
+                    undo = { restoreDisbandedGroups(snapshots) },
+                )
+            }
+        }
+    }
+
+    /**
+     * Undoes a disband: recreates each group with its original name and
+     * metadata and moves its projects back under their original names
+     * (1.564). A taken group name falls back to a numbered name; a missing
+     * project is reported and the rest still comes back.
+     */
+    private fun restoreDisbandedGroups(snapshots: List<Pair<ProjectGroup, Map<String, String>>>) {
+        if (snapshots.isEmpty()) return
+        val childIds = snapshots.flatMap { it.first.projectIds }.toSet()
+        if (blockReadOnly(*childIds.toTypedArray())) return
+        val locks = lockKeys(childIds, snapshots.map { it.first.name })
+        if (blockLocked("restoring the group", locks)) return
+        viewModelScope.launch {
+            val note = startNote(
+                if (snapshots.size == 1) "Restoring ${quoted(snapshots.single().first.name)}"
+                else "Restoring ${pluralize(snapshots.size, "group")}",
+                locks,
+            )
+            val failed = withContext(Dispatchers.IO) {
+                var count = 0
+                for ((index, snapshot) in snapshots.withIndex()) {
+                    val (group, names) = snapshot
+                    if (!projects.restoreDisbandedGroup(group, names) { f ->
+                            noteProgress(note, (index + f) / snapshots.size)
+                        }
+                    ) {
+                        count++
+                    }
+                    noteProgress(note, (index + 1f) / snapshots.size)
+                }
+                count
+            }
+            refreshProjects()
+            if (failed > 0) {
+                finishNote(note, "Could not restore ${pluralize(failed, "group")}", failed = true)
+                _state.value = _state.value.copy(
+                    error = Notice("Could not restore ${pluralize(failed, "group")}."),
+                )
+            } else if (snapshots.size == 1) {
+                finishNote(note, "Restored ${quoted(snapshots.single().first.name)}")
+            } else {
+                finishNote(note, "Restored ${pluralize(snapshots.size, "group")}")
             }
         }
     }

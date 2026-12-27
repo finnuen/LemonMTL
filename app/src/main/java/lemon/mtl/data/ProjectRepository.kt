@@ -866,6 +866,66 @@ class ProjectRepository(private val context: Context) {
         true
     }
 
+    /**
+     * Undoes a disband (1.564): recreates the group with its original metadata
+     * and moves each captured project back under its original name. The exact
+     * group name is used when free; a name taken meanwhile gets a numbered
+     * fallback. Returns false before creating the group if any project is
+     * missing, or after a move fails.
+     */
+    fun restoreDisbandedGroup(
+        group: ProjectGroup,
+        originalNames: Map<String, String>,
+        onProgress: (Float) -> Unit = {},
+    ): Boolean = synchronized(this) {
+        onProgress(0.05f)
+        val children = ArrayList<Pair<String, File>>(group.projectIds.size)
+        for (id in group.projectIds) {
+            val source = folders[id]?.takeIf { it.isDirectory }
+                ?: run {
+                    scan()
+                    folders[id]?.takeIf { it.isDirectory }
+                }
+            if (source == null || read(source) == null) {
+                PipelineLog.line("group ${group.name}: could not find project $id to restore")
+                return@synchronized false
+            }
+            children += id to source
+        }
+        val dir = uniqueFolder(root(), uniqueProjectFolderName(root(), safeName(group.name)))
+        writeGroupMeta(
+            dir,
+            GroupMeta(
+                translated = group.translated,
+                createdAt = group.createdAt,
+                lastUsedAt = group.lastUsedAt,
+            ),
+        )
+        var failed = false
+        for ((index, child) in children.withIndex()) {
+            val (id, source) = child
+            val project = read(source) ?: run {
+                failed = true
+                continue
+            }
+            val wanted = safeName(originalNames[id] ?: project.name)
+            val target = uniqueChild(dir, wanted, except = source)
+            if (!moveFolder(source, target)) {
+                failed = true
+                continue
+            }
+            folders[id] = target
+            val scene = read(target) ?: project
+            if (scene.name != target.name) {
+                writeScene(target, scene.copy(name = target.name))
+            }
+            onProgress(0.1f + 0.8f * (index + 1) / children.size.coerceAtLeast(1))
+        }
+        imageCache.evictAll()
+        onProgress(0.95f)
+        !failed
+    }
+
     fun duplicateGroup(
         name: String,
         onProgress: (Float) -> Unit = {},

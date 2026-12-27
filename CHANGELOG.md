@@ -2,6 +2,14 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.564
+
+- **Ungroup and Disband can be undone**
+  `Ungroup` and `Disband` now show `Undo` on their result row: ungrouping moves the projects back into the group they came from, and disbanding recreates the group with its original name and metadata and returns each project under its original name.
+
+- **Ungroup sits beside Create new group**
+  In `Move to a group`, `Ungroup` and `Create new group` now share one fixed row below the scrolling list instead of `Ungroup` scrolling away with the groups.
+
 ## Lemon MTL v1.563
 
 - **`Create new group` stays fixed in the group picker**
