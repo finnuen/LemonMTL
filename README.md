@@ -7,7 +7,7 @@ Android        :  https://github.com/finnuen/LemonMTL/releases/latest/download/L
 Lemon MTL translates manga pages on your phone. It is based on [Koharu](https://koharu.rs) and keeps the editor, fonts and renderer local; translation goes to the provider you choose. No account, companion server or desktop app is needed.
 
 <p align="center">
-  <video src="docs/lemon-quick.mp4" controls muted loop playsinline width="360"></video>
+  <img src="docs/lemon-quick.gif" alt="Lemon MTL: a quick look at the editor">
 </p>
 
 ## What it does
