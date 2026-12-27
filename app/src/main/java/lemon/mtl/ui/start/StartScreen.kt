@@ -1964,7 +1964,9 @@ fun StartScreen(
                         }
                         // Fixed below the scrolling list so Ungroup and Create
                         // new group stay reachable without scrolling
-                        // (1.563/1.564).
+                        // (1.563/1.564). Ungroup takes its content width and
+                        // Create new group the rest, so its label stays on one
+                        // line (1.565).
                         Spacer(Modifier.height(4.dp))
                         Box(Modifier.padding(start = 14.dp)) { Divider() }
                         Spacer(Modifier.height(4.dp))
@@ -1978,7 +1980,6 @@ fun StartScreen(
                             if (insideGroup) {
                                 Row(
                                     Modifier
-                                        .weight(1f)
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable {
                                             groupMoveIds = null
@@ -2025,7 +2026,8 @@ fun StartScreen(
                                     "Create new group",
                                     style = LemonType.body,
                                     color = colors.primary,
-                                    maxLines = 2,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }

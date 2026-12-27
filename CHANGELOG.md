@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.565
+
+- **`Create new group` stays on one line**
+  In the `Move to a group` bottom row, `Ungroup` now takes only its content width and `Create new group` gets the remaining width, so the label no longer wraps onto two lines.
+
 ## Lemon MTL v1.564
 
 - **Ungroup and Disband can be undone**
