@@ -25,6 +25,7 @@ import lemon.mtl.model.PageStatus
 import lemon.mtl.model.Project
 import lemon.mtl.model.Region
 import lemon.mtl.model.RegionKind
+import lemon.mtl.model.RunChoices
 import lemon.mtl.model.TextLayer
 import lemon.mtl.model.TextRole
 import lemon.mtl.model.Typography
@@ -64,7 +65,7 @@ class KoharuImport(
     fun isKoharu(uri: Uri): Boolean =
         displayName(uri).endsWith(".khr", ignoreCase = true)
 
-    fun import(uri: Uri, groupName: String? = null): Project? {
+    fun import(uri: Uri, groupName: String? = null, instructionProfile: String = ""): Project? {
         val name = displayName(uri).substringBeforeLast('.').ifBlank { "Koharu project" }
         val temp = File(context.cacheDir, "koharu-${newId("in")}.khr")
         sourceTags.clear()
@@ -84,6 +85,9 @@ class KoharuImport(
                     name = name,
                     createdAt = now,
                     lastUsedAt = now,
+                    // A koharu file carries no guidance profile; the new project
+                    // pins Settings' active profile once (1.573; blank is `None`).
+                    run = RunChoices(instructionsChosen = true, instructionsProfile = instructionProfile),
                 )
                 val dir = projects.newFolder(name, groupName = groupName)
                 projects.register(project, dir)

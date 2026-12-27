@@ -80,9 +80,17 @@ internal fun InstructionsEditor(
     Column(modifier) {
         GuidanceField(
             label = if (secondProfile == null) {
-                "Instructions profile: ${literalText(profile)}"
+                if (profile.isBlank()) {
+                    "Instructions profile: None"
+                } else {
+                    "Instructions profile: ${literalText(profile)}"
+                }
             } else {
-                "Primary instructions profile: ${literalText(profile)}"
+                if (profile.isBlank()) {
+                    "Primary instructions profile: None"
+                } else {
+                    "Primary instructions profile: ${literalText(profile)}"
+                }
             },
             text = instructions,
             key = profile,
@@ -90,12 +98,14 @@ internal fun InstructionsEditor(
             onOpenProfiles = onOpenProfiles,
             minHeight = minHeight,
             onDraftChange = onDraftChange,
+            showField = profile.isNotBlank(),
+            hint = if (profile.isBlank()) "No instructions profile selected." else null,
         )
         if (secondProfile != null) {
             Spacer(Modifier.height(6.dp))
             GuidanceField(
                 label = if (secondProfile.isBlank()) {
-                    "Secondary instructions profile: none"
+                    "Secondary instructions profile: None"
                 } else {
                     "Secondary instructions profile: ${literalText(secondProfile)}"
                 },

@@ -1356,6 +1356,7 @@ fun SettingsScreen(
             sort = settings.instructionSort,
             onSort = { sort -> vm.updateSettings { it.copy(instructionSort = sort) } },
             onSelect = vm::selectInstructionProfile,
+            onNone = { vm.selectInstructionProfile("") },
             onRename = vm::renameInstructionProfile,
             onDelete = vm::deleteInstructionProfiles,
             onNew = { name -> vm.newInstructionProfile(name) },

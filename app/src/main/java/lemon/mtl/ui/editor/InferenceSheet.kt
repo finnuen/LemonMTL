@@ -113,7 +113,9 @@ fun InferenceSheet(
         choices.instructionsProfile in settings.instructionProfiles
     val projectProfile = when (choices.guidanceSource(profileKnown)) {
         GuidanceSource.PROFILE -> choices.instructionsProfile
-        GuidanceSource.OWN -> "This project"
+        // An own text that is blank is the explicit `None` choice (1.573).
+        GuidanceSource.OWN -> if (state.project?.instructions.orEmpty().isBlank()) "" else "This project"
+        GuidanceSource.NONE -> ""
         GuidanceSource.SETTINGS -> settings.instructionProfile
     }
     // Guidance the chapter holds itself, with no file behind it: picking another
@@ -589,6 +591,13 @@ fun InferenceSheet(
                     vm.selectProjectInstructionProfile2(name)
                 } else {
                     vm.selectProjectInstructionProfile(name)
+                }
+            },
+            onNone = {
+                if (pickingSlot == 1) {
+                    vm.selectProjectInstructionProfile2("")
+                } else {
+                    vm.selectProjectInstructionProfile("")
                 }
             },
             onRename = vm::renameInstructionProfile,

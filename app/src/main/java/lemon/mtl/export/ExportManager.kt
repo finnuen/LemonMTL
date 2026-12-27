@@ -260,10 +260,11 @@ class ExportManager(
             profileText(ref, project.instructions)
         }
         // A provisional primary name resolves which second slot is distinct
-        // before the source is known.
+        // before the source is known. A missing primary is `None` (1.573), not
+        // Settings' active profile.
         val provisionalPrimary = when {
             fileText != null -> ref
-            ref.isNotBlank() -> settings.instructionProfile
+            ref.isNotBlank() -> ""
             project.run.instructionsChosen -> ""
             else -> settings.instructionProfile
         }
@@ -273,12 +274,14 @@ class ExportManager(
         val source = project.run.guidanceSource(profileKnown = fileText != null)
         // The second slot is a name too; a file that is gone is not named and
         // not sent, so the chapter exports what it still runs with (1.329). A
-        // chapter following Settings is named by Settings' active profile, so
-        // the comparison is against that name, not the empty stored one (1.332).
+        // legacy chapter still following Settings is named by Settings' active
+        // profile, so the comparison is against that name, not the empty stored
+        // one (1.332).
         val second = if (secondText != null) secondCandidate else null
         val primary = when (source) {
             GuidanceSource.PROFILE -> fileText.orEmpty()
             GuidanceSource.OWN -> project.instructions
+            GuidanceSource.NONE -> ""
             GuidanceSource.SETTINGS -> settings.instructions
         }
         return Guidance(
@@ -406,7 +409,7 @@ class ExportManager(
         restoreProfiles: Boolean = true,
     ) {
         val guidance = guidanceOf(project, restoreProfiles)
-        val settingsProfile = settings.instructionProfile.ifBlank { "Default" }
+        val settingsProfile = settings.instructionProfile.ifBlank { "none" }
         // A project whose guidance lives in a profile (an imported chapter,
         // 1.189) files it under that name; one holding its own text is named for
         // what it is, and one following Settings for the profile it follows.
@@ -415,6 +418,7 @@ class ExportManager(
             guidance.second != null -> "project"
             guidance.source == GuidanceSource.PROFILE -> safeFolderName(guidance.profile.orEmpty())
             guidance.source == GuidanceSource.OWN -> "project"
+            guidance.source == GuidanceSource.NONE -> "none"
             else -> safeFolderName(settingsProfile)
         }
         val guidanceName = when {
@@ -431,6 +435,7 @@ class ExportManager(
         val primaryName = when (guidance.source) {
             GuidanceSource.PROFILE -> guidance.profile.orEmpty()
             GuidanceSource.OWN -> "this project's own"
+            GuidanceSource.NONE -> "none"
             GuidanceSource.SETTINGS -> settingsProfile
         }
         val instructions = when {
@@ -438,6 +443,7 @@ class ExportManager(
             guidance.second != null -> "$primaryName and ${guidance.second}, see $guidanceName"
             guidance.source == GuidanceSource.PROFILE -> "$primaryName, see $guidanceName"
             guidance.source == GuidanceSource.OWN -> "this project's own, see $guidanceName"
+            guidance.source == GuidanceSource.NONE -> "none, see $guidanceName"
             else -> "$settingsProfile, see $guidanceName"
         }
         val notes = buildString {

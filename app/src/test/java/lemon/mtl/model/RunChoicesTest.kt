@@ -93,17 +93,19 @@ class RunChoicesTest {
     }
 
     @Test
-    fun `a profile that is gone falls back to Settings`() {
-        // The file was deleted (or the reference outlived it): without a live
-        // profile the chapter follows Settings again instead of running on a
-        // copy of guidance the user removed (1.194). A literal backup file is
-        // restored into Instructions/ before effectiveRun is asked (1.540).
+    fun `a profile that is gone becomes None`() {
+        // The file was deleted (or the reference outlived it): the primary is
+        // None rather than pulling Settings' active profile (1.573). A literal
+        // backup file is restored into Instructions/ before effectiveRun is
+        // asked (1.540).
         val stale = project(
             run = RunChoices(instructionsChosen = true, instructionsProfile = "chapter 1"),
+            instructions = "stale copy",
         )
         val run = resolve(stale)
-        assertEquals("global guidance", run.instructions)
-        assertEquals(GuidanceSource.SETTINGS, run.guidanceSource)
+        assertEquals("", run.instructions)
+        assertEquals("", run.primaryInstructions)
+        assertEquals(GuidanceSource.NONE, run.guidanceSource)
     }
 
     @Test
@@ -132,9 +134,9 @@ class RunChoicesTest {
     }
 
     @Test
-    fun `a missing primary follows Settings with the live secondary`() {
-        // A missing primary follows Settings; a live second profile still joins
-        // after it, the same way a Settings-following chapter with a second does.
+    fun `a missing primary keeps the live secondary without pulling Settings`() {
+        // A missing primary is None; a live second profile still joins after it
+        // (1.573), never Settings' active profile.
         val chapter = project(
             run = RunChoices(
                 instructionsChosen = true,
@@ -154,8 +156,45 @@ class RunChoicesTest {
             profileInstructions = null,
             secondProfileInstructions = "katakana = the name",
         )
-        assertEquals("global guidance\n\n---\n\nkatakana = the name", run.instructions)
-        assertEquals(GuidanceSource.SETTINGS, run.guidanceSource)
+        assertEquals("katakana = the name", run.instructions)
+        assertEquals("", run.primaryInstructions)
+        assertEquals(GuidanceSource.NONE, run.guidanceSource)
+    }
+
+    @Test
+    fun `a legacy follow-Settings project is pinned once`() {
+        val legacy = project(instructions = "stale")
+        val pinned = legacy.pinLegacyProfile("general")
+        assertEquals("general", pinned.run.instructionsProfile)
+        assertEquals(true, pinned.run.instructionsChosen)
+        assertEquals("", pinned.instructions)
+        val none = legacy.pinLegacyProfile("")
+        assertEquals("", none.run.instructionsProfile)
+        assertEquals(true, none.run.instructionsChosen)
+        assertEquals(GuidanceSource.OWN, none.run.guidanceSource(profileKnown = false))
+        assertEquals("", resolve(none).instructions)
+        // A project that already chose a profile or None is left alone.
+        assertEquals(pinned, pinned.pinLegacyProfile("other"))
+        assertEquals(none, none.pinLegacyProfile("other"))
+    }
+
+    @Test
+    fun `deleting the primary profile clears its cached text and keeps the second`() {
+        val chapter = project(
+            instructions = "cached profile text",
+            run = RunChoices(
+                instructionsChosen = true,
+                instructionsProfile = "general",
+                instructionsProfile2 = "names",
+            ),
+        )
+        val after = chapter.withoutProfiles(setOf("general"))
+        assertEquals("", after.instructions)
+        assertEquals("", after.run.instructionsProfile)
+        assertEquals("names", after.run.instructionsProfile2)
+        assertEquals(true, after.run.instructionsChosen)
+        assertEquals(GuidanceSource.OWN, after.run.guidanceSource(profileKnown = false))
+        assertEquals("", resolve(after).primaryInstructions)
     }
 
     @Test
@@ -344,7 +383,7 @@ class RunChoicesTest {
         val after = run.withoutProfiles(setOf("general"))
         assertEquals("", after.instructionsProfile)
         assertEquals("names", after.instructionsProfile2)
-        assertEquals(false, after.instructionsChosen)
+        assertEquals(true, after.instructionsChosen)
     }
 
     @Test
@@ -376,7 +415,7 @@ class RunChoicesTest {
         val after = run.withoutProfiles(setOf("general", "names"))
         assertEquals("", after.instructionsProfile)
         assertEquals("", after.instructionsProfile2)
-        assertEquals(false, after.instructionsChosen)
+        assertEquals(true, after.instructionsChosen)
     }
 
     @Test

@@ -71,16 +71,19 @@ data class RunChoices(
      * profile it names still exists.
      *
      * A profile that resolves is the truth, even when the scene carries a copy
-     * of its text. A reference nobody can resolve means the file was deleted;
-     * in-app deletion clears the reference, so a chapter in that state follows
-     * Settings again. Missing named profile files are restored from the
-     * project's own backup copies into `Instructions/` before this is asked
-     * (1.540), so a restored profile resolves as a live [PROFILE]. Text the
-     * user typed and no profile holds is the chapter's own.
+     * of its text. A reference nobody can resolve means the file is gone: the
+     * project runs without a primary profile ([GuidanceSource.NONE]) rather
+     * than pulling Settings' active profile (1.573). Missing named profile
+     * files are restored from the project's own backup copies into
+     * `Instructions/` before this is asked (1.540), so a restored profile
+     * resolves as a live [PROFILE]. Text the user typed and no profile holds
+     * is the chapter's own; a blank own text is an explicit `None`. A scene
+     * that never chose guidance is a legacy follow-Settings project until the
+     * one-time migration pins it (1.573).
      */
     fun guidanceSource(profileKnown: Boolean): GuidanceSource = when {
         profileKnown -> GuidanceSource.PROFILE
-        instructionsProfile.isNotBlank() -> GuidanceSource.SETTINGS
+        instructionsProfile.isNotBlank() -> GuidanceSource.NONE
         instructionsChosen -> GuidanceSource.OWN
         else -> GuidanceSource.SETTINGS
     }
@@ -88,16 +91,18 @@ data class RunChoices(
     /**
      * The choices after [names] are deleted (1.336): each slot is cleared only
      * when it names one of them, so deleting the primary leaves the second in
-     * place. A deleted primary also drops the chosen marker, which is what
-     * makes the chapter follow Settings again; a deleted second leaves the
-     * primary's marker and text alone.
+     * place, and vice versa. A deleted primary becomes an explicit `None`
+     * ([instructionsChosen] true with a blank profile) rather than following
+     * Settings; the caller clears the scene's cached text too. A deleted second
+     * leaves the primary's marker and text alone.
      */
     fun withoutProfiles(names: Set<String>): RunChoices {
         if (names.isEmpty()) return this
+        val primaryGone = instructionsProfile in names
         return copy(
-            instructionsProfile = if (instructionsProfile in names) "" else instructionsProfile,
+            instructionsProfile = if (primaryGone) "" else instructionsProfile,
             instructionsProfile2 = if (instructionsProfile2 in names) "" else instructionsProfile2,
-            instructionsChosen = if (instructionsProfile in names) false else instructionsChosen,
+            instructionsChosen = if (primaryGone) true else instructionsChosen,
         )
     }
 
@@ -121,8 +126,43 @@ enum class GuidanceSource {
     /** Text the user typed into the sheet; no profile holds it. */
     OWN,
 
-    /** Settings' active profile: the project has no guidance of its own. */
+    /** No primary guidance: an explicit `None` or a deleted profile file. */
+    NONE,
+
+    /** Legacy: Settings' active profile until the one-time pin (1.573). */
     SETTINGS,
+}
+
+/**
+ * The project after profile files in [names] are gone (1.573): a deleted
+ * primary clears both the reference and the scene's cached text, becoming an
+ * explicit `None`, while a deleted second only empties its slot.
+ */
+fun Project.withoutProfiles(names: Set<String>): Project {
+    if (names.isEmpty()) return this
+    val primaryGone = run.instructionsProfile in names
+    return copy(
+        instructions = if (primaryGone) "" else instructions,
+        run = run.withoutProfiles(names),
+    )
+}
+
+/**
+ * One-time pin for a project that never stored a guidance choice (the old
+ * follow-Settings rule, 1.573). A project that already chose a profile, own
+ * text, or `None` is left alone.
+ */
+fun Project.pinLegacyProfile(profile: String): Project {
+    if (run.instructionsProfile.isNotBlank() || run.instructionsChosen) return this
+    return copy(
+        // The old inline text was never used while following Settings; clear it
+        // so a pinned `None` cannot read it as own guidance.
+        instructions = "",
+        run = run.copy(
+            instructionsProfile = profile,
+            instructionsChosen = true,
+        ),
+    )
 }
 
 /**
@@ -209,8 +249,8 @@ data class EffectiveRun(
  * lives in, when it has one and the file is still there (1.189); the caller
  * resolves the file (restoring a missing profile from the project's backup
  * first, 1.540), so this function stays pure. A null here for a project that
- * names a profile means the profile is gone: the chapter follows Settings
- * (1.194) instead of using the copy its scene kept.
+ * names a profile means the profile is gone: the primary is `None` (1.573)
+ * instead of using the copy its scene kept or pulling Settings' profile.
  *
  * [secondProfileInstructions] is the second profile's text, when one is named
  * and its file is there (1.329). The two texts are joined with the rule in
@@ -236,6 +276,7 @@ fun Project.effectiveRun(
     val primaryInstructions = when (source) {
         GuidanceSource.PROFILE -> profileInstructions ?: ""
         GuidanceSource.OWN -> instructions
+        GuidanceSource.NONE -> ""
         GuidanceSource.SETTINGS -> defaultInstructions
     }
     val secondaryInstructions = secondProfileInstructions.orEmpty()

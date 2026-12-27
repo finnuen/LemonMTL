@@ -89,6 +89,8 @@ internal fun InstructionProfilesDialog(
     sort: InstructionSort = InstructionSort.NAME_ASC,
     onSort: (InstructionSort) -> Unit = {},
     onSelect: (String) -> Unit,
+    /** Clears the slot: Settings or the project uses no profile (1.573). */
+    onNone: () -> Unit = {},
     onRename: (String, String) -> Unit,
     onDelete: (Set<String>) -> Unit,
     /**
@@ -370,18 +372,35 @@ internal fun InstructionProfilesDialog(
             TextButton(onClick = onDismiss) { Text("Close", color = colors.primary) }
         },
         dismissButton = {
-            TextButton(
-                // Dimmed while the cached bin is empty, but still clickable so
-                // a stale-empty cache can be refreshed and opened (1.545).
-                onClick = {
-                    onRefreshTrash()
-                    showTrash = true
-                },
-            ) {
-                Text(
-                    "Recycle bin\u2026",
-                    color = if (trash.isEmpty()) colors.mutedForeground else colors.primary,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = {
+                        if (ownGuidance) {
+                            guardPick = ""
+                        } else {
+                            onNone()
+                            onDismiss()
+                        }
+                    },
+                ) {
+                    Text(
+                        "None",
+                        color = if (active.isBlank()) colors.primary else colors.foreground,
+                    )
+                }
+                TextButton(
+                    // Dimmed while the cached bin is empty, but still clickable so
+                    // a stale-empty cache can be refreshed and opened (1.545).
+                    onClick = {
+                        onRefreshTrash()
+                        showTrash = true
+                    },
+                ) {
+                    Text(
+                        "Recycle bin\u2026",
+                        color = if (trash.isEmpty()) colors.mutedForeground else colors.primary,
+                    )
+                }
             }
         },
         containerColor = colors.popover,
@@ -528,7 +547,7 @@ internal fun InstructionProfilesDialog(
                 TextButton(
                     onClick = {
                         guardPick = null
-                        onSelect(picked)
+                        if (picked.isEmpty()) onNone() else onSelect(picked)
                         onDismiss()
                     },
                 ) {

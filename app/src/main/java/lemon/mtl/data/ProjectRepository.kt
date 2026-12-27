@@ -23,6 +23,7 @@ import lemon.mtl.domain.uniqueName
 import lemon.mtl.domain.wordCount
 import lemon.mtl.model.Project
 import lemon.mtl.model.RunChoices
+import lemon.mtl.model.pinLegacyProfile
 import lemon.mtl.model.resolveLanguages
 import lemon.mtl.model.Stage
 import lemon.mtl.model.TextLayer
@@ -366,6 +367,7 @@ class ProjectRepository(private val context: Context) {
     fun adopt(
         entry: Adoptable,
         targetLanguage: String,
+        instructionProfile: String = "",
         onProgress: (Float) -> Unit = {},
     ): AdoptResult = synchronized(this) {
         var projectsAdded = 0
@@ -390,7 +392,7 @@ class ProjectRepository(private val context: Context) {
                 if (!moveFolder(entry.folder, moved)) return@synchronized AdoptResult(0, 0)
                 moved
             }
-            if (adoptImages(folder, folder.name, targetLanguage) != null) projectsAdded++
+            if (adoptImages(folder, folder.name, targetLanguage, instructionProfile) != null) projectsAdded++
             imageCache.evictAll()
             onProgress(0.95f)
             return@synchronized AdoptResult(projectsAdded, groupsAdded)
@@ -410,7 +412,7 @@ class ProjectRepository(private val context: Context) {
                 if (!moveFolder(entry.folder, moved)) return@synchronized AdoptResult(0, 0)
                 moved
             }
-            if (adoptImages(folder, folder.name, targetLanguage) != null) projectsAdded++
+            if (adoptImages(folder, folder.name, targetLanguage, instructionProfile) != null) projectsAdded++
             onProgress(0.95f)
             return@synchronized AdoptResult(projectsAdded, groupsAdded)
         }
@@ -444,7 +446,7 @@ class ProjectRepository(private val context: Context) {
                 if (!moveFolder(child, moved)) continue
                 moved
             }
-            if (adoptImages(target, target.name, targetLanguage) != null) projectsAdded++
+            if (adoptImages(target, target.name, targetLanguage, instructionProfile) != null) projectsAdded++
             onProgress(0.1f + 0.7f * (childIndex + 1) / entry.children.size.coerceAtLeast(1))
         }
         if (entry.pages > 0) {
@@ -460,7 +462,7 @@ class ProjectRepository(private val context: Context) {
             for (image in imageFiles(entry.folder)) {
                 if (!moveFile(image, File(folder, image.name))) stranded++
             }
-            if (adoptImages(folder, folder.name, targetLanguage) != null) projectsAdded++
+            if (adoptImages(folder, folder.name, targetLanguage, instructionProfile) != null) projectsAdded++
         }
         onProgress(0.95f)
         imageCache.evictAll()
@@ -482,6 +484,7 @@ class ProjectRepository(private val context: Context) {
     fun adoptToRoot(
         entry: Adoptable,
         targetLanguage: String,
+        instructionProfile: String = "",
         onProgress: (Float) -> Unit = {},
     ): Project? = synchronized(this) {
         if (entry.damaged) return@synchronized null
@@ -495,7 +498,7 @@ class ProjectRepository(private val context: Context) {
         val target = File(root(), targetName)
         if (!moveFolder(entry.folder, target)) return@synchronized null
         onProgress(0.5f)
-        val project = adoptImages(target, target.name, targetLanguage)
+        val project = adoptImages(target, target.name, targetLanguage, instructionProfile)
         onProgress(0.9f)
         imageCache.evictAll()
         project
@@ -506,7 +509,12 @@ class ProjectRepository(private val context: Context) {
      * project's `pages/` (the layout every reader and sweep expects), nothing is
      * duplicated, and `project.json` is the only file written.
      */
-    private fun adoptImages(folder: File, name: String, targetLanguage: String): Project? {
+    private fun adoptImages(
+        folder: File,
+        name: String,
+        targetLanguage: String,
+        instructionProfile: String,
+    ): Project? {
         val images = imageFiles(folder)
         if (images.isEmpty()) return null
         // Only files that decode are taken; an unreadable one is left alone.
@@ -550,6 +558,9 @@ class ProjectRepository(private val context: Context) {
             createdAt = now,
             lastUsedAt = now,
             targetLanguage = targetLanguage,
+            // A new project pins the active profile once (1.573); a blank name
+            // is the explicit `None` choice.
+            run = RunChoices(instructionsChosen = true, instructionsProfile = instructionProfile),
             pages = pages,
         )
         save(project)
@@ -577,6 +588,7 @@ class ProjectRepository(private val context: Context) {
     fun recover(
         entry: Adoptable,
         targetLanguage: String,
+        instructionProfile: String = "",
         toRoot: Boolean = false,
         onProgress: (Float) -> Unit = {},
     ): Recovered = synchronized(this) {
@@ -605,7 +617,7 @@ class ProjectRepository(private val context: Context) {
             } else {
                 scene.id
             }
-            val recovered = scene.copy(id = id, name = folder.name)
+            val recovered = scene.copy(id = id, name = folder.name).pinLegacyProfile(instructionProfile)
             folders[recovered.id] = folder
             onProgress(0.5f)
             writeScene(folder, recovered)
@@ -619,7 +631,7 @@ class ProjectRepository(private val context: Context) {
             imageCache.evictAll()
             return@synchronized Recovered(recovered, true)
         }
-        val rebuilt = rebuildFromPages(folder, targetLanguage)
+        val rebuilt = rebuildFromPages(folder, targetLanguage, instructionProfile)
         if (rebuilt == null && toRoot && folder != sourceFolder) {
             // Nothing could be recovered; put the folder back where it came from.
             runCatching { moveFolder(folder, sourceFolder) }
@@ -631,7 +643,11 @@ class ProjectRepository(private val context: Context) {
     }
 
     /** The last resort of [recover]: a project from the images in `pages/`. */
-    private fun rebuildFromPages(folder: File, targetLanguage: String): Project? {
+    private fun rebuildFromPages(
+        folder: File,
+        targetLanguage: String,
+        instructionProfile: String,
+    ): Project? {
         val images = imageFiles(File(folder, "pages"))
         val pages = images.mapIndexedNotNull { index, file ->
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -671,13 +687,21 @@ class ProjectRepository(private val context: Context) {
         }
         val now = System.currentTimeMillis()
         val run = when {
-            hasNamedSlots -> RunChoices(
-                instructionsChosen = slots!!.instructionsChosen,
-                instructionsProfile = slots.primary,
-                instructionsProfile2 = slots.secondary,
-            )
+            hasNamedSlots -> {
+                // A slot set written while the project still followed Settings
+                // (no chosen marker and a blank primary) is pinned once now
+                // (1.573); a chosen blank primary is an explicit `None`.
+                val primary = slots!!.primary.ifBlank {
+                    if (!slots.instructionsChosen) instructionProfile else ""
+                }
+                RunChoices(
+                    instructionsChosen = slots.instructionsChosen || primary.isNotBlank(),
+                    instructionsProfile = primary,
+                    instructionsProfile2 = slots.secondary,
+                )
+            }
             guidance.isNotBlank() -> RunChoices(instructionsChosen = true)
-            else -> RunChoices.EMPTY
+            else -> RunChoices(instructionsChosen = true, instructionsProfile = instructionProfile)
         }
         val ownText = hasNamedSlots && slots!!.instructionsChosen && slots.primary.isBlank()
         val project = Project(
@@ -1893,6 +1917,33 @@ class ProjectRepository(private val context: Context) {
         .distinctBy { it.id }
         .sortedByDescending { it.createdAt }
 
+    /**
+     * Pins every active project that still followed Settings (blank profile and
+     * no chosen marker) to [profile] once (1.573), saving only the scenes that
+     * changed, and returns the active projects as they now stand.
+     */
+    fun pinLegacyProfiles(profile: String): List<Project> = synchronized(this) {
+        val result = ArrayList<Project>()
+        val seen = HashSet<String>()
+        for (dir in allProjectDirs()) {
+            val project = read(dir) ?: continue
+            if (!seen.add(project.id)) continue
+            val pinned = project.pinLegacyProfile(profile)
+            if (pinned != project) {
+                val saved = runCatching { save(pinned) }
+                if (saved.isFailure) {
+                    PipelineLog.line(
+                        "pin profile ${project.name} failed: ${saved.exceptionOrNull()?.message}",
+                    )
+                    result += project
+                    continue
+                }
+            }
+            result += pinned
+        }
+        result.sortedByDescending { it.createdAt }
+    }
+
     fun read(dir: File): Project? {
         val file = File(dir, "project.json")
         if (!file.isFile) return null
@@ -2184,6 +2235,7 @@ class ProjectRepository(private val context: Context) {
         name: String,
         targetLanguage: String = "English",
         groupName: String? = null,
+        instructionProfile: String = "",
         onProgress: (Float) -> Unit = {},
     ): Project {
         onProgress(0.1f)
@@ -2204,8 +2256,14 @@ class ProjectRepository(private val context: Context) {
             // default was French got an English chapter.
             targetLanguage = targetLanguage,
             // A created chapter keeps the target it started with; its source
-            // stays blank and follows Settings until chosen (1.199).
-            run = RunChoices(languagesChosen = true),
+            // stays blank and follows Settings until chosen (1.199). Its
+            // primary profile is copied once from Settings (1.573); blank is
+            // the explicit `None` choice.
+            run = RunChoices(
+                languagesChosen = true,
+                instructionsChosen = true,
+                instructionsProfile = instructionProfile,
+            ),
         )
         folders[project.id] = dir
         save(project)

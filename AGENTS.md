@@ -1316,7 +1316,16 @@ on the release page and are not part of the changelog section.
   **Settings stays the defaults a new project starts from** (1.187): a project
   is created with `settings.targetLanguage` (`ProjectRepository.create(name,
   targetLanguage)`), because before that the data class's "English" won and a
-  user whose default was French got English chapters. The language and guidance
+  user whose default was French got English chapters. Since 1.573 the primary
+  guidance profile is copied the same way, once, from Settings' active profile
+  (`create`, image import, adopt/recover, `.khr` and project-archive import);
+  `None` is copied as a blank profile with `instructionsChosen = true`. After
+  creation the project's profile is its own setting and changing Settings'
+  active profile never moves it; the profile's *text* stays shared through its
+  file. Existing follow-Settings projects are pinned once by
+  `ProjectRepository.pinLegacyProfiles` after profiles load at startup, on
+  refresh and as an editable open safety net; read-only previews are not
+  written. The language and guidance
   a project owns are also kept out of reach of three other paths: `undo`/`redo`
   restore the scene through `keepRunSettings`, which carries the language,
   guidance, run choices, last-open stamp and translated mark over, so undoing
@@ -1326,8 +1335,10 @@ on the release page and are not part of the changelog section.
   chapter stop following the profile; and `updateSettings` no longer copies the
   instructions either (1.205) - typing in *Settings → Translation* while a
   chapter is open used to overwrite that chapter's own guidance with the
-  Settings text, and a chapter that follows Settings already resolves it at run
-  time. `closeProject` puts `_state.stages` back to the list's `runStages`; the
+  Settings text. `updateSettings` now also moves `profileTexts[active]` at
+  once (1.573), so every project pinned to that profile sees the edit without
+  a reload, and restores the previous cache on a failed write.
+  `closeProject` puts `_state.stages` back to the list's `runStages`; the
   open chapter's own ticks were saved with it (1.212). Settings →
   Pipeline's *Download* counts Settings' own pickers (`settingsFiles()`), which
   are the models every run uses.
@@ -1341,21 +1352,22 @@ on the release page and are not part of the changelog section.
   (every profile read when the folder is), so the file is what runs and the
   scene's copy is a cache; editing the text in the sheet writes the file too.
   **The primary instructions field edits the profile its button names**
-  (1.411), never creating scene-only *This project* guidance: a chapter
-  following Settings writes Settings' active profile exactly as Settings ->
-  Translation does (through `updateSettings`, keeping the chapter following
-  Settings and clearing a dangling deleted-profile reference), a chapter with
+  (1.411), never creating scene-only *This project* guidance: a legacy chapter
+  still following Settings writes Settings' active profile exactly as Settings ->
+  Translation does (through `updateSettings`, clearing a dangling deleted-profile
+  reference), a chapter with
   its own profile writes that profile's file and cache, and legacy or
   import-fallback own guidance is filed as `<project name>` on the first edit
   before the text lands. **Own guidance is also filed whenever a chance
   appears** (1.412, tightened 1.415): `adoptOwnGuidance` retries on
   `openProject` (`adoptGuidanceJob`, joined before a run), `reloadInstructions`
-  and `refreshInstructionProfiles`, filing a profile under `<project name>`
-  (the next unique numbered name when needed) and pointing the scene at it;
-  an in-memory `guidanceSource` check skips the scene read for ordinary
-  projects, blank own guidance is left alone instead of creating blank
-  profiles, and an existing same-named profile with the same text is reused
-  instead of adding "(2)". A failed write leaves the
+  and `refreshInstructionProfiles`; blank own guidance is left alone instead of
+  creating blank profiles. Since 1.573 one shared `fileOwnGuidance` is used by
+  `adoptOwnGuidance`, `fileImportedGuidance` and the own branch of
+  `setProjectInstructions`: when `Instructions/<project name>.txt` already
+  holds exactly the same text it is reused (a shared profile, no `(2)` file),
+  otherwise the next unique numbered name is written; `created` tracks whether
+  a new file must be discarded if the scene save fails. A failed write leaves the
   content-bearing `This project` intact for the next attempt (a numbered
   profile is preferred over overwriting or losing text).
   `InstructionsEditor`'s second slot already worked this way.
@@ -1363,19 +1375,29 @@ on the release page and are not part of the changelog section.
   (`selectProjectInstructionProfile`): the chapter takes that profile's text and
   records it, where Settings → Translation keeps `selectInstructionProfile` for
   the app default. A switch made for one chapter must not change another's.
-  **A profile that is gone is not named and not used** (1.194): deleting one the
-  chapter points at clears the reference *and* the pin, so the chapter follows
-  the profile that took its place - label and text together - and a chapter
-  closed at the time reads the same through `guidanceSource`. The button and the
-  field are derived from that one rule (`GuidanceSource`), so the button cannot
-  name Settings' profile while the field holds the chapter's own text;
-  `setProjectInstructions` never recreates a missing profile file, ignores a
-  Settings-following save whose text is unchanged and an own-text save that
+  **A profile that is gone is not named and not used** (1.194; revised 1.573):
+  a missing primary file resolves to `GuidanceSource.NONE` (no primary
+  guidance, never Settings' active profile), and deleting one the chapter
+  points at clears the reference, sets `instructionsChosen = true`, clears the
+  cached scene text and becomes the explicit `None`; a secondary profile stays
+  and still joins. On an editable open a stale missing reference is cleared and
+  saved; a read-only preview reads it as `None` without writing. The button and
+  the field are derived from that one rule (`GuidanceSource`), so the button
+  cannot name one profile while the field holds another text;
+  `setProjectInstructions` never recreates a missing profile file, ignores an
+  own-text save that
   changes nothing, and always writes an own profile's file and cache on an
   explicit edit even when the scene cache already matches. That is why opening
   and closing the sheet no longer pins the chapter to a copy of Settings'
-  guidance. A chapter following Settings resolves the profile edited in the
-  sheet, so the run and the button stay on the same file.
+  guidance. `None` is also available as a button left of `Recycle bin…` in
+  `InstructionProfilesDialog` (1.573): in Settings it sets
+  `instructionProfile = ""` (accepted by `loadInstructions`, which then does
+  not seed or select a profile; the instructions field hides), and in a project
+  it clears the primary profile and guidance while keeping a secondary; in the
+  secondary slot it clears that slot. A project with blank own text
+  (`instructionsChosen = true`, blank profile, blank instructions) displays
+  `None`; deleting every profile while Settings is on `None` leaves `None`
+  without creating an `untitled` replacement.
   **A chapter can add one more profile, never more than two** (1.329). The
   chapter's card carries two buttons - *Primary instructions profile* and
   *Secondary instructions profile* - and one field per profile; each field saves
@@ -1388,14 +1410,16 @@ on the release page and are not part of the changelog section.
   moment a run, a `.csv` export or a project zip needs one string, so an edit to
   either file is what the next send carries and a paused run keeps the text it
   started with. The scene keeps both names (`RunChoices.instructionsProfile2`);
-  a chapter following Settings joins Settings' text with its second profile,
-  which is the general-rule + per-title case. **Deleting a profile clears only
-  the slot that names it** (1.336): `RunChoices.withoutProfiles` blanks the
-  primary and its chosen marker when the primary's file goes, leaving the second
-  untouched, and blanks the second alone when that one goes - a profile action
-  never touches the other slot. Settings itself stays a
-  single profile, and the project archive pins the joined text and clears both
-  names, so an imported chapter starts on one profile again.
+  a legacy chapter still following Settings joins Settings' text with its
+  second profile until the 1.573 pin. **Deleting a profile clears only
+  the slot that names it** (1.336; 1.573): `RunChoices.withoutProfiles` makes a
+  deleted primary an explicit `None` (`instructionsChosen = true`, blank
+  profile) and `Project.withoutProfiles` clears the scene's cached text too,
+  leaving the second untouched; a deleted second is blanked alone - a profile
+  action never touches the other slot, and the primary never falls back to
+  Settings. Settings itself stays a single profile, and the project archive
+  pins the joined text and clears both names, so an imported chapter starts on
+  one profile again.
   **A chapter-level profile action is an edit and says so on a read-only
   project** (1.339): the primary and second switches, both text fields and
   *+ New profile* call `blockReadOnly`, so the *Read-only project* dialog
@@ -1547,7 +1571,9 @@ on the release page and are not part of the changelog section.
   text becomes `Instructions/<project name>.txt` and `run.instructionsProfile`
   points at it, so the chapter keeps its guidance without touching a profile the
   user already has - that is what an invisible override used to do while the
-  sheet still named Settings' profile. The two notes themselves are skipped
+  sheet still named Settings' profile. Since 1.573 an archive without chosen
+  non-blank guidance pins the current Settings active profile once (blank is
+  `None`) and clears any stale inline text, instead of following Settings. The two notes themselves are skipped
   (`isSceneFolder` plus the scene's `wanted` list): the scene is what is read, so
   a hand-edited `export.txt` cannot change an import.
   **Only the languages and guidance travel** (1.191, settled in 1.192, 1.210,

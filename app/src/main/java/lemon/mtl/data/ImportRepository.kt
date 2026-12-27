@@ -163,8 +163,8 @@ class ImportRepository(
      * Only the files the scene references are written; page order comes from
      * the JSON, never from the order of entries in the archive.
      */
-    fun importProject(uri: Uri, groupName: String? = null): Project? {
-        if (koharu.isKoharu(uri)) return koharu.import(uri, groupName)
+    fun importProject(uri: Uri, groupName: String? = null, instructionProfile: String = ""): Project? {
+        if (koharu.isKoharu(uri)) return koharu.import(uri, groupName, instructionProfile)
         val parsed = peekProject(uri) ?: return null
         // The scene comes from the archive, so its file names are untrusted:
         // `../` in a page name would escape the project folder.
@@ -189,12 +189,22 @@ class ImportRepository(
             // A zip carries the pair and the guidance, never the stage ticks,
             // scope or page ticks: those are local to the phone that exported it
             // (1.212/1.218/1.221). A scene from 1.181-1.209 may still name them;
-            // they are dropped here.
+            // they are dropped here. An archive with no guidance of its own pins
+            // the current Settings profile once (1.573; blank is `None`), while
+            // an archive carrying guidance keeps it for `fileImportedGuidance` to
+            // file as a project-named profile.
+            instructions = if (carriesGuidance) parsed.instructions else "",
             run = parsed.run.copy(
                 stages = emptyList(),
                 stagesChosen = false,
                 scope = Scope.PAGE.name,
                 selectedPages = emptyList(),
+                instructionsChosen = if (carriesGuidance) parsed.run.instructionsChosen else true,
+                instructionsProfile = if (carriesGuidance) {
+                    parsed.run.instructionsProfile
+                } else {
+                    instructionProfile
+                },
             ),
             // An imported project was used now, whatever stamp the archive
             // carried; otherwise "last used" would put a fresh import below
