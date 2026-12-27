@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.571
+
+- **Profile-name checks are only for imports that bring guidance**
+  A project-archive import checks existing guidance profile names only when the archive carries chosen, non-blank guidance, so its folder and the profile filed for it share one name. Duplicating a project or group and manually creating or renaming a profile no longer cross-check the other list; profiles only avoid other profiles.
+
 ## Lemon MTL v1.570
 
 - **Guidance profile names only affect project-archive import**

@@ -2127,7 +2127,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (!project.run.instructionsChosen) return project
         val text = project.instructions
         if (text.isBlank()) return project
-        val name = projects.uniqueProfileName(project.name, avoidProjects = false)
+        val name = projects.uniqueProfileName(project.name)
         if (!projects.writeInstructions(name, text)) return null
         synchronized(profileTexts) { profileTexts[name] = text }
         // The scene may have gained a page since [project] was read; applying
@@ -6589,7 +6589,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 } ?: return@withLock null
                                 FiledGuidance(ref, updated, created = false)
                             } else {
-                                val name = projects.uniqueProfileName(latest.name, avoidProjects = false)
+                                val name = projects.uniqueProfileName(latest.name)
                                 val wrote = projects.writeInstructionsResult(name, text, createIfMissing = true)
                                 if (wrote != InstructionWrite.WRITTEN) {
                                     writeResult = wrote
@@ -6680,7 +6680,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 val name = if (projects.readInstructions(preferred) == latest.instructions) {
                     preferred
                 } else {
-                    val unique = projects.uniqueProfileName(latest.name, avoidProjects = false)
+                    val unique = projects.uniqueProfileName(latest.name)
                     if (!projects.writeInstructions(unique, latest.instructions)) {
                         return@withLock null
                     }
