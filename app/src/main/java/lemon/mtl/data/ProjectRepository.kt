@@ -63,8 +63,11 @@ private fun groupLanguageSummaryOf(
  * the first time access is available.
  *
  * The folder is named after the project, so renaming a project renames its
- * folder; a clash gets " (2)". Names are unique across every project folder,
- * group and guidance profile (1.528, 1.551).
+ * folder; a clash within the same list level gets " (2)". Root groups and root
+ * projects share `Projects/`, and projects inside one group share that group's
+ * folder; a group and its child project, or projects in different groups, may
+ * share a name (1.572). Guidance profile names are checked only on a
+ * project-archive import carrying guidance (1.571).
  */
 class ProjectRepository(private val context: Context) {
 
@@ -2117,12 +2120,15 @@ class ProjectRepository(private val context: Context) {
         }
 
     /**
-     * A folder name free for a project under [parent], unique across all project
-     * folders, group names and the files in [parent] (1.551). [avoidProfiles]
-     * also avoids guidance profile names; only project-archive import passes it
-     * (1.570), so the imported project and its filed profile share one name.
-     * [except] is an existing folder that does not count as taken (the project
-     * being renamed); [excludingDirs] are other folders being moved with it.
+     * A folder name free for a project or group under [parent], unique among
+     * the entries in that parent folder only (1.572): root groups and root
+     * projects share `Projects/`, and projects inside one group share that
+     * group's folder; a group and its child project, or projects in different
+     * groups, may share a name. [avoidProfiles] also avoids guidance profile
+     * names; only a project-archive import carrying guidance passes it (1.571),
+     * so the imported project and its filed profile share one name. [except] is
+     * an existing folder that does not count as taken (the project being
+     * renamed); [excludingDirs] are other folders being moved with it.
      */
     private fun uniqueProjectFolderName(
         parent: File,
@@ -2135,16 +2141,6 @@ class ProjectRepository(private val context: Context) {
         val excluded = (excludingDirs + listOfNotNull(except))
             .mapTo(HashSet()) { it.absolutePath.lowercase(Locale.ROOT) }
         val taken = HashSet<String>()
-        for (dir in allProjectFolderDirs()) {
-            if (dir.absolutePath.lowercase(Locale.ROOT) !in excluded) {
-                taken += dir.name.lowercase(Locale.ROOT)
-            }
-        }
-        for (group in allGroupFolderDirs()) {
-            if (group.absolutePath.lowercase(Locale.ROOT) !in excluded) {
-                taken += group.name.lowercase(Locale.ROOT)
-            }
-        }
         if (avoidProfiles) {
             for (profile in instructionProfiles()) taken += profile.lowercase(Locale.ROOT)
         }
@@ -2156,12 +2152,10 @@ class ProjectRepository(private val context: Context) {
         return uniqueName(safeName(base), taken, MAX_PROJECT_NAME)
     }
 
-    /** The `<name>-2`, `<name>-3` name a duplicate takes, avoiding project and group folder names (1.551, 1.571). */
+    /** The `<name>-2`, `<name>-3` name a duplicate takes, avoiding only the entries in [parent] (1.572). */
     private fun uniqueDuplicateName(base: String, parent: File): String {
         val clean = safeName(base)
         val taken = HashSet<String>()
-        allProjectFolderDirs().mapTo(taken) { it.name.lowercase(Locale.ROOT) }
-        allGroupFolderDirs().mapTo(taken) { it.name.lowercase(Locale.ROOT) }
         parent.listFiles()?.forEach { taken += it.name.lowercase(Locale.ROOT) }
         var index = 2
         while (true) {
@@ -2285,11 +2279,11 @@ class ProjectRepository(private val context: Context) {
     }
 
     /**
-     * An empty folder for an imported project. The name is unique across every
-     * project folder and group (1.551); only a project-archive import that
-     * carries chosen, non-blank guidance passes [avoidProfiles], so its folder
-     * avoids existing guidance profiles and the profile filed for it keeps the
-     * same name (1.571).
+     * An empty folder for an imported project. The name is unique among the
+     * entries in its parent folder (root `Projects/` or the group folder,
+     * 1.572); only a project-archive import that carries chosen, non-blank
+     * guidance passes [avoidProfiles], so its folder avoids existing guidance
+     * profiles and the profile filed for it keeps the same name (1.571).
      */
     fun newFolder(
         name: String,
@@ -2425,9 +2419,10 @@ class ProjectRepository(private val context: Context) {
      *
      * An existing folder keeps its name unless the user typed a new one, so a
      * project that already collides with another group is not renamed behind
-     * the user's back. A *new* name is made unique across `Projects/` and the
-     * guidance profiles first (1.528), so renaming into a name another group
-     * already holds gets " (2)" rather than a second identical row.
+     * the user's back. A *new* name is made unique among the entries in its
+     * parent folder (1.572), so renaming into a name a sibling already holds
+     * gets " (2)" rather than a second identical row; a project in another
+     * group or a group's child does not block it.
      */
     private fun ensureFolderName(project: Project): File {
         val dir = directory(project.id)

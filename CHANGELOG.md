@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.572
+
+- **Names are unique per list level only**
+  Root groups and root projects still compete for the same root list, and projects inside one group compete with each other, but a group and its child project, projects in different groups, and a project at root vs a project in a group may now share a name without `(2)`.
+
 ## Lemon MTL v1.571
 
 - **Profile-name checks are only for imports that bring guidance**
