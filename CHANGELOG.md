@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.570
+
+- **Guidance profile names only affect project-archive import**
+  Creating, renaming, duplicating or restoring a project or group no longer avoids `Instructions/*.txt` profile names; only importing a project archive checks them, so the imported chapter and its filed guidance profile still share one name.
+
 ## Lemon MTL v1.569
 
 - **A group name is no longer blocked by a guidance profile**

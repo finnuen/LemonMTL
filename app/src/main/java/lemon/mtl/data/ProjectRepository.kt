@@ -734,13 +734,7 @@ class ProjectRepository(private val context: Context) {
         onProgress(0.1f)
         val target = File(
             root(),
-            uniqueProjectFolderName(
-                root(),
-                clean,
-                except = dir,
-                excludingDirs = listOf(dir),
-                avoidProfiles = false,
-            ),
+            uniqueProjectFolderName(root(), clean, except = dir, excludingDirs = listOf(dir)),
         )
         if (!moveFolder(dir, target)) return@synchronized null
         onProgress(0.8f)
@@ -902,10 +896,7 @@ class ProjectRepository(private val context: Context) {
             }
             children += id to source
         }
-        val dir = uniqueFolder(
-            root(),
-            uniqueProjectFolderName(root(), safeName(group.name), avoidProfiles = false),
-        )
+        val dir = uniqueFolder(root(), uniqueProjectFolderName(root(), safeName(group.name)))
         writeGroupMeta(
             dir,
             GroupMeta(
@@ -1421,13 +1412,14 @@ class ProjectRepository(private val context: Context) {
      * profile name that does not count as taken, so a rename can keep its own
      * name (1.228).
      *
-     * [avoidProjects] makes the name avoid every project folder as well
-     * (1.528): a profile and a chapter with the same name read as one thing in
-     * the same dialog, and the project side numbers itself against profiles, so
-     * both lists have to agree. The exception is the automatic filing of a
-     * chapter's **own** guidance, which is named after its project on purpose
-     * (1.189) - those three call sites pass `false`, and a project's name is
-     * unique across the tree anyway, so the only name it can meet is its own.
+     * [avoidProjects] makes a profile name avoid every project folder and group
+     * as well (1.528), so a manually created profile and a chapter name do not
+     * read as one thing in the same dialog. The automatic filing of a chapter's
+     * **own** guidance is named after its project on purpose (1.189) - those
+     * three call sites pass `false`; project-archive import makes the project
+     * folder avoid existing profile names instead (`newFolder(...,
+     * avoidProfiles = true)`, 1.570), so the imported project and its filed
+     * profile share one name.
      */
     fun uniqueProfileName(
         base: String,
@@ -2138,19 +2130,19 @@ class ProjectRepository(private val context: Context) {
 
     /**
      * A folder name free for a project under [parent], unique across all project
-     * folders, group names, guidance profiles and the files in [parent] (1.528,
-     * 1.551); [avoidProfiles] false skips guidance profiles so a group can keep
-     * a name an imported chapter's profile already shares (1.569). [except] is
-     * an existing folder that does not count as taken (the project being
-     * renamed); [excludingDirs] are other folders being moved together with it.
+     * folders, group names and the files in [parent] (1.551). [avoidProfiles]
+     * also avoids guidance profile names; only project-archive import passes it
+     * (1.570), so the imported project and its filed profile share one name.
+     * [except] is an existing folder that does not count as taken (the project
+     * being renamed); [excludingDirs] are other folders being moved with it.
      */
     private fun uniqueProjectFolderName(
         parent: File,
         base: String,
         except: File? = null,
         excludingDirs: Collection<File> = emptyList(),
-        /** Group rename and disband Undo tolerate a same-named guidance profile (1.569). */
-        avoidProfiles: Boolean = true,
+        /** Project-archive imports pass true so their filed profile keeps the same name (1.570). */
+        avoidProfiles: Boolean = false,
     ): String {
         val excluded = (excludingDirs + listOfNotNull(except))
             .mapTo(HashSet()) { it.absolutePath.lowercase(Locale.ROOT) }
@@ -2309,16 +2301,17 @@ class ProjectRepository(private val context: Context) {
 
     /**
      * An empty folder for an imported project. The name is unique across every
-     * project folder, group and guidance profile (1.528, 1.551), so the same
-     * chapter name cannot live in two groups; guidance filed for an import gets
-     * its own numbered profile name when the project name is taken.
+     * project folder and group (1.551); only project-archive import passes
+     * [avoidProfiles] so the chapter name avoids existing guidance profiles
+     * and the profile filed for it keeps the same name (1.570).
      */
     fun newFolder(
         name: String,
         groupName: String? = null,
+        avoidProfiles: Boolean = false,
     ): File {
         val parent = if (groupName == null) root() else groupDirectory(groupName) ?: root()
-        val base = uniqueProjectFolderName(parent, safeName(name))
+        val base = uniqueProjectFolderName(parent, safeName(name), avoidProfiles = avoidProfiles)
         return uniqueFolder(parent, base)
     }
 
