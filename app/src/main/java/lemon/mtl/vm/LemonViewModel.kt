@@ -8861,13 +8861,14 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     // model) is kept for the pause banner: "1 page failed"
                     // alone does not say what happened (1.249).
                     if (session.failureNote.isNullOrBlank()) session.failureNote = message
+                    // Counted failed even when the red mark cannot be written
+                    // (1.568): failedPages is every page that did not finish.
+                    session.failedPages += page.id
                     // A skipped page keeps its old data; only the failure mark
                     // is written, so the drawer can name the stage in red.
                     val marked = projects.markStageFailed(plan.projectId, page.id, stage)
                     if (marked == null) {
                         PipelineLog.line("run: ${page.label} ${stage.label} failure was not saved")
-                    } else {
-                        session.failedPages += page.id
                     }
                     val open = _state.value.project
                     if (marked != null && open != null && open.id == plan.projectId) {
@@ -8902,10 +8903,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 onPageSkipped = { page, stage ->
                     // A remaining page stopped at a stage already given up: it
-                    // never got that stage, so mark it like a failed page
-                    // (1.567). It stays out of failedPages, which counts pages
-                    // that actually failed; the given-up stage in stageFailures
-                    // pauses the run.
+                    // did not finish that stage, so it counts as failed just
+                    // like an actual failure (1.567/1.568), and gets the same
+                    // red mark when that write succeeds.
+                    session.failedPages += page.id
                     val marked = projects.markStageFailed(plan.projectId, page.id, stage)
                     if (marked == null) {
                         PipelineLog.line("run: ${page.label} ${stage.label} skipped mark was not saved")

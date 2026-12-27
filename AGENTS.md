@@ -2017,9 +2017,13 @@ on the release page and are not part of the changelog section.
   in `StageFailureTrackerTest`) counts consecutive failed pages per stage and
   a successful page resets that stage's count; at
   `StageFailureTracker.DEFAULT_LIMIT` (3) the stage is given up for the run.
+  `RunSession.failedPages` counts every page that did not finish - an actual
+  stage failure, a failed save, or a page stopped at a given-up stage - even
+  when writing its red mark fails (1.568).
   `Pipeline.run` stops each remaining page at a skipped stage - calling
   `onPageSkipped(page, stage)` so that page gets the red `<stage> stage failed`
-  mark too (1.567), then skipping it and every later stage while earlier stages
+  mark too (1.567) and is counted as failed (1.568) - then skipping it and
+  every later stage while earlier stages
   still run - and calls `onStageSkipped` once. With the switch on, the page
   loop catches `RunStopped` from a provider-wide translation failure and gives
   translation up immediately after the fallback chain instead of stopping the

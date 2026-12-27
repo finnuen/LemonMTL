@@ -45,7 +45,10 @@ internal class RunSession(
     @Volatile var autoPaused: Boolean = false,
     var job: Job? = null,
     val finished: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
-    /** Pages that failed a stage and were skipped in this run. */
+    /**
+     * Pages that did not finish in this run: an actual stage failure, a failed
+     * save, or a page stopped at a given-up stage (1.568).
+     */
     val failedPages: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
     /**
      * Projects whose plan has finished its turn in this session without a

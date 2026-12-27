@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.568
+
+- **Skipped pages count as failed pages too**
+  A page that did not finish for any reason - a stage failure, a failed save, or stopping at a stage already given up - is now counted in `failedPages` and the paused banner's `N pages failed` total, even when the red mark write itself fails.
+
 ## Lemon MTL v1.567
 
 - **Pages skipped by a given-up stage are marked**
