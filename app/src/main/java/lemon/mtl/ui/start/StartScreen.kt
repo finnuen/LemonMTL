@@ -2001,30 +2001,36 @@ fun StartScreen(
                                     }
                                 }
                             }
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        groupCreateFor = ids
-                                        groupCreateText = ""
-                                    }
-                                    .padding(vertical = 9.dp, horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    Icons.Filled.Add,
-                                    contentDescription = null,
-                                    tint = colors.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(
-                                    "Create new group",
-                                    style = LemonType.body,
-                                    color = colors.primary,
-                                )
-                            }
+                        }
+                        // Fixed below the scrolling list so Create new group is
+                        // always reachable without scrolling (1.563).
+                        Spacer(Modifier.height(4.dp))
+                        Box(Modifier.padding(start = 14.dp)) { Divider() }
+                        Spacer(Modifier.height(4.dp))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    groupCreateFor = ids
+                                    groupCreateText = ""
+                                }
+                                .padding(vertical = 9.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Filled.Add,
+                                contentDescription = null,
+                                tint = colors.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "Create new group",
+                                style = LemonType.body,
+                                color = colors.primary,
+                            )
                         }
                     }
                 },

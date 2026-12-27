@@ -2,6 +2,11 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.563
+
+- **`Create new group` stays fixed in the group picker**
+  In `Move to a group`, `Create new group` now sits below the scrolling list, separated by a divider, instead of scrolling away with the groups.
+
 ## Lemon MTL v1.562
 
 - **Failed page saves show the failed stage on the page**
