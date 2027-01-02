@@ -160,6 +160,9 @@ internal fun ProviderConfigDialog(
                     onValueChange = { keyDraft = it },
                     onClear = { keyDraft = "" },
                     placeholder = if (local) "Optional - leave empty for a local server" else keyHint,
+                    clearTitle = "Clear API key?",
+                    clearMessage = "The API key field will be cleared. " +
+                        "The provider is not changed until you tap Select.",
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (needsBase) {
@@ -175,6 +178,9 @@ internal fun ProviderConfigDialog(
                             PasteClearActions(
                                 pasteLabel = "Paste base URL",
                                 clearLabel = "Clear base URL",
+                                clearTitle = "Clear base URL?",
+                                clearMessage = "The base URL field will be cleared. " +
+                                    "The endpoint is not changed until you tap Select.",
                                 clearEnabled = baseDraft.isNotBlank(),
                                 onPaste = { baseDraft = it },
                                 onClear = { baseDraft = "" },

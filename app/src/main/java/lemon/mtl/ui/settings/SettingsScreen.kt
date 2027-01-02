@@ -380,6 +380,9 @@ fun SettingsScreen(
                                 vm.updateSettings { it.copy(geminiKey = "") }
                             },
                             placeholder = keyHint,
+                            clearTitle = "Clear API key?",
+                            clearMessage = "The API key will be removed from this provider. " +
+                                "Paste or type it again to use the provider.",
                             modifier = Modifier.fillMaxWidth(),
                             onFocusChanged = { focused ->
                                 keyFocused = focused
@@ -413,6 +416,9 @@ fun SettingsScreen(
                                     PasteClearActions(
                                         pasteLabel = "Paste base URL",
                                         clearLabel = "Clear base URL",
+                                        clearTitle = "Clear base URL?",
+                                        clearMessage = "The base URL will be removed from this endpoint. " +
+                                            "Enter or paste a URL before using it.",
                                         clearEnabled = base.isNotBlank(),
                                         onPaste = { pasted ->
                                             base = pasted

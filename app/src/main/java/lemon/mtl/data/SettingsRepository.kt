@@ -639,7 +639,7 @@ class SettingsRepository(context: Context) {
         get() = prefs.getInt("border_width_step", 1).coerceIn(1, 16)
         set(value) = prefs.edit().putInt("border_width_step", value.coerceIn(1, 16)).apply()
 
-    /** The edge a font-size change keeps fixed: Center, Top, Bottom, Left or Right. */
+    /** The point a font-size change keeps fixed: Center, Top, Bottom, Left or Right. */
     var fontSizePivot: FontSizePivot
         get() = runCatching {
             FontSizePivot.valueOf(prefs.getString("font_size_pivot", FontSizePivot.CENTER.name) ?: FontSizePivot.CENTER.name)

@@ -3101,15 +3101,22 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (entries.isEmpty()) return
         val locks = folderLockKeys(entries.map { it.folder })
         if (blockLocked("restoring them", locks)) return
+        val groupCount = entries.count { it.isGroup }
+        val projectCount = entries.size - groupCount
+        val unit = selectionNoun(groupCount, projectCount)
         viewModelScope.launch {
             val note = startNote(
                 if (entries.size == 1) "Restoring ${quoted(entries.single().name)}"
-                else "Restoring ${pluralize(entries.size, "project", "projects")}",
+                else "Restoring ${pluralize(entries.size, unit.first, unit.second)}",
                 locks,
             )
             var restored = 0
+            var restoredGroups = 0
+            var restoredProjects = 0
             var singleName: String? = null
             val failed = ArrayList<String>()
+            var failedGroups = 0
+            var failedProjects = 0
             val restoredPaths = HashSet<String>()
             withContext(Dispatchers.IO) {
                 for ((index, entry) in entries.withIndex()) {
@@ -3118,10 +3125,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     ) {
                         restored++
+                        if (entry.isGroup) restoredGroups++ else restoredProjects++
                         restoredPaths += entry.folder.absolutePath
                         if (entries.size == 1) singleName = entry.name
                     } else {
                         failed += entry.name
+                        if (entry.isGroup) failedGroups++ else failedProjects++
                         PipelineLog.line("restore: ${entry.name} failed")
                     }
                     noteProgress(note, (index + 1f) / entries.size)
@@ -3132,21 +3141,26 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             if (restored == 1 && failed.isEmpty() && singleName != null) {
                 finishNote(note, "Restored ${quoted(singleName)}")
             } else if (restored > 0) {
-                finishNote(note, "Restored ${pluralize(restored, "project", "projects")}")
+                val restoredUnit = selectionNoun(restoredGroups, restoredProjects)
+                finishNote(
+                    note,
+                    "Restored ${pluralize(restored, restoredUnit.first, restoredUnit.second)}",
+                )
             } else {
                 finishNote(
                     note,
                     if (entries.size == 1) "Could not restore ${quoted(entries.single().name)}"
-                    else "Could not restore ${pluralize(entries.size, "project", "projects")}",
+                    else "Could not restore ${pluralize(entries.size, unit.first, unit.second)}",
                     failed = true,
                 )
             }
             if (failed.isNotEmpty()) {
+                val failedUnit = selectionNoun(failedGroups, failedProjects)
                 _state.value = _state.value.copy(
                     error = Notice(if (failed.size == 1) {
                         "Could not restore **${literalText(failed[0])}** from **Archived**."
                     } else {
-                        "Could not restore ${failed.size} projects from **Archived**: " +
+                        "Could not restore ${failed.size} ${failedUnit.second} from **Archived**: " +
                             failed.joinToString(", ") { "**${literalText(it)}**" }
                     }),
                 )
@@ -8729,7 +8743,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             session.id,
             titleFor(session),
             // Waiting for another run to reach a pause point: the strip says
-            // Queued, exactly like the project row.
+            // In queue, exactly like the project row.
             state = if (activeSessionId != null) ActivityState.QUEUED else ActivityState.RUNNING,
             pausable = true,
             locks = sessionLockKeys(session),

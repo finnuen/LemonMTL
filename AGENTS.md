@@ -280,7 +280,7 @@ on the release page and are not part of the changelog section.
   re-reads the state on resume; the manifest declares
   `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. OEM battery managers still have the
   last word.
-- **Archived and Recycle bin projects open read-only** (1.490). Tapping a project row in `ArchivedDialog` or `TrashDialog` (top-level or inside an entered group; groups still open into their child list) calls `vm.openArchivedReadOnly`/`vm.openTrashedReadOnly`. `ProjectRepository.openReadOnly(folder)` reads the scene without moving it and registers the folder in `readOnlyFolder`; `directory(projectId)` checks that mapping first, so `pageFile`, `pageBitmap`, `cleanupBitmap` and `maskBitmap` resolve the archived/trash folder without creating anything under `Projects/`. `UiState.openedReadOnly` (`ReadOnlySource.ARCHIVED`/`RECYCLE_BIN`) makes `isReadOnly` and `blockReadOnly` treat the open project as view-only alongside `readOnlyProjects`; `openProject` skips `touch`, profile restore, history restore and `sweep` for it (a missing named profile is not restored from backup during a preview); `closeProject` clears `openedReadOnly` and calls `projects.closeReadOnly(id)`, and `scheduleSave`, `saveNow` and `writeProject` refuse writes while read-only. The editor banner reads *Archived project* or *Project in Recycle bin* with a restore hint and no Stop-run control; the *Read-only project* dialog names the source and says editing is disabled until the project is restored. The read-only banner of a project opened under a queued run reads `In queue` instead of `Run in progress (page n/n)` (1.576); `BackgroundRuns.RunProgress.queued` carries the same state for a detached run. Pages, zoom, pan, page navigation and selection still work; every scene edit is refused (most controls show the *Read-only project* prompt, while the stage and language controls just do nothing).
+- **Archived and Recycle bin projects open read-only** (1.490). Tapping a project row in `ArchivedDialog` or `TrashDialog` (top-level or inside an entered group; groups still open into their child list) calls `vm.openArchivedReadOnly`/`vm.openTrashedReadOnly`. `ProjectRepository.openReadOnly(folder)` reads the scene without moving it and registers the folder in `readOnlyFolder`; `directory(projectId)` checks that mapping first, so `pageFile`, `pageBitmap`, `cleanupBitmap` and `maskBitmap` resolve the archived/trash folder without creating anything under `Projects/`. `UiState.openedReadOnly` (`ReadOnlySource.ARCHIVED`/`RECYCLE_BIN`) makes `isReadOnly` and `blockReadOnly` treat the open project as view-only alongside `readOnlyProjects`; `openProject` skips `touch`, profile restore, history restore and `sweep` for it (a missing named profile is not restored from backup during a preview); `closeProject` clears `openedReadOnly` and calls `projects.closeReadOnly(id)`, and `scheduleSave`, `saveNow` and `writeProject` refuse writes while read-only. The editor banner reads *Archived project* or *Project in Recycle bin* with a restore hint and no Stop-run control; the *Read-only project* dialog names the source and says editing is disabled until the project is restored. The read-only banner of a project opened under a queued run reads `In queue` instead of `Run in progress (page n/n)` (1.577); `BackgroundRuns.RunProgress.queued` carries the same state for a detached run. Pages, zoom, pan, page navigation and selection still work; every scene edit is refused (most controls show the *Read-only project* prompt, while the stage and language controls just do nothing).
 - **Keep screen on while processing.** `settings.keepScreenOn`
   (`keep_screen_on`, off by default) is the Settings → Pipeline toggle.
   `LemonApp` adds `FLAG_KEEP_SCREEN_ON` only while `UiState.activity` holds a
@@ -1327,11 +1327,15 @@ on the release page and are not part of the changelog section.
   `ProjectRepository.pinLegacyProfiles` after profiles load at startup, on
   refresh and as an editable open safety net; read-only previews are not
   written. **Auto-select secondary profile from project name** (Settings →
-  Translation, below Instructions; `auto_secondary_profile`, off by default)
+  Translation, directly below the `Instructions` headline;
+  `auto_secondary_profile`, off by default)
   fills a blank secondary slot with the longest existing profile whose name
   starts the project name at a word boundary (`domain/matchingSecondaryProfile`,
   case-insensitive, never the primary profile); it applies on refresh, open,
-  creation/import and before a run. The language and guidance
+  creation/import and before a run. Because refresh applies it, enabling it can
+  rewrite matching scenes (converting format 1 to format 2), and clearing a
+  secondary slot while it is on lets the next refresh/open/run fill it again.
+  The language and guidance
   a project owns are also kept out of reach of three other paths: `undo`/`redo`
   restore the scene through `keepRunSettings`, which carries the language,
   guidance, run choices, last-open stamp and translated mark over, so undoing
@@ -1478,7 +1482,10 @@ on the release page and are not part of the changelog section.
   selected box from its own drawn size through `domain/FontSteps`. **Font size
   pivot** (`font_size_pivot`, default `Center`) chooses which point of the box
   stays fixed while `fontBox` scales it: Center, Top, Bottom, Left or Right
-  (`PageRenderer.scaledFrame` / `frameForInnerExtent` take the pivot). **A pressed move arrow repeats** (1.200,
+  (`PageRenderer.scaledFrame` / `frameForInnerExtent` take the pivot). It applies
+  to typed and preset font sizes as well as the stepper, but not to resize
+  release (`snapFrame`), bubble fit or the minimum-size action; an edge pivot can
+  grow a box past the page edge (nothing clamps a box to the page). **A pressed move arrow repeats** (1.200,
   immediate since 1.201): it moves once as the finger goes down and then every
   100 ms until the release, through `vm.nudgeSelectionHeld`, which does not
   record - so the whole press is one undo entry and the debounced save writes the
@@ -2288,11 +2295,16 @@ on the release page and are not part of the changelog section.
   that and resizes the font, as always. A fixed-size layer (an imported koharu
   block with `fit = none`) keeps its size and only loses the frame.
   **Alignment includes Justify and spaces keep their width** (1.576): `Align`
-  adds `JUSTIFY`; `PageRenderer` stretches each line's internal space runs to
-  the frame width (leading/trailing spaces keep their natural width, and a
-  paragraph's last line is left-aligned), while `tightFrame` keeps the frame
-  width and only crops the height. Horizontal layout no longer trims line
-  starts, so leading and repeated spaces (`ha /   ha /     ha`) survive.
+  adds `JUSTIFY`; `PageRenderer` stretches each line's internal whitespace runs
+  to the frame width (leading whitespace stays as indentation; paragraph last
+  lines are left-aligned while their ends are known), while `tightFrame` keeps
+  the frame width and only crops the height. Pinned `breakLines` currently lose
+  earlier paragraph ends (only the final line stays un-stretched); CJK lines
+  with no internal spaces and vertical text are not justified, and `.khr`
+  writes `align: "justify"`. Horizontal layout keeps leading and repeated spaces
+  (`ha /   ha /     ha`), but tabs/spaces count in line width (so a centered box
+  can keep blank left space), tabs are not wrap tokens, and trailing spaces are
+  still trimmed at wraps and paragraph ends.
   **A bubble-sized box crops too and keeps its hidden frame** (1.429; skipped
   in 1.425–1.428). Detection saves the 100 % bubble frame in `TextLayer.bubbleBox`
   and sizes the visible box to the slider; on unfocus the visible box trims to
@@ -3840,12 +3852,16 @@ on the release page and are not part of the changelog section.
   shows it. **Remind me later** closes the window for this launch only.
   **Download on GitHub** opens the release page. **Download and install now**
   fetches the APK into private storage `filesDir/Updates/LemonMTL_<version>.apk`
-  (`UpdateDownloader.dir`), never beside the projects; `file_paths.xml` serves
-  only `private_updates`. On launch and on every check, `cleanupForLaunch` /
-  `cleanupForCheck` remove the old public `Lemon MTL/Updates` folder (and the
-  old cache path), delete same-version/older/unknown files, and keep only the
-  newest release's complete APK or resume part when it is newer than the
-  running build. The file stays for the next launch and hands to Android's
+  (`UpdateDownloader.dir`), never beside the projects; `file_paths.xml` exposes
+  `private_updates` for updates (logs keep their own paths). On launch,
+  `cleanupForLaunch` removes the old public `Lemon MTL/Updates` folder (and the
+  old cache path) and same-version/older/unknown files, keeping newer ones;
+  after a successful check, `cleanupForCheck` keeps only the newest release's
+  complete APK or resume part when it is newer than the running build. A failed
+  check leaves any newer-than-current files in place. Removing the public folder
+  is best-effort and silent without storage permission. The APK is private, so
+  it cannot be installed or copied manually from a file manager. The file stays
+  for the next launch and hands to Android's
   installer through the FileProvider (`ApkInstaller`). **The download is resumable and the file outlives a cancel.**
   A transfer writes `<name>.part`, asks for the missing bytes with `Range` on
   the next attempt, and only renames when the byte count matches the asset size

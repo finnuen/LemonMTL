@@ -26,7 +26,7 @@ internal object BackgroundRuns {
     /**
      * What the read-only banner shows of a detached run: the share of its stages
      * finished, the page it is on, and whether it is waiting behind another
-     * session (1.280).
+     * session or a later plan in the same batch (1.280, 1.577).
      */
     internal data class RunProgress(
         val fraction: Float,

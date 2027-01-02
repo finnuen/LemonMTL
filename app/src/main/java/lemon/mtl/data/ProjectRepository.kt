@@ -2907,7 +2907,7 @@ class ProjectRepository(private val context: Context) {
     /**
      * Moves a whole group and its contents into `Archived/`, as one entry.
      * Returns the moved folder, or null when the group folder is missing, so
-     * the result row can undo the archive (1.575).
+     * the result row can undo the archive (1.576).
      */
     fun archiveGroup(group: ProjectGroup, onProgress: (Float) -> Unit = {}): File? {
         val dir = groupDirectory(group.name) ?: return null

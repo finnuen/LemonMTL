@@ -830,10 +830,11 @@ object PageRenderer {
 
     /**
      * The non-space runs of a justified line and where each starts. Every
-     * internal run of spaces is stretched equally to fill [frame]; leading and
-     * trailing spaces keep their natural width, so indentation stays put and a
-     * last line is drawn left-aligned instead. Null when there is nothing to
-     * stretch (no internal spaces, or the line already fills the frame).
+     * internal run of whitespace is stretched equally to fill [frame]; leading
+     * whitespace stays as indentation (trailing whitespace is already trimmed
+     * by layout), so a last line is drawn left-aligned instead. Null when there
+     * is nothing to stretch (no internal whitespace, or the line already fills
+     * the frame).
      */
     private fun justifiedPieces(line: String, frame: Box, paint: Paint): List<Pair<String, Float>>? {
         if (line.isEmpty()) return null

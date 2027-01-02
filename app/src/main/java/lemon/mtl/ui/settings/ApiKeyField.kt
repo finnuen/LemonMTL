@@ -87,6 +87,8 @@ internal fun ApiKeyField(
     onValueChange: (String) -> Unit,
     onClear: () -> Unit,
     placeholder: String,
+    clearTitle: String,
+    clearMessage: String,
     modifier: Modifier = Modifier,
     onFocusChanged: (Boolean) -> Unit = {},
     onDone: () -> Unit = {},
@@ -149,6 +151,8 @@ internal fun ApiKeyField(
                     PasteClearActions(
                         pasteLabel = "Paste API key",
                         clearLabel = "Clear API key",
+                        clearTitle = clearTitle,
+                        clearMessage = clearMessage,
                         clearEnabled = value.isNotBlank(),
                         onPaste = { pasted ->
                             onValueChange(pasted)

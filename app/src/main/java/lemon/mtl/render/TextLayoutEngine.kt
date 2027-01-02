@@ -531,9 +531,9 @@ object TextLayoutEngine {
             lines += ""
             paragraphEnds += true
         }
-        // Keep leading and repeated spaces (1.575): trimming a line moved the
-        // indentation the user typed. Only trailing break spaces were removed
-        // while wrapping, above.
+        // Keep leading and repeated spaces (1.576): trimming a line moved the
+        // indentation the user typed. Trailing spaces are still removed at
+        // wraps and paragraph ends, above.
         var widestTrimmed = 0f
         for (line in lines) widestTrimmed = maxOf(widestTrimmed, paint.measureText(line))
         val totalHeight = lines.size * lineHeight

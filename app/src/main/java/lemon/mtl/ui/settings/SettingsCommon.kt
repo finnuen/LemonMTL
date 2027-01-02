@@ -130,7 +130,9 @@ import lemon.mtl.vm.SettingsState
  * Paste and clear inside a field's right edge, the arrangement the editor's
  * source and translation fields use for paste and copy. Both the API key and
  * the base URL carry it; the key cannot be copied out, so the second action is
- * Clear rather than Copy.
+ * Clear rather than Copy. Clear asks first with [clearTitle] / [clearMessage]
+ * and only calls [onClear] after confirmation, so a stray tap cannot remove a
+ * saved value or a draft.
  *
  * The clipboard is sanitised with [cleanCredential] before it is applied: a key
  * or URL pasted with a line break is rejected by the HTTP client as an invalid
@@ -140,6 +142,8 @@ import lemon.mtl.vm.SettingsState
 internal fun PasteClearActions(
     pasteLabel: String,
     clearLabel: String,
+    clearTitle: String,
+    clearMessage: String,
     clearEnabled: Boolean = true,
     onPaste: (String) -> Unit,
     onClear: () -> Unit,
@@ -147,7 +151,6 @@ internal fun PasteClearActions(
     val colors = LocalLemon.current
     val context = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
-    val isKey = clearLabel.contains("key", ignoreCase = true)
     Row(verticalAlignment = Alignment.CenterVertically) {
         GhostIconButton(Icons.Filled.ContentPaste, pasteLabel, size = 30) {
             val pasted = context.getSystemService(ClipboardManager::class.java)
@@ -173,17 +176,10 @@ internal fun PasteClearActions(
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = {
-                Text(if (isKey) "Clear API key?" else "Clear base URL?", style = LemonType.heading)
+                Text(clearTitle, style = LemonType.heading)
             },
             text = {
-                Text(
-                    if (isKey) {
-                        "The API key will be removed from this provider. Paste or type it again to use the provider."
-                    } else {
-                        "The base URL will be removed from this endpoint. Enter or paste a URL before using it."
-                    },
-                    style = LemonType.body,
-                )
+                Text(clearMessage, style = LemonType.body)
             },
             dismissButton = {
                 TextButton(onClick = {
