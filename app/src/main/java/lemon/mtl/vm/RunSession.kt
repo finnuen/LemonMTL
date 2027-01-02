@@ -58,6 +58,12 @@ internal class RunSession(
      */
     val completedPlans: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf()),
     /**
+     * The plan whose project is executing right now. A batch session is one
+     * job, so this is what tells its current project (Running) from the later
+     * plans waiting in the same session (In queue).
+     */
+    @Volatile var activePlanId: String? = null,
+    /**
      * Consecutive failed pages per stage and the stages given up for this run
      * (1.566). A successful page resets that stage's streak; reaching the
      * tracker's limit gives the stage up for the rest of the run.

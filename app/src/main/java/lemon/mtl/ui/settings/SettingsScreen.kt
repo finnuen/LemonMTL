@@ -753,7 +753,18 @@ fun SettingsScreen(
                         Divider()
                         Spacer(Modifier.height(8.dp))
                         FieldLabel("Instructions")
-                        Spacer(Modifier.height(5.dp))
+                        Spacer(Modifier.height(6.dp))
+                        ToggleRow(
+                            title = "Auto-select secondary profile from project name",
+                            description = "When a project's name starts with an existing profile's name, " +
+                                "use that profile as its secondary instructions profile if the slot is empty. " +
+                                "For example, profile **sekai** for project **sekai 44 english**.",
+                            checked = settings.autoSecondaryProfile,
+                            onCheckedChange = { checked ->
+                                vm.updateSettings { it.copy(autoSecondaryProfile = checked) }
+                            },
+                        )
+                        Spacer(Modifier.height(8.dp))
                         // The files live in phone storage, which is worth saying
                         // above the profiles button rather than after the field
                         // (1.244).
@@ -779,17 +790,6 @@ fun SettingsScreen(
                             pendingImports = settings.instructionImportPending,
                             onRetryImports = vm::retryInstructionImports,
                             onAppear = vm::reloadInstructions,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        ToggleRow(
-                            title = "Auto-select secondary profile from project name",
-                            description = "When a project's name starts with an existing profile's name, " +
-                                "use that profile as its secondary instructions profile if the slot is empty. " +
-                                "For example, profile **sekai** for project **sekai 44 english**.",
-                            checked = settings.autoSecondaryProfile,
-                            onCheckedChange = { checked ->
-                                vm.updateSettings { it.copy(autoSecondaryProfile = checked) }
-                            },
                         )
                     }
                 }

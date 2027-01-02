@@ -121,15 +121,34 @@ internal object BackgroundRuns {
             }
         }
         if (total == 0) null
-        else RunProgress(
-            fraction = done.toFloat() / total,
-            page = (pagesDone + 1).coerceAtMost(pages),
-            pages = pages,
-            queued = session.id != activeId &&
+        else {
+            val sessionActive = session.id == activeId &&
                 session.job?.isActive == true &&
                 !session.paused &&
-                !session.atGate,
-        )
+                !session.atGate
+            val currentPlanId = if (sessionActive) {
+                val active = session.activePlanId
+                val stillActive = active != null &&
+                    session.plans.any { it.projectId == active } &&
+                    active !in session.completedPlans
+                if (stillActive) {
+                    active
+                } else {
+                    session.plans.firstOrNull { it.projectId !in session.completedPlans }?.projectId
+                }
+            } else {
+                null
+            }
+            val waiting = session.job?.isActive == true && !session.paused && !session.atGate
+            RunProgress(
+                fraction = done.toFloat() / total,
+                page = (pagesDone + 1).coerceAtMost(pages),
+                pages = pages,
+                // A plan waiting behind the active plan of its own batch is
+                // queued just like a whole session waiting behind another.
+                queued = waiting && (!sessionActive || (currentPlanId != null && currentPlanId != projectId)),
+            )
+        }
     }
 
     /** What a Stop from the finishing screen cancels. */

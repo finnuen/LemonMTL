@@ -4041,7 +4041,11 @@ on the release page and are not part of the changelog section.
   plan and the count is the plan's pages). `runProjects` sorts ticked projects
   A → Z by name before building plans. `titleFor(session)`
   for a multi-project paused/queued row names the first unfinished plan's
-  project instead of `Processing N projects`.
+  project instead of `Processing N projects`. A batch session is one job, but
+  `RunSession.activePlanId` marks only the plan currently executing as
+  `RUNNING`; later plans in the same session are `QUEUED` in `runIndicators`
+  and in `BackgroundRuns.progressFor`, so their rows and opened read-only
+  banner read `In queue` (1.577).
   **A result row offers one-step `Undo`** (1.530). `ActivityEntry.undoable`
   shows a text button beside `Done`; `finishNote(..., undo = ...)` (and the
   older `addNote` signature) stores the inverse in

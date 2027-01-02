@@ -8912,6 +8912,8 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 if (!session.stopped) completePlan(session, entry, plan)
                 continue
             }
+            session.activePlanId = plan.projectId
+            publishRuns()
             // A batch row names the project it is working on from the moment
             // its turn begins, not only on the first progress callback (1.536).
             if (session.plans.size > 1 || session.recordUndoOnRun) {
@@ -9156,6 +9158,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun completePlan(session: RunSession, entry: ActivityEntry, plan: RunPlan) {
         if (!session.completedPlans.add(plan.projectId)) return
+        if (session.activePlanId == plan.projectId) session.activePlanId = null
         updateActivity(entry.id) { it.copy(locks = sessionLockKeys(session)) }
         publishRuns()
         if (_state.value.project == null) refreshProjects()
@@ -9542,17 +9545,40 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val indicators = HashMap<String, RunStatus>()
         synchronized(sessions) {
             for (session in sessions) {
+                val sessionRunning = session.job?.isActive == true &&
+                    activeSessionId == session.id &&
+                    !session.paused &&
+                    !session.atGate
                 val status = when {
                     session.paused || session.atGate -> RunStatus.PAUSED
-                    session.job?.isActive == true && activeSessionId == session.id -> RunStatus.RUNNING
+                    sessionRunning -> RunStatus.RUNNING
                     session.job == null -> RunStatus.PAUSED
                     else -> RunStatus.QUEUED
+                }
+                val currentPlanId = if (sessionRunning) {
+                    val active = session.activePlanId
+                    val stillActive = active != null &&
+                        session.plans.any { it.projectId == active } &&
+                        active !in session.completedPlans
+                    if (stillActive) {
+                        active
+                    } else {
+                        session.plans.firstOrNull { it.projectId !in session.completedPlans }?.projectId
+                    }
+                } else {
+                    null
                 }
                 for (plan in session.plans) {
                     // A finished plan releases its project's Running label
                     // while the batch moves on to the next one (1.561).
                     if (plan.projectId in session.completedPlans) continue
-                    indicators[plan.projectId] = status
+                    // One session is one job, but only the plan whose turn it
+                    // is runs now; the rest of the batch waits in queue.
+                    indicators[plan.projectId] = if (sessionRunning) {
+                        if (plan.projectId == currentPlanId) RunStatus.RUNNING else RunStatus.QUEUED
+                    } else {
+                        status
+                    }
                 }
             }
         }
