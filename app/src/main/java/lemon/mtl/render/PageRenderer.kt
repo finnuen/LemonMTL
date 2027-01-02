@@ -213,6 +213,30 @@ object PageRenderer {
                 frame.right,
                 frame.centerY + height / 2f,
             )
+            FontSizePivot.TOP_LEFT -> Box(
+                frame.left,
+                frame.top,
+                frame.left + width,
+                frame.top + height,
+            )
+            FontSizePivot.TOP_RIGHT -> Box(
+                frame.right - width,
+                frame.top,
+                frame.right,
+                frame.top + height,
+            )
+            FontSizePivot.BOTTOM_LEFT -> Box(
+                frame.left,
+                frame.bottom - height,
+                frame.left + width,
+                frame.bottom,
+            )
+            FontSizePivot.BOTTOM_RIGHT -> Box(
+                frame.right - width,
+                frame.bottom - height,
+                frame.right,
+                frame.bottom,
+            )
         }
 
     /**

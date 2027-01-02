@@ -64,4 +64,21 @@ class PageRendererFrameTest {
         assertEquals(outer.right, right.right, 0.001f)
         assertEquals(outer.centerY, right.centerY, 0.001f)
     }
+
+    @Test
+    fun cornerPivotsKeepTheChosenCornerFixed() {
+        val outer = Box(100f, 200f, 300f, 500f)
+        val topLeft = PageRenderer.scaledFrame(outer, 4f, 1.5f, FontSizePivot.TOP_LEFT)
+        assertEquals(outer.left, topLeft.left, 0.001f)
+        assertEquals(outer.top, topLeft.top, 0.001f)
+        val topRight = PageRenderer.scaledFrame(outer, 4f, 1.5f, FontSizePivot.TOP_RIGHT)
+        assertEquals(outer.right, topRight.right, 0.001f)
+        assertEquals(outer.top, topRight.top, 0.001f)
+        val bottomLeft = PageRenderer.scaledFrame(outer, 4f, 0.5f, FontSizePivot.BOTTOM_LEFT)
+        assertEquals(outer.left, bottomLeft.left, 0.001f)
+        assertEquals(outer.bottom, bottomLeft.bottom, 0.001f)
+        val bottomRight = PageRenderer.scaledFrame(outer, 4f, 0.5f, FontSizePivot.BOTTOM_RIGHT)
+        assertEquals(outer.right, bottomRight.right, 0.001f)
+        assertEquals(outer.bottom, bottomRight.bottom, 0.001f)
+    }
 }

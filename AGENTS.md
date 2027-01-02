@@ -1484,10 +1484,11 @@ on the release page and are not part of the changelog section.
   `[<]`/`[>]` moves by the configured amount; the font size still steps each
   selected box from its own drawn size through `domain/FontSteps`. **Font size
   pivot** (`font_size_pivot`, default `Center`) chooses which point of the box
-  stays fixed while `fontBox` scales it: Center, Top, Bottom, Left or Right
+  stays fixed while `fontBox` scales it: Center, Top, Bottom, Left, Right, Top
+  left corner, Top right corner, Bottom left corner or Bottom right corner
   (`PageRenderer.scaledFrame` / `frameForInnerExtent` take the pivot). It applies
   to typed and preset font sizes as well as the stepper, but not to resize
-  release (`snapFrame`), bubble fit or the minimum-size action; an edge pivot can
+  release (`snapFrame`), bubble fit or the minimum-size action; an edge or corner pivot can
   grow a box past the page edge (nothing clamps a box to the page). **A pressed move arrow repeats** (1.200,
   immediate since 1.201): it moves once as the finger goes down and then every
   100 ms until the release, through `vm.nudgeSelectionHeld`, which does not
@@ -2305,7 +2306,8 @@ on the release page and are not part of the changelog section.
   `breakLines` end a paragraph (1.579), so a crop, resize or size step keeps
   earlier paragraph ends un-stretched; older scenes with pinned lines and no
   saved ends fall back to only the final line. CJK lines with no internal spaces
-  and vertical text are not justified, and `.khr` writes `align: "justify"`.
+  and vertical text are not justified, and `.khr` writes `align: "justify"`,
+  which koharu supports.
   Horizontal layout keeps leading and repeated spaces
   (`ha /   ha /     ha`), but tabs/spaces count in line width (so a centered box
   can keep blank left space), tabs are not wrap tokens, and trailing spaces are
