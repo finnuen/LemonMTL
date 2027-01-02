@@ -2,6 +2,38 @@
 
 Newest first, one section per release.
 
+## Lemon MTL v1.580
+
+- **Long dashes wrap text**
+  Text now breaks after em and en dashes without adding a hyphen, so a translation like `Great—Demon—Lord` fills its bubble instead of shrinking and stretching the text box.
+
+- **Update downloads stay in private storage**
+  The update APK and its `.part` file now live in the app's private storage instead of `Lemon MTL/Updates`. On launch, the old public `Updates` folder (when the app can access phone storage) and same-version, older or unknown files are cleaned up; after a successful check only the newest release's complete APK or resume part is kept. A failed check leaves any newer-than-current files in place, and the private APK cannot be installed or copied manually.
+
+- **Text can be justified**
+  `Properties` adds a `Justify` alignment that stretches each line's internal spaces to the text box width, leaving the last line of each paragraph left-aligned. The box keeps its width and only trims its height; paragraph ends stay known after a resize, crop or size step pins the lines, while older scenes with pinned lines and no saved paragraph ends keep only the final line un-stretched.
+
+- **Leading and repeated spaces are kept**
+  Spaces at the start of a line and multiple spaces between words are preserved when text is laid out, instead of being trimmed. They count toward line width, tabs are not wrap points, and trailing spaces are still removed at line ends.
+
+- **Font size changes can keep an edge or corner fixed**
+  Settings → Fonts adds a `Font size pivot` choice: `Center`, `Top`, `Bottom`, `Left`, `Right`, `Top left corner`, `Top right corner`, `Bottom left corner` or `Bottom right corner`. The chosen point of a text box stays fixed when a font size is typed, picked or stepped; drag-resizing and bubble fitting do not use the pivot.
+
+- **Clearing an API key or base URL asks first**
+  The clear button in the API key and base URL fields now opens a confirmation dialog, so a saved value or a draft is not removed by a stray tap. The dialog says whether the saved provider value or only the window's draft is cleared.
+
+- **A secondary profile can follow the project name**
+  Settings → Translation adds an off-by-default option that fills an empty secondary instructions profile from the start of the project name, such as profile `sekai` for project `sekai 44 english`. It applies when a project is created, imported, opened or run, not when the setting is enabled or the list is refreshed. Clearing or deleting a secondary profile opts that project out, so the slot stays empty until another secondary profile is picked or created. Filling a matching scene still saves it in the split format.
+
+- **Project-list runs go in name order and show their place**
+  Ticked projects run A to Z. While processing, the activity row reads `"<project name>" page n/n · <stage name>`. Projects waiting later in the same batch or behind another run read `In queue` in a lighter theme colour on their row and activity state, and a queued project opened read-only shows `In queue` in its banner.
+
+- **Archiving can be undone for groups and mixed selections**
+  Archiving a group or a mixed selection of groups and projects now offers `Undo` on the result row, restoring everything that moved, just like single and batch project archives.
+
+- **Inline editing centres edge and side boxes**
+  Opening the inline text editor on a box near the page edge, or on a page smaller than the screen, can move the viewport past its normal bounds so the box is centred consistently.
+
 ## Lemon MTL v1.574
 
 - **Failing stages are skipped and counted**
