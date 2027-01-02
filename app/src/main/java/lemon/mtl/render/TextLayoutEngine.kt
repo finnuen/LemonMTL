@@ -552,8 +552,13 @@ object TextLayoutEngine {
         )
     }
 
-    /** Splits Latin text on spaces, CJK text on every character. */
-    private fun tokenize(text: String): List<String> {
+    /**
+     * Splits Latin text on spaces and after a long dash, CJK text on every
+     * character. An em or en dash is a natural wrap point: keeping
+     * `summoning—kidnapping—Hero-sama` as one token made the fit shrink the
+     * whole bubble's text and the minimum-size pass grow a wide, short box.
+     */
+    internal fun tokenize(text: String): List<String> {
         val tokens = ArrayList<String>()
         var buffer = StringBuilder()
         for (char in text) {
@@ -563,6 +568,10 @@ object TextLayoutEngine {
                     buffer = StringBuilder()
                 }
                 tokens += " "
+            } else if (isBreakAfterDash(char)) {
+                buffer.append(char)
+                tokens += buffer.toString()
+                buffer = StringBuilder()
             } else if (isCjkChar(char)) {
                 if (buffer.isNotEmpty()) {
                     tokens += buffer.toString()
@@ -576,6 +585,9 @@ object TextLayoutEngine {
         if (buffer.isNotEmpty()) tokens += buffer.toString()
         return tokens
     }
+
+    private fun isBreakAfterDash(char: Char): Boolean =
+        char == '\u2014' || char == '\u2013' || char == '\u2015'
 
     private fun isCjkChar(char: Char): Boolean =
         char.code in 0x3040..0x30FF || char.code in 0x4E00..0x9FFF ||

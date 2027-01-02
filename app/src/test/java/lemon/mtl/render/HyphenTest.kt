@@ -27,6 +27,20 @@ class HyphenTest {
     private val unit: (String) -> Float = { it.length.toFloat() }
 
     @Test
+    fun `breaks after an em or en dash without adding a hyphen`() {
+        assertEquals(
+            listOf("summoning—", "kidnapping—", "Hero-sama"),
+            TextLayoutEngine.tokenize("summoning—kidnapping—Hero-sama"),
+        )
+        assertEquals(
+            listOf("one–", "two", " ", "three"),
+            TextLayoutEngine.tokenize("one–two three"),
+        )
+        // A short hyphen stays inside the word; the long-word rule owns it.
+        assertEquals(listOf("Hero-sama"), TextLayoutEngine.tokenize("Hero-sama"))
+    }
+
+    @Test
     fun `cuts where the room allows and the limits permit`() {
         // The room is for the whole piece, hyphen included: six units hold
         // "under-" (five letters plus the mark).

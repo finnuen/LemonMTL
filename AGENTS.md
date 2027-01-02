@@ -2297,7 +2297,11 @@ on the release page and are not part of the changelog section.
 - **A long word hyphenates only when the text overflows** (1.180). `layout()`
   lays the text out whole first and that pass is untouched, so a box that fits
   renders exactly as it always did - checked pixel for pixel against the
-  previous build. Only when that pass overflows does a second search run with
+  previous build. **Long dashes are wrap points without a mark** (1.575): an em
+  dash (`—`), en dash (`–`) or horizontal bar (`―`) ends a token, so
+  `summoning—kidnapping—Hero-sama` wraps after each dash instead of shrinking
+  the whole bubble; a short hyphen stays inside the word for the rule below.
+  Only when that pass overflows does a second search run with
   hyphenation on (`layoutHorizontal(hyphenate = true)`), and **the hyphen fills
   the frame** (1.298): a word that does not fit the rest of the line, or a line
   of its own, is cut at the longest prefix that fits plus `-`, and the
