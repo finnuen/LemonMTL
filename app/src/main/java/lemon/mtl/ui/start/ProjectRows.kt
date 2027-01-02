@@ -579,7 +579,7 @@ internal fun ProjectRow(
             // the second line, after the time, in the primary colour (1.182).
             val statusLabel = when {
                 runStatus == RunStatus.PAUSED -> "Paused"
-                runStatus == RunStatus.QUEUED -> "Queued"
+                runStatus == RunStatus.QUEUED -> "In queue"
                 runStatus == RunStatus.RUNNING || readOnly -> "Running"
                 else -> null
             }
@@ -638,7 +638,12 @@ internal fun ProjectRow(
                                     if (statusLabel != null) append(" · ")
                                 }
                                 if (statusLabel != null) {
-                                    withStyle(SpanStyle(color = colors.primary)) {
+                                    val statusColor = if (runStatus == RunStatus.QUEUED) {
+                                        colors.primary.copy(alpha = 0.65f)
+                                    } else {
+                                        colors.primary
+                                    }
+                                    withStyle(SpanStyle(color = statusColor)) {
                                         append(statusLabel)
                                     }
                                 }

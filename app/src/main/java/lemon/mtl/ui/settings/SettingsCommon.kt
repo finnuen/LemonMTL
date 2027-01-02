@@ -146,6 +146,8 @@ internal fun PasteClearActions(
 ) {
     val colors = LocalLemon.current
     val context = LocalContext.current
+    var confirmClear by remember { mutableStateOf(false) }
+    val isKey = clearLabel.contains("key", ignoreCase = true)
     Row(verticalAlignment = Alignment.CenterVertically) {
         GhostIconButton(Icons.Filled.ContentPaste, pasteLabel, size = 30) {
             val pasted = context.getSystemService(ClipboardManager::class.java)
@@ -164,8 +166,36 @@ internal fun PasteClearActions(
                 .background(colors.border),
         )
         GhostIconButton(Icons.Filled.Close, clearLabel, size = 30, enabled = clearEnabled) {
-            onClear()
+            confirmClear = true
         }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = {
+                Text(if (isKey) "Clear API key?" else "Clear base URL?", style = LemonType.heading)
+            },
+            text = {
+                Text(
+                    if (isKey) {
+                        "The API key will be removed from this provider. Paste or type it again to use the provider."
+                    } else {
+                        "The base URL will be removed from this endpoint. Enter or paste a URL before using it."
+                    },
+                    style = LemonType.body,
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    onClear()
+                }) { Text("Clear", color = colors.destructive) }
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
+            },
+            containerColor = colors.popover,
+        )
     }
 }
 

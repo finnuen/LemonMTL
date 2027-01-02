@@ -19,6 +19,7 @@ import lemon.mtl.domain.Notice
 import lemon.mtl.model.ActivityEntry
 import lemon.mtl.model.ActivityState
 import lemon.mtl.model.Fonts
+import lemon.mtl.model.FontSizePivot
 import lemon.mtl.model.FontSort
 import lemon.mtl.model.InstructionSort
 import lemon.mtl.model.Page
@@ -331,8 +332,12 @@ data class SettingsState(
     val rotateStep: Int = 5,
     /** Points one font size press moves (1.526). */
     val fontSizeStep: Int = 1,
+    /** Which edge a font-size change keeps fixed. */
+    val fontSizePivot: FontSizePivot = FontSizePivot.CENTER,
     /** Points one outline width press moves (1.526). */
     val borderWidthStep: Int = 1,
+    /** Use a profile whose name starts the project name as its secondary profile. */
+    val autoSecondaryProfile: Boolean = false,
     /** Which balloon model the auto-fit pass uses; empty is the default model. */
     val bubbleModel: String = "",
     /** One-time auto-fit of a translated box to its balloon. */

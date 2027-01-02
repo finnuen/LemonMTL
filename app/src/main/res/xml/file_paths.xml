@@ -3,15 +3,12 @@
      from About (see LogActions.kt) and the downloaded update APK goes to the
      package installer; nothing else is shared.
 
-     Public: Lemon MTL/logs and Lemon MTL/Updates under shared storage, the
-     folders the app writes once file access is granted.
-     Private: filesDir/logs and filesDir/Updates, the stand-ins used before
-     that grant. The cache path stays for an update downloaded by an older
-     build. -->
+     Public: Lemon MTL/logs under shared storage, the folder the app writes
+     once file access is granted.
+     Private: filesDir/logs and filesDir/Updates, the app's own log folder and
+     the update download folder (no longer in shared storage). -->
 <paths>
     <external-path name="public_logs" path="Lemon MTL/logs/" />
     <files-path name="private_logs" path="logs/" />
-    <external-path name="public_updates" path="Lemon MTL/Updates/" />
     <files-path name="private_updates" path="Updates/" />
-    <cache-path name="updates" path="updates/" />
 </paths>

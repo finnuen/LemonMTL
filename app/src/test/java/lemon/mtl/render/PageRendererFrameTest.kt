@@ -1,6 +1,7 @@
 package lemon.mtl.render
 
 import lemon.mtl.model.Box
+import lemon.mtl.model.FontSizePivot
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -45,5 +46,22 @@ class PageRendererFrameTest {
         val after = PageRenderer.innerFrame(back, 4f)
         assertEquals(before.width, after.width, 0.05f)
         assertEquals(before.height, after.height, 0.05f)
+    }
+
+    @Test
+    fun pivotsKeepTheChosenEdgeFixed() {
+        val outer = Box(100f, 200f, 300f, 500f)
+        val top = PageRenderer.scaledFrame(outer, 4f, 1.5f, FontSizePivot.TOP)
+        assertEquals(outer.top, top.top, 0.001f)
+        assertEquals(outer.centerX, top.centerX, 0.001f)
+        val bottom = PageRenderer.scaledFrame(outer, 4f, 0.5f, FontSizePivot.BOTTOM)
+        assertEquals(outer.bottom, bottom.bottom, 0.001f)
+        assertEquals(outer.centerX, bottom.centerX, 0.001f)
+        val left = PageRenderer.scaledFrame(outer, 4f, 1.5f, FontSizePivot.LEFT)
+        assertEquals(outer.left, left.left, 0.001f)
+        assertEquals(outer.centerY, left.centerY, 0.001f)
+        val right = PageRenderer.scaledFrame(outer, 4f, 0.5f, FontSizePivot.RIGHT)
+        assertEquals(outer.right, right.right, 0.001f)
+        assertEquals(outer.centerY, right.centerY, 0.001f)
     }
 }

@@ -351,6 +351,7 @@ object KoharuProjectWriter {
                 when (typography.alignment) {
                     Align.CENTER -> "center"
                     Align.END -> "end"
+                    Align.JUSTIFY -> "justify"
                     else -> "start"
                 },
             )

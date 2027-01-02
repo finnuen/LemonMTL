@@ -36,8 +36,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import lemon.mtl.model.FontCatalog
+import lemon.mtl.model.FontSizePivot
 import lemon.mtl.model.FontSort
 import lemon.mtl.ui.components.DeleteSelectedDialog
+import lemon.mtl.ui.components.DropdownField
 import lemon.mtl.ui.components.GhostIconButton
 import lemon.mtl.ui.components.NumberField
 import lemon.mtl.ui.components.OutlineButton
@@ -77,6 +79,7 @@ fun FontsTab(
     onArrowStep: (Int) -> Unit,
     onRotateStep: (Int) -> Unit,
     onFontSizeStep: (Int) -> Unit = {},
+    onFontSizePivot: (FontSizePivot) -> Unit = {},
     onBorderWidthStep: (Int) -> Unit = {},
     /** True while a slide-select runs, so the page's own scroll stands still (1.286). */
     onSelectingChange: (Boolean) -> Unit = {},
@@ -206,6 +209,26 @@ fun FontsTab(
             StepButton(">", Modifier.width(30.dp).height(30.dp)) {
                 onFontSizeStep((settings.fontSizeStep + 1).coerceAtMost(24))
             }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+
+    Card {
+        Column(Modifier.fillMaxWidth()) {
+            Text("Font size pivot", style = LemonType.label, color = colors.foreground)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Which point of the text box stays fixed when the font size buttons change its size.",
+                style = LemonType.small,
+                color = colors.mutedForeground,
+            )
+            Spacer(Modifier.height(8.dp))
+            DropdownField(
+                value = settings.fontSizePivot.label,
+                options = FontSizePivot.entries.map { it to it.label },
+                modifier = Modifier.fillMaxWidth(),
+                onSelect = onFontSizePivot,
+            )
         }
     }
     Spacer(Modifier.height(10.dp))

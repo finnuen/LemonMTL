@@ -348,6 +348,7 @@ class KoharuImport(
         val alignment = when (translation["style"]?.jsonObject?.get("align")?.jsonPrimitive?.contentOrNull) {
             "center" -> Align.CENTER
             "end", "right" -> Align.END
+            "justify" -> Align.JUSTIFY
             else -> Align.START
         }
         val frame = translation["frame"] as? JsonObject

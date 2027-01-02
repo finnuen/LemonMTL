@@ -152,12 +152,31 @@ fun TextProperties(
             FieldLabel("Alignment")
             Spacer(Modifier.height(3.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Align.values().forEach { align ->
+                listOf(Align.START, Align.CENTER).forEach { align ->
                     PropertyChip(
                         label = when (align) {
                             Align.START -> "Start"
                             Align.CENTER -> "Center"
                             Align.END -> "End"
+                            Align.JUSTIFY -> "Justify"
+                        },
+                        selected = enabled && typography.alignment == align,
+                        dense = true,
+                        enabled = enabled,
+                        modifier = Modifier.weight(1f),
+                        onClick = { vm.updateTypography { it.copy(alignment = align) } },
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf(Align.END, Align.JUSTIFY).forEach { align ->
+                    PropertyChip(
+                        label = when (align) {
+                            Align.START -> "Start"
+                            Align.CENTER -> "Center"
+                            Align.END -> "End"
+                            Align.JUSTIFY -> "Justify"
                         },
                         selected = enabled && typography.alignment == align,
                         dense = true,

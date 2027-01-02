@@ -780,6 +780,17 @@ fun SettingsScreen(
                             onRetryImports = vm::retryInstructionImports,
                             onAppear = vm::reloadInstructions,
                         )
+                        Spacer(Modifier.height(10.dp))
+                        ToggleRow(
+                            title = "Auto-select secondary profile from project name",
+                            description = "When a project's name starts with an existing profile's name, " +
+                                "use that profile as its secondary instructions profile if the slot is empty. " +
+                                "For example, profile **sekai** for project **sekai 44 english**.",
+                            checked = settings.autoSecondaryProfile,
+                            onCheckedChange = { checked ->
+                                vm.updateSettings { it.copy(autoSecondaryProfile = checked) }
+                            },
+                        )
                     }
                 }
 
@@ -991,8 +1002,9 @@ fun SettingsScreen(
                         onSort = { sort -> vm.updateSettings { it.copy(fontSort = sort) } },
                         onArrowStep = { step -> vm.updateSettings { it.copy(arrowStep = step) } },
                         onRotateStep = { step -> vm.updateSettings { it.copy(rotateStep = step) } },
-                onFontSizeStep = { step -> vm.updateSettings { it.copy(fontSizeStep = step) } },
-                onBorderWidthStep = { step -> vm.updateSettings { it.copy(borderWidthStep = step) } },
+                        onFontSizeStep = { step -> vm.updateSettings { it.copy(fontSizeStep = step) } },
+                        onFontSizePivot = { pivot -> vm.updateSettings { it.copy(fontSizePivot = pivot) } },
+                        onBorderWidthStep = { step -> vm.updateSettings { it.copy(borderWidthStep = step) } },
                         onSelectingChange = { fontsSelecting = it },
                     )
                 }

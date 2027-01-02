@@ -243,7 +243,7 @@ private fun ProcessingRow(
                 .background(
                     when (entry.state) {
                         ActivityState.RUNNING -> colors.primary
-                        ActivityState.QUEUED -> colors.mutedForeground
+                        ActivityState.QUEUED -> colors.primary.copy(alpha = 0.65f)
                         ActivityState.PAUSED -> colors.primary.copy(alpha = 0.55f)
                         ActivityState.DONE -> colors.primary.copy(alpha = 0.45f)
                         ActivityState.FAILED -> colors.destructive
@@ -309,9 +309,9 @@ private fun ProcessingRow(
 
             ActivityState.QUEUED -> {
                 Text(
-                    "Queued",
+                    "In queue",
                     style = LemonType.tiny,
-                    color = colors.mutedForeground,
+                    color = colors.primary.copy(alpha = 0.65f),
                 )
                 Spacer(Modifier.width(6.dp))
                 if (entry.stoppable) {

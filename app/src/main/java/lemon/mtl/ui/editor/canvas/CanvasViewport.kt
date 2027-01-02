@@ -36,6 +36,15 @@ class CanvasViewport {
     private var pageHeight = 1f
 
     /**
+     * Inline editing may centre a box even when the page fits the screen (or
+     * the box sits near an edge): the normal rule would snap a smaller page
+     * back to the middle. The range is widened to include the focus target
+     * until the editor closes and restores the snapshot.
+     */
+    private var freeFocus = false
+    private var focusOffset: Offset? = null
+
+    /**
      * The viewport has been fitted once. It lives here, not in the canvas, so
      * turning the page does not re-fit and throw away the zoom.
      */
@@ -68,6 +77,8 @@ class CanvasViewport {
     /** Fits the page, then applies [ratio] of that fit about its centre. */
     fun applyRelativeZoom(ratio: Float) {
         if (viewSize.width <= 0f || viewSize.height <= 0f) return
+        freeFocus = false
+        focusOffset = null
         val fitted = min(viewSize.width / pageWidth, viewSize.height / pageHeight)
         scale = (fitted * ratio.coerceAtLeast(0.01f)).coerceIn(MIN_SCALE, MAX_SCALE)
         offset = Offset(
@@ -99,6 +110,8 @@ class CanvasViewport {
     /** Fits the whole page into the view and centres it. */
     fun fit() {
         if (viewSize.width <= 0f || viewSize.height <= 0f) return
+        freeFocus = false
+        focusOffset = null
         val fitted = min(viewSize.width / pageWidth, viewSize.height / pageHeight).coerceIn(MIN_SCALE, MAX_SCALE)
         scale = fitted
         offset = Offset(
@@ -122,16 +135,21 @@ class CanvasViewport {
         val widthFit = viewSize.width * share / width
         val heightFit = viewSize.height * share / height
         scale = min(widthFit, heightFit).coerceIn(MIN_SCALE, MAX_SCALE)
-        offset = Offset(
+        val target = Offset(
             viewSize.width / 2f - rect.center.x * scale,
             viewSize.height / 2f - rect.center.y * scale,
         )
+        freeFocus = true
+        focusOffset = target
+        offset = target
         constrain()
     }
 
     fun snapshot(): Snapshot = Snapshot(scale, offset)
 
     fun restore(snapshot: Snapshot) {
+        freeFocus = false
+        focusOffset = null
         scale = snapshot.scale.coerceIn(MIN_SCALE, MAX_SCALE)
         offset = snapshot.offset
         constrain()
@@ -178,12 +196,23 @@ class CanvasViewport {
         val height = pageHeight * scale
         val halfWidth = viewSize.width / 2f
         val halfHeight = viewSize.height / 2f
-        val x = if (width <= viewSize.width) {
+        val x = if (freeFocus) {
+            // Inline editing: let the page sit anywhere that centres a point
+            // inside it, including a page smaller than the view, and include
+            // the focus target itself so a box at the very edge still centres.
+            val min = minOf(halfWidth - width, focusOffset?.x ?: halfWidth)
+            val max = maxOf(halfWidth, focusOffset?.x ?: halfWidth)
+            offset.x.coerceIn(min, max)
+        } else if (width <= viewSize.width) {
             (viewSize.width - width) / 2f
         } else {
             offset.x.coerceIn(halfWidth - width, halfWidth)
         }
-        val y = if (height <= viewSize.height) {
+        val y = if (freeFocus) {
+            val min = minOf(halfHeight - height, focusOffset?.y ?: halfHeight)
+            val max = maxOf(halfHeight, focusOffset?.y ?: halfHeight)
+            offset.y.coerceIn(min, max)
+        } else if (height <= viewSize.height) {
             (viewSize.height - height) / 2f
         } else {
             offset.y.coerceIn(halfHeight - height, halfHeight)

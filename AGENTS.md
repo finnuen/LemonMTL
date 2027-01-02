@@ -280,7 +280,7 @@ on the release page and are not part of the changelog section.
   re-reads the state on resume; the manifest declares
   `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. OEM battery managers still have the
   last word.
-- **Archived and Recycle bin projects open read-only** (1.490). Tapping a project row in `ArchivedDialog` or `TrashDialog` (top-level or inside an entered group; groups still open into their child list) calls `vm.openArchivedReadOnly`/`vm.openTrashedReadOnly`. `ProjectRepository.openReadOnly(folder)` reads the scene without moving it and registers the folder in `readOnlyFolder`; `directory(projectId)` checks that mapping first, so `pageFile`, `pageBitmap`, `cleanupBitmap` and `maskBitmap` resolve the archived/trash folder without creating anything under `Projects/`. `UiState.openedReadOnly` (`ReadOnlySource.ARCHIVED`/`RECYCLE_BIN`) makes `isReadOnly` and `blockReadOnly` treat the open project as view-only alongside `readOnlyProjects`; `openProject` skips `touch`, profile restore, history restore and `sweep` for it (a missing named profile is not restored from backup during a preview); `closeProject` clears `openedReadOnly` and calls `projects.closeReadOnly(id)`, and `scheduleSave`, `saveNow` and `writeProject` refuse writes while read-only. The editor banner reads *Archived project* or *Project in Recycle bin* with a restore hint and no Stop-run control; the *Read-only project* dialog names the source and says editing is disabled until the project is restored. Pages, zoom, pan, page navigation and selection still work; every scene edit is refused (most controls show the *Read-only project* prompt, while the stage and language controls just do nothing).
+- **Archived and Recycle bin projects open read-only** (1.490). Tapping a project row in `ArchivedDialog` or `TrashDialog` (top-level or inside an entered group; groups still open into their child list) calls `vm.openArchivedReadOnly`/`vm.openTrashedReadOnly`. `ProjectRepository.openReadOnly(folder)` reads the scene without moving it and registers the folder in `readOnlyFolder`; `directory(projectId)` checks that mapping first, so `pageFile`, `pageBitmap`, `cleanupBitmap` and `maskBitmap` resolve the archived/trash folder without creating anything under `Projects/`. `UiState.openedReadOnly` (`ReadOnlySource.ARCHIVED`/`RECYCLE_BIN`) makes `isReadOnly` and `blockReadOnly` treat the open project as view-only alongside `readOnlyProjects`; `openProject` skips `touch`, profile restore, history restore and `sweep` for it (a missing named profile is not restored from backup during a preview); `closeProject` clears `openedReadOnly` and calls `projects.closeReadOnly(id)`, and `scheduleSave`, `saveNow` and `writeProject` refuse writes while read-only. The editor banner reads *Archived project* or *Project in Recycle bin* with a restore hint and no Stop-run control; the *Read-only project* dialog names the source and says editing is disabled until the project is restored. The read-only banner of a project opened under a queued run reads `In queue` instead of `Run in progress (page n/n)` (1.576); `BackgroundRuns.RunProgress.queued` carries the same state for a detached run. Pages, zoom, pan, page navigation and selection still work; every scene edit is refused (most controls show the *Read-only project* prompt, while the stage and language controls just do nothing).
 - **Keep screen on while processing.** `settings.keepScreenOn`
   (`keep_screen_on`, off by default) is the Settings → Pipeline toggle.
   `LemonApp` adds `FLAG_KEEP_SCREEN_ON` only while `UiState.activity` holds a
@@ -1326,7 +1326,12 @@ on the release page and are not part of the changelog section.
   file. Existing follow-Settings projects are pinned once by
   `ProjectRepository.pinLegacyProfiles` after profiles load at startup, on
   refresh and as an editable open safety net; read-only previews are not
-  written. The language and guidance
+  written. **Auto-select secondary profile from project name** (Settings →
+  Translation, below Instructions; `auto_secondary_profile`, off by default)
+  fills a blank secondary slot with the longest existing profile whose name
+  starts the project name at a word boundary (`domain/matchingSecondaryProfile`,
+  case-insensitive, never the primary profile); it applies on refresh, open,
+  creation/import and before a run. The language and guidance
   a project owns are also kept out of reach of three other paths: `undo`/`redo`
   restore the scene through `keepRunSettings`, which carries the language,
   guidance, run choices, last-open stamp and translated mark over, so undoing
@@ -1470,7 +1475,10 @@ on the release page and are not part of the changelog section.
   default 1) and **Border width step** (`border_width_step`, 1-16, default 1).
   Both feed `vm.stepFontSize`/`vm.stepStrokeWidth`, so one press of the bar's
   `[<]`/`[>]` moves by the configured amount; the font size still steps each
-  selected box from its own drawn size through `domain/FontSteps`. **A pressed move arrow repeats** (1.200,
+  selected box from its own drawn size through `domain/FontSteps`. **Font size
+  pivot** (`font_size_pivot`, default `Center`) chooses which point of the box
+  stays fixed while `fontBox` scales it: Center, Top, Bottom, Left or Right
+  (`PageRenderer.scaledFrame` / `frameForInnerExtent` take the pivot). **A pressed move arrow repeats** (1.200,
   immediate since 1.201): it moves once as the finger goes down and then every
   100 ms until the release, through `vm.nudgeSelectionHeld`, which does not
   record - so the whole press is one undo entry and the debounced save writes the
@@ -2193,6 +2201,11 @@ on the release page and are not part of the changelog section.
   colour picker's square and hue bar only edit the dialog's draft during a drag;
   `Apply` commits. Do not bind an action to `awaitFirstDown`; long-press stays
   reserved for the layer menu, where the hold *is* the gesture.
+- **An inline editor may overflow the viewport** (1.576). `CanvasViewport.focusOn`
+  sets a free-focus range (including the focus target) until `restore`, so a
+  box at a page edge or a page smaller than the view centres consistently
+  instead of being snapped back by `constrain`; `fit`, `applyRelativeZoom` and
+  `restore` clear it.
 - **Selection is undoable and visible.** `History` holds
   `EditSnapshot(project, selected)`; `selectText`, `clearSelection` and
   `toggleAllTextSelection` record the previous pair before changing, so tapping
@@ -2274,6 +2287,12 @@ on the release page and are not part of the changelog section.
   a frame this tight would land a hair below it; a manual resize still clears
   that and resizes the font, as always. A fixed-size layer (an imported koharu
   block with `fit = none`) keeps its size and only loses the frame.
+  **Alignment includes Justify and spaces keep their width** (1.576): `Align`
+  adds `JUSTIFY`; `PageRenderer` stretches each line's internal space runs to
+  the frame width (leading/trailing spaces keep their natural width, and a
+  paragraph's last line is left-aligned), while `tightFrame` keeps the frame
+  width and only crops the height. Horizontal layout no longer trims line
+  starts, so leading and repeated spaces (`ha /   ha /     ha`) survive.
   **A bubble-sized box crops too and keeps its hidden frame** (1.429; skipped
   in 1.425–1.428). Detection saves the 100 % bubble frame in `TextLayer.bubbleBox`
   and sizes the visible box to the slider; on unfocus the visible box trims to
@@ -3770,8 +3789,9 @@ on the release page and are not part of the changelog section.
   (1.553, 1.554) —
   and `enabled = false` makes it dimmed and untappable. A long press on the locked
   field or the paste button reads the clipboard, puts it in the draft and
-  focuses the field, which makes the whole key visible; X clears the draft and
-  the stored key. An empty field stays enabled, so a key can be typed the first
+  focuses the field, which makes the whole key visible; X asks for confirmation
+  (`Clear API key?` / `Clear base URL?` in `PasteClearActions`) before clearing
+  the draft and stored value. An empty field stays enabled, so a key can be typed the first
   time. The "locked display" is the field's value, not a second widget, which
   is what keeps the box and trailing buttons identical to Base URL.
   **The locked field is disabled, so its touches are caught by a transparent
@@ -3819,11 +3839,14 @@ on the release page and are not part of the changelog section.
   next launch stays quiet until a newer release exists; a manual check still
   shows it. **Remind me later** closes the window for this launch only.
   **Download on GitHub** opens the release page. **Download and install now**
-  fetches the APK into `Lemon MTL/Updates/LemonMTL_<version>.apk`
-  (`UpdateDownloader`; `filesDir/Updates` before the storage grant), keeps it
-  for the next launch and hands it to Android's installer through the
-  FileProvider (`public_updates` / `private_updates` in `file_paths.xml`,
-  `ApkInstaller`). **The download is resumable and the file outlives a cancel.**
+  fetches the APK into private storage `filesDir/Updates/LemonMTL_<version>.apk`
+  (`UpdateDownloader.dir`), never beside the projects; `file_paths.xml` serves
+  only `private_updates`. On launch and on every check, `cleanupForLaunch` /
+  `cleanupForCheck` remove the old public `Lemon MTL/Updates` folder (and the
+  old cache path), delete same-version/older/unknown files, and keep only the
+  newest release's complete APK or resume part when it is newer than the
+  running build. The file stays for the next launch and hands to Android's
+  installer through the FileProvider (`ApkInstaller`). **The download is resumable and the file outlives a cancel.**
   A transfer writes `<name>.part`, asks for the missing bytes with `Range` on
   the next attempt, and only renames when the byte count matches the asset size
   from the release API; a cancelled installer, a dismissed window or a killed
@@ -3953,8 +3976,9 @@ on the release page and are not part of the changelog section.
   itself 6 s later, and its X dismisses it at once. A run entry offers Pause
   (only when `pausable`) and Stop; an import or font download sets
   `stoppable = false`, so it shows no Stop it cannot honour. A run waiting for
-  another's pause point has `ActivityState.QUEUED` and reads **Queued**, the
-  same word as the project row.
+  another's pause point has `ActivityState.QUEUED` and reads **In queue** in a
+  lighter theme colour (the project row says **In queue** too), the same state
+  the read-only editor banner shows when a queued project is opened.
   **Every action that ends in a result row shows progress while it runs** (1.534).
   `vm.startNote(title)` opens a RUNNING entry (`stoppable = false`, no Pause),
   `noteProgress(id, fraction)` / `noteFraction(id, done, total, inner)` report
@@ -4012,18 +4036,24 @@ on the release page and are not part of the changelog section.
   the profile-name lock from `restoreInstructionProfiles`.
   **A batch run names the project it is working on** (1.536): `execute()` sets
   the row title to `"<project name>"` at the start of each plan (before model
-  checks) and progress shows `"<project name>" — <stage>`; `titleFor(session)`
+  checks) and a project-list run's progress shows
+  `"<project name>" page n/n · <stage>` (1.576; the page place is within the
+  plan and the count is the plan's pages). `runProjects` sorts ticked projects
+  A → Z by name before building plans. `titleFor(session)`
   for a multi-project paused/queued row names the first unfinished plan's
   project instead of `Processing N projects`.
   **A result row offers one-step `Undo`** (1.530). `ActivityEntry.undoable`
   shows a text button beside `Done`; `finishNote(..., undo = ...)` (and the
   older `addNote` signature) stores the inverse in
-  `LemonViewModel.activityUndo`, keyed by the entry id. Five
-  actions carry one: delete (`restoreTrash`), archive (`restoreArchived`),
+  `LemonViewModel.activityUndo`, keyed by the entry id. Six
+  actions carry one: delete (`restoreTrash`), archive (`restoreArchived`, for
+  single projects, batches, groups and mixed group+project selections),
   move-to-group (`ungroupProjects`), ungroup (`restoreUngroupedProjects`, back
   into the origin group(s), 1.564) and disband (`restoreDisbandedGroups`, back
   to the original group metadata and names, 1.564); mixed group+project
-  delete/archive rows do not carry one. The inverse is an existing restore path,
+  delete rows do not carry one. `archiveGroup` returns the moved folder path
+  like `archive`, so group and mixed archive rows feed `undoForArchivedFolders`
+  the same way. The inverse is an existing restore path,
   not a scene snapshot replay, so it cannot bring back a stale scene. The entry list
   is resolved **when the row is tapped**, never when the note is posted:
   `refreshTrash()`/`refreshArchived()` launch a coroutine, so at note time the

@@ -14,6 +14,7 @@ import lemon.mtl.domain.DEFAULT_UNION_COVERAGE
 import lemon.mtl.domain.MAX_UNION_COVERAGE
 import lemon.mtl.domain.MIN_UNION_COVERAGE
 import lemon.mtl.model.Fonts
+import lemon.mtl.model.FontSizePivot
 import lemon.mtl.model.InstructionSort
 import lemon.mtl.model.FontSort
 import lemon.mtl.model.ProjectSort
@@ -637,6 +638,18 @@ class SettingsRepository(context: Context) {
     var borderWidthStep: Int
         get() = prefs.getInt("border_width_step", 1).coerceIn(1, 16)
         set(value) = prefs.edit().putInt("border_width_step", value.coerceIn(1, 16)).apply()
+
+    /** The edge a font-size change keeps fixed: Center, Top, Bottom, Left or Right. */
+    var fontSizePivot: FontSizePivot
+        get() = runCatching {
+            FontSizePivot.valueOf(prefs.getString("font_size_pivot", FontSizePivot.CENTER.name) ?: FontSizePivot.CENTER.name)
+        }.getOrDefault(FontSizePivot.CENTER)
+        set(value) = prefs.edit().putString("font_size_pivot", value.name).apply()
+
+    /** Use a profile whose name starts the project name as its secondary profile. */
+    var autoSecondaryProfile: Boolean
+        get() = prefs.getBoolean("auto_secondary_profile", false)
+        set(value) = prefs.edit().putBoolean("auto_secondary_profile", value).apply()
 
     /**
      * The stages ticked on the batch sheet; null until one is chosen, so a fresh

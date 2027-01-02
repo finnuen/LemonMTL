@@ -461,6 +461,7 @@ fun EditorScreen(
                 // with no run controls (1.490).
                 val readOnlyPlace = state.openedReadOnly
                 var runProgress by remember { mutableStateOf<BackgroundRuns.RunProgress?>(null) }
+                val queued = state.runStatus == RunStatus.QUEUED || runProgress?.queued == true
                 LaunchedEffect(state.project?.id, readOnly, readOnlyPlace) {
                     if (!readOnly ||
                         (readOnlyPlace != null && readOnlyPlace != ReadOnlySource.RUNNING)
@@ -493,9 +494,12 @@ fun EditorScreen(
                                 when (readOnlyPlace) {
                                     ReadOnlySource.ARCHIVED -> "Archived project"
                                     ReadOnlySource.RECYCLE_BIN -> "Project in Recycle bin"
-                                    ReadOnlySource.RUNNING, null -> runProgress?.takeIf { it.pages > 1 }
-                                        ?.let { "Run in progress (page ${it.page} of ${it.pages})" }
-                                        ?: "Run in progress"
+                                    ReadOnlySource.RUNNING, null -> when {
+                                        queued -> "In queue"
+                                        else -> runProgress?.takeIf { it.pages > 1 }
+                                            ?.let { "Run in progress (page ${it.page} of ${it.pages})" }
+                                            ?: "Run in progress"
+                                    }
                                 },
                                 style = LemonType.body,
                                 color = colors.foreground,

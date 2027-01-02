@@ -10,6 +10,7 @@ import android.graphics.RectF
 import lemon.mtl.domain.Frames
 import lemon.mtl.model.Align
 import lemon.mtl.model.Box
+import lemon.mtl.model.FontSizePivot
 import lemon.mtl.model.Page
 import lemon.mtl.model.Project
 import lemon.mtl.model.TextDefaults
@@ -159,7 +160,12 @@ object PageRenderer {
      * it accumulate at every step, so a 70 -> 30 round trip left a wide, short
      * box with the text in the middle.
      */
-    fun scaledFrame(frame: Box, strokeWidth: Float, ratio: Float): Box {
+    fun scaledFrame(
+        frame: Box,
+        strokeWidth: Float,
+        ratio: Float,
+        pivot: FontSizePivot = FontSizePivot.CENTER,
+    ): Box {
         // A ratio of one is the frame itself. Scaling the inner frame and
         // adding the inset back loses a fraction of a pixel, because the inset
         // is measured on a smaller box, and that fraction is enough to wrap a
@@ -176,8 +182,38 @@ object PageRenderer {
             width = wantWidth + edge * 2f
             height = wantHeight + edge * 2f
         }
-        return Box.fromCenter(frame.centerX, frame.centerY, width, height)
+        return anchoredFrame(frame, width, height, pivot)
     }
+
+    /** Places a new width/height around the anchor [pivot] of [frame]. */
+    private fun anchoredFrame(frame: Box, width: Float, height: Float, pivot: FontSizePivot): Box =
+        when (pivot) {
+            FontSizePivot.CENTER -> Box.fromCenter(frame.centerX, frame.centerY, width, height)
+            FontSizePivot.TOP -> Box(
+                frame.centerX - width / 2f,
+                frame.top,
+                frame.centerX + width / 2f,
+                frame.top + height,
+            )
+            FontSizePivot.BOTTOM -> Box(
+                frame.centerX - width / 2f,
+                frame.bottom - height,
+                frame.centerX + width / 2f,
+                frame.bottom,
+            )
+            FontSizePivot.LEFT -> Box(
+                frame.left,
+                frame.centerY - height / 2f,
+                frame.left + width,
+                frame.centerY + height / 2f,
+            )
+            FontSizePivot.RIGHT -> Box(
+                frame.right - width,
+                frame.centerY - height / 2f,
+                frame.right,
+                frame.centerY + height / 2f,
+            )
+        }
 
     /**
      * [frame] grown about its centre, when needed, so the inner extent the text
@@ -196,6 +232,7 @@ object PageRenderer {
         strokeWidth: Float,
         extent: Float,
         alongHeight: Boolean = false,
+        pivot: FontSizePivot = FontSizePivot.CENTER,
     ): Box {
         val start = if (alongHeight) frame.height else frame.width
         val cross = if (alongHeight) frame.width else frame.height
@@ -216,9 +253,9 @@ object PageRenderer {
         }
         if (size <= start + 0.01f) return frame
         return if (alongHeight) {
-            Box.fromCenter(frame.centerX, frame.centerY, frame.width, size)
+            anchoredFrame(frame, frame.width, size, pivot)
         } else {
-            Box.fromCenter(frame.centerX, frame.centerY, size, frame.height)
+            anchoredFrame(frame, size, frame.height, pivot)
         }
     }
 
@@ -514,7 +551,7 @@ object PageRenderer {
             if (longest == 0) return null
             val width = columns.size * layout.lineHeight
             val left = when (typography.alignment) {
-                Align.START -> layoutFrame.right - width
+                Align.START, Align.JUSTIFY -> layoutFrame.right - width
                 Align.CENTER -> layoutFrame.centerX - width / 2f
                 Align.END -> layoutFrame.left
             }
@@ -529,7 +566,10 @@ object PageRenderer {
                 layoutFrame.top + layout.totalHeight + 0.5f,
             )
         } else {
-            val width = layout.maxLineWidth
+            // Justify stretches the lines across the frame, so its width is the
+            // frame's inner width and the crop only trims the empty height.
+            val justified = typography.alignment == Align.JUSTIFY
+            val width = if (justified) layoutFrame.width else layout.maxLineWidth
             if (width <= 0f) return null
             val half = layout.totalHeight / 2f
             // A hair of slack on the free sides only: the line breaker calls a
@@ -537,15 +577,17 @@ object PageRenderer {
             // widest word's. The anchor edge does not move, so the text stays
             // where it is, and the height is the block's own.
             val pad = 0.5f
-            val left = when (typography.alignment) {
-                Align.START -> layoutFrame.left
-                Align.CENTER -> layoutFrame.centerX - width / 2f - pad
-                Align.END -> layoutFrame.right - width - pad
+            val left = when {
+                justified -> layoutFrame.left
+                typography.alignment == Align.START -> layoutFrame.left
+                typography.alignment == Align.CENTER -> layoutFrame.centerX - width / 2f - pad
+                else -> layoutFrame.right - width - pad
             }
-            val right = when (typography.alignment) {
-                Align.START -> layoutFrame.left + width + pad
-                Align.CENTER -> layoutFrame.centerX + width / 2f + pad
-                Align.END -> layoutFrame.right
+            val right = when {
+                justified -> layoutFrame.right
+                typography.alignment == Align.START -> layoutFrame.left + width + pad
+                typography.alignment == Align.CENTER -> layoutFrame.centerX + width / 2f + pad
+                else -> layoutFrame.right
             }
             Box(left, layoutFrame.centerY - half, right, layoutFrame.centerY + half)
         }
@@ -557,7 +599,7 @@ object PageRenderer {
         // together, because widening the frame changes the inset it gets.
         val stroke = typography.strokeWidth.coerceAtLeast(0f)
         val fitted = layout.fontSize
-        val wantedWidth = if (typography.autoFit && !layout.vertical) {
+        val wantedWidth = if (typography.autoFit && !layout.vertical && typography.alignment != Align.JUSTIFY) {
             maxOf(layout.maxLineWidth, fitted) + 1f
         } else {
             0f
@@ -569,7 +611,7 @@ object PageRenderer {
             val minWidth = wantedWidth + 2f * edge
             if (wantedWidth > 0f && next.width < minWidth) {
                 next = when (typography.alignment) {
-                    Align.START -> Box(next.left, next.top, next.left + minWidth, next.bottom)
+                    Align.START, Align.JUSTIFY -> Box(next.left, next.top, next.left + minWidth, next.bottom)
                     Align.END -> Box(next.right - minWidth, next.top, next.right, next.bottom)
                     Align.CENTER -> Box(
                         next.centerX - minWidth / 2f,
@@ -762,13 +804,61 @@ object PageRenderer {
         }
 
         var baseline = firstBaseline(frame, layout, paint.fontMetrics)
-        for (line in layout.lines) {
-            val width = paint.measureText(line)
-            val x = horizontalX(frame, width, typography.alignment)
-            outline?.let { canvas.drawText(line, x, baseline, it) }
-            canvas.drawText(line, x, baseline, paint)
+        for ((index, line) in layout.lines.withIndex()) {
+            val paragraphEnd = layout.paragraphEnds.getOrElse(index) {
+                index == layout.lines.lastIndex
+            }
+            val pieces = if (typography.alignment == Align.JUSTIFY && !paragraphEnd) {
+                justifiedPieces(line, frame, paint)
+            } else {
+                null
+            }
+            if (pieces != null) {
+                for ((text, x) in pieces) {
+                    outline?.let { canvas.drawText(text, x, baseline, it) }
+                    canvas.drawText(text, x, baseline, paint)
+                }
+            } else {
+                val width = paint.measureText(line)
+                val x = horizontalX(frame, width, typography.alignment)
+                outline?.let { canvas.drawText(line, x, baseline, it) }
+                canvas.drawText(line, x, baseline, paint)
+            }
             baseline += layout.lineHeight
         }
+    }
+
+    /**
+     * The non-space runs of a justified line and where each starts. Every
+     * internal run of spaces is stretched equally to fill [frame]; leading and
+     * trailing spaces keep their natural width, so indentation stays put and a
+     * last line is drawn left-aligned instead. Null when there is nothing to
+     * stretch (no internal spaces, or the line already fills the frame).
+     */
+    private fun justifiedPieces(line: String, frame: Box, paint: Paint): List<Pair<String, Float>>? {
+        if (line.isEmpty()) return null
+        val runs = ArrayList<Pair<String, Boolean>>()
+        var index = 0
+        while (index < line.length) {
+            val space = line[index].isWhitespace()
+            var end = index + 1
+            while (end < line.length && line[end].isWhitespace() == space) end++
+            runs += line.substring(index, end) to space
+            index = end
+        }
+        val extra = frame.width - paint.measureText(line)
+        if (extra <= 0.5f) return null
+        val gaps = runs.indices.filter { it > 0 && it < runs.lastIndex && runs[it].second }
+        if (gaps.isEmpty()) return null
+        val gapExtra = extra / gaps.size
+        val pieces = ArrayList<Pair<String, Float>>(runs.size)
+        var x = frame.left
+        for ((runIndex, run) in runs.withIndex()) {
+            val width = paint.measureText(run.first)
+            if (!run.second) pieces += run.first to x
+            x += width + if (runIndex in gaps) gapExtra else 0f
+        }
+        return pieces
     }
 
     /**
@@ -801,17 +891,31 @@ object PageRenderer {
 
         val rects = ArrayList<Box>(layout.lines.size)
         var baseline = firstBaseline(frame, layout, paint.fontMetrics)
-        for (line in layout.lines) {
+        for ((index, line) in layout.lines.withIndex()) {
             if (line.isNotEmpty()) {
-                val width = paint.measureText(line)
-                if (width > 0f) {
-                    val x = horizontalX(frame, width, typography.alignment)
+                val paragraphEnd = layout.paragraphEnds.getOrElse(index) {
+                    index == layout.lines.lastIndex
+                }
+                val justified = typography.alignment == Align.JUSTIFY && !paragraphEnd &&
+                    justifiedPieces(line, frame, paint) != null
+                if (justified) {
                     rects += Box(
-                        x,
+                        frame.left,
                         baseline - layout.lineHeight / 2f,
-                        x + width,
+                        frame.right,
                         baseline + layout.lineHeight / 2f,
                     )
+                } else {
+                    val width = paint.measureText(line)
+                    if (width > 0f) {
+                        val x = horizontalX(frame, width, typography.alignment)
+                        rects += Box(
+                            x,
+                            baseline - layout.lineHeight / 2f,
+                            x + width,
+                            baseline + layout.lineHeight / 2f,
+                        )
+                    }
                 }
             }
             baseline += layout.lineHeight
@@ -821,7 +925,7 @@ object PageRenderer {
 
     /** Where a horizontal line of this layout starts. */
     private fun horizontalX(frame: Box, width: Float, alignment: Align): Float = when (alignment) {
-        Align.START -> frame.left
+        Align.START, Align.JUSTIFY -> frame.left
         Align.CENTER -> frame.centerX - width / 2f
         Align.END -> frame.right - width
     }
@@ -837,7 +941,7 @@ object PageRenderer {
         totalWidth: Float,
         alignment: Align,
     ): Float = when (alignment) {
-        Align.START -> frame.right - columnWidth / 2f
+        Align.START, Align.JUSTIFY -> frame.right - columnWidth / 2f
         Align.CENTER -> frame.centerX + totalWidth / 2f - columnWidth / 2f
         Align.END -> frame.left + totalWidth - columnWidth / 2f
     }

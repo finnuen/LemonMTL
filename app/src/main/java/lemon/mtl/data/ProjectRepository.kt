@@ -1043,15 +1043,6 @@ class ProjectRepository(private val context: Context) {
     fun instructionTrashRootPath(): File = File(File(storageRootPath(), TRASH), INSTRUCTIONS_DIR)
 
     /**
-     * The downloaded update APK, kept in the app's tree rather than the cache.
-     *
-     * A cache is the system's to clear and an update cancelled at the installer
-     * should not cost 106 MB again, so the file sits beside the projects until
-     * it is installed or a newer one replaces it.
-     */
-    fun updatesDir(): File = File(storageRoot(), "Updates").apply { mkdirs() }
-
-    /**
      * The translation guidance ("optional guidance") as plain files the user can
      * edit: one per profile in `Lemon MTL/Instructions/<profile>.txt` beside the
      * project folders, or the private copy until file access is granted. One
@@ -2913,16 +2904,20 @@ class ProjectRepository(private val context: Context) {
         }
     }
 
-    /** Moves a whole group and its contents into `Archived/`, as one entry. */
-    fun archiveGroup(group: ProjectGroup, onProgress: (Float) -> Unit = {}) {
-        val dir = groupDirectory(group.name) ?: return
+    /**
+     * Moves a whole group and its contents into `Archived/`, as one entry.
+     * Returns the moved folder, or null when the group folder is missing, so
+     * the result row can undo the archive (1.575).
+     */
+    fun archiveGroup(group: ProjectGroup, onProgress: (Float) -> Unit = {}): File? {
+        val dir = groupDirectory(group.name) ?: return null
         val children = childProjects(dir)
         val marked = ArrayList<String>()
         for (project in children) {
             if (deleting.add(project.id)) marked += project.id
         }
         onProgress(0.05f)
-        try {
+        return try {
             synchronized(this) {
                 val stamp = SimpleDateFormat("yyMMdd-HHmmss", Locale.US).format(Date())
                 var target = File(archivedRoot(), "${dir.name} $stamp")
@@ -2945,6 +2940,7 @@ class ProjectRepository(private val context: Context) {
                 onProgress(0.9f)
                 for (project in children) folders.remove(project.id)
                 imageCache.evictAll()
+                target
             }
         } catch (error: Throwable) {
             deleting.removeAll(marked.toSet())

@@ -128,6 +128,8 @@ data class TextLayout(
     val overflow: Boolean,
     val vertical: Boolean,
     val columns: List<String> = emptyList(),
+    /** True for the last line of each paragraph, where justify stops stretching. */
+    val paragraphEnds: List<Boolean> = emptyList(),
 )
 
 /**
@@ -416,6 +418,7 @@ object TextLayoutEngine {
             overflow = widest > frame.width + 0.5f ||
                 totalHeight > frame.height + 0.5f,
             vertical = false,
+            paragraphEnds = List(lines.size) { it == lines.lastIndex },
         )
     }
 
@@ -432,15 +435,35 @@ object TextLayoutEngine {
         val lineHeight = size * typography.lineHeight
         val paragraphs = text.split('\n')
         val lines = ArrayList<String>()
+        val paragraphEnds = ArrayList<Boolean>()
         var brokeWord = false
         fun measure(word: String) = paint.measureText(word)
+        fun addLine(line: String) {
+            lines += line
+            paragraphEnds += false
+        }
         for (paragraph in paragraphs) {
+            val paragraphStart = lines.size
             var current = StringBuilder()
             var currentWidth = 0f
+            var skipBreakSpaces = false
             for (rawToken in tokenize(paragraph)) {
                 var token = rawToken
+                if (token == " " && skipBreakSpaces) continue
+                if (token != " ") skipBreakSpaces = false
                 var tokenWidth = paint.measureText(token)
                 if (current.isNotEmpty() && currentWidth + tokenWidth > maxWidth) {
+                    if (token == " ") {
+                        // The space that caused the wrap belongs to the break,
+                        // not to the start of the next line. Leading spaces the
+                        // user typed are kept by the tokens before the break.
+                        val broken = current.toString().trimEnd()
+                        if (broken.isNotBlank()) addLine(broken)
+                        current = StringBuilder()
+                        currentWidth = 0f
+                        skipBreakSpaces = true
+                        continue
+                    }
                     // With hyphenation on, a word that does not fit the rest of
                     // the line takes what fits and carries the rest, rather
                     // than leaving the gap and starting a new line (1.180).
@@ -450,8 +473,10 @@ object TextLayoutEngine {
                         null
                     }
                     if (cut != null) {
-                        lines += current.toString() + token.substring(0, cut.prefix) +
-                            if (cut.addHyphen) "-" else ""
+                        addLine(
+                            current.toString() + token.substring(0, cut.prefix) +
+                                if (cut.addHyphen) "-" else "",
+                        )
                         token = token.substring(cut.prefix)
                         tokenWidth = paint.measureText(token)
                         current = StringBuilder()
@@ -461,7 +486,7 @@ object TextLayoutEngine {
                         // a row: the only empty lines that count are the blank
                         // paragraphs added below (1.315).
                         val broken = current.toString().trimEnd()
-                        if (broken.isNotBlank()) lines += broken
+                        if (broken.isNotBlank()) addLine(broken)
                         current = StringBuilder()
                         currentWidth = 0f
                     }
@@ -470,16 +495,16 @@ object TextLayoutEngine {
                 // segments, each with a hyphen but the last.
                 while (hyphenate && token != " " && tokenWidth > maxWidth) {
                     val cut = hyphenatePrefix(token, maxWidth, ::measure) ?: break
-                    lines += token.substring(0, cut.prefix) + if (cut.addHyphen) "-" else ""
+                    addLine(token.substring(0, cut.prefix) + if (cut.addHyphen) "-" else "")
                     token = token.substring(cut.prefix)
                     tokenWidth = paint.measureText(token)
                 }
-                if (tokenWidth > maxWidth && current.isEmpty()) {
+                if (token != " " && tokenWidth > maxWidth && current.isEmpty()) {
                     // A whole word wider than the line stays intact and lets the
                     // fit test reject this size: no hyphen is dropped between two
                     // arbitrary letters (1.291).
                     brokeWord = true
-                    lines += token.trim()
+                    addLine(token.trim())
                     continue
                 }
                 current.append(token)
@@ -487,33 +512,41 @@ object TextLayoutEngine {
             }
             val tail = current.toString().trimEnd()
             if (tail.isNotBlank()) {
-                lines += tail
+                addLine(tail)
             } else if (paragraph.isBlank() && lines.isNotEmpty()) {
                 // An empty paragraph is a blank row the user typed, and it keeps
                 // its height: "a\n\nb" draws a gap between the two lines, the
                 // way the field shows it (1.314).
-                lines += ""
+                addLine("")
             }
+            if (lines.size > paragraphStart) paragraphEnds[paragraphEnds.lastIndex] = true
         }
         // A blank row at the very end is a stray newline rather than spacing,
         // so it does not grow the box.
-        while (lines.isNotEmpty() && lines.last().isBlank()) lines.removeAt(lines.lastIndex)
-        if (lines.isEmpty()) lines += ""
-        // Trim each line but keep an intentional blank: it is the height the
-        // user asked for, and the old filter dropped it.
-        val trimmed = lines.map { it.trim() }
+        while (lines.isNotEmpty() && lines.last().isBlank()) {
+            lines.removeAt(lines.lastIndex)
+            paragraphEnds.removeAt(paragraphEnds.lastIndex)
+        }
+        if (lines.isEmpty()) {
+            lines += ""
+            paragraphEnds += true
+        }
+        // Keep leading and repeated spaces (1.575): trimming a line moved the
+        // indentation the user typed. Only trailing break spaces were removed
+        // while wrapping, above.
         var widestTrimmed = 0f
-        for (line in trimmed) widestTrimmed = maxOf(widestTrimmed, paint.measureText(line))
-        val totalHeight = trimmed.size * lineHeight
+        for (line in lines) widestTrimmed = maxOf(widestTrimmed, paint.measureText(line))
+        val totalHeight = lines.size * lineHeight
         return TextLayout(
             fontSize = size,
-            lines = trimmed,
+            lines = lines,
             maxLineWidth = widestTrimmed,
             totalHeight = totalHeight,
             lineHeight = lineHeight,
             overflow = brokeWord || widestTrimmed > maxWidth + 0.5f ||
                 totalHeight > maxHeight + 0.5f,
             vertical = false,
+            paragraphEnds = paragraphEnds,
         )
     }
 

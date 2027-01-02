@@ -61,6 +61,11 @@ class Pipeline(
         val stage: Stage,
         val message: String,
         val fraction: Float,
+        /** The page this report belongs to, for the project-list title. */
+        val pageId: String? = null,
+        /** This page's 1-based place in the run and how many pages it has. */
+        val pageIndex: Int = 0,
+        val pageTotal: Int = 0,
     )
 
     private var detector: PageDetector? = null
@@ -486,7 +491,16 @@ class Pipeline(
                     offset +
                     share * fraction.coerceIn(0f, 1f)
                 ) / totalWeight
-            onProgress(Progress(stage, message, overall.coerceIn(0f, 1f)))
+            onProgress(
+                Progress(
+                    stage = stage,
+                    message = message,
+                    fraction = overall.coerceIn(0f, 1f),
+                    pageId = page.id,
+                    pageIndex = index + 1,
+                    pageTotal = ordered.size,
+                ),
+            )
         }
 
         suspend fun inpaintOne(index: Int, working: Page): Page =

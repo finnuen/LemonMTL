@@ -25,9 +25,15 @@ internal object BackgroundRuns {
 
     /**
      * What the read-only banner shows of a detached run: the share of its stages
-     * finished, and the page it is on (1.280).
+     * finished, the page it is on, and whether it is waiting behind another
+     * session (1.280).
      */
-    internal data class RunProgress(val fraction: Float, val page: Int, val pages: Int)
+    internal data class RunProgress(
+        val fraction: Float,
+        val page: Int,
+        val pages: Int,
+        val queued: Boolean = false,
+    )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -55,6 +61,10 @@ internal object BackgroundRuns {
     @Volatile
     var label = ""
         private set
+
+    /** The session currently holding the pipeline, so a waiting one reads queued. */
+    @Volatile
+    private var activeId: String? = null
 
     /**
      * The projects the runs still executing have left to write. A reopened app
@@ -115,6 +125,10 @@ internal object BackgroundRuns {
             fraction = done.toFloat() / total,
             page = (pagesDone + 1).coerceAtMost(pages),
             pages = pages,
+            queued = session.id != activeId &&
+                session.job?.isActive == true &&
+                !session.paused &&
+                !session.atGate,
         )
     }
 
@@ -131,6 +145,7 @@ internal object BackgroundRuns {
         if (keepAlive && this.owner !== owner) return
         this.owner = owner
         executing = running != null
+        activeId = running?.id
         this.label = label
         synchronized(sessions) {
             sessions.clear()
@@ -167,6 +182,7 @@ internal object BackgroundRuns {
         if (!keepAlive) return
         keepAlive = false
         executing = false
+        activeId = null
         owner = null
         synchronized(sessions) { sessions.clear() }
         watcher?.invoke()
@@ -191,6 +207,7 @@ internal object BackgroundRuns {
     fun abandon() {
         keepAlive = false
         executing = false
+        activeId = null
         owner = null
         synchronized(sessions) { sessions.clear() }
         watcherToken = null

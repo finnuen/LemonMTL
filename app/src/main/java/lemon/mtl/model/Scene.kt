@@ -61,7 +61,7 @@ data class Region(
 enum class WritingMode { AUTO, HORIZONTAL, VERTICAL }
 
 @Serializable
-enum class Align { START, CENTER, END }
+enum class Align { START, CENTER, END, JUSTIFY }
 
 @Serializable
 data class Typography(

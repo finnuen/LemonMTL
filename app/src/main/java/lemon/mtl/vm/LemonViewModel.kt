@@ -70,6 +70,7 @@ import lemon.mtl.domain.folderLockDisplayName
 import lemon.mtl.domain.folderLockKeysFor
 import lemon.mtl.domain.literalText
 import lemon.mtl.domain.lockKeysOverlap
+import lemon.mtl.domain.matchingSecondaryProfile
 import lemon.mtl.domain.NaturalOrder
 import lemon.mtl.domain.PageImageMapping
 import lemon.mtl.domain.PageOrder
@@ -441,6 +442,37 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     private fun profileKnown(name: String): Boolean =
         synchronized(profileTexts) { name in profileTexts || name in profileReadFailures }
 
+    /** Profile names available for the automatic secondary-profile match. */
+    private fun profileNamesForAuto(): List<String> =
+        if (_settings.value.instructionProfilesLoaded) {
+            _settings.value.instructionProfiles
+        } else {
+            projects.instructionProfiles()
+        }
+
+    /**
+     * Applies the automatic secondary profile when the setting is on and the
+     * project's secondary slot is empty. The primary profile is never picked
+     * again; the longest profile whose name starts the project name wins
+     * (domain/matchingSecondaryProfile). Returns the scene as saved.
+     */
+    private fun applyAutoSecondaryProfile(project: Project, profiles: List<String>): Project {
+        if (!_settings.value.autoSecondaryProfile) return project
+        if (project.run.instructionsProfile2.isNotBlank()) return project
+        val match = matchingSecondaryProfile(
+            project.name,
+            profiles,
+            project.run.instructionsProfile,
+        ) ?: return project
+        return projects.updateScene(project.id) { current ->
+            if (current.run.instructionsProfile2.isBlank()) {
+                current.copy(run = current.run.copy(instructionsProfile2 = match))
+            } else {
+                current
+            }
+        } ?: project.copy(run = project.run.copy(instructionsProfile2 = match))
+    }
+
     private fun clearProfileFailure(name: String) {
         synchronized(profileTexts) { profileReadFailures.remove(name) }
     }
@@ -753,7 +785,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             arrowStep = settings.arrowStep,
             rotateStep = settings.rotateStep,
             fontSizeStep = settings.fontSizeStep,
+            fontSizePivot = settings.fontSizePivot,
             borderWidthStep = settings.borderWidthStep,
+            autoSecondaryProfile = settings.autoSecondaryProfile,
             bubbleModel = settings.bubbleModel,
             autoFitToBubble = settings.autoFitToBubble,
             bubbleFitPercent = settings.bubbleFitPercent,
@@ -816,10 +850,16 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) {
                     // Pin any legacy follow-Settings project once (1.573), so a
                     // restored or adopted old project never keeps following Settings.
-                    val list = if (_settings.value.instructionProfilesLoaded) {
+                    val pinned = if (_settings.value.instructionProfilesLoaded) {
                         projects.pinLegacyProfiles(_settings.value.instructionProfile)
                     } else {
                         projects.list()
+                    }
+                    val list = if (_settings.value.autoSecondaryProfile) {
+                        val profiles = profileNamesForAuto()
+                        pinned.map { applyAutoSecondaryProfile(it, profiles) }
+                    } else {
+                        pinned
                     }
                     val groups = projects.groups()
                     val strays = projects.strays()
@@ -911,12 +951,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val note = startNote("Creating ${quoted(name)}", locks)
             val project = runCatching {
                 withContext(Dispatchers.IO) {
-                    projects.create(
+                    val created = projects.create(
                         name,
                         settings.targetLanguage,
                         groupName,
                         settings.instructionProfile,
                     ) { f -> noteProgress(note, f) }
+                    applyAutoSecondaryProfile(created, profileNamesForAuto())
                 }
             }
             val created = project.getOrElse {
@@ -1500,16 +1541,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val note = startNote("Archiving ${pluralize(groups.size, "group")}", locks)
             for (id in childIds) sessionFor(id)?.let { stopRun(it.id) }
+            val movedPaths = HashSet<String>()
             val failed = withContext(Dispatchers.IO) {
                 var count = 0
                 for ((index, group) in groups.withIndex()) {
-                    if (runCatching {
-                            projects.archiveGroup(group) { f ->
-                                noteProgress(note, (index + f) / groups.size)
-                            }
-                        }.isFailure
-                    ) {
+                    val result = runCatching {
+                        projects.archiveGroup(group) { f ->
+                            noteProgress(note, (index + f) / groups.size)
+                        }
+                    }
+                    val moved = result.getOrNull()
+                    if (result.isFailure || moved == null) {
                         count++
+                    } else {
+                        movedPaths += moved.absolutePath
                     }
                     noteProgress(note, (index + 1f) / groups.size)
                 }
@@ -1523,6 +1568,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 if (failed == 0) "Archived ${pluralize(groups.size, "group")}"
                 else "Archived ${groups.size - failed} of ${groups.size} groups; $failed could not be moved",
                 failed = failed > 0,
+                undo = undoForArchivedFolders(movedPaths),
             )
         }
     }
@@ -1646,16 +1692,20 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             val note = startNote("Archiving ${pluralize(total, unit.first, unit.second)}", locks)
             for (id in allIds) sessionFor(id)?.let { stopRun(it.id) }
             var failed = 0
+            val movedPaths = HashSet<String>()
             withContext(Dispatchers.IO) {
                 var step = 0
                 for (group in groups) {
-                    if (runCatching {
-                            projects.archiveGroup(group) { f ->
-                                noteProgress(note, (step + f) / total)
-                            }
-                        }.isFailure
-                    ) {
+                    val result = runCatching {
+                        projects.archiveGroup(group) { f ->
+                            noteProgress(note, (step + f) / total)
+                        }
+                    }
+                    val moved = result.getOrNull()
+                    if (result.isFailure || moved == null) {
                         failed++
+                    } else {
+                        movedPaths += moved.absolutePath
                     }
                     step++
                     noteProgress(note, step.toFloat() / total)
@@ -1666,9 +1716,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             noteProgress(note, (step + f) / total)
                         }
                     }
-                    if (result.isFailure) {
+                    val moved = result.getOrNull()
+                    if (result.isFailure || moved == null) {
                         failed++
                         PipelineLog.line("archive: ${project.name} failed (${result.exceptionOrNull()?.message})")
+                    } else {
+                        movedPaths += moved.absolutePath
                     }
                     step++
                     noteProgress(note, step.toFloat() / total)
@@ -1685,6 +1738,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     "Archived ${total - failed} of $total ${unit.second}; $failed could not be moved"
                 },
                 failed = failed > 0,
+                undo = undoForArchivedFolders(movedPaths),
             )
         }
     }
@@ -2034,8 +2088,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             // A failed profile write keeps the guidance in the
                             // scene rather than naming a file that is not there.
                             val filed = fileImportedGuidance(archive) ?: archive
-                            known += filed
-                            added += filed
+                            val withSecondary = applyAutoSecondaryProfile(filed, profileNamesForAuto())
+                            known += withSecondary
+                            added += withSecondary
                             continue
                         }
                         images += uri
@@ -2065,8 +2120,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             skipped += images.size
                         } else {
                             imported++
-                            known += pageResult.project
-                            added += pageResult.project
+                            val withSecondary = applyAutoSecondaryProfile(
+                                pageResult.project,
+                                profileNamesForAuto(),
+                            )
+                            known += withSecondary
+                            added += withSecondary
                         }
                     }
                     ProjectImport(
@@ -2430,6 +2489,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         current
                     }
                 } ?: opened.withoutProfiles(setOf(ref))).copy(lastUsedAt = openedAt)
+            }
+            if (_settings.value.autoSecondaryProfile) {
+                opened = applyAutoSecondaryProfile(
+                    opened,
+                    _settings.value.instructionProfiles,
+                ).copy(lastUsedAt = openedAt)
             }
         }
         if (!readOnlyOpen) {
@@ -7849,6 +7914,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             frame,
             layer.typography.strokeWidth,
             ratio,
+            _settings.value.fontSizePivot,
         )
         // An upright column box is left to the proportional scale: its "lines"
         // are columns and the frame's height is what holds them, so a measured
@@ -7866,6 +7932,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             layer.typography.strokeWidth,
             width + 0.5f,
             alongHeight = lines.rotatedLatin,
+            pivot = _settings.value.fontSizePivot,
         )
     }
 
@@ -8401,6 +8468,19 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (openProject != null && !isReadOnly(openProject.id)) restoreProfilesFor(listOf(openProject))
             refreshGuidanceForRun()
+            if (projectId != null && _state.value.project?.id == projectId) {
+                val current = _state.value.project
+                if (current != null && !isReadOnly(current.id)) {
+                    val updated = withContext(Dispatchers.IO) {
+                        applyAutoSecondaryProfile(current, profileNamesForAuto())
+                    }
+                    if (updated != current) {
+                        _state.update { state ->
+                            if (state.project?.id == updated.id) state.copy(project = updated) else state
+                        }
+                    }
+                }
+            }
             if (projectId == null || _state.value.project?.id != projectId) return@launch
             runWithLoaded(requested, scope, ids)
         }
@@ -8531,7 +8611,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun runProjects(projectIds: Set<String>, stagesOverride: Set<Stage>? = null) {
         viewModelScope.launch {
             val selected = withContext(Dispatchers.IO) {
-                projects.list().filter { it.id in projectIds }
+                val profiles = profileNamesForAuto()
+                projects.list()
+                    .filter { it.id in projectIds }
+                    .map { applyAutoSecondaryProfile(it, profiles) }
             }
             restoreProfilesFor(selected)
             refreshGuidanceForRun()
@@ -8557,6 +8640,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val stages = validatedStages(stagesOverride ?: _state.value.stages) ?: return
         val plans = projects.list()
             .filter { it.id in projectIds }
+            // A project-list batch runs in name order A -> Z, not in the
+            // repository's creation order.
+            .sortedBy { NaturalOrder.key(it.name) }
             .map {
                 RunPlan(
                     projectId = it.id,
@@ -8828,7 +8914,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             }
             // A batch row names the project it is working on from the moment
             // its turn begins, not only on the first progress callback (1.536).
-            if (session.plans.size > 1) {
+            if (session.plans.size > 1 || session.recordUndoOnRun) {
                 updateActivity(entry.id) { it.copy(title = quoted(plan.projectName)) }
             }
             // The run's models are fixed when its plans are built, so check
@@ -8870,13 +8956,24 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (session.stopped) return@run
                     val fraction = progress.fraction.coerceIn(0f, 1f)
                     val overall = ((done + fraction * pages.size) / total).coerceIn(0f, 1f)
+                    val progressTitle = if (session.recordUndoOnRun) {
+                        // A project-list run names the project, its page place
+                        // and the stage: "<project>" page n/n · <stage>.
+                        val pageTotal = plan.pageIds.size.coerceAtLeast(1)
+                        val pagePlace = (progress.pageId
+                            ?.let { id -> plan.pageIds.indexOf(id) + 1 }
+                            ?.takeIf { it > 0 }
+                            ?: progress.pageIndex.coerceAtLeast(1))
+                            .coerceIn(1, pageTotal)
+                        "${quoted(plan.projectName)} page $pagePlace/$pageTotal · ${progress.stage.label}"
+                    } else if (session.plans.size > 1) {
+                        "${quoted(plan.projectName)} · ${progress.stage.label}"
+                    } else {
+                        "${progress.stage.label} · ${progress.message}"
+                    }
                     updateActivity(entry.id) {
                         it.copy(
-                            title = if (session.plans.size > 1) {
-                                "${quoted(plan.projectName)} · ${progress.stage.label}"
-                            } else {
-                                "${progress.stage.label} · ${progress.message}"
-                            },
+                            title = progressTitle,
                             progress = overall,
                         )
                     }
@@ -10152,9 +10249,30 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     fun checkForUpdate(manual: Boolean = false) {
         if (_update.value.checking) return
         _update.value = UpdateState(checking = true)
+        val app = getApplication<Application>()
         viewModelScope.launch {
             val result = withContext(Dispatchers.IO) {
-                UpdateChecker.check(BuildConfig.VERSION_NAME)
+                // Clean up on launch and on every check: the old public
+                // Updates folder is removed, and only the newest release's
+                // complete APK or resume part may stay in private storage.
+                UpdateDownloader.cleanupForLaunch(app, BuildConfig.VERSION_NAME)
+                val checked = UpdateChecker.check(BuildConfig.VERSION_NAME)
+                when (checked) {
+                    is UpdateResult.Available -> UpdateDownloader.cleanupForCheck(
+                        app,
+                        BuildConfig.VERSION_NAME,
+                        checked.latest,
+                        checked.assetSize,
+                    )
+                    UpdateResult.Current -> UpdateDownloader.cleanupForCheck(
+                        app,
+                        BuildConfig.VERSION_NAME,
+                        latest = null,
+                        expected = 0,
+                    )
+                    UpdateResult.Failed -> Unit
+                }
+                checked
             }
             _update.value = when (result) {
                 is UpdateResult.Available -> {
@@ -10166,7 +10284,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         UpdateState(
                             available = result,
                             downloaded = UpdateDownloader.complete(
-                                projects.updatesDir(),
+                                UpdateDownloader.dir(app),
                                 result.latest,
                                 result.assetSize,
                             ) != null,
@@ -10194,18 +10312,18 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Downloads the release APK once, then hands it to Android's installer.
      *
-     * The file lives in `Lemon MTL/Updates/` and is resumed, not re-fetched: a
-     * cancelled installer, a dismissed window or a killed app leaves the APK
-     * (or its `.part`) in place, and the button reads *Update downloaded,
-     * install now* until it is installed. The installer is the user's
-     * confirmation step; the app never replaces itself quietly. "Install
-     * unknown apps" has to be allowed for Lemon MTL first, so that check opens
-     * the system page and says why.
+     * The file lives in the app's private `filesDir/Updates/` and is resumed,
+     * not re-fetched: a cancelled installer, a dismissed window or a killed
+     * app leaves the APK (or its `.part`) in place, and the button reads
+     * *Update downloaded, install now* until it is installed. The installer is
+     * the user's confirmation step; the app never replaces itself quietly.
+     * "Install unknown apps" has to be allowed for Lemon MTL first, so that
+     * check opens the system page and says why.
      */
     fun downloadAndInstallUpdate() {
         val available = _update.value.available ?: return
         val app = getApplication<Application>()
-        val dir = projects.updatesDir()
+        val dir = UpdateDownloader.dir(app)
         val existing = UpdateDownloader.complete(dir, available.latest, available.assetSize)
         if (existing != null) {
             _update.update { it.copy(downloaded = true, notice = null) }
@@ -10217,7 +10335,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 return
             }
             if (!ApkInstaller.install(app, existing)) {
-                _update.update { it.copy(notice = "No app could open the installer. Install the APK from **Lemon MTL/Updates** manually.") }
+                _update.update { it.copy(notice = "No app could open the installer. Tap **Install now** again.") }
             }
             return
         }
@@ -10492,8 +10610,15 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         if (next.fontSizeStep != previous.fontSizeStep) {
             settings.fontSizeStep = next.fontSizeStep
         }
+        if (next.fontSizePivot != previous.fontSizePivot) {
+            settings.fontSizePivot = next.fontSizePivot
+        }
         if (next.borderWidthStep != previous.borderWidthStep) {
             settings.borderWidthStep = next.borderWidthStep
+        }
+        if (next.autoSecondaryProfile != previous.autoSecondaryProfile) {
+            settings.autoSecondaryProfile = next.autoSecondaryProfile
+            if (next.autoSecondaryProfile) refreshProjects()
         }
         if (next.bubbleModel != previous.bubbleModel) {
             settings.bubbleModel = next.bubbleModel
