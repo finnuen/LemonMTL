@@ -428,6 +428,31 @@ class SceneSplitTest {
     }
 
     @Test
+    fun `profile slots manifest keeps the auto-select opt-out`() {
+        val dir = temp.newFolder("p")
+        val chapter = project(
+            emptyList(),
+            run = RunChoices(
+                instructionsProfile = "general",
+                instructionsProfile2 = "",
+                instructionsChosen = true,
+                autoSecondaryDeclined = true,
+            ),
+        )
+        SceneSplit.write(dir, chapter, mapOf("general" to "general text".toByteArray()))
+        assertEquals(
+            SceneSplit.ProfileSlots(
+                primary = "general",
+                secondary = "",
+                instructionsChosen = true,
+                autoSecondaryDeclined = true,
+            ),
+            SceneSplit.readProfileSlots(dir),
+        )
+        assertTrue(decodeScene(dir).run.autoSecondaryDeclined)
+    }
+
+    @Test
     fun `a user txt in project Instructions is preserved on save`() {
         val dir = temp.newFolder("p")
         val chapter = project(

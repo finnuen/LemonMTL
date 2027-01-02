@@ -1222,7 +1222,7 @@ on the release page and are not part of the changelog section.
   Delete, and `Move…` for any distance: a dialog takes the position (1-based,
   clamped) and the move is one undo step, a no-op when the page is already
   there. The Rename and Move dialogs focus their field on open.
-  **A row's menu acts on the ticks only when that row itself is ticked** (1.435): with pages ticked, a ticked row's Move / Delete / Reviewed acts on the ticks, while an unticked row's menu acts on that row alone. The move rows read *Move 2 selected pages up / down / …* and the maths is `domain/PageOrder` - `step` walks a run one place, `to` gathers the ticks at the position asked for. A run shifts together, and a ticked page at the edge stays put while the rest move, so ticking page 1 as well never freezes them. `Move…` keeps the ticks in their order and says which page is first. Rename stays the row's own, like the project list's. A ticked page's menu also toggles `Reviewed` (one undo step, shown as a `Reviewed` line on the row), and its `Clear translation` action (1.475) clears every translation on the row's page or the ticked pages after a `DeleteSelectedDialog` confirmation, disabled when no target carries a translation. `domain.clearPageTranslations` resets each cleared layer's `breakText`/`breakLines`/`breakSize`, leaves source text and frames alone, and `vm.clearPageTranslations` applies it in one undo step.
+  **A row's menu acts on the ticks only when that row itself is ticked** (1.435): with pages ticked, a ticked row's Move / Delete / Reviewed acts on the ticks, while an unticked row's menu acts on that row alone. The move rows read *Move 2 selected pages up / down / …* and the maths is `domain/PageOrder` - `step` walks a run one place, `to` gathers the ticks at the position asked for. A run shifts together, and a ticked page at the edge stays put while the rest move, so ticking page 1 as well never freezes them. `Move…` keeps the ticks in their order and says which page is first. Rename stays the row's own, like the project list's. A ticked page's menu also toggles `Reviewed` (one undo step, shown as a `Reviewed` line on the row), and its `Clear translation` action (1.475) clears every translation on the row's page or the ticked pages after a `DeleteSelectedDialog` confirmation, disabled when no target carries a translation. `domain.clearPageTranslations` resets each cleared layer's `breakText`/`breakLines`/`breakParagraphEnds`/`breakSize`, leaves source text and frames alone, and `vm.clearPageTranslations` applies it in one undo step.
   It exists because an imported page lands last and
   walking it into place with Move up on a 38-page chapter was the only way.
   **The drawer sorts the chapter by name on request** (1.337): *Sort by name*
@@ -1331,10 +1331,13 @@ on the release page and are not part of the changelog section.
   `auto_secondary_profile`, off by default)
   fills a blank secondary slot with the longest existing profile whose name
   starts the project name at a word boundary (`domain/matchingSecondaryProfile`,
-  case-insensitive, never the primary profile); it applies on refresh, open,
-  creation/import and before a run. Because refresh applies it, enabling it can
-  rewrite matching scenes (converting format 1 to format 2), and clearing a
-  secondary slot while it is on lets the next refresh/open/run fill it again.
+  case-insensitive, never the primary profile); it applies on creation/import,
+  on open and before a single or batch run, never on list refresh or when the
+  setting is enabled. Clearing the secondary slot by hand, deleting its profile
+  or choosing the primary profile that was also the secondary sets
+  `RunChoices.autoSecondaryDeclined` (persisted in the scene and the profile-slot
+  manifest) so the slot stays empty until another secondary is picked or
+  created; filling a matching scene still saves it in the split format (1.579).
   The language and guidance
   a project owns are also kept out of reach of three other paths: `undo`/`redo`
   restore the scene through `keepRunSettings`, which carries the language,
@@ -2297,11 +2300,13 @@ on the release page and are not part of the changelog section.
   **Alignment includes Justify and spaces keep their width** (1.576): `Align`
   adds `JUSTIFY`; `PageRenderer` stretches each line's internal whitespace runs
   to the frame width (leading whitespace stays as indentation; paragraph last
-  lines are left-aligned while their ends are known), while `tightFrame` keeps
-  the frame width and only crops the height. Pinned `breakLines` currently lose
-  earlier paragraph ends (only the final line stays un-stretched); CJK lines
-  with no internal spaces and vertical text are not justified, and `.khr`
-  writes `align: "justify"`. Horizontal layout keeps leading and repeated spaces
+  lines are left-aligned), while `tightFrame` keeps the frame width and only
+  crops the height. `TextLayer.breakParagraphEnds` stores which pinned
+  `breakLines` end a paragraph (1.579), so a crop, resize or size step keeps
+  earlier paragraph ends un-stretched; older scenes with pinned lines and no
+  saved ends fall back to only the final line. CJK lines with no internal spaces
+  and vertical text are not justified, and `.khr` writes `align: "justify"`.
+  Horizontal layout keeps leading and repeated spaces
   (`ha /   ha /     ha`), but tabs/spaces count in line width (so a centered box
   can keep blank left space), tabs are not wrap tokens, and trailing spaces are
   still trimmed at wraps and paragraph ends.
@@ -2847,9 +2852,10 @@ on the release page and are not part of the changelog section.
   accumulated, which is why a 70 -> 30 round trip left a wide, short box with the
   text in the middle. A step, a crop and a resize release **keep the lines the
   text is already on** (1.237): `TextLayer.breakText`/`breakLines` (and
-  `breakVertical`) hold the layout's lines, `PageRenderer.prepare` uses them
+  `breakVertical`, plus `breakParagraphEnds` for Justify since 1.579) hold the
+  layout's lines, `PageRenderer.prepare` uses them
   while `breakText` still matches the drawn text, and `TextLayoutEngine.layout`
-  takes them as `fixedLines`. `stepFontSize`/`setFontSize`, `TextFit.tighten`
+  takes them as `fixedLines`/`fixedParagraphEnds`. `stepFontSize`/`setFontSize`, `TextFit.tighten`
   and `resizeLayerBox` record them from `PageRenderer.linesFor`; a text edit, a
   font or writing-mode change clears them, and the live resize preview clears
   them so the drag re-wraps. There is no extra layout margin: the 2 %
@@ -4216,7 +4222,7 @@ on the release page and are not part of the changelog section.
 ### 1.475 additions
 
 - **CSV import choice modal** — `CsvImportPromptDialog` (in `LemonApp`, over either screen) offers two stacked buttons, `Only fill empty translation` (primary) and `Overwrite existing translation` (outline), with outside/back dismissal cancelling the import. `UiState.csvImportPrompt` + `csvImportGate` pause `importProject` (project list) and `importUris` (open project) before any activity entry or write; a target project with `Project.hasAnyTranslation() == false` skips the prompt and fills immediately (1.475).
-- **Clear page translations** — `domain/TranslationTools.kt` adds `Project.hasAnyTranslation()` and `Project.clearPageTranslations(pageIds)`, used by `vm.clearPageTranslations`. The page 3-dot menu adds `Clear translation` (on ticked pages when the row is ticked), disabled when no target has a translation, and a `DeleteSelectedDialog` confirmation. Clearing resets `breakText`/`breakLines`/`breakSize`, keeps source text and frames, and is one undo step (1.475).
+- **Clear page translations** — `domain/TranslationTools.kt` adds `Project.hasAnyTranslation()` and `Project.clearPageTranslations(pageIds)`, used by `vm.clearPageTranslations`. The page 3-dot menu adds `Clear translation` (on ticked pages when the row is ticked), disabled when no target has a translation, and a `DeleteSelectedDialog` confirmation. Clearing resets `breakText`/`breakLines`/`breakParagraphEnds`/`breakSize`, keeps source text and frames, and is one undo step (1.475).
 - **About CSV method** — `Settings → About → Translation service` now explains running stages 1-4, exporting **OCR texts** as `.csv`, translating with a chatbot, downloading the returned `.csv`, and importing it back, with a `Download QuickCSV` button; Recommended workflow B points to it (1.475).
 
 ### 1.468 additions

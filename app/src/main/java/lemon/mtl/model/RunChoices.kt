@@ -42,6 +42,11 @@ data class RunChoices(
      */
     val instructionsProfile2: String = "",
     /**
+     * True after the user cleared or deleted the secondary profile, so the
+     * automatic secondary-profile setting does not fill it again (1.579).
+     */
+    val autoSecondaryDeclined: Boolean = false,
+    /**
      * True once the sheet's Source language or Target language row was used
      * (1.199). Every scene written before that carries the data-class defaults
      * (`Japanese` / `English`) that the old pipeline never read, so without this
@@ -99,9 +104,11 @@ data class RunChoices(
     fun withoutProfiles(names: Set<String>): RunChoices {
         if (names.isEmpty()) return this
         val primaryGone = instructionsProfile in names
+        val secondaryGone = instructionsProfile2 in names
         return copy(
             instructionsProfile = if (primaryGone) "" else instructionsProfile,
-            instructionsProfile2 = if (instructionsProfile2 in names) "" else instructionsProfile2,
+            instructionsProfile2 = if (secondaryGone) "" else instructionsProfile2,
+            autoSecondaryDeclined = autoSecondaryDeclined || secondaryGone,
             instructionsChosen = if (primaryGone) true else instructionsChosen,
         )
     }

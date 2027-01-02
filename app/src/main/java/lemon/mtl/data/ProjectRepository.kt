@@ -698,6 +698,7 @@ class ProjectRepository(private val context: Context) {
                     instructionsChosen = slots.instructionsChosen || primary.isNotBlank(),
                     instructionsProfile = primary,
                     instructionsProfile2 = slots.secondary,
+                    autoSecondaryDeclined = slots.autoSecondaryDeclined,
                 )
             }
             guidance.isNotBlank() -> RunChoices(instructionsChosen = true)

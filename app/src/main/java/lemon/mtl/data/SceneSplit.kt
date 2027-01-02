@@ -172,6 +172,7 @@ object SceneSplit {
         val primary: String = "",
         val secondary: String = "",
         val instructionsChosen: Boolean = false,
+        val autoSecondaryDeclined: Boolean = false,
     )
 
     @Serializable
@@ -180,6 +181,7 @@ object SceneSplit {
         val primary: String = "",
         val secondary: String = "",
         val instructionsChosen: Boolean = false,
+        val autoSecondaryDeclined: Boolean = false,
     )
 
     /**
@@ -197,7 +199,12 @@ object SceneSplit {
                 json.decodeFromString(ProfileManifest.serializer(), manifest.readText().removePrefix("\uFEFF"))
             }.getOrNull() ?: return null
             if (decoded.version != 1) return null
-            return ProfileSlots(decoded.primary.trim(), decoded.secondary.trim(), decoded.instructionsChosen)
+            return ProfileSlots(
+                decoded.primary.trim(),
+                decoded.secondary.trim(),
+                decoded.instructionsChosen,
+                decoded.autoSecondaryDeclined,
+            )
         }
         val files = File(dir, INSTRUCTIONS).listFiles()
             ?.filter { it.isFile && it.extension.equals("txt", ignoreCase = true) }
@@ -468,6 +475,7 @@ object SceneSplit {
             primary = primary,
             secondary = secondary,
             instructionsChosen = project.run.instructionsChosen,
+            autoSecondaryDeclined = project.run.autoSecondaryDeclined,
         )
         val bytes = json.encodeToString(ProfileManifest.serializer(), manifest).toByteArray()
         if (!manifestFile.isFile || runCatching { manifestFile.readBytes().contentEquals(bytes) }.getOrDefault(false).not()) {

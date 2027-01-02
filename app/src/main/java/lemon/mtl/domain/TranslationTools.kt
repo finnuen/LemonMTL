@@ -29,6 +29,7 @@ fun Project.clearPageTranslations(pageIds: Set<String>): Project =
                                     translation = "",
                                     breakText = "",
                                     breakLines = emptyList(),
+                                    breakParagraphEnds = emptyList(),
                                     breakSize = 0f,
                                 )
                             }

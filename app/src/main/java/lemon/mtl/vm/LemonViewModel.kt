@@ -458,6 +458,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
      */
     private fun applyAutoSecondaryProfile(project: Project, profiles: List<String>): Project {
         if (!_settings.value.autoSecondaryProfile) return project
+        if (project.run.autoSecondaryDeclined) return project
         if (project.run.instructionsProfile2.isNotBlank()) return project
         val match = matchingSecondaryProfile(
             project.name,
@@ -465,7 +466,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             project.run.instructionsProfile,
         ) ?: return project
         return projects.updateScene(project.id) { current ->
-            if (current.run.instructionsProfile2.isBlank()) {
+            if (current.run.instructionsProfile2.isBlank() && !current.run.autoSecondaryDeclined) {
                 current.copy(run = current.run.copy(instructionsProfile2 = match))
             } else {
                 current
@@ -850,16 +851,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) {
                     // Pin any legacy follow-Settings project once (1.573), so a
                     // restored or adopted old project never keeps following Settings.
-                    val pinned = if (_settings.value.instructionProfilesLoaded) {
+                    // Auto-select is not applied here: refreshing the list must
+                    // not rewrite scenes (1.579).
+                    val list = if (_settings.value.instructionProfilesLoaded) {
                         projects.pinLegacyProfiles(_settings.value.instructionProfile)
                     } else {
                         projects.list()
-                    }
-                    val list = if (_settings.value.autoSecondaryProfile) {
-                        val profiles = profileNamesForAuto()
-                        pinned.map { applyAutoSecondaryProfile(it, profiles) }
-                    } else {
-                        pinned
                     }
                     val groups = projects.groups()
                     val strays = projects.strays()
@@ -4941,6 +4938,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             translation = incoming.translation,
                             breakText = "",
                             breakLines = emptyList(),
+                            breakParagraphEnds = emptyList(),
                             breakSize = 0f,
                         )
                     } else {
@@ -6911,6 +6909,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                     projects.updateScene(project.id) { current ->
+                        val secondaryCleared = current.run.instructionsProfile2 == name
                         current.copy(
                             instructions = text,
                             run = current.run.copy(
@@ -6918,9 +6917,10 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 instructionsProfile = name,
                                 // A second slot naming the same file is the
                                 // same profile, not a pair: picking it as
-                                // the primary leaves one (1.329).
-                                instructionsProfile2 = current.run.instructionsProfile2
-                                    .takeIf { it != name }.orEmpty(),
+                                // the primary leaves one (1.329). Clearing it
+                                // here also opts out of auto-select (1.579).
+                                instructionsProfile2 = if (secondaryCleared) "" else current.run.instructionsProfile2,
+                                autoSecondaryDeclined = if (secondaryCleared) true else current.run.autoSecondaryDeclined,
                             ),
                         )
                     } != null
@@ -6948,8 +6948,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         run = open.run.copy(
                             instructionsChosen = true,
                             instructionsProfile = name,
-                            instructionsProfile2 = open.run.instructionsProfile2
-                                .takeIf { it != name }.orEmpty(),
+                            instructionsProfile2 = if (open.run.instructionsProfile2 == name) {
+                                ""
+                            } else {
+                                open.run.instructionsProfile2
+                            },
+                            autoSecondaryDeclined = open.run.autoSecondaryDeclined ||
+                                open.run.instructionsProfile2 == name,
                         ),
                     ),
                 )
@@ -7030,6 +7035,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             switchOwnProjectProfile(project, name, text, force = false)
             return
         }
+        val secondaryCleared = project.run.instructionsProfile2 == name
         val updated = project.copy(
             instructions = text,
             run = project.run.copy(
@@ -7037,7 +7043,9 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 instructionsProfile = name,
                 // A second slot naming the same file is the same profile, not a
                 // pair: picking it as the primary leaves one (1.329).
-                instructionsProfile2 = project.run.instructionsProfile2.takeIf { it != name }.orEmpty(),
+                instructionsProfile2 = if (secondaryCleared) "" else project.run.instructionsProfile2,
+                // Clearing the secondary by hand opts out of auto-select (1.579).
+                autoSecondaryDeclined = if (secondaryCleared) true else project.run.autoSecondaryDeclined,
             ),
         )
         if (updated == project) return
@@ -7069,7 +7077,13 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         val next = if (name.isBlank() || name == primaryName) "" else name
         if (next.isNotEmpty() && !profileKnown(next)) return
         if (next == project.run.instructionsProfile2) return
-        val updated = project.copy(run = project.run.copy(instructionsProfile2 = next))
+        val updated = project.copy(
+            run = project.run.copy(
+                instructionsProfile2 = next,
+                // Clearing the slot is a manual opt-out; picking one is not.
+                autoSecondaryDeclined = next.isBlank(),
+            ),
+        )
         _state.value = _state.value.copy(project = updated)
         scheduleSave(updated)
     }
@@ -7158,7 +7172,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     if (secondary) {
                         // Only the second slot moves; the primary keeps its
                         // text, its own guidance and its name (1.334).
-                        latest.copy(run = latest.run.copy(instructionsProfile2 = unique))
+                        latest.copy(
+                            run = latest.run.copy(
+                                instructionsProfile2 = unique,
+                                autoSecondaryDeclined = false,
+                            ),
+                        )
                     } else {
                         latest.copy(
                             instructions = "",
@@ -7195,7 +7214,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                 val open = current.project
                 if (open == null || open.id != project.id) return@update current
                 val next = if (secondary) {
-                    open.copy(run = open.run.copy(instructionsProfile2 = unique))
+                    open.copy(
+                        run = open.run.copy(
+                            instructionsProfile2 = unique,
+                            autoSecondaryDeclined = false,
+                        ),
+                    )
                 } else {
                     open.copy(
                         instructions = "",
@@ -7554,6 +7578,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                     val natural = layer.copy(
                         breakText = "",
                         breakLines = emptyList(),
+                        breakParagraphEnds = emptyList(),
                         breakVertical = false,
                         breakSize = 0f,
                     )
@@ -7596,6 +7621,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             lines?.lines ?: emptyList(),
                             lines?.vertical ?: false,
                             if (lines == null) 0f else target,
+                            paragraphEnds = lines?.paragraphEnds ?: emptyList(),
                         )
                     }
                 }
@@ -7798,7 +7824,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             if (next.typography.font != layer.typography.font ||
                                 next.typography.writingMode != layer.typography.writingMode
                             ) {
-                                next.copy(breakText = "", breakLines = emptyList(), breakSize = 0f)
+                                next.copy(
+                                    breakText = "",
+                                    breakLines = emptyList(),
+                                    breakParagraphEnds = emptyList(),
+                                    breakSize = 0f,
+                                )
                             } else {
                                 next
                             }
@@ -7868,7 +7899,12 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                         (before.typography.font != layer.typography.font ||
                             before.typography.writingMode != layer.typography.writingMode)
                     ) {
-                        layer.copy(breakText = "", breakLines = emptyList(), breakSize = 0f)
+                        layer.copy(
+                            breakText = "",
+                            breakLines = emptyList(),
+                            breakParagraphEnds = emptyList(),
+                            breakSize = 0f,
+                        )
                     } else {
                         layer
                     }
@@ -7998,6 +8034,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 typography = typography,
                                 breakText = lines?.text ?: "",
                                 breakLines = lines?.lines ?: emptyList(),
+                                breakParagraphEnds = lines?.paragraphEnds ?: emptyList(),
                                 breakVertical = lines?.vertical ?: false,
                                 breakSize = 0f,
                             )
@@ -8008,6 +8045,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                                 typography = typography,
                                 breakText = lines?.text ?: "",
                                 breakLines = lines?.lines ?: emptyList(),
+                                breakParagraphEnds = lines?.paragraphEnds ?: emptyList(),
                                 breakVertical = lines?.vertical ?: false,
                                 breakSize = 0f,
                             )
@@ -8086,6 +8124,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             typography = typography,
                             breakText = lines?.text ?: "",
                             breakLines = lines?.lines ?: emptyList(),
+                            breakParagraphEnds = lines?.paragraphEnds ?: emptyList(),
                             breakVertical = lines?.vertical ?: false,
                             breakSize = 0f,
                         )
@@ -8096,6 +8135,7 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
                             typography = typography,
                             breakText = lines?.text ?: "",
                             breakLines = lines?.lines ?: emptyList(),
+                            breakParagraphEnds = lines?.paragraphEnds ?: emptyList(),
                             breakVertical = lines?.vertical ?: false,
                             breakSize = 0f,
                         )
@@ -8484,13 +8524,43 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
             refreshGuidanceForRun()
             if (projectId != null && _state.value.project?.id == projectId) {
                 val current = _state.value.project
-                if (current != null && !isReadOnly(current.id)) {
-                    val updated = withContext(Dispatchers.IO) {
-                        applyAutoSecondaryProfile(current, profileNamesForAuto())
-                    }
-                    if (updated != current) {
-                        _state.update { state ->
-                            if (state.project?.id == updated.id) state.copy(project = updated) else state
+                if (current != null &&
+                    !isReadOnly(current.id) &&
+                    _settings.value.autoSecondaryProfile &&
+                    !current.run.autoSecondaryDeclined &&
+                    current.run.instructionsProfile2.isBlank()
+                ) {
+                    val profiles = withContext(Dispatchers.IO) { profileNamesForAuto() }
+                    val latest = _state.value.project
+                    if (latest != null &&
+                        latest.id == projectId &&
+                        !isReadOnly(latest.id) &&
+                        !latest.run.autoSecondaryDeclined &&
+                        latest.run.instructionsProfile2.isBlank()
+                    ) {
+                        val match = matchingSecondaryProfile(
+                            latest.name,
+                            profiles,
+                            latest.run.instructionsProfile,
+                        )
+                        if (match != null) {
+                            // Update the live scene in memory and save it; do not
+                            // replace the open project from disk, which could drop
+                            // an edit still waiting on the save debounce (1.579).
+                            val updated = latest.copy(
+                                run = latest.run.copy(instructionsProfile2 = match),
+                            )
+                            _state.update { state ->
+                                if (state.project?.id == updated.id) {
+                                    state.copy(project = updated)
+                                } else {
+                                    state
+                                }
+                            }
+                            // Save before the run starts, without a delayed
+                            // write that could land after the first page save.
+                            saveJob?.cancel()
+                            writeProject(updated)
                         }
                     }
                 }
@@ -10658,7 +10728,6 @@ class LemonViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (next.autoSecondaryProfile != previous.autoSecondaryProfile) {
             settings.autoSecondaryProfile = next.autoSecondaryProfile
-            if (next.autoSecondaryProfile) refreshProjects()
         }
         if (next.bubbleModel != previous.bubbleModel) {
             settings.bubbleModel = next.bubbleModel

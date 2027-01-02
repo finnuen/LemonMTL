@@ -68,7 +68,13 @@ object LayerEdits {
         update(page, layerId) {
             // New words wrap naturally: the old lines belong to the old text.
             // Their size pin goes with them, so the box re-fits (1.253).
-            it.copy(translation = text, breakText = "", breakLines = emptyList(), breakSize = 0f)
+            it.copy(
+                translation = text,
+                breakText = "",
+                breakLines = emptyList(),
+                breakParagraphEnds = emptyList(),
+                breakSize = 0f,
+            )
         }
 
     /**
@@ -83,8 +89,15 @@ object LayerEdits {
         lines: List<String>,
         vertical: Boolean,
         size: Float = 0f,
+        paragraphEnds: List<Boolean> = emptyList(),
     ): Page = update(page, layerId) {
-        it.copy(breakText = text, breakLines = lines, breakVertical = vertical, breakSize = size)
+        it.copy(
+            breakText = text,
+            breakLines = lines,
+            breakParagraphEnds = paragraphEnds,
+            breakVertical = vertical,
+            breakSize = size,
+        )
     }
 
     fun toggleVisibility(page: Page, layerId: String): Page =

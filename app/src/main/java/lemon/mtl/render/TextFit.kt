@@ -61,6 +61,7 @@ object TextFit {
                 typography = layer.typography.copy(autoFit = true, sizeOverride = 0f),
                 breakText = "",
                 breakLines = emptyList(),
+                breakParagraphEnds = emptyList(),
                 breakVertical = false,
                 breakSize = 0f,
             )
@@ -210,6 +211,7 @@ object TextFit {
                     autoFrame = false,
                     breakText = "",
                     breakLines = emptyList(),
+                    breakParagraphEnds = emptyList(),
                     breakVertical = false,
                     breakSize = 0f,
                     typography = layer.typography.copy(
@@ -225,6 +227,7 @@ object TextFit {
                     // A balloon fit is a fresh fit; the old lines do not carry over.
                     breakText = "",
                     breakLines = emptyList(),
+                    breakParagraphEnds = emptyList(),
                     breakVertical = false,
                     breakSize = 0f,
                     typography = layer.typography.copy(autoFit = true, sizeOverride = 0f),
@@ -246,6 +249,7 @@ object TextFit {
                     // A balloon fit is a fresh fit; the old lines do not carry over.
                     breakText = "",
                     breakLines = emptyList(),
+                    breakParagraphEnds = emptyList(),
                     breakVertical = false,
                     breakSize = 0f,
                     typography = layer.typography.copy(
@@ -323,6 +327,7 @@ object TextFit {
                 typography = typography,
                 breakText = lines?.text ?: "",
                 breakLines = lines?.lines ?: emptyList(),
+                breakParagraphEnds = lines?.paragraphEnds ?: emptyList(),
                 breakVertical = lines?.vertical ?: false,
                 // The crop pins the size it drew in `typography.sizeOverride`,
                 // not on the lines, so it starts without a size pin (1.253).

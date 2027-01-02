@@ -111,6 +111,7 @@ fun replaceProjectText(
                     translation = translation.text,
                     breakText = if (translationChanged) "" else layer.breakText,
                     breakLines = if (translationChanged) emptyList() else layer.breakLines,
+                    breakParagraphEnds = if (translationChanged) emptyList() else layer.breakParagraphEnds,
                     breakSize = if (translationChanged) 0f else layer.breakSize,
                 )
             }

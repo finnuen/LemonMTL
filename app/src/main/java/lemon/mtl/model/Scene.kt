@@ -176,6 +176,14 @@ data class TextLayer(
      */
     val breakText: String = "",
     val breakLines: List<String> = emptyList(),
+    /**
+     * True for the lines that end a paragraph, in the same order as
+     * [breakLines] (1.579). Kept so Justify still leaves an earlier
+     * paragraph's last line un-stretched after the lines are pinned by a crop,
+     * resize or size step; an older scene without it falls back to only the
+     * final line being a paragraph end.
+     */
+    val breakParagraphEnds: List<Boolean> = emptyList(),
     val breakVertical: Boolean = false,
     /**
      * The size [breakLines] were cut for, when a grip drag released the box

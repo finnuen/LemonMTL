@@ -133,6 +133,7 @@ object TranslationCsv {
                             translation = it,
                             breakText = "",
                             breakLines = emptyList(),
+                            breakParagraphEnds = emptyList(),
                             breakSize = 0f,
                         )
                     } ?: layer

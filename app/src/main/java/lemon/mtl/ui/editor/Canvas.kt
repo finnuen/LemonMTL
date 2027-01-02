@@ -442,6 +442,7 @@ fun EditorCanvas(
                             typography = layer.typography.copy(autoFit = true, sizeOverride = 0f),
                             breakText = lines?.text ?: "",
                             breakLines = lines?.lines ?: emptyList(),
+                            breakParagraphEnds = lines?.paragraphEnds ?: emptyList(),
                             breakVertical = lines?.vertical ?: false,
                             breakSize = if (lines == null) 0f else snap.first,
                         ) to snap.second

@@ -74,6 +74,7 @@ object BubbleFit {
                 autoFrame = false,
                 breakText = "",
                 breakLines = emptyList(),
+                breakParagraphEnds = emptyList(),
                 breakVertical = false,
                 breakSize = 0f,
                 typography = layer.typography.copy(bubbleApplied = true),

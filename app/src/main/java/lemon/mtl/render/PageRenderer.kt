@@ -355,6 +355,9 @@ object PageRenderer {
         } else {
             null
         }
+        val fixedParagraphEnds = fixedLines?.let { lines ->
+            layer.breakParagraphEnds.takeIf { it.size == lines.size }
+        }
         // A resize keeps the size its lines were cut for (1.253): the release
         // then draws exactly what the drag preview drew, the hyphen a long word
         // took included, instead of searching for the size that fits the lines.
@@ -373,6 +376,7 @@ object PageRenderer {
             paint,
             vertical = layoutVertical,
             fixedLines = fixedLines,
+            fixedParagraphEnds = fixedParagraphEnds,
         )
         // A pinned wrap wider than its own box is stale: the frame was narrowed
         // after those lines were cut, so keeping them draws a word outside the
@@ -453,6 +457,8 @@ object PageRenderer {
         /** Latin in a vertical box is laid out in a transposed frame (1.327). */
         val rotatedLatin: Boolean,
         val size: Float,
+        /** Which lines end a paragraph, for a Justify crop/step to keep (1.579). */
+        val paragraphEnds: List<Boolean> = emptyList(),
     )
 
     /**
@@ -475,6 +481,7 @@ object PageRenderer {
             prepared.layout.vertical,
             prepared.rotateLatin,
             prepared.layout.fontSize,
+            prepared.layout.paragraphEnds,
         )
     }
     /**

@@ -1129,6 +1129,7 @@ class Pipeline(
                 direction = direction,
                 breakText = "",
                 breakLines = emptyList(),
+                breakParagraphEnds = emptyList(),
                 breakSize = 0f,
             )
         }
@@ -1540,6 +1541,7 @@ class Pipeline(
                                     translation = text,
                                     breakText = "",
                                     breakLines = emptyList(),
+                                    breakParagraphEnds = emptyList(),
                                     breakSize = 0f,
                                 )
                             } else {

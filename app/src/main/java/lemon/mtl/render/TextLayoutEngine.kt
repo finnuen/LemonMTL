@@ -289,6 +289,7 @@ object TextLayoutEngine {
         paint: Paint,
         vertical: Boolean,
         fixedLines: List<String>? = null,
+        fixedParagraphEnds: List<Boolean>? = null,
     ): TextLayout {
         val availableWidth = frame.width.coerceAtLeast(1f)
         val availableHeight = frame.height.coerceAtLeast(1f)
@@ -302,7 +303,15 @@ object TextLayoutEngine {
 
         fun candidate(size: Float, hyphenate: Boolean): TextLayout = when {
             fixedLines != null ->
-                layoutFixed(fixedLines, size, frame, typography, paint, vertical)
+                layoutFixed(
+                    fixedLines,
+                    size,
+                    frame,
+                    typography,
+                    paint,
+                    vertical,
+                    fixedParagraphEnds,
+                )
             vertical ->
                 layoutVertical(text, size, paint, availableHeight, availableWidth, typography)
             else ->
@@ -386,6 +395,7 @@ object TextLayoutEngine {
         typography: Typography,
         paint: Paint,
         vertical: Boolean,
+        paragraphEnds: List<Boolean>? = null,
     ): TextLayout {
         paint.textSize = size
         if (vertical) {
@@ -418,7 +428,7 @@ object TextLayoutEngine {
             overflow = widest > frame.width + 0.5f ||
                 totalHeight > frame.height + 0.5f,
             vertical = false,
-            paragraphEnds = List(lines.size) { it == lines.lastIndex },
+            paragraphEnds = paragraphEnds ?: List(lines.size) { it == lines.lastIndex },
         )
     }
 

@@ -90,6 +90,7 @@ class CanvasInteraction {
             // lines instead (1.237).
             breakText = if (resizing) "" else layer.breakText,
             breakLines = if (resizing) emptyList() else layer.breakLines,
+            breakParagraphEnds = if (resizing) emptyList() else layer.breakParagraphEnds,
         ) to box
     }
 }

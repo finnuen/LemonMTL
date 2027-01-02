@@ -174,6 +174,23 @@ class LayerEditsTest {
     }
 
     @Test
+    fun `pinned break lines keep their paragraph ends`() {
+        val original = page(layer())
+        val marked = LayerEdits.setBreakLines(
+            original,
+            "t1",
+            text = "One paragraph.\nSecond paragraph.",
+            lines = listOf("One paragraph.", "Second paragraph."),
+            vertical = false,
+            size = 14f,
+            paragraphEnds = listOf(true, true),
+        )
+        assertEquals(listOf(true, true), marked.text.single().breakParagraphEnds)
+        val rewritten = LayerEdits.setTranslation(marked, "t1", "New words")
+        assertTrue(rewritten.text.single().breakParagraphEnds.isEmpty())
+    }
+
+    @Test
     fun `duplicate of a bubble-sized box is an ordinary auto-fit copy`() {
         val original = layer("t1").copy(
             typography = Typography(autoFit = true, bubbleApplied = true),

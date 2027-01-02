@@ -2,6 +2,7 @@ package lemon.mtl.model
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -397,6 +398,19 @@ class RunChoicesTest {
         assertEquals("general", after.instructionsProfile)
         assertEquals("", after.instructionsProfile2)
         assertEquals(true, after.instructionsChosen)
+        assertTrue("a deleted second profile opts out of auto-select", after.autoSecondaryDeclined)
+    }
+
+    @Test
+    fun `deleting the primary profile does not opt out of auto-select`() {
+        val run = RunChoices(
+            instructionsProfile = "general",
+            instructionsProfile2 = "names",
+            instructionsChosen = true,
+        )
+        val after = run.withoutProfiles(setOf("general"))
+        assertEquals("names", after.instructionsProfile2)
+        assertFalse(after.autoSecondaryDeclined)
     }
 
     @Test
